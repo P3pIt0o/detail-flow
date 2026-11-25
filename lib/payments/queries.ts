@@ -21,9 +21,36 @@ import {
   bookingSettledByGiftCard,
   confirmBookingWithGiftCard,
   holdGiftCard,
+  listHeldRedemptionSessions,
   releaseHeldRedemptionsForBooking,
   releaseRedemption,
 } from "@/lib/gift-cards/queries"
+import { getStripe } from "./stripe-client"
+
+/**
+ * L74 — avant de remplacer/retirer un hold de carte cadeau, les sessions Stripe
+ * qui lui sont rattachées sont EXPIRÉES chez Stripe : une ancienne session ne
+ * peut plus être payée sans que la carte soit débitée. Si une session ne peut
+ * être expirée (déjà payée ou en cours de paiement) → on refuse (false).
+ */
+async function expireHeldGiftSessions(companyId: number, bookingId: number, stripeAccountId: string): Promise<boolean> {
+  const sessionIds = await listHeldRedemptionSessions(companyId, bookingId)
+  if (sessionIds.length === 0) return true
+  const stripe = getStripe()
+  for (const id of sessionIds) {
+    try {
+      await stripe.checkout.sessions.expire(id, {}, { stripeAccount: stripeAccountId })
+    } catch {
+      try {
+        const s = await stripe.checkout.sessions.retrieve(id, {}, { stripeAccount: stripeAccountId })
+        if (s.status !== "expired") return false
+      } catch {
+        return false
+      }
+    }
+  }
+  return true
+}
 
 /* -------------------------------------------------------------------------- */
 /*  Configuration paiement d'un tenant                                        */
@@ -240,6 +267,9 @@ export async function createBookingCheckout(input: {
   // facture que le reste. Sans code, d'éventuels holds précédents sont rendus.
   let giftRedemptionId: number | null = null
   let stripeAmountCents = amountCents
+  if (!(await expireHeldGiftSessions(companyId, bookingId, cfg.stripeAccountId))) {
+    return { ok: false, error: "Un paiement est déjà en cours pour cette réservation. Veuillez patienter un instant puis réessayer." }
+  }
   if (input.giftCardCode) {
     const hold = await holdGiftCard({ companyId, bookingId, rawCode: input.giftCardCode, amountDueCents: amountCents })
     if (!hold.ok) return { ok: false, error: hold.error }

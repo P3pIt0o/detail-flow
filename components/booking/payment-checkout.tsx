@@ -11,8 +11,9 @@ import { GiftCardField } from "@/components/booking/gift-card-field"
  * Checkout embarqué Stripe pour régler une réservation. En mode Connect,
  * Stripe.js doit être chargé pour le compte connecté du professionnel.
  * Aucune donnée bancaire ne transite par DetailFlow : Stripe gère la saisie.
- * L74 : si le pro a activé les cartes cadeaux, le champ « Carte cadeau » est
- * proposé AVANT l'ouverture de Stripe (sinon comportement inchangé).
+ * L74 : le paiement s'ouvre IMMÉDIATEMENT ; si le pro a activé les cartes
+ * cadeaux, un lien « J'ai une carte cadeau » est proposé SOUS le paiement
+ * (appliquer une carte relance un paiement pour le reste à payer).
  */
 export function PaymentCheckout({
   bookingId,
@@ -23,33 +24,25 @@ export function PaymentCheckout({
   chosenType?: "deposit" | "full_payment"
 }) {
   const [stripePromise, setStripePromise] = useState<Promise<Stripe | null> | null>(null)
-  const [status, setStatus] = useState<"loading" | "gift" | "ready" | "paid" | "giftPaid" | "error">("loading")
+  const [status, setStatus] = useState<"loading" | "ready" | "paid" | "giftPaid" | "error">("loading")
   const [error, setError] = useState<string | null>(null)
   const [clientSecret, setClientSecret] = useState<string | null>(null)
-  // "checking" → "asking" (champ carte) → "done" (paiement démarré).
-  const [giftGate, setGiftGate] = useState<"checking" | "asking" | "done">("checking")
+  const [giftEnabled, setGiftEnabled] = useState(false)
   const [giftCode, setGiftCode] = useState<string | undefined>(undefined)
 
   useEffect(() => {
     let cancelled = false
-    ;(async () => {
-      let enabled = false
-      try {
-        enabled = await giftCardsEnabledForCheckout()
-      } catch {
-        enabled = false
-      }
-      if (cancelled) return
-      setGiftGate(enabled ? "asking" : "done")
-      if (enabled) setStatus("gift")
-    })()
+    giftCardsEnabledForCheckout()
+      .then((enabled) => {
+        if (!cancelled) setGiftEnabled(enabled)
+      })
+      .catch(() => {})
     return () => {
       cancelled = true
     }
   }, [])
 
   useEffect(() => {
-    if (giftGate !== "done") return
     let cancelled = false
     setStatus("loading")
     const pk = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
@@ -57,6 +50,10 @@ export function PaymentCheckout({
       const res = await startBookingCheckout(bookingId, chosenType, giftCode)
       if (cancelled) return
       if (!res.ok) {
+        // Code refusé après l'aperçu : on revient au paiement sans carte.
+        if (giftCode) {
+          setGiftCode(undefined)
+        }
         setError(res.error)
         setStatus("error")
         return
@@ -82,22 +79,9 @@ export function PaymentCheckout({
     return () => {
       cancelled = true
     }
-  }, [bookingId, chosenType, giftGate, giftCode])
+  }, [bookingId, chosenType, giftCode])
 
   const fetchClientSecret = useCallback(async () => clientSecret ?? "", [clientSecret])
-
-  if (status === "gift") {
-    return (
-      <GiftCardField
-        bookingId={bookingId}
-        chosenType={chosenType}
-        onContinue={(code) => {
-          setGiftCode(code)
-          setGiftGate("done")
-        }}
-      />
-    )
-  }
 
   if (status === "loading") {
     return (
@@ -121,9 +105,7 @@ export function PaymentCheckout({
     return (
       <div className="rounded-xl border border-primary/40 bg-primary/10 p-6 text-center">
         <p className="font-semibold text-foreground">Réservation confirmée</p>
-        <p className="mt-1 text-sm text-muted-foreground">
-          Votre carte cadeau a réglé la totalité. Un e-mail de confirmation vous a été envoyé. Merci !
-        </p>
+        <p className="mt-1 text-sm text-muted-foreground">Votre carte cadeau a réglé la totalité. Merci !</p>
       </div>
     )
   }
@@ -145,11 +127,20 @@ export function PaymentCheckout({
       </p>
       <div id="checkout" className="overflow-hidden rounded-xl border border-border">
         {stripePromise ? (
-          <EmbeddedCheckoutProvider stripe={stripePromise} options={{ fetchClientSecret }}>
+          <EmbeddedCheckoutProvider key={clientSecret ?? "none"} stripe={stripePromise} options={{ fetchClientSecret }}>
             <EmbeddedCheckout />
           </EmbeddedCheckoutProvider>
         ) : null}
       </div>
+      {giftEnabled ? (
+        <GiftCardField
+          bookingId={bookingId}
+          chosenType={chosenType}
+          appliedCode={giftCode}
+          onApply={(code) => setGiftCode(code)}
+          onRemove={() => setGiftCode(undefined)}
+        />
+      ) : null}
     </div>
   )
 }

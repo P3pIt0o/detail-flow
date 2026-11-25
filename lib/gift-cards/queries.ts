@@ -445,6 +445,20 @@ export async function holdGiftCard(input: {
   }
 }
 
+/**
+ * Sessions Stripe encore rattachées à un hold en cours de cette réservation.
+ * L'appelant DOIT les expirer chez Stripe avant de libérer/remplacer le hold,
+ * sinon l'ancienne session resterait payable sans que la carte soit débitée.
+ */
+export async function listHeldRedemptionSessions(companyId: number, bookingId: number): Promise<string[]> {
+  const res = await db.execute(sql`
+    SELECT "externalPaymentId" FROM gift_card_redemptions
+    WHERE "companyId" = ${companyId} AND "bookingId" = ${bookingId} AND status = 'held'
+      AND "externalPaymentId" IS NOT NULL
+  `)
+  return (res.rows as Row[]).map((r) => String(r.externalPaymentId))
+}
+
 /** Rend le solde de tous les holds en cours d'une réservation (le client renonce à la carte). */
 export async function releaseHeldRedemptionsForBooking(companyId: number, bookingId: number): Promise<void> {
   await db.transaction(async (tx) => {
@@ -547,10 +561,20 @@ export async function confirmBookingWithGiftCard(input: {
       RETURNING id
     `)
     if (upd.rows.length === 0) return false
-    await tx.execute(sql`
-      UPDATE bookings SET status = 'confirmed' WHERE id = ${input.bookingId} AND "companyId" = ${input.companyId}
+    // Réservation annulée/terminée : on ne la "ressuscite" pas (annule la transaction).
+    const upd2 = await tx.execute(sql`
+      UPDATE bookings SET status = 'confirmed'
+      WHERE id = ${input.bookingId} AND "companyId" = ${input.companyId} AND status IN ('pending_deposit', 'confirmed')
+      RETURNING id
     `)
+    if (upd2.rows.length === 0) throw new Error("gift_booking_state")
     return true
+  }).catch((e) => {
+    if (e instanceof Error && e.message === "gift_booking_state") {
+      // Transaction annulée : le hold reste "held" ; on le rend explicitement.
+      return releaseRedemption(input.companyId, input.redemptionId).then(() => false)
+    }
+    throw e
   })
 }
 

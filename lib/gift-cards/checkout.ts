@@ -192,7 +192,8 @@ export async function processGiftCardCheckoutPaid(
     return { outcome: "ignored" }
   }
   const tenantAccountId = await getStripeAccountIdForCompany(companyId)
-  if (!tenantAccountId || (eventAccount && eventAccount !== tenantAccountId)) {
+  // Égalité exigée : un événement sans compte n'est PAS accepté pour un achat de carte.
+  if (!tenantAccountId || eventAccount !== tenantAccountId) {
     console.log("[v0] webhook gift: event.account ne correspond pas au tenant", { companyId })
     return { outcome: "account_mismatch" }
   }
@@ -203,7 +204,13 @@ export async function processGiftCardCheckoutPaid(
     paymentIntentId: typeof session.payment_intent === "string" ? session.payment_intent : null,
     amountTotalCents: typeof session.amount_total === "number" ? session.amount_total : null,
   })
-  if (res.outcome === "unknown" || res.outcome === "amount_mismatch" || res.outcome === "ignored") {
+  if (res.outcome === "unknown" || res.outcome === "amount_mismatch") {
+    // Paiement reçu mais aucune carte créée : on lève l'erreur (500 → Stripe
+    // réessaie et l'incident reste visible) au lieu d'un 200 silencieux.
+    console.error("[ALERTE] webhook gift: paiement encaissé sans carte créée", { outcome: res.outcome, companyId, purchaseId })
+    throw new Error("gift_card_purchase_not_applied:" + res.outcome)
+  }
+  if (res.outcome === "ignored") {
     console.log("[v0] webhook gift: achat non appliqué", { outcome: res.outcome, companyId, purchaseId })
     return { outcome: res.outcome }
   }

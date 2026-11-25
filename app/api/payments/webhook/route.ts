@@ -181,7 +181,8 @@ export async function POST(req: NextRequest) {
           // définitif (idempotent, borné au tenant vérifié ci-dessus).
           const giftOutcome = await consumeRedemptionBySession({ companyId, bookingId, externalId: session.id })
           if (giftOutcome === "orphan") {
-            console.log("[v0] webhook: hold carte cadeau introuvable/insuffisant", { companyId, bookingId })
+            // Paiement encaissé mais carte non débitée : incident visible, à traiter à la main.
+            console.error("[ALERTE] webhook: paiement encaissé, carte cadeau non débitée", { companyId, bookingId, sessionId: session.id })
           }
 
           // Frais Stripe réels + net initial (BalanceTransaction du compte connecté).

@@ -230,3 +230,49 @@ describe("L74 — sources : webhook, tenant, droits", () => {
     for (const f of files) expect(read(f), f).not.toMatch(/\b(Claude|IA|intelligence artificielle|agent)\b|\bAI\b/)
   })
 })
+
+describe("L74 — corrections de revue", () => {
+  const q = read("lib/gift-cards/queries.ts")
+  const pay = read("lib/payments/queries.ts")
+  const gc = read("lib/gift-cards/checkout.ts")
+  const wh = read("app/api/payments/webhook/route.ts")
+
+  it("l'ancienne session Stripe est expirée AVANT de remplacer/retirer un hold", () => {
+    expect(pay).toMatch(/checkout\.sessions\.expire\(/)
+    const expireAt = pay.indexOf("await expireHeldGiftSessions(")
+    const holdAt = pay.indexOf("await holdGiftCard(")
+    const releaseAt = pay.indexOf("await releaseHeldRedemptionsForBooking(")
+    expect(expireAt).toBeGreaterThan(0)
+    expect(expireAt).toBeLessThan(holdAt)
+    expect(expireAt).toBeLessThan(releaseAt)
+    // session non expirable (payée / en cours) → refus, jamais de libération.
+    expect(pay).toMatch(/s\.status !== "expired"\) return false/)
+    expect(q).toMatch(/listHeldRedemptionSessions/)
+  })
+
+  it("paiement encaissé sans carte débitée / créée : alerte visible, pas de 200 silencieux", () => {
+    expect(wh).toMatch(/\[ALERTE\] webhook: paiement encaissé, carte cadeau non débitée/)
+    expect(gc).toMatch(/throw new Error\("gift_card_purchase_not_applied:"/)
+  })
+
+  it("achat de carte : event.account doit ÉGALER le compte du tenant (pas de compte absent)", () => {
+    const paid = gc.slice(
+      gc.indexOf("export async function processGiftCardCheckoutPaid"),
+      gc.indexOf("export async function processGiftCardCheckoutExpired"),
+    )
+    expect(paid).toMatch(/eventAccount !== tenantAccountId/)
+    expect(paid).not.toMatch(/eventAccount && eventAccount !== tenantAccountId/)
+  })
+
+  it("confirmation par carte : seulement une réservation en attente/confirmée, bornée au tenant", () => {
+    expect(q).toMatch(/status IN \('pending_deposit', 'confirmed'\)/)
+  })
+
+  it("étape paiement : Stripe s'ouvre sans étape intermédiaire, lien carte cadeau sous le paiement", () => {
+    const pc = read("components/booking/payment-checkout.tsx")
+    const field = read("components/booking/gift-card-field.tsx")
+    expect(pc).not.toMatch(/Continuer sans carte/)
+    expect(field).not.toMatch(/Continuer sans carte/)
+    expect(field).toMatch(/J&apos;ai une carte cadeau/)
+  })
+})
