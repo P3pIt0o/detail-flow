@@ -14,7 +14,7 @@ function reviewOk(r) {
 /**
  * @param {{
  *  ci?: string, smoke?: string, risk?: string, touchesData?: boolean, tenantIsolationTests?: boolean,
- *  touchesHooks?: boolean, migration?: {present?: boolean, neonBackupBranch?: string},
+ *  touchesHooks?: boolean, migration?: {present?: unknown, neonBackupBranch?: string},
  *  reviews?: Record<string, {verdict?: string, bloquant?: number, majeur?: number}|undefined>
  * }} [input]
  * @returns {{merge: boolean, reasons: string[]}}

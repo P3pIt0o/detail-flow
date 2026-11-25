@@ -43,8 +43,8 @@ async function checkBrowser(baseUrl) {
 }
 
 /**
- * @param {{baseUrl: string, demoSlug?: string, fetchImpl?: typeof fetch, browser?: boolean}} o
- * @returns {Promise<{ok: boolean, checks: {name: string, status: "ok"|"ko"|"non configuré", detail?: string}[]}>}
+ * @param {{baseUrl: string, demoSlug?: string, fetchImpl?: typeof fetch, browser?: boolean, strict?: boolean}} o
+ * @returns {Promise<{ok: boolean, incomplete: boolean, notConfigured: number, checks: {name: string, status: "ok"|"ko"|"non configuré", detail?: string}[]}>}
  */
 export async function runSmoke({ baseUrl, demoSlug, fetchImpl = fetch, browser = true, strict = false }) {
   const base = new URL(baseUrl)
