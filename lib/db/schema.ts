@@ -2416,3 +2416,119 @@ export const maintenanceSubscriptionEmailOutbox = pgTable(
     ),
   }),
 )
+
+/* -------------------------------------------------------------------------- */
+/*  L74 — Cartes cadeaux (aligné sur scripts/gift-cards-migration.sql)        */
+/*  Accès via lib/gift-cards/queries.ts (SQL paramétré, toujours borné au     */
+/*  tenant). Migration additive, appliquée à la main par le développeur.      */
+/* -------------------------------------------------------------------------- */
+
+export const giftCardSettings = pgTable("gift_card_settings", {
+  companyId: integer("companyId")
+    .primaryKey()
+    .references(() => companies.id, { onDelete: "cascade" }),
+  enabled: boolean("enabled").notNull().default(false),
+  fixedAmountsCents: integer("fixedAmountsCents").array().notNull().default(sql`ARRAY[5000, 10000, 15000]`),
+  allowCustom: boolean("allowCustom").notNull().default(true),
+  createdAt: timestamp("createdAt").notNull().defaultNow(),
+  updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+})
+
+export const giftCardPurchases = pgTable(
+  "gift_card_purchases",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull().default("stripe"),
+    externalPaymentId: text("externalPaymentId"),
+    paymentIntentId: text("paymentIntentId"),
+    amountCents: integer("amountCents").notNull(),
+    currency: text("currency").notNull().default("EUR"),
+    buyerName: text("buyerName").notNull(),
+    buyerEmail: text("buyerEmail").notNull(),
+    recipientName: text("recipientName").notNull(),
+    recipientEmail: text("recipientEmail"),
+    message: text("message"),
+    // pending | paid | cancelled | refunded
+    status: text("status").notNull().default("pending"),
+    cardId: integer("cardId"),
+    emails: jsonb("emails"),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+    paidAt: timestamp("paidAt"),
+  },
+  (t) => ({
+    byCompany: index("gift_card_purchases_company_idx").on(t.companyId),
+    amountPositive: check("gift_card_purchases_amount_positive", sql`${t.amountCents} > 0`),
+    statusValid: check(
+      "gift_card_purchases_status_valid",
+      sql`${t.status} in ('pending', 'paid', 'cancelled', 'refunded')`,
+    ),
+  }),
+)
+
+export const giftCards = pgTable(
+  "gift_cards",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    code: text("code").notNull(),
+    initialCents: integer("initialCents").notNull(),
+    // Solde DISPONIBLE (les montants réservés par un paiement en cours sont déduits).
+    balanceCents: integer("balanceCents").notNull(),
+    currency: text("currency").notNull().default("EUR"),
+    // active | disabled
+    status: text("status").notNull().default("active"),
+    // online | manual
+    source: text("source").notNull().default("online"),
+    purchaseId: integer("purchaseId").references(() => giftCardPurchases.id, { onDelete: "set null" }),
+    buyerName: text("buyerName"),
+    buyerEmail: text("buyerEmail"),
+    recipientName: text("recipientName"),
+    recipientEmail: text("recipientEmail"),
+    message: text("message"),
+    disabledReason: text("disabledReason"),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+    expiresAt: timestamp("expiresAt").notNull(),
+    disabledAt: timestamp("disabledAt"),
+  },
+  (t) => ({
+    companyCode: uniqueIndex("gift_cards_company_code_key").on(t.companyId, t.code),
+    byCompany: index("gift_cards_company_idx").on(t.companyId, t.createdAt),
+    balanceBounds: check(
+      "gift_cards_balance_bounds",
+      sql`${t.balanceCents} >= 0 and ${t.balanceCents} <= ${t.initialCents}`,
+    ),
+  }),
+)
+
+export const giftCardRedemptions = pgTable(
+  "gift_card_redemptions",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    cardId: integer("cardId")
+      .notNull()
+      .references(() => giftCards.id, { onDelete: "cascade" }),
+    bookingId: integer("bookingId")
+      .notNull()
+      .references(() => bookings.id, { onDelete: "cascade" }),
+    amountCents: integer("amountCents").notNull(),
+    // held | consumed | released
+    status: text("status").notNull().default("held"),
+    externalPaymentId: text("externalPaymentId"),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    activeKey: uniqueIndex("gift_card_redemptions_active_key")
+      .on(t.cardId, t.bookingId)
+      .where(sql`${t.status} in ('held', 'consumed')`),
+    byCompany: index("gift_card_redemptions_company_idx").on(t.companyId, t.bookingId),
+  }),
+)
