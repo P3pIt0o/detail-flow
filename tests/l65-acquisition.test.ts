@@ -1,0 +1,167 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
+import { readFileSync } from "node:fs"
+import {
+  buildWeeks,
+  countActive,
+  countByPlan,
+  relaunchList,
+  relaunchCopyText,
+  stageOf,
+  planLabel,
+  buildReport,
+  DAY_MS,
+  type TenantFacts,
+} from "@/lib/super-admin/acquisition"
+import { verifyAcquisitionToken, bearerFrom } from "@/lib/super-admin/acquisition-token"
+
+const now = new Date("2026-11-25T12:00:00Z") // mercredi
+const ago = (days: number) => new Date(now.getTime() - days * DAY_MS)
+const T = (o: Partial<TenantFacts> = {}): TenantFacts => ({
+  companyId: 1,
+  name: "Acme",
+  createdAt: ago(1),
+  licensePlan: "FREE",
+  pageConfigured: false,
+  firstBookingAt: null,
+  lastActivityAt: null,
+  ownerEmail: "o@acme.fr",
+  ...o,
+})
+const read = (p: string) => readFileSync(p, "utf8")
+
+describe("L65 C1 — accès réservé au super-admin", () => {
+  it("la page appelle requireSuperAdmin", () => {
+    expect(read("app/super-admin/acquisition/page.tsx")).toContain("requireSuperAdmin()")
+    expect(read("app/super-admin/layout.tsx")).toContain("requireSuperAdmin()")
+  })
+  it("aucun lien vers la page côté tenant", () => {
+    for (const f of ["app/admin/layout.tsx"]) {
+      try {
+        expect(read(f)).not.toContain("super-admin/acquisition")
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e
+      }
+    }
+  })
+})
+
+describe("L65 C2 — calculs", () => {
+  it("étapes et formules", () => {
+    expect(stageOf(T())).toBe("Inscrit")
+    expect(stageOf(T({ pageConfigured: true }))).toBe("Page configurée")
+    expect(stageOf(T({ pageConfigured: true, firstBookingAt: ago(1) }))).toBe("1re réservation")
+    expect(planLabel("FREE")).toBe("Essentiel")
+    expect(planLabel("PRO")).toBe("Indépendant")
+    expect(planLabel("BUSINESS")).toBe("Performance")
+    expect(planLabel("ENTERPRISE")).toBe("Équipe")
+    expect(planLabel("FOUNDER")).toBe("Fondateur")
+    expect(planLabel(null)).toBe("Autre")
+    expect(planLabel("XYZ")).toBe("Autre")
+    expect(countByPlan([T(), T({ licensePlan: null }), T({ licensePlan: "PRO" }), T({ licensePlan: "FREE" })])).toEqual([
+      { label: "Essentiel", count: 2 },
+      { label: "Autre", count: 1 },
+      { label: "Indépendant", count: 1 },
+    ])
+  })
+
+  it("12 semaines, semaine vide, hors fenêtre ignoré", () => {
+    const w = buildWeeks([], now)
+    expect(w).toHaveLength(12)
+    expect(w.every((r) => r.signups === 0 && r.configured === 0 && r.firstBookings === 0)).toBe(true)
+    expect(w[11].start.toISOString().slice(0, 10)).toBe("2026-11-23") // lundi
+    const w2 = buildWeeks(
+      [T({ createdAt: ago(1), pageConfigured: true, firstBookingAt: ago(0) }), T({ createdAt: ago(8) }), T({ createdAt: ago(400) })],
+      now,
+    )
+    expect(w2[11]).toMatchObject({ signups: 1, configured: 1, firstBookings: 1 })
+    expect(w2[10].signups).toBe(1)
+    expect(w2.reduce((s, r) => s + r.signups, 0)).toBe(2)
+  })
+
+  it("actif 30 j : exactement 30 j = actif, 30 j + 1 ms = non", () => {
+    expect(countActive([T({ lastActivityAt: ago(30) })], now)).toBe(1)
+    expect(countActive([T({ lastActivityAt: new Date(ago(30).getTime() - 1) })], now)).toBe(0)
+    expect(countActive([T()], now)).toBe(0)
+  })
+
+  it("à relancer : exactement 3 j non, au-delà oui ; inactif 30 j", () => {
+    expect(relaunchList([T({ createdAt: ago(3) })], now)).toHaveLength(0)
+    const r = relaunchList([T({ createdAt: new Date(ago(3).getTime() - 1) })], now)
+    expect(r).toHaveLength(1)
+    expect(r[0].reason).toBe("sans page configurée")
+    // page configurée, inscrit depuis 40 j, inactif
+    expect(relaunchList([T({ createdAt: ago(40), pageConfigured: true })], now)[0].reason).toBe("sans activité 30 j")
+    // configuré et actif : rien
+    expect(relaunchList([T({ createdAt: ago(40), pageConfigured: true, lastActivityAt: ago(2) })], now)).toHaveLength(0)
+    // tenant sans propriétaire : e-mail null, pas de plantage
+    const noOwner = relaunchList([T({ createdAt: ago(10), ownerEmail: null })], now)
+    expect(noOwner[0].email).toBeNull()
+    expect(relaunchCopyText(noOwner)).toBe("Acme · 2026-11-15 · Inscrit · —")
+  })
+})
+
+describe("L65 C3 — export à jeton", () => {
+  it("comparaison du jeton", () => {
+    expect(verifyAcquisitionToken("abc", "abc")).toBe(true)
+    expect(verifyAcquisitionToken("abd", "abc")).toBe(false)
+    expect(verifyAcquisitionToken("", "")).toBe(false)
+    expect(verifyAcquisitionToken("abc", "")).toBe(false)
+    expect(verifyAcquisitionToken("abc", undefined)).toBe(false)
+    expect(verifyAcquisitionToken(null, "abc")).toBe(false)
+    expect(bearerFrom("Bearer xyz")).toBe("xyz")
+    expect(bearerFrom("Basic xyz")).toBeNull()
+    expect(bearerFrom(null)).toBeNull()
+  })
+
+  describe("route", () => {
+    const load = vi.fn(async () => [T({ ownerEmail: "o@acme.fr" })])
+    beforeEach(() => {
+      vi.resetModules()
+      vi.doMock("@/lib/super-admin/acquisition-queries", () => ({ loadTenantFacts: load }))
+      load.mockClear()
+    })
+    afterEach(() => vi.unstubAllEnvs())
+    const call = async (auth?: string) => {
+      const { GET } = await import("@/app/api/acquisition-export/route")
+      return GET(new Request("http://x/api/acquisition-export", { headers: auth ? { authorization: auth } : {} }))
+    }
+
+    it("401 si variable absente, jeton absent ou faux — sans toucher la base", async () => {
+      vi.stubEnv("ACQUISITION_EXPORT_TOKEN", "")
+      expect((await call("Bearer abc")).status).toBe(401)
+      vi.stubEnv("ACQUISITION_EXPORT_TOKEN", "secret-token")
+      expect((await call()).status).toBe(401)
+      expect((await call("Bearer nope")).status).toBe(401)
+      expect(load).not.toHaveBeenCalled()
+    })
+
+    it("200 avec bon jeton ; aucun champ client final ni jeton dans la réponse", async () => {
+      vi.stubEnv("ACQUISITION_EXPORT_TOKEN", "secret-token")
+      const res = await call("Bearer secret-token")
+      expect(res.status).toBe(200)
+      const body = await res.text()
+      expect(body).not.toMatch(/customer|phone|telephone|secret-token/i)
+      expect(JSON.parse(body).toRelaunch).toBeDefined()
+      expect(buildReport([T()], now).totalTenants).toBe(1)
+    })
+  })
+})
+
+describe("L65 — lecture seule, pas d'écriture, pas de log", () => {
+  const files = [
+    "lib/super-admin/acquisition.ts",
+    "lib/super-admin/acquisition-queries.ts",
+    "lib/super-admin/acquisition-token.ts",
+    "app/api/acquisition-export/route.ts",
+  ]
+  it("aucun insert/update/delete ni console.*", () => {
+    for (const f of files) {
+      const src = read(f)
+      expect(src, f).not.toMatch(/db\s*\.(insert|update|delete)\(|\.(insert|delete)\(|console\./)
+    }
+  })
+  it("requêtes globales uniquement dans le module super-admin", () => {
+    expect(read("lib/super-admin/acquisition-queries.ts")).toContain("LECTURE SEULE")
+    expect(read("lib/super-admin/acquisition-queries.ts")).not.toMatch(/bookings\.customer/)
+  })
+})

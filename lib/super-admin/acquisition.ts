@@ -1,0 +1,154 @@
+/**
+ * L65 — Tableau de bord d'acquisition (calcul PUR, sans base ni effet de bord).
+ * Les requêtes sont dans `acquisition-queries.ts` ; ici on ne fait que des maths
+ * sur des « faits par tenant » déjà agrégés.
+ */
+
+export const DAY_MS = 86_400_000
+export const WEEKS_SHOWN = 12
+export const RELAUNCH_UNCONFIGURED_AFTER_DAYS = 3
+export const ACTIVE_WINDOW_DAYS = 30
+
+export type TenantFacts = {
+  companyId: number
+  name: string
+  createdAt: Date
+  licensePlan: string | null
+  /** ≥ 1 service visible ET ≥ 1 jour d'ouverture. */
+  pageConfigured: boolean
+  firstBookingAt: Date | null
+  /** Dernière activité connue : réservation ou session d'un membre. */
+  lastActivityAt: Date | null
+  ownerEmail: string | null
+}
+
+export type Stage = "Inscrit" | "Page configurée" | "1re réservation"
+
+export function stageOf(t: TenantFacts): Stage {
+  if (t.firstBookingAt) return "1re réservation"
+  if (t.pageConfigured) return "Page configurée"
+  return "Inscrit"
+}
+
+/** Libellés publics (lib/pricing/plans.ts : FREE→Essentiel, PRO→Indépendant, …). */
+const PLAN_LABELS: Record<string, string> = {
+  FREE: "Essentiel",
+  PRO: "Indépendant",
+  BUSINESS: "Performance",
+  ENTERPRISE: "Équipe",
+  FOUNDER: "Fondateur",
+}
+
+export function planLabel(licensePlan: string | null): string {
+  if (!licensePlan) return "Autre"
+  return PLAN_LABELS[licensePlan] ?? "Autre"
+}
+
+/** Lundi 00:00 UTC de la semaine contenant `d`. */
+export function weekStart(d: Date): Date {
+  const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()))
+  const dow = (x.getUTCDay() + 6) % 7 // lundi = 0
+  return new Date(x.getTime() - dow * DAY_MS)
+}
+
+export type WeekRow = {
+  start: Date
+  signups: number
+  configured: number
+  firstBookings: number
+}
+
+/**
+ * 12 semaines, de la plus ancienne à la courante. Inscriptions et pages configurées
+ * sont comptées par semaine d'inscription (cohorte) ; 1res réservations par semaine
+ * de la 1re réservation.
+ */
+export function buildWeeks(tenants: TenantFacts[], now: Date): WeekRow[] {
+  const current = weekStart(now).getTime()
+  const rows: WeekRow[] = []
+  for (let i = WEEKS_SHOWN - 1; i >= 0; i--) {
+    rows.push({ start: new Date(current - i * 7 * DAY_MS), signups: 0, configured: 0, firstBookings: 0 })
+  }
+  const index = (d: Date) => {
+    const w = weekStart(d).getTime()
+    const i = (w - (current - (WEEKS_SHOWN - 1) * 7 * DAY_MS)) / (7 * DAY_MS)
+    return Number.isInteger(i) && i >= 0 && i < WEEKS_SHOWN ? i : -1
+  }
+  for (const t of tenants) {
+    const s = index(t.createdAt)
+    if (s >= 0) {
+      rows[s].signups++
+      if (t.pageConfigured) rows[s].configured++
+    }
+    if (t.firstBookingAt) {
+      const b = index(t.firstBookingAt)
+      if (b >= 0) rows[b].firstBookings++
+    }
+  }
+  return rows
+}
+
+export function isActive(t: TenantFacts, now: Date): boolean {
+  return !!t.lastActivityAt && t.lastActivityAt.getTime() >= now.getTime() - ACTIVE_WINDOW_DAYS * DAY_MS
+}
+
+export function countActive(tenants: TenantFacts[], now: Date): number {
+  return tenants.filter((t) => isActive(t, now)).length
+}
+
+export function countByPlan(tenants: TenantFacts[]): { label: string; count: number }[] {
+  const map = new Map<string, number>()
+  for (const t of tenants) {
+    const l = planLabel(t.licensePlan)
+    map.set(l, (map.get(l) ?? 0) + 1)
+  }
+  return [...map.entries()].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+}
+
+export type RelaunchRow = {
+  companyId: number
+  name: string
+  createdAt: Date
+  stage: Stage
+  email: string | null
+  reason: "sans page configurée" | "sans activité 30 j"
+}
+
+/** Inscrits > 3 j sans page configurée, ou sans activité depuis 30 j. */
+export function relaunchList(tenants: TenantFacts[], now: Date): RelaunchRow[] {
+  const out: RelaunchRow[] = []
+  for (const t of tenants) {
+    const age = now.getTime() - t.createdAt.getTime()
+    let reason: RelaunchRow["reason"] | null = null
+    if (!t.pageConfigured && age > RELAUNCH_UNCONFIGURED_AFTER_DAYS * DAY_MS) reason = "sans page configurée"
+    else if (!isActive(t, now) && age > ACTIVE_WINDOW_DAYS * DAY_MS) reason = "sans activité 30 j"
+    if (reason) {
+      out.push({ companyId: t.companyId, name: t.name, createdAt: t.createdAt, stage: stageOf(t), email: t.ownerEmail, reason })
+    }
+  }
+  return out.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+}
+
+/** Une ligne par tenant : entreprise, date, étape, e-mail. Aucun message commercial. */
+export function relaunchCopyText(rows: RelaunchRow[]): string {
+  return rows
+    .map((r) => [r.name, r.createdAt.toISOString().slice(0, 10), r.stage, r.email ?? "—"].join(" · "))
+    .join("\n")
+}
+
+export function buildReport(tenants: TenantFacts[], now: Date) {
+  return {
+    generatedAt: now.toISOString(),
+    weeks: buildWeeks(tenants, now).map((w) => ({ ...w, start: w.start.toISOString().slice(0, 10) })),
+    active30d: countActive(tenants, now),
+    totalTenants: tenants.length,
+    byPlan: countByPlan(tenants),
+    toRelaunch: relaunchList(tenants, now).map((r) => ({
+      company: r.name,
+      signedUpAt: r.createdAt.toISOString().slice(0, 10),
+      stage: r.stage,
+      reason: r.reason,
+      ownerEmail: r.email,
+    })),
+  }
+}
