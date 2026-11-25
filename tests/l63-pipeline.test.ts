@@ -1,3 +1,4 @@
+import { execFile, spawnSync } from "node:child_process"
 import { createServer, type Server } from "node:http"
 import type { AddressInfo } from "node:net"
 import { readFileSync } from "node:fs"
@@ -13,6 +14,7 @@ const okReview = { verdict: "OK", bloquant: 0, majeur: 0 }
 const green = {
   ci: "success",
   smoke: "ok",
+  smokeIncomplete: false,
   risk: "faible",
   touchesData: false,
   tenantIsolationTests: false,
@@ -40,6 +42,15 @@ describe("C3 — décision de fusion", () => {
     for (const smoke of ["ko", undefined, "non configuré"]) {
       expect(decideMerge({ ...green, smoke }).merge).toBe(false)
     }
+  })
+  it("refuse un smoke « OK PARTIEL » ou sans information d'exhaustivité", () => {
+    expect(decideMerge({ ...green, smokeIncomplete: true }).merge).toBe(false)
+    expect(decideMerge({ ...green, smokeIncomplete: undefined }).merge).toBe(false)
+  })
+  it("refuse un nom de branche de sauvegarde avec « .. »", () => {
+    expect(
+      decideMerge({ ...green, migration: { present: true, neonBackupBranch: "backup/../x" } }).merge,
+    ).toBe(false)
   })
   it("refuse sans entrée valide (fail-closed)", () => {
     expect(decideMerge(undefined).merge).toBe(false)
@@ -140,6 +151,18 @@ describe("smoke", () => {
     mode = "foreign"
     expect((await runSmoke({ baseUrl: base, browser: false })).ok).toBe(false)
   })
+  it("CLI : code de sortie 1 sur 500, et en --strict sur contrôles non configurés", async () => {
+    const run = (args: string[]) =>
+      new Promise<number>((resolve) => {
+        execFile("node", ["scripts/smoke.mjs", ...args], { env: { PATH: process.env.PATH } }, (err) =>
+          resolve(err ? ((err as { code?: number }).code ?? 1) : 0),
+        )
+      })
+    mode = "ko"
+    expect(await run([base])).toBe(1)
+    mode = "ok"
+    expect(await run([base, "--strict"])).toBe(1)
+  })
   it("tenant de démo fourni mais introuvable → échec", async () => {
     mode = "ok"
     const r = await runSmoke({ baseUrl: base, demoSlug: "inexistant", browser: false })
@@ -160,6 +183,16 @@ describe("C4 — plan de retour arrière", () => {
     expect(JSON.stringify(p)).not.toMatch(/--force|-f\b|push/)
     expect(p.notes.join(" ")).toContain("backup-l63")
     expect(p.notification!.message).toBeTruthy()
+  })
+  it("CLI : code 1, revert préparé, aucun --force ; code 0 si smoke OK ; code 2 sans commit", () => {
+    const run = (args: string[]) =>
+      spawnSync("node", ["scripts/rollback-plan.mjs", ...args], { encoding: "utf8", env: { PATH: process.env.PATH } })
+    const bad = run(["--merge-commit", sha])
+    expect(bad.status).toBe(1)
+    expect(bad.stdout).toContain(`git revert ${sha}`)
+    expect(bad.stdout).not.toMatch(/--force/)
+    expect(run(["--merge-commit", sha, "--smoke-ok"]).status).toBe(0)
+    expect(run([]).status).toBe(2)
   })
   it("pas de retour arrière si le smoke est OK", () => {
     expect(buildRollbackPlan({ mergeCommit: sha, smokeOk: true }).needed).toBe(false)

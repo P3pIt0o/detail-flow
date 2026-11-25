@@ -13,7 +13,7 @@ function reviewOk(r) {
 
 /**
  * @param {{
- *  ci?: string, smoke?: string, risk?: string, touchesData?: boolean, tenantIsolationTests?: boolean,
+ *  ci?: string, smoke?: string, smokeIncomplete?: boolean, risk?: string, touchesData?: boolean, tenantIsolationTests?: boolean,
  *  touchesHooks?: boolean, migration?: {present?: unknown, neonBackupBranch?: string},
  *  reviews?: Record<string, {verdict?: string, bloquant?: number, majeur?: number}|undefined>
  * }} [input]
@@ -26,12 +26,14 @@ export function decideMerge(input) {
 
   if (ci !== "success") reasons.push("CI GitHub non verte")
   if (smoke !== "ok") reasons.push("smoke Preview non OK")
+  // Un smoke « OK PARTIEL » (contrôles non configurés) n'est pas une preuve : l'info doit être explicite.
+  if (input.smokeIncomplete !== false) reasons.push("smoke incomplet ou information absente (lancer le smoke en --strict)")
   if (touchesHooks !== false) reasons.push("le lot touche .claude/hooks/** (ou l'info manque) : jamais de fusion automatique")
   if (!["faible", "moyen", "critique"].includes(risk)) reasons.push("niveau de risque inconnu")
   // Fail-closed : l'info « migration » doit être explicite (present === false), sinon branche de sauvegarde valide.
   if (migration?.present !== false) {
     const b = migration?.neonBackupBranch
-    if (migration?.present !== true || typeof b !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._\/-]{2,99}$/.test(b)) {
+    if (migration?.present !== true || typeof b !== "string" || !/^(?!.*\.\.)[A-Za-z0-9][A-Za-z0-9._\/-]{2,99}$/.test(b)) {
       reasons.push("migration absente/inconnue, ou sans branche de sauvegarde Neon journalisée valide")
     }
   }

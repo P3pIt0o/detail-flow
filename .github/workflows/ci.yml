@@ -46,9 +46,13 @@ jobs:
 
       - name: Build
         run: pnpm build
+        env:
+          # Valeur factice, NON secrète : le build ne doit jamais joindre de base (aucune adresse réelle en PR).
+          DATABASE_URL: postgres://127.0.0.1:5432/build
 
   checks:
     name: Typecheck et tests
+    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
