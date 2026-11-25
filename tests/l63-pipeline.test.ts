@@ -78,12 +78,19 @@ describe("C2b — lot critique", () => {
       decideMerge({ ...green, migration: { present: true, neonBackupBranch: "backup-l63" } }).merge,
     ).toBe(true)
   })
+  it("refuse si l'information « migration » est absente ou mal formée (fail-closed)", () => {
+    const { migration: _m, ...sansMigration } = green
+    expect(decideMerge(sansMigration).merge).toBe(false)
+    expect(decideMerge({ ...green, migration: {} }).merge).toBe(false)
+    expect(decideMerge({ ...green, migration: { present: "non" } }).merge).toBe(false)
+    expect(decideMerge({ ...green, migration: { present: true, neonBackupBranch: "x y; rm" } }).merge).toBe(false)
+  })
 })
 
 describe("smoke", () => {
   let server: Server
   let base = ""
-  let mode: "ok" | "ko" | "foreign" = "ok"
+  let mode: "ok" | "ko" | "foreign" | "empty" = "ok"
   beforeAll(async () => {
     server = createServer((req, res) => {
       const host = req.headers.host
@@ -92,6 +99,7 @@ describe("smoke", () => {
         return res.end("boom")
       }
       if (req.url === "/sitemap.xml") {
+        if (mode === "empty") return res.end("<urlset></urlset>")
         const loc = mode === "foreign" ? "https://autre-domaine.example/x" : `http://${host}/a`
         res.setHeader("content-type", "application/xml")
         return res.end(`<urlset><url><loc>${loc}</loc></url></urlset>`)
@@ -111,6 +119,18 @@ describe("smoke", () => {
     const demo = r.checks.filter((c: { name: string }) => /démo/i.test(c.name))
     expect(demo.length).toBeGreaterThan(0)
     expect(demo.every((c: { status: string }) => c.status === "non configuré")).toBe(true)
+  })
+  it("mode strict : un contrôle « non configuré » fait échouer ; sinon OK partiel signalé", async () => {
+    mode = "ok"
+    const lax = await runSmoke({ baseUrl: base, browser: false })
+    expect(lax.ok).toBe(true)
+    expect(lax.incomplete).toBe(true)
+    const strict = await runSmoke({ baseUrl: base, browser: false, strict: true })
+    expect(strict.ok).toBe(false)
+  })
+  it("KO : sitemap vide → échec", async () => {
+    mode = "empty"
+    expect((await runSmoke({ baseUrl: base, browser: false })).ok).toBe(false)
   })
   it("KO : 500 → échec", async () => {
     mode = "ko"
@@ -181,6 +201,20 @@ describe("notify", () => {
     })
     expect(r.sent).toBe(false)
     expect(JSON.stringify(r)).not.toContain("secret-topic-xyz")
+  })
+  it("n'écarte pas « j'ai » ni une branche contenant « ia » en minuscules", async () => {
+    let called = 0
+    const r = await sendNotification({
+      title: "Retour arrière",
+      message: "J'ai préparé le plan ; branche backup-ia-l63",
+      env: { NTFY_TOPIC: "t" },
+      fetchImpl: async () => {
+        called++
+        return new Response("")
+      },
+    })
+    expect(r.sent).toBe(true)
+    expect(called).toBe(1)
   })
   it("refuse un texte mentionnant Claude ou l'IA", async () => {
     let called = 0

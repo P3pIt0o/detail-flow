@@ -4,7 +4,9 @@
 // Aucune mention de l'outil ou d'une IA dans les messages (on signe « L'équipe DetailFlow » si besoin).
 import { pathToFileURL } from "node:url"
 
-const FORBIDDEN = /claude|anthropic|\bIA\b|\bAI\b/i
+// « IA »/« AI » en majuscules seulement (« j'ai », « ia » dans un nom de branche restent permis).
+const FORBIDDEN = /claude|anthropic/i
+const FORBIDDEN_CASE = /\bIA\b|\bAI\b/
 const NTFY_URL = "https://ntfy.sh"
 
 /**
@@ -15,7 +17,8 @@ export async function sendNotification({ title, message, link, env = process.env
   if (!topic) return { sent: false, reason: "NTFY_TOPIC absent : aucune notification envoyée" }
   const t = String(title ?? "").slice(0, 120)
   const m = String(message ?? "").slice(0, 500)
-  if (FORBIDDEN.test(`${t} ${m} ${link ?? ""}`)) return { sent: false, reason: "texte refusé" }
+  const all = `${t} ${m} ${link ?? ""}`
+  if (FORBIDDEN.test(all) || FORBIDDEN_CASE.test(all)) return { sent: false, reason: "texte refusé" }
   if (link && !/^https:\/\/\S+$/.test(link)) return { sent: false, reason: "lien invalide" }
   // Topic dans le corps JSON (pas dans l'URL) : il n'apparaît dans aucun journal d'adresse.
   const body = { topic, title: t, message: m, ...(link ? { click: link } : {}) }

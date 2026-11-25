@@ -28,8 +28,12 @@ export function decideMerge(input) {
   if (smoke !== "ok") reasons.push("smoke Preview non OK")
   if (touchesHooks !== false) reasons.push("le lot touche .claude/hooks/** (ou l'info manque) : jamais de fusion automatique")
   if (!["faible", "moyen", "critique"].includes(risk)) reasons.push("niveau de risque inconnu")
-  if (migration?.present && !migration.neonBackupBranch) {
-    reasons.push("migration sans branche de sauvegarde Neon journalisée")
+  // Fail-closed : l'info « migration » doit être explicite (present === false), sinon branche de sauvegarde valide.
+  if (migration?.present !== false) {
+    const b = migration?.neonBackupBranch
+    if (migration?.present !== true || typeof b !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._\/-]{2,99}$/.test(b)) {
+      reasons.push("migration absente/inconnue, ou sans branche de sauvegarde Neon journalisée valide")
+    }
   }
   if (risk === "critique") {
     for (const k of REVIEWERS) {

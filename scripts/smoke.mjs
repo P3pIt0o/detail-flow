@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // L63 — Smoke test en LECTURE SEULE de pages publiques (GET uniquement ; aucun compte, aucun mot de passe).
-// Usage : node scripts/smoke.mjs <url> [--demo-slug <slug>]   (ou SMOKE_DEMO_SLUG)
+// Usage : node scripts/smoke.mjs <url> [--demo-slug <slug>] [--strict]   (ou SMOKE_DEMO_SLUG)
+// --strict (à utiliser dans le pipeline de fusion) : un contrôle « non configuré » fait échouer le smoke.
+// Un seul domaine par appel : l'orchestrateur l'appelle une fois par domaine (site principal, sites clients).
 // Contrôles : pages en 200 · sitemap limité au domaine testé · pas d'erreur JS bloquante si Playwright est présent.
 // Le tenant de démo et le compte admin de démo ne sont PAS inventés : sans paramètre → « non configuré » (jamais « ok »).
 import { pathToFileURL } from "node:url"
@@ -9,6 +11,10 @@ const PAGES = ["/", "/robots.txt"]
 
 async function get(fetchImpl, url) {
   const res = await fetchImpl(url, { method: "GET", redirect: "follow", signal: AbortSignal.timeout(15000) })
+  // Une redirection vers une autre origine ne prouve rien sur le domaine testé.
+  if (res.url && new URL(res.url).origin !== new URL(url).origin) {
+    return { status: 0, text: "", foreign: true }
+  }
   return { status: res.status, text: await res.text() }
 }
 
@@ -40,7 +46,7 @@ async function checkBrowser(baseUrl) {
  * @param {{baseUrl: string, demoSlug?: string, fetchImpl?: typeof fetch, browser?: boolean}} o
  * @returns {Promise<{ok: boolean, checks: {name: string, status: "ok"|"ko"|"non configuré", detail?: string}[]}>}
  */
-export async function runSmoke({ baseUrl, demoSlug, fetchImpl = fetch, browser = true }) {
+export async function runSmoke({ baseUrl, demoSlug, fetchImpl = fetch, browser = true, strict = false }) {
   const base = new URL(baseUrl)
   const origin = base.origin
   const checks = []
@@ -70,6 +76,7 @@ export async function runSmoke({ baseUrl, demoSlug, fetchImpl = fetch, browser =
         return true
       }
     })
+    if (!locs.length) return { status: "ko", detail: "sitemap vide" }
     return foreign.length
       ? { status: "ko", detail: `${foreign.length} adresse(s) hors domaine` }
       : { status: "ok", detail: `${locs.length} adresse(s)` }
@@ -91,7 +98,10 @@ export async function runSmoke({ baseUrl, demoSlug, fetchImpl = fetch, browser =
 
   if (browser) checks.push(await checkBrowser(origin))
 
-  return { ok: checks.every((c) => c.status !== "ko"), checks }
+  const notConfigured = checks.filter((c) => c.status === "non configuré").length
+  const noKo = checks.every((c) => c.status !== "ko")
+  // Mode strict (pipeline de fusion) : un contrôle « non configuré » n'est pas une preuve → échec.
+  return { ok: noKo && !(strict && notConfigured > 0), incomplete: notConfigured > 0, notConfigured, checks }
 }
 
 function arg(name) {
@@ -105,8 +115,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.error("Usage : node scripts/smoke.mjs <url> [--demo-slug <slug>]")
     process.exit(2)
   }
-  const r = await runSmoke({ baseUrl: url, demoSlug: arg("demo-slug") ?? process.env.SMOKE_DEMO_SLUG })
+  const strict = process.argv.includes("--strict")
+  const r = await runSmoke({ baseUrl: url, demoSlug: arg("demo-slug") ?? process.env.SMOKE_DEMO_SLUG, strict })
   for (const c of r.checks) console.log(`${c.status.toUpperCase().padEnd(14)} ${c.name}${c.detail ? ` — ${c.detail}` : ""}`)
-  console.log(r.ok ? "SMOKE : OK" : "SMOKE : ÉCHEC")
+  console.log(
+    !r.ok
+      ? `SMOKE : ÉCHEC${strict && r.incomplete ? ` (${r.notConfigured} contrôle(s) non configuré(s), mode strict)` : ""}`
+      : r.incomplete
+        ? `SMOKE : OK PARTIEL (${r.notConfigured} contrôle(s) non configuré(s))`
+        : "SMOKE : OK",
+  )
   process.exit(r.ok ? 0 : 1)
 }
