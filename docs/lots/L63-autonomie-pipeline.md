@@ -89,3 +89,11 @@ Ne pas redemander ces décisions. Appliquer chaque « Reco ». Ce qui touche .cl
 Une fois la branche créée, je relance l'audit et j'écris le plan jusqu'à `plan-ready`. Il faudra trancher le découpage de la décision 2 avant que je liste les fichiers.
 
 Pour chaque lot qui te va : node .claude/hooks/dfguard.mjs approve <LOT>
+
+## Décision de Clément (25/11/2026)
+applique la correction demandée par la relecture métier, puis relance la relecture.
+Ne pas redemander cette décision.
+
+## Décision de Clément (25/11/2026)
+applique la correction demandée par la relecture métier, puis relance la relecture
+Ne pas redemander cette décision.
