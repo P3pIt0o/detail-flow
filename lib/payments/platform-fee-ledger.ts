@@ -109,7 +109,10 @@ function toReservation(row: ReservationRow, created: boolean): PlatformFeeReserv
 export async function reservePlatformFee(
   input: {
     companyId: number
-    bookingId: number
+    /** Réservation concernée. Absent (L74) pour l'achat d'une carte cadeau : alors `attemptKey` est obligatoire. */
+    bookingId?: number | null
+    /** Clé de tentative explicite (achat de carte cadeau) ; remplace celle des réservations. */
+    attemptKey?: string
     type: string
     grossAmountCents: number
     /** Commission globale historique (platform_settings), lue côté serveur. */
@@ -118,17 +121,24 @@ export async function reservePlatformFee(
   },
   deps?: LedgerDeps,
 ): Promise<PlatformFeeReservation> {
-  if (!isPositiveInt(input.companyId) || !isPositiveInt(input.bookingId) || !isPositiveInt(input.grossAmountCents)) {
+  const hasBooking = isPositiveInt(input.bookingId)
+  if (
+    !isPositiveInt(input.companyId) ||
+    !isPositiveInt(input.grossAmountCents) ||
+    (!hasBooking && !input.attemptKey)
+  ) {
     throw new PlatformFeeLedgerError("INVALID_INPUT")
   }
   const now = input.now ?? new Date()
-  const attemptKey = buildCheckoutAttemptKey({
-    companyId: input.companyId,
-    bookingId: input.bookingId,
-    type: input.type,
-    grossAmountCents: input.grossAmountCents,
-    now,
-  })
+  const attemptKey =
+    input.attemptKey ??
+    buildCheckoutAttemptKey({
+      companyId: input.companyId,
+      bookingId: input.bookingId as number,
+      type: input.type,
+      grossAmountCents: input.grossAmountCents,
+      now,
+    })
 
   const attempt = () =>
     withTransaction(deps, async (client) => {
@@ -201,7 +211,7 @@ export async function reservePlatformFee(
          RETURNING "id", "monthKey", "feeBps", "reservedCents", "monthlyCapCents", "feeSource", "status", "externalPaymentId"`,
         [
           input.companyId,
-          input.bookingId,
+          hasBooking ? input.bookingId : null,
           monthKey,
           attemptKey,
           input.grossAmountCents,
