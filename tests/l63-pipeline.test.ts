@@ -154,7 +154,8 @@ describe("smoke", () => {
   it("CLI : code de sortie 1 sur 500, et en --strict sur contrôles non configurés", async () => {
     const run = (args: string[]) =>
       new Promise<number>((resolve) => {
-        execFile("node", ["scripts/smoke.mjs", ...args], { env: { PATH: process.env.PATH } }, (err) =>
+        const env = { PATH: process.env.PATH } as unknown as NodeJS.ProcessEnv
+        execFile("node", ["scripts/smoke.mjs", ...args], { env }, (err: Error | null) =>
           resolve(err ? ((err as { code?: number }).code ?? 1) : 0),
         )
       })
@@ -186,7 +187,7 @@ describe("C4 — plan de retour arrière", () => {
   })
   it("CLI : code 1, revert préparé, aucun --force ; code 0 si smoke OK ; code 2 sans commit", () => {
     const run = (args: string[]) =>
-      spawnSync("node", ["scripts/rollback-plan.mjs", ...args], { encoding: "utf8", env: { PATH: process.env.PATH } })
+      spawnSync("node", ["scripts/rollback-plan.mjs", ...args], { encoding: "utf8", env: { PATH: process.env.PATH } as unknown as NodeJS.ProcessEnv })
     const bad = run(["--merge-commit", sha])
     expect(bad.status).toBe(1)
     expect(bad.stdout).toContain(`git revert ${sha}`)
