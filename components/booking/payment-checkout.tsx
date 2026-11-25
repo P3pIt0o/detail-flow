@@ -4,12 +4,15 @@ import { useCallback, useEffect, useState } from "react"
 import { EmbeddedCheckout, EmbeddedCheckoutProvider } from "@stripe/react-stripe-js"
 import { loadStripe, type Stripe } from "@stripe/stripe-js"
 import { Loader2, ShieldCheck } from "lucide-react"
-import { startBookingCheckout } from "@/app/(site)/reservation/paiement/checkout-actions"
+import { giftCardsEnabledForCheckout, startBookingCheckout } from "@/app/(site)/reservation/paiement/checkout-actions"
+import { GiftCardField } from "@/components/booking/gift-card-field"
 
 /**
  * Checkout embarqué Stripe pour régler une réservation. En mode Connect,
  * Stripe.js doit être chargé pour le compte connecté du professionnel.
  * Aucune donnée bancaire ne transite par DetailFlow : Stripe gère la saisie.
+ * L74 : si le pro a activé les cartes cadeaux, le champ « Carte cadeau » est
+ * proposé AVANT l'ouverture de Stripe (sinon comportement inchangé).
  */
 export function PaymentCheckout({
   bookingId,
@@ -20,15 +23,38 @@ export function PaymentCheckout({
   chosenType?: "deposit" | "full_payment"
 }) {
   const [stripePromise, setStripePromise] = useState<Promise<Stripe | null> | null>(null)
-  const [status, setStatus] = useState<"loading" | "ready" | "paid" | "error">("loading")
+  const [status, setStatus] = useState<"loading" | "gift" | "ready" | "paid" | "giftPaid" | "error">("loading")
   const [error, setError] = useState<string | null>(null)
   const [clientSecret, setClientSecret] = useState<string | null>(null)
+  // "checking" → "asking" (champ carte) → "done" (paiement démarré).
+  const [giftGate, setGiftGate] = useState<"checking" | "asking" | "done">("checking")
+  const [giftCode, setGiftCode] = useState<string | undefined>(undefined)
 
   useEffect(() => {
     let cancelled = false
+    ;(async () => {
+      let enabled = false
+      try {
+        enabled = await giftCardsEnabledForCheckout()
+      } catch {
+        enabled = false
+      }
+      if (cancelled) return
+      setGiftGate(enabled ? "asking" : "done")
+      if (enabled) setStatus("gift")
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  useEffect(() => {
+    if (giftGate !== "done") return
+    let cancelled = false
+    setStatus("loading")
     const pk = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
     ;(async () => {
-      const res = await startBookingCheckout(bookingId, chosenType)
+      const res = await startBookingCheckout(bookingId, chosenType, giftCode)
       if (cancelled) return
       if (!res.ok) {
         setError(res.error)
@@ -37,6 +63,10 @@ export function PaymentCheckout({
       }
       if ("alreadyPaid" in res) {
         setStatus("paid")
+        return
+      }
+      if ("giftCovered" in res) {
+        setStatus("giftPaid")
         return
       }
       if (!pk) {
@@ -52,9 +82,22 @@ export function PaymentCheckout({
     return () => {
       cancelled = true
     }
-  }, [bookingId, chosenType])
+  }, [bookingId, chosenType, giftGate, giftCode])
 
   const fetchClientSecret = useCallback(async () => clientSecret ?? "", [clientSecret])
+
+  if (status === "gift") {
+    return (
+      <GiftCardField
+        bookingId={bookingId}
+        chosenType={chosenType}
+        onContinue={(code) => {
+          setGiftCode(code)
+          setGiftGate("done")
+        }}
+      />
+    )
+  }
 
   if (status === "loading") {
     return (
@@ -70,6 +113,17 @@ export function PaymentCheckout({
       <div className="rounded-xl border border-primary/40 bg-primary/10 p-6 text-center">
         <p className="font-semibold text-foreground">Paiement déjà réglé</p>
         <p className="mt-1 text-sm text-muted-foreground">Cette réservation a déjà été payée. Merci !</p>
+      </div>
+    )
+  }
+
+  if (status === "giftPaid") {
+    return (
+      <div className="rounded-xl border border-primary/40 bg-primary/10 p-6 text-center">
+        <p className="font-semibold text-foreground">Réservation confirmée</p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Votre carte cadeau a réglé la totalité. Un e-mail de confirmation vous a été envoyé. Merci !
+        </p>
       </div>
     )
   }

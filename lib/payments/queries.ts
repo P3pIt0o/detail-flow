@@ -16,6 +16,14 @@ import { buildCheckoutIdempotencyKey } from "./platform-fee-ledger-logic"
 import { normalizePaymentMode, resolveCheckoutType, type PaymentMode } from "./mode"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { safeSyncLeadFromBooking } from "@/lib/leads/server"
+import {
+  attachRedemptionSession,
+  bookingSettledByGiftCard,
+  confirmBookingWithGiftCard,
+  holdGiftCard,
+  releaseHeldRedemptionsForBooking,
+  releaseRedemption,
+} from "@/lib/gift-cards/queries"
 
 /* -------------------------------------------------------------------------- */
 /*  Configuration paiement d'un tenant                                        */
@@ -169,6 +177,8 @@ export async function getBookingPaymentReturnInfo(
 export type CreateCheckoutResult =
   | { ok: true; clientSecret: string; amountCents: number; type: PaymentType }
   | { ok: true; alreadyPaid: true }
+  /** L74 — la carte cadeau couvre 100 % : réservation confirmée sans Stripe. */
+  | { ok: true; giftCovered: true }
   | { ok: false; error: string }
 
 /**
@@ -182,6 +192,8 @@ export async function createBookingCheckout(input: {
   returnUrl: string
   /** Choix client (mode "choice" uniquement) — revalidé côté serveur. */
   chosenType?: PaymentType | null
+  /** L74 — code de carte cadeau saisi (relu et validé côté serveur, borné au tenant). */
+  giftCardCode?: string | null
 }): Promise<CreateCheckoutResult> {
   const { bookingId, companyId, returnUrl, chosenType } = input
 
@@ -207,6 +219,7 @@ export async function createBookingCheckout(input: {
   const currency = booking.currency || "EUR"
 
   if (await bookingHasPaidPayment(bookingId, companyId)) return { ok: true, alreadyPaid: true }
+  if (await bookingSettledByGiftCard(companyId, bookingId)) return { ok: true, alreadyPaid: true }
 
   // Le TYPE encaissé fait autorité côté serveur (mode tenant) ; en mode "choice"
   // seul, le choix client est pris en compte après revalidation (jamais de
@@ -222,6 +235,31 @@ export async function createBookingCheckout(input: {
 
   const provider = getPaymentProvider("stripe")
   if (!provider) return { ok: false, error: "Fournisseur de paiement indisponible." }
+
+  // L74 — carte cadeau : le solde est RÉSERVÉ (hold) avant Stripe ; Stripe ne
+  // facture que le reste. Sans code, d'éventuels holds précédents sont rendus.
+  let giftRedemptionId: number | null = null
+  let stripeAmountCents = amountCents
+  if (input.giftCardCode) {
+    const hold = await holdGiftCard({ companyId, bookingId, rawCode: input.giftCardCode, amountDueCents: amountCents })
+    if (!hold.ok) return { ok: false, error: hold.error }
+    giftRedemptionId = hold.redemptionId
+    stripeAmountCents = hold.stripeCents
+    if (hold.fullyCovered) {
+      const confirmed = await confirmBookingWithGiftCard({ companyId, bookingId, redemptionId: hold.redemptionId })
+      if (!confirmed) return { ok: false, error: "Impossible d'appliquer la carte cadeau. Veuillez réessayer." }
+      return { ok: true, giftCovered: true }
+    }
+  } else {
+    await releaseHeldRedemptionsForBooking(companyId, bookingId)
+  }
+  const releaseGiftHold = async () => {
+    if (giftRedemptionId != null) {
+      await releaseRedemption(companyId, giftRedemptionId).catch((e) =>
+        console.log("[v0] createBookingCheckout: libération carte cadeau échouée:", (e as Error).message),
+      )
+    }
+  }
 
   // Nettoie les tentatives non payées précédentes (aucun argent déplacé) pour
   // n'avoir qu'une seule ligne "pending" par réservation. Les réservations de
@@ -239,10 +277,11 @@ export async function createBookingCheckout(input: {
       companyId,
       bookingId,
       type,
-      grossAmountCents: amountCents,
+      grossAmountCents: stripeAmountCents,
       fallbackFeeBps: await getDefaultPlatformFeeBps(),
     })
   } catch (e) {
+    await releaseGiftHold()
     console.log("[v0] createBookingCheckout: réservation commission impossible:", (e as Error).message)
     return { ok: false, error: "Les paiements en ligne sont momentanément indisponibles." }
   }
@@ -251,7 +290,7 @@ export async function createBookingCheckout(input: {
   try {
     created = await provider.createPayment({
       connectedAccountId: cfg.stripeAccountId,
-      amountCents,
+      amountCents: stripeAmountCents,
       currency,
       // Montant EXACT réservé : jamais recalculé après la réservation.
       applicationFeeCents: reservation.feeCents,
@@ -265,6 +304,7 @@ export async function createBookingCheckout(input: {
       idempotencyKey: buildCheckoutIdempotencyKey(reservation.reservationId),
     })
   } catch (e) {
+    await releaseGiftHold()
     // Seul le créateur de la réservation la libère (un double clic qui l'a
     // réutilisée ne libère jamais la réservation d'une autre requête).
     if (reservation.created) {
@@ -285,8 +325,12 @@ export async function createBookingCheckout(input: {
   } catch (e) {
     // Réservation libérée entre-temps : la session n'est PAS transmise au client
     // (elle ne peut donc pas être payée et expirera).
+    await releaseGiftHold()
     console.log("[v0] createBookingCheckout: rattachement session refusé:", (e as Error).message)
     return { ok: false, error: "Impossible de préparer le paiement. Veuillez réessayer." }
+  }
+  if (giftRedemptionId != null) {
+    await attachRedemptionSession(companyId, giftRedemptionId, created.externalId)
   }
 
   await db
@@ -299,13 +343,13 @@ export async function createBookingCheckout(input: {
       type,
       status: "pending",
       currency,
-      grossAmountCents: amountCents,
+      grossAmountCents: stripeAmountCents,
       platformFeeBps: reservation.feeBps,
       platformFeeAmountCents: reservation.feeCents,
     })
     .onConflictDoNothing({ target: [payments.provider, payments.externalPaymentId] })
 
-  return { ok: true, clientSecret: created.clientSecret, amountCents, type }
+  return { ok: true, clientSecret: created.clientSecret, amountCents: stripeAmountCents, type }
 }
 
 /* -------------------------------------------------------------------------- */

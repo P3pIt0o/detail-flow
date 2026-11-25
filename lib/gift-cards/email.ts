@@ -1,0 +1,144 @@
+import "server-only"
+import { eq, sql } from "drizzle-orm"
+import { db } from "@/lib/db"
+import { companies } from "@/lib/db/schema"
+import { sendEmail } from "@/lib/email/send"
+import { tenantPublicPathUrl } from "@/lib/tenant-shared"
+import { formatDateLong, formatPrice } from "@/lib/format"
+import { claimGiftEmail, getCardById, markGiftEmail, type GiftEmailRecipient } from "./queries"
+import { isValidEmail } from "./logic"
+
+/**
+ * L74 — E-mails de carte cadeau (bénéficiaire + acheteur). Signés par le pro
+ * (nom d'expéditeur = entreprise). Idempotence durable : gift_card_purchases.emails.
+ */
+
+const INK = "#0f172a"
+const MUTED = "#64748b"
+const BORDER = "#e2e8f0"
+const BG = "#f1f5f9"
+
+function esc(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
+}
+
+const HEX = /^#[0-9a-fA-F]{6}$/
+
+type CardMail = {
+  businessName: string
+  accent: string
+  code: string
+  amountCents: number
+  expiresAt: Date
+  recipientName: string
+  buyerName: string
+  message: string | null
+  cardUrl: string
+}
+
+function giftLayout(m: CardMail, heading: string, intro: string): string {
+  return `<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:0;background:${BG};font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:${INK};">
+  <div style="max-width:560px;margin:0 auto;padding:24px 16px;">
+    <div style="background:#ffffff;border:1px solid ${BORDER};border-radius:14px;overflow:hidden;">
+      <div style="background:${m.accent};padding:20px 28px;"><div style="color:#fff;font-size:18px;font-weight:700;">${esc(m.businessName)}</div></div>
+      <div style="padding:28px;">
+        <h1 style="margin:0 0 12px;font-size:20px;color:${INK};">${esc(heading)}</h1>
+        <p style="font-size:14px;line-height:1.6;color:${MUTED};margin:0 0 16px;">${intro}</p>
+        ${m.message ? `<blockquote style="margin:0 0 16px;padding:12px 16px;border-left:3px solid ${m.accent};background:${BG};font-size:14px;color:${INK};">${esc(m.message)}</blockquote>` : ""}
+        <div style="border:2px dashed ${m.accent};border-radius:12px;padding:18px;text-align:center;margin:8px 0 16px;">
+          <div style="font-size:13px;color:${MUTED};">Carte cadeau</div>
+          <div style="font-size:28px;font-weight:800;color:${INK};margin:4px 0;">${formatPrice(m.amountCents)}</div>
+          <div style="font-size:20px;font-weight:700;letter-spacing:0.08em;color:${m.accent};">${esc(m.code)}</div>
+          <div style="font-size:12px;color:${MUTED};margin-top:8px;">Valable jusqu'au ${esc(formatDateLong(m.expiresAt))}</div>
+        </div>
+        <p style="font-size:13px;line-height:1.6;color:${MUTED};margin:0 0 16px;">
+          Pour l'utiliser, saisissez le code dans le champ « Carte cadeau » lors du paiement de votre réservation chez ${esc(m.businessName)}.
+          Le solde non utilisé est conservé.
+        </p>
+        <p style="margin:0;"><a href="${esc(m.cardUrl)}" style="display:inline-block;background:${m.accent};color:#fff;text-decoration:none;padding:10px 18px;border-radius:8px;font-size:14px;font-weight:600;">Voir / imprimer la carte</a></p>
+      </div>
+    </div>
+    <div style="text-align:center;padding:18px 8px;color:${MUTED};font-size:12px;">L'équipe ${esc(m.businessName)}</div>
+  </div>
+</body></html>`
+}
+
+export function giftCardRecipientEmail(m: CardMail) {
+  return {
+    subject: `${m.buyerName} vous offre une carte cadeau ${m.businessName}`,
+    html: giftLayout(
+      m,
+      "Vous avez reçu une carte cadeau",
+      `Bonjour ${esc(m.recipientName)}, <strong>${esc(m.buyerName)}</strong> vous offre une carte cadeau de ${formatPrice(m.amountCents)} chez ${esc(m.businessName)}.`,
+    ),
+  }
+}
+
+export function giftCardBuyerEmail(m: CardMail, printedByBuyer: boolean) {
+  return {
+    subject: `Votre carte cadeau ${m.businessName} est prête`,
+    html: giftLayout(
+      m,
+      "Merci pour votre achat",
+      `Bonjour ${esc(m.buyerName)}, votre paiement est confirmé. ${
+        printedByBuyer
+          ? `Vous pouvez imprimer la carte pour ${esc(m.recipientName)} depuis le lien ci-dessous.`
+          : `La carte a été envoyée à ${esc(m.recipientName)}.`
+      }`,
+    ),
+  }
+}
+
+async function loadMailData(companyId: number, purchaseId: number) {
+  const res = await db.execute(sql`
+    SELECT p."cardId", p."buyerName", p."buyerEmail", p."recipientName", p."recipientEmail", p.message
+    FROM gift_card_purchases p WHERE p.id = ${purchaseId} AND p."companyId" = ${companyId} AND p.status = 'paid'
+  `)
+  const p = res.rows[0] as Record<string, unknown> | undefined
+  if (!p || p.cardId == null) return null
+  const card = await getCardById(companyId, Number(p.cardId))
+  if (!card) return null
+  const [co] = await db.select({ name: companies.name, slug: companies.slug }).from(companies).where(eq(companies.id, companyId)).limit(1)
+  if (!co) return null
+  const acc = await db.execute(sql`SELECT "accentPrimary" FROM public_page_config WHERE "companyId" = ${companyId} LIMIT 1`).catch(() => null)
+  const accentRaw = (acc?.rows[0] as { accentPrimary?: string | null } | undefined)?.accentPrimary ?? null
+  const mail: CardMail = {
+    businessName: co.name,
+    accent: accentRaw && HEX.test(accentRaw) ? accentRaw : "#2563eb",
+    code: card.code,
+    amountCents: card.initialCents,
+    expiresAt: card.expiresAt,
+    recipientName: String(p.recipientName),
+    buyerName: String(p.buyerName),
+    message: (p.message as string | null) ?? null,
+    cardUrl: tenantPublicPathUrl(`/cartes-cadeaux/carte/${card.code}`, co.slug),
+  }
+  return { mail, buyerEmail: String(p.buyerEmail), recipientEmail: (p.recipientEmail as string | null) ?? null }
+}
+
+/** Envoie bénéficiaire + acheteur, une seule fois chacun. Ne lève jamais. */
+export async function sendGiftCardEmails(companyId: number, purchaseId: number): Promise<void> {
+  try {
+    const data = await loadMailData(companyId, purchaseId)
+    if (!data) return
+    const targets: { who: GiftEmailRecipient; to: string | null; mail: { subject: string; html: string } }[] = [
+      { who: "recipient", to: data.recipientEmail, mail: giftCardRecipientEmail(data.mail) },
+      { who: "buyer", to: data.buyerEmail, mail: giftCardBuyerEmail(data.mail, !data.recipientEmail) },
+    ]
+    for (const t of targets) {
+      // Pas d'e-mail bénéficiaire (« je l'imprime moi-même ») : rien à envoyer.
+      if (t.who === "recipient" && !t.to) continue
+      if (!(await claimGiftEmail(companyId, purchaseId, t.who))) continue
+      if (!isValidEmail(t.to)) {
+        await markGiftEmail(companyId, purchaseId, t.who, "invalid")
+        continue
+      }
+      const r = await sendEmail({ to: t.to, subject: t.mail.subject, html: t.mail.html, fromName: data.mail.businessName })
+      await markGiftEmail(companyId, purchaseId, t.who, r.ok ? "sent" : "failed")
+    }
+  } catch (e) {
+    console.log("[v0] gift-cards: envoi e-mails échoué:", e instanceof Error ? e.message : e)
+  }
+}

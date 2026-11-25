@@ -1,0 +1,232 @@
+import { describe, it, expect } from "vitest"
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
+import { randomBytes } from "node:crypto"
+import {
+  GIFT_CARD_GENERIC_ERROR,
+  GIFT_CODE_ALPHABET,
+  GIFT_CUSTOM_MAX_CENTS,
+  GIFT_CUSTOM_MIN_CENTS,
+  computeCoverage,
+  computeExpiry,
+  generateGiftCode,
+  isExpired,
+  isUsableCard,
+  normalizeGiftCode,
+  sanitizeGiftCardSettings,
+  validatePurchaseAmount,
+} from "@/lib/gift-cards/logic"
+import { buildGiftCheckoutIdempotencyKey, buildGiftPurchaseAttemptKey } from "@/lib/payments/platform-fee-ledger-logic"
+
+const read = (f: string) => readFileSync(resolve(process.cwd(), f), "utf8")
+const settings = { enabled: true, fixedAmountsCents: [5000, 10000, 15000], allowCustom: true }
+
+describe("L74 — code de carte", () => {
+  it("format CADEAU-XXXX-XXXX, alphabet sans caractères ambigus", () => {
+    for (let i = 0; i < 200; i++) {
+      const code = generateGiftCode((n) => randomBytes(n))
+      expect(code).toMatch(/^CADEAU-[A-Z2-9]{4}-[A-Z2-9]{4}$/)
+      expect(code.slice(7)).not.toMatch(/[01OIL]/)
+      expect(normalizeGiftCode(code)).toBe(code)
+    }
+    for (const c of "01OIL") expect(GIFT_CODE_ALPHABET).not.toContain(c)
+  })
+
+  it("unicité statistique (collision gérée par réessai côté base)", () => {
+    const seen = new Set<string>()
+    for (let i = 0; i < 2000; i++) seen.add(generateGiftCode((n) => randomBytes(n)))
+    expect(seen.size).toBe(2000)
+  })
+
+  it("tirage sans biais : octets hors plage rejetés", () => {
+    // Octets 0xFF (≥ limite) ignorés, puis octets valides.
+    let call = 0
+    const code = generateGiftCode((n) => {
+      call++
+      return call === 1 ? new Uint8Array(n).fill(255) : new Uint8Array(n).map((_, i) => i)
+    })
+    expect(code).toMatch(/^CADEAU-[A-Z2-9]{4}-[A-Z2-9]{4}$/)
+    expect(call).toBeGreaterThan(1)
+  })
+
+  it("normalisation tolérante (casse, espaces) mais stricte sur le format", () => {
+    expect(normalizeGiftCode("cadeau abcd 2345")).toBe("CADEAU-ABCD-2345")
+    expect(normalizeGiftCode("CADEAU-ABCD-234")).toBeNull()
+    expect(normalizeGiftCode("CADEAU-ABCD-23O5")).toBeNull()
+    expect(normalizeGiftCode("XXXX-ABCD-2345")).toBeNull()
+    expect(normalizeGiftCode(42)).toBeNull()
+  })
+})
+
+describe("L74 — expiration, usage, solde", () => {
+  const t0 = new Date("2026-11-25T10:00:00Z")
+  it("expire à 12 mois pile (borne incluse)", () => {
+    const exp = computeExpiry(t0)
+    expect(exp.toISOString()).toBe("2027-11-25T10:00:00.000Z")
+    expect(isExpired(exp, new Date(exp.getTime() - 1))).toBe(false)
+    expect(isExpired(exp, exp)).toBe(true)
+  })
+
+  it("carte désactivée, expirée ou vide refusée", () => {
+    const exp = computeExpiry(t0)
+    expect(isUsableCard({ status: "active", balanceCents: 100, expiresAt: exp }, t0)).toBe(true)
+    expect(isUsableCard({ status: "disabled", balanceCents: 100, expiresAt: exp }, t0)).toBe(false)
+    expect(isUsableCard({ status: "active", balanceCents: 0, expiresAt: exp }, t0)).toBe(false)
+    expect(isUsableCard({ status: "active", balanceCents: 100, expiresAt: exp }, exp)).toBe(false)
+  })
+
+  it("couverture partielle et totale, solde jamais négatif", () => {
+    expect(computeCoverage({ balanceCents: 5000, amountDueCents: 12000 })).toEqual({
+      ok: true,
+      coveredCents: 5000,
+      stripeCents: 7000,
+      fullyCovered: false,
+    })
+    expect(computeCoverage({ balanceCents: 15000, amountDueCents: 12000 })).toEqual({
+      ok: true,
+      coveredCents: 12000,
+      stripeCents: 0,
+      fullyCovered: true,
+    })
+    expect(computeCoverage({ balanceCents: 0, amountDueCents: 100 }).ok).toBe(false)
+    expect(computeCoverage({ balanceCents: -5, amountDueCents: 100 }).ok).toBe(false)
+  })
+
+  it("reste Stripe entre 1 et 49 centimes refusé", () => {
+    expect(computeCoverage({ balanceCents: 11990, amountDueCents: 12000 }).ok).toBe(false)
+    expect(computeCoverage({ balanceCents: 11951, amountDueCents: 12000 }).ok).toBe(false)
+    expect(computeCoverage({ balanceCents: 11950, amountDueCents: 12000 }).ok).toBe(true)
+  })
+})
+
+describe("L74 — montants et réglages", () => {
+  it("fixes uniquement ceux configurés, libre 20–500 €, centimes entiers", () => {
+    expect(validatePurchaseAmount(settings, 10000).ok).toBe(true)
+    expect(validatePurchaseAmount(settings, 7500).ok).toBe(true) // libre
+    expect(validatePurchaseAmount(settings, GIFT_CUSTOM_MIN_CENTS - 1).ok).toBe(false)
+    expect(validatePurchaseAmount(settings, GIFT_CUSTOM_MAX_CENTS + 1).ok).toBe(false)
+    expect(validatePurchaseAmount(settings, 50.5).ok).toBe(false)
+    expect(validatePurchaseAmount(settings, "5000").ok).toBe(false)
+    expect(validatePurchaseAmount(settings, -5000).ok).toBe(false)
+    const noCustom = { ...settings, allowCustom: false }
+    expect(validatePurchaseAmount(noCustom, 7500).ok).toBe(false)
+    expect(validatePurchaseAmount(noCustom, 5000).ok).toBe(true)
+  })
+
+  it("réglages venant du navigateur nettoyés", () => {
+    const ok = sanitizeGiftCardSettings({ enabled: true, fixedAmountsCents: [10000, 5000, 5000], allowCustom: false })
+    expect(ok).toEqual({ ok: true, value: { enabled: true, fixedAmountsCents: [5000, 10000], allowCustom: false } })
+    expect(sanitizeGiftCardSettings({ enabled: true, fixedAmountsCents: [100], allowCustom: true }).ok).toBe(false)
+    expect(sanitizeGiftCardSettings({ enabled: true, fixedAmountsCents: [], allowCustom: false }).ok).toBe(false)
+    expect(sanitizeGiftCardSettings({ enabled: "yes", fixedAmountsCents: [5000], allowCustom: true })).toMatchObject({
+      ok: true,
+      value: { enabled: false },
+    })
+  })
+
+  it("commission : clés distinctes de celles des réservations, une par achat", () => {
+    expect(buildGiftPurchaseAttemptKey({ companyId: 3, purchaseId: 9 })).toBe("gift:3:9")
+    expect(buildGiftPurchaseAttemptKey({ companyId: 4, purchaseId: 9 })).not.toBe("gift:3:9")
+    expect(buildGiftCheckoutIdempotencyKey(5)).not.toBe("df-booking-checkout-res-5")
+  })
+})
+
+describe("L74 — sources : webhook, tenant, droits", () => {
+  const checkout = read("lib/gift-cards/checkout.ts")
+  const queries = read("lib/gift-cards/queries.ts")
+  const webhook = read("app/api/payments/webhook/route.ts")
+
+  it("la carte n'est créée qu'après payment_status = paid, avec contrôle de event.account", () => {
+    expect(checkout).toMatch(/payment_status !== "paid"/)
+    expect(checkout).toMatch(/eventAccount && eventAccount !== tenantAccountId/)
+    expect(checkout.indexOf("getStripeAccountIdForCompany")).toBeLessThan(checkout.indexOf("fulfillGiftCardPurchase({"))
+    // jamais de création de carte dans l'action d'achat
+    expect(checkout.slice(0, checkout.indexOf("export async function processGiftCardCheckoutPaid"))).not.toMatch(
+      /fulfillGiftCardPurchase\(\{/,
+    )
+  })
+
+  it("webhook rejoué : achat verrouillé, une seule carte, un seul e-mail", () => {
+    expect(queries).toMatch(/FOR UPDATE/)
+    expect(queries).toMatch(/p\.status === "paid" && p\.cardId != null/)
+    expect(queries).toMatch(/outcome: "already"/)
+    expect(read("lib/gift-cards/email.ts")).toMatch(/claimGiftEmail/)
+    expect(queries).toMatch(/NOT IN \('sent', 'sending', 'invalid'\)/)
+    expect(read("scripts/gift-cards-migration.sql")).toMatch(/gift_cards_purchase_key/)
+  })
+
+  it("le montant Stripe doit égaler celui de l'achat relu en base", () => {
+    expect(queries).toMatch(/amountTotalCents !== Number\(p\.amountCents\)/)
+  })
+
+  it("la branche carte cadeau du webhook est prioritaire et le flux réservation reste inchangé", () => {
+    const completed = webhook.indexOf('case "checkout.session.completed"')
+    const gift = webhook.indexOf("isGiftCardSession(session)", completed)
+    const booking = webhook.indexOf("settlePaymentPaid({", completed)
+    expect(gift).toBeGreaterThan(completed)
+    expect(gift).toBeLessThan(booking)
+    expect(webhook).toMatch(/consumeRedemptionBySession/)
+    expect(webhook).toMatch(/releaseRedemptionBySession/)
+    expect(webhook).toMatch(/disableCardForRefundedPayment/)
+  })
+
+  it("toute requête de lib/gift-cards est bornée par companyId", () => {
+    // Chaque SELECT/UPDATE/DELETE sur gift_card* mentionne "companyId" dans son bloc SQL.
+    const blocks = queries.split("sql`").slice(1).map((b) => b.slice(0, b.indexOf("`")))
+    const tenantTables = blocks.filter(
+      (b) => /(FROM|UPDATE|INTO)\s+gift_card/i.test(b) && !/INSERT INTO/i.test(b) && !/FROM companies/i.test(b),
+    )
+    expect(tenantTables.length).toBeGreaterThan(10)
+    for (const b of tenantTables) expect(b, b).toMatch(/companyId/)
+  })
+
+  it("tenant B : actions admin et pages publiques ne prennent jamais companyId du navigateur", () => {
+    const adminActions = read("app/admin/(dashboard)/cartes-cadeaux/actions.ts")
+    expect(adminActions).toMatch(/requireCompanyRole/)
+    expect(adminActions).toMatch(/disableCard\(tenant\.id, cardId/)
+    expect(adminActions).not.toMatch(/input\??\.companyId/)
+    const pubActions = read("app/(site)/cartes-cadeaux/actions.ts")
+    expect(pubActions).toMatch(/resolvePublicRequestTenant/)
+    expect(pubActions).not.toMatch(/input\??\.companyId/)
+    const card = read("app/(site)/cartes-cadeaux/carte/[code]/page.tsx")
+    expect(card).toMatch(/getCardByCode\(tenant\.id/)
+    expect(queries).toMatch(/WHERE "companyId" = \$\{companyId\} AND code = \$\{code\}/)
+  })
+
+  it("message d'erreur identique (inconnu / autre pro / expirée / désactivée)", () => {
+    expect(GIFT_CARD_GENERIC_ERROR).toBe("Cette carte cadeau n'est pas valide.")
+    const hold = queries.slice(queries.indexOf("export async function holdGiftCard"))
+    expect(hold.match(/GIFT_CARD_GENERIC_ERROR/g)!.length).toBeGreaterThanOrEqual(5)
+  })
+
+  it("solde : débit atomique gardé, hold libéré une seule fois, double usage refusé", () => {
+    expect(queries).toMatch(/"balanceCents" >= \$\{cov\.coveredCents\}/)
+    expect(queries).toMatch(/AND status = 'held'/)
+    expect(queries).toMatch(/status = 'consumed' LIMIT 1/)
+    expect(read("scripts/gift-cards-migration.sql")).toMatch(/gift_card_redemptions_active_key/)
+    expect(read("scripts/gift-cards-migration.sql")).toMatch(/"balanceCents" >= 0 AND "balanceCents" <= "initialCents"/)
+  })
+
+  it("remboursement Stripe → carte désactivée, borné au compte connecté", () => {
+    expect(queries).toMatch(/stripeAccountId" = \$\{input\.connectedAccountId\}/)
+    expect(queries).toMatch(/SET status = 'disabled'|status = 'disabled'/)
+  })
+
+  it("aucun droit de plan ni calcul de prix touché ; toutes formules", () => {
+    expect(checkout).not.toMatch(/canUseFeature\(|import[^\n]*canUseFeature/)
+    expect(read("lib/booking/pricing.ts")).not.toMatch(/gift/i)
+  })
+
+  it("aucune mention IA / Claude / agent dans les textes visibles", () => {
+    const files = [
+      "lib/gift-cards/email.ts",
+      "lib/gift-cards/logic.ts",
+      "components/gift-cards/purchase-form.tsx",
+      "components/gift-cards/printable-card.tsx",
+      "components/booking/gift-card-field.tsx",
+      "app/(site)/cartes-cadeaux/page.tsx",
+      "app/(site)/cartes-cadeaux/merci/page.tsx",
+    ]
+    for (const f of files) expect(read(f), f).not.toMatch(/\b(Claude|IA|intelligence artificielle|agent)\b|\bAI\b/)
+  })
+})

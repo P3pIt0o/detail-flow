@@ -23,6 +23,16 @@ import {
 } from "@/lib/customer-subscriptions/payments"
 import { createCustomerSubscriptionStripePort } from "@/lib/customer-subscriptions/stripe"
 import { CustomerSubscriptionError } from "@/lib/customer-subscriptions/errors"
+import {
+  isGiftCardSession,
+  processGiftCardCheckoutExpired,
+  processGiftCardCheckoutPaid,
+} from "@/lib/gift-cards/checkout"
+import {
+  consumeRedemptionBySession,
+  disableCardForRefundedPayment,
+  releaseRedemptionBySession,
+} from "@/lib/gift-cards/queries"
 
 /**
  * ============================================================================
@@ -132,7 +142,14 @@ export async function POST(req: NextRequest) {
           id: string
           payment_status?: string
           payment_intent?: string | null
+          amount_total?: number | null
           metadata?: Record<string, string> | null
+        }
+        // L74 — achat de carte cadeau : branche dédiée et prioritaire ; le flux
+        // réservation ci-dessous reste strictement inchangé pour tout le reste.
+        if (isGiftCardSession(session)) {
+          await processGiftCardCheckoutPaid(session, eventAccount)
+          break
         }
         const companyId = Number.parseInt(session.metadata?.companyId ?? "", 10)
         const bookingId = Number.parseInt(session.metadata?.bookingId ?? "", 10)
@@ -160,6 +177,13 @@ export async function POST(req: NextRequest) {
           // incrément du compteur mensuel (idempotent en cas de rejeu).
           await consumePlatformFeeReservation({ externalPaymentId: session.id, companyId })
 
+          // L74 — carte cadeau utilisée sur cette réservation : le hold devient
+          // définitif (idempotent, borné au tenant vérifié ci-dessus).
+          const giftOutcome = await consumeRedemptionBySession({ companyId, bookingId, externalId: session.id })
+          if (giftOutcome === "orphan") {
+            console.log("[v0] webhook: hold carte cadeau introuvable/insuffisant", { companyId, bookingId })
+          }
+
           // Frais Stripe réels + net initial (BalanceTransaction du compte connecté).
           // Donnée secondaire : ne lève jamais, idempotente, rejouable.
           // Si la balance_transaction n'existe pas encore (capture asynchrone),
@@ -186,6 +210,10 @@ export async function POST(req: NextRequest) {
 
       case "checkout.session.expired": {
         const session = event.data.object as { id: string; metadata?: Record<string, string> | null }
+        if (isGiftCardSession(session)) {
+          await processGiftCardCheckoutExpired(session, eventAccount)
+          // Commission libérée ci-dessous comme pour une réservation expirée.
+        }
         await settlePaymentCancelled(session.id)
         // Rien encaissé → libère la commission réservée sur son mois ORIGINAL
         // (idempotent). Même défense multi-tenant que pour le paiement.
@@ -198,6 +226,8 @@ export async function POST(req: NextRequest) {
               companyId: expiredCompanyId,
               reason: "checkout_expired",
             })
+            // L74 — solde de carte cadeau réservé par cette session : rendu (idempotent).
+            await releaseRedemptionBySession(expiredCompanyId, session.id)
           }
         }
         break
@@ -222,6 +252,13 @@ export async function POST(req: NextRequest) {
           amountCents: typeof refund.amount === "number" ? refund.amount : null,
           connectedAccountId: eventAccount,
         })
+        // L74 — achat de carte cadeau remboursé : carte désactivée (idempotent).
+        if (refund.status === "succeeded") {
+          await disableCardForRefundedPayment({
+            connectedAccountId: eventAccount,
+            paymentIntentId: typeof refund.payment_intent === "string" ? refund.payment_intent : null,
+          })
+        }
         // Email client UNE SEULE FOIS, uniquement quand le remboursement DEVIENT
         // effectif (claim atomique côté refunds.meta). Non bloquant.
         if (applied.justSucceeded && applied.refundId != null && applied.companyId != null) {
@@ -238,6 +275,12 @@ export async function POST(req: NextRequest) {
           refunds?: { data?: { id: string; status?: string | null; amount?: number | null }[] } | null
         }
         const list = charge.refunds?.data ?? []
+        if (list.some((r) => r.status === "succeeded")) {
+          await disableCardForRefundedPayment({
+            connectedAccountId: eventAccount,
+            paymentIntentId: typeof charge.payment_intent === "string" ? charge.payment_intent : null,
+          })
+        }
         for (const r of list) {
           const applied = await applyStripeRefundEvent({
             externalRefundId: r.id,

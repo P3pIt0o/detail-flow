@@ -14,6 +14,9 @@
  * - CtaSection : coordonnées réelles du tenant ; masquée si désactivée.
  */
 
+import Link from "next/link"
+import { withTenant } from "@/lib/tenant-link"
+import { isGiftCardSaleAvailable } from "@/lib/gift-cards/checkout"
 import { Hero } from "@/components/sections/hero"
 import { AboutSection } from "@/components/sections/about-section"
 import { WhyUsSection } from "@/components/sections/why-us-section"
@@ -86,6 +89,9 @@ export default async function HomePage() {
 
   // Offre publique du tenant courant uniquement (maintenance_plans).
   const publicOffer = await loadPublicOffer(db, tenant?.id)
+  // L74 — bouton « Offrir une carte cadeau » : uniquement si le pro les a activées
+  // et peut encaisser (relu côté serveur). Aucun effet sinon.
+  const giftCardsAvailable = tenant ? await isGiftCardSaleAvailable(tenant.id).catch(() => false) : false
 
   // Chaque section conserve sa logique interne d'activation/masquage ; seul
   // l'ORDRE change ici. La section Contact reste masquée si elle est désactivée.
@@ -116,6 +122,21 @@ export default async function HomePage() {
       {withPlansSlot(order).map((slot) =>
         slot === PLANS_SLOT ? <PublicPlans key={PLANS_SLOT} offer={publicOffer} tenantSlug={tenant?.slug ?? null} /> : sections[slot],
       )}
+
+      {giftCardsAvailable && tenant ? (
+        <section className="bg-background py-10">
+          <div className="mx-auto flex max-w-2xl flex-col items-center gap-3 px-4 text-center">
+            <h2 className="font-serif text-xl font-bold text-foreground">Offrez un soin à vos proches</h2>
+            <p className="text-sm text-muted-foreground">Une carte cadeau valable 12 mois sur toutes nos prestations.</p>
+            <Link
+              href={withTenant("/cartes-cadeaux", tenant.slug)}
+              className="inline-flex items-center gap-2 rounded-lg bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground"
+            >
+              Offrir une carte cadeau
+            </Link>
+          </div>
+        </section>
+      ) : null}
 
       {/* Informations pratiques (LOT 2) : rendu uniquement si le configurateur
           renseigne au moins un champ. Additif → aucun tenant sans config n'est
