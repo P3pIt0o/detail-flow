@@ -20,6 +20,33 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # L63 : build de production, SANS aucun secret (une PR ne reçoit jamais d'adresse de base, décision du 02/11).
+  # Placé avant « checks » : tests/l34-ci-workflow.test.ts exige que le verdict soit la toute dernière étape du fichier.
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+
+      - name: Installer pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.7
+
+      - name: Installer Node (même version que Vercel)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Installer les dépendances
+        run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build
+
   checks:
     name: Typecheck et tests
     runs-on: ubuntu-latest
