@@ -49,6 +49,8 @@ export type CreatePaymentInput = {
   returnUrl: string
   /** Clé STABLE : un double clic partageant la réservation obtient la même session. */
   idempotencyKey?: string
+  /** L74 — durée de vie de la session en minutes (défaut du provider sinon). */
+  expiresInMinutes?: number
 }
 
 /** Résultat de création d'un encaissement (checkout). */

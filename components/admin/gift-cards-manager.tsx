@@ -13,7 +13,9 @@ import type { GiftCardSettings as Settings } from "@/lib/gift-cards/logic"
 import { GiftCardSettings } from "@/components/admin/settings/gift-card-settings"
 
 function statusOf(c: GiftCardAdminRow): string {
-  if (c.status === "disabled") return "Désactivée"
+  if (c.status === "disabled") {
+    return /rembours[ée]/i.test(c.disabledReason ?? "") ? "Désactivée (remboursée)" : "Désactivée"
+  }
   if (new Date(c.expiresAt).getTime() <= Date.now()) return "Expirée"
   if (c.balanceCents <= 0) return "Utilisée"
   return "Active"
@@ -100,7 +102,36 @@ export function GiftCardsManager({
         </form>
       ) : null}
 
-      <div className="overflow-x-auto rounded-xl border border-border bg-card">
+      {/* Mobile : cartes empilées. */}
+      <ul className="space-y-3 sm:hidden">
+        {cards.length === 0 ? (
+          <li className="rounded-xl border border-border bg-card p-4 text-center text-sm text-muted-foreground">
+            Aucune carte cadeau pour l&apos;instant.
+          </li>
+        ) : (
+          cards.map((c) => (
+            <li key={c.id} className="space-y-1 rounded-xl border border-border bg-card p-4 text-sm">
+              <p className="font-mono text-xs">{c.code}</p>
+              <p>
+                {formatPrice(c.initialCents)} · solde {formatPrice(c.balanceCents)}
+              </p>
+              <p className="text-muted-foreground">
+                {c.buyerName ?? "—"} → {c.recipientName ?? "—"} · expire le {fmt(c.expiresAt)}
+              </p>
+              <div className="flex items-center justify-between gap-3">
+                <span className="font-medium">{statusOf(c)}</span>
+                {canEdit && c.status === "active" ? (
+                  <button type="button" onClick={() => disable(c.id)} disabled={pending} className="text-xs font-medium text-destructive hover:underline">
+                    Désactiver
+                  </button>
+                ) : null}
+              </div>
+            </li>
+          ))
+        )}
+      </ul>
+
+      <div className="hidden overflow-x-auto rounded-xl border border-border bg-card sm:block">
         <table className="w-full min-w-[720px] text-left text-sm">
           <thead className="border-b border-border text-xs uppercase text-muted-foreground">
             <tr>

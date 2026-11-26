@@ -4,6 +4,7 @@ import { db } from "@/lib/db"
 import { bookings } from "@/lib/db/schema"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { safeSyncLeadFromBooking } from "@/lib/leads/server"
+import { recreditGiftCardsForBooking } from "@/lib/gift-cards/queries"
 
 /**
  * ============================================================================
@@ -82,17 +83,22 @@ export async function cancelBookingByToken(
 
   // Mise à jour ATOMIQUE re-scopée (companyId + statut non-annulé) : une seconde
   // requête concurrente ne peut pas annuler deux fois (WHERE status <> cancelled).
-  const updated = await db
-    .update(bookings)
-    .set({ status: "cancelled", updatedAt: new Date() })
-    .where(
-      and(
-        eq(bookings.id, existing.id),
-        eq(bookings.companyId, companyId),
-        eq(bookings.manageToken, clean),
-      ),
-    )
-    .returning({ id: bookings.id })
+  const updated = await db.transaction(async (tx) => {
+    const rows = await tx
+      .update(bookings)
+      .set({ status: "cancelled", updatedAt: new Date() })
+      .where(
+        and(
+          eq(bookings.id, existing.id),
+          eq(bookings.companyId, companyId),
+          eq(bookings.manageToken, clean),
+        ),
+      )
+      .returning({ id: bookings.id })
+    // L74 (D3) — carte cadeau recréditée une seule fois, dans la même transaction.
+    if (rows.length) await recreditGiftCardsForBooking(tx, companyId, existing.id)
+    return rows
+  })
 
   if (!updated.length) return { ok: false, code: "not_found" }
 

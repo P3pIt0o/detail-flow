@@ -40,6 +40,8 @@ export type BookingEmailData = {
   travelFeeCents: number
   totalCents: number
   depositCents: number
+  /** L74 — part réglée par carte cadeau, montant payé en ligne et reste à payer. */
+  gift?: { giftCents: number; onlineCents: number; remainingCents: number } | null
   /** Moyens de paiement de l'acompte (CSV de slugs) + instructions libres. */
   depositMethods?: string | null
   depositInstructions?: string | null
@@ -134,6 +136,9 @@ function bookingSummary(b: BookingEmailData): string {
     ${b.atWorkshop ? "" : line("Déplacement", b.travelFeeCents > 0 ? formatPrice(b.travelFeeCents) : "Offert")}
     ${line("Total", formatPrice(b.totalCents), true)}
     ${b.depositCents > 0 ? line("Acompte demandé", formatPrice(b.depositCents)) : ""}
+    ${b.gift ? line("Réglé par carte cadeau", `− ${formatPrice(b.gift.giftCents)}`) : ""}
+    ${b.gift && b.gift.onlineCents > 0 ? line("Payé en ligne", `− ${formatPrice(b.gift.onlineCents)}`) : ""}
+    ${b.gift ? line("Reste à payer sur place", formatPrice(b.gift.remainingCents), true) : ""}
   </table>`
 }
 
@@ -446,7 +451,7 @@ export type PaymentEmailInfo = {
 export function paymentReceivedClientEmail(b: BookingEmailData, pay: PaymentEmailInfo) {
   const kind = pay.isDeposit ? "acompte" : "paiement intégral"
   const remaining =
-    pay.isDeposit && (pay.remainingCents ?? 0) > 0
+    (pay.isDeposit || b.gift) && (pay.remainingCents ?? 0) > 0
       ? `<p style="font-size:14px;line-height:1.6;color:${MUTED};margin:0 0 4px;">
            Solde à régler sur place le jour du rendez-vous :
            <strong style="color:${INK};">${formatPrice(pay.remainingCents ?? 0)}</strong>.

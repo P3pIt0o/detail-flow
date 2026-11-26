@@ -10,6 +10,7 @@ import { stampBookingCompletedAt, clearBookingCompletedAt } from "@/lib/notifica
 import type { BookingStatus } from "@/lib/booking/status"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { safeSyncLeadFromBooking } from "@/lib/leads/server"
+import { recreditGiftCardsForBooking } from "@/lib/gift-cards/queries"
 
 /** Transitions de statut autorisées depuis le dashboard. */
 const ALLOWED: Record<BookingStatus, BookingStatus[]> = {
@@ -46,10 +47,21 @@ export async function updateBookingStatus(
     return { ok: false, error: `Transition ${current} → ${next} non autorisée.` }
   }
 
-  await db
-    .update(bookings)
-    .set({ status: next, updatedAt: new Date() })
-    .where(and(eq(bookings.id, bookingId), eq(bookings.companyId, tenant.id)))
+  const applyStatus = (executor: Pick<typeof db, "update">) =>
+    executor
+      .update(bookings)
+      .set({ status: next, updatedAt: new Date() })
+      .where(and(eq(bookings.id, bookingId), eq(bookings.companyId, tenant.id)))
+  // `String()` : aucun rétrécissement du type de `next` pour la suite de la fonction.
+  if (String(next) === "cancelled") {
+    // L74 (D3) — la part réglée par carte cadeau est rendue dans la même transaction.
+    await db.transaction(async (tx) => {
+      await applyStatus(tx)
+      await recreditGiftCardsForBooking(tx, tenant.id, bookingId)
+    })
+  } else {
+    await applyStatus(db)
+  }
 
   // Horodatage RÉEL de réalisation (LOT D) : posé au passage « terminé », effacé
   // si l'on quitte ce statut. Défensif (colonne via migration séparée), scopé

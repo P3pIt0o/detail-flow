@@ -1,6 +1,8 @@
 import type { Metadata } from "next"
 import { requireCompanyMember } from "@/lib/admin"
 import { GiftCardsManager } from "@/components/admin/gift-cards-manager"
+import { listOpenGiftCardIncidents } from "@/lib/gift-cards/queries"
+import { formatPrice } from "@/lib/format"
 import { getGiftCardsAdminData } from "./actions"
 
 export const metadata: Metadata = { title: "Cartes cadeaux" }
@@ -8,10 +10,21 @@ export const dynamic = "force-dynamic"
 
 /** L74 — Cartes cadeaux. Tenant et rôle issus de la SESSION uniquement. */
 export default async function CartesCadeauxAdminPage() {
-  const { role } = await requireCompanyMember()
-  const { settings, cards } = await getGiftCardsAdminData()
+  const { tenant, role } = await requireCompanyMember()
+  const [{ settings, cards }, incidents] = await Promise.all([
+    getGiftCardsAdminData(),
+    listOpenGiftCardIncidents(tenant.id),
+  ])
   return (
     <div className="space-y-6">
+      {incidents.map((i) => (
+        <p key={i.id} role="alert" className="rounded-xl border border-amber-600 bg-amber-500/10 px-4 py-3 text-sm">
+          <strong>Paiement à régulariser</strong> : réservation {i.reference ?? "supprimée"}
+          {i.kind === "double_payment"
+            ? ", payée en ligne alors qu'elle était déjà réglée par carte cadeau."
+            : `, carte ${i.code ?? "inconnue"} non débitée${i.amountCents ? ` de ${formatPrice(i.amountCents)}` : ""}.`}
+        </p>
+      ))}
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-balance">Cartes cadeaux</h1>
         <p className="text-sm text-muted-foreground text-pretty">

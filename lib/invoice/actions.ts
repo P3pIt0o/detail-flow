@@ -29,6 +29,8 @@ import {
 } from "@/lib/db/schema"
 import { requireCompanyMember } from "@/lib/admin"
 import { computeInvoice, type InvoiceLineKind } from "@/lib/invoice/calc"
+import { getBookingGiftSummary } from "@/lib/gift-cards/queries"
+import { invoiceGiftSettlementCents } from "@/lib/gift-cards/logic"
 import { formatMoney } from "@/lib/format"
 import { isTaxTreatment, normalizeTaxTreatment, resolveTaxCalculation, type TaxTreatment } from "@/lib/invoice/tax-treatment"
 import { canCreateWithinLimit, LIMIT_REACHED_MESSAGE } from "@/lib/licensing/enforce"
@@ -295,6 +297,23 @@ export async function createInvoiceFromBooking(
     }
     return inv.id
   })
+
+  // L74 — part réglée par carte cadeau AU-DELÀ de l'acompte déjà déduit (jamais deux fois).
+  const giftSettlementCents = invoiceGiftSettlementCents({
+    giftCents: (await getBookingGiftSummary(companyId, bookingId)).cents,
+    depositCents: booking.depositCents,
+    totalCents: totals.totalCents,
+  })
+  if (giftSettlementCents > 0) {
+    await db.insert(invoicePayments).values({
+      invoiceId,
+      amountCents: giftSettlementCents,
+      method: "Carte cadeau",
+      paidAt: new Date().toISOString().slice(0, 10),
+      note: "Réglé par carte cadeau",
+    })
+    await recalcInvoice(invoiceId)
+  }
 
   await logEvent(invoiceId, "created", `Brouillon généré depuis la réservation ${booking.reference}.`)
   revalidate()

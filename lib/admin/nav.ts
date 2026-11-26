@@ -100,6 +100,7 @@ function baseAdminNav(opts: { intent: OnboardingIntentValue | null; customSiteKe
     { href: "/admin/prestations", label: "Prestations", icon: "prestations" },
     { href: "/admin/produits", label: "Produits", icon: "produits" },
     { href: "/admin/offres", label: "Offres & réductions", icon: "offres" },
+    { href: "/admin/cartes-cadeaux", label: "Cartes cadeaux", icon: "offres" },
     { href: "/admin/analyse", label: "Analyse", icon: "analyse" },
     webNavItem(opts.intent),
     { href: "/admin/parametres", label: "Paramètres", icon: "settings" },
@@ -107,7 +108,10 @@ function baseAdminNav(opts: { intent: OnboardingIntentValue | null; customSiteKe
   ]
 
   // L21 : offres automatiques indisponibles pour les tunnels historiques (Spirit ACS, Rozan).
-  const withOffers = usesLegacyBookingWizard(opts.customSiteKey) ? nav.filter((item) => item.href !== "/admin/offres") : nav
+  // L74 : même règle pour les cartes cadeaux (pas d'étape de paiement dans ces tunnels).
+  const withOffers = usesLegacyBookingWizard(opts.customSiteKey)
+    ? nav.filter((item) => item.href !== "/admin/offres" && item.href !== "/admin/cartes-cadeaux")
+    : nav
   if (opts.customSiteKey === "spirit-acs") {
     return withOffers.filter((item) => !SPIRIT_ACS_HIDDEN_NAV.has(item.href))
   }
@@ -150,6 +154,7 @@ const ADMIN_NAV_GROUP_OF: Readonly<Record<string, string>> = {
   "/admin/prestations": "gestion",
   "/admin/produits": "gestion",
   "/admin/offres": "gestion",
+  "/admin/cartes-cadeaux": "gestion",
   "/admin/factures": "gestion",
   "/admin/analyse": "gestion",
   "/admin/parametres": "reglages",

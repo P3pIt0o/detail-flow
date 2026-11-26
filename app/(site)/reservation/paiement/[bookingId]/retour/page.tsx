@@ -69,6 +69,12 @@ export default async function PaiementRetourPage({
                 {info.type === "deposit" ? " (acompte)" : ""}
               </dd>
             </div>
+            {info.giftCents > 0 ? (
+              <div className="flex justify-between gap-3">
+                <dt className="text-muted-foreground">Carte cadeau</dt>
+                <dd className="text-card-foreground">−{formatPrice(info.giftCents)}</dd>
+              </div>
+            ) : null}
             <div className="flex justify-between gap-3">
               <dt className="text-muted-foreground">Référence</dt>
               <dd className="font-medium text-card-foreground">{info.reference}</dd>

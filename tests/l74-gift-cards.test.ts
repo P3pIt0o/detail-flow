@@ -138,7 +138,8 @@ describe("L74 — sources : webhook, tenant, droits", () => {
 
   it("la carte n'est créée qu'après payment_status = paid, avec contrôle de event.account", () => {
     expect(checkout).toMatch(/payment_status !== "paid"/)
-    expect(checkout).toMatch(/eventAccount && eventAccount !== tenantAccountId/)
+    expect(checkout).not.toMatch(/eventAccount && eventAccount !== tenantAccountId/)
+    expect(checkout).toMatch(/eventAccount !== tenantAccountId/)
     expect(checkout.indexOf("getStripeAccountIdForCompany")).toBeLessThan(checkout.indexOf("fulfillGiftCardPurchase({"))
     // jamais de création de carte dans l'action d'achat
     expect(checkout.slice(0, checkout.indexOf("export async function processGiftCardCheckoutPaid"))).not.toMatch(
@@ -194,7 +195,7 @@ describe("L74 — sources : webhook, tenant, droits", () => {
   })
 
   it("message d'erreur identique (inconnu / autre pro / expirée / désactivée)", () => {
-    expect(GIFT_CARD_GENERIC_ERROR).toBe("Cette carte cadeau n'est pas valide.")
+    expect(GIFT_CARD_GENERIC_ERROR).toBe("Code non valide ou expiré")
     const hold = queries.slice(queries.indexOf("export async function holdGiftCard"))
     expect(hold.match(/GIFT_CARD_GENERIC_ERROR/g)!.length).toBeGreaterThanOrEqual(5)
   })
@@ -212,8 +213,8 @@ describe("L74 — sources : webhook, tenant, droits", () => {
     expect(queries).toMatch(/SET status = 'disabled'|status = 'disabled'/)
   })
 
-  it("aucun droit de plan ni calcul de prix touché ; toutes formules", () => {
-    expect(checkout).not.toMatch(/canUseFeature\(|import[^\n]*canUseFeature/)
+  it("D1 : droit « paiements en ligne » exigé ; aucun calcul de prix touché", () => {
+    expect(checkout).toMatch(/canUseFeature\(companyId, "online_payments"\)/)
     expect(read("lib/booking/pricing.ts")).not.toMatch(/gift/i)
   })
 
@@ -246,7 +247,7 @@ describe("L74 — corrections de revue", () => {
     expect(expireAt).toBeLessThan(holdAt)
     expect(expireAt).toBeLessThan(releaseAt)
     // session non expirable (payée / en cours) → refus, jamais de libération.
-    expect(pay).toMatch(/s\.status !== "expired"\) return false/)
+    expect(pay).toMatch(/s\.status !== "expired"\) return null/)
     expect(q).toMatch(/listHeldRedemptionSessions/)
   })
 

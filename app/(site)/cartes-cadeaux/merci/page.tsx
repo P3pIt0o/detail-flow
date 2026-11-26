@@ -41,7 +41,8 @@ export default async function CarteCadeauMerciPage({
           <>
             <h1 className="mt-6 font-serif text-2xl font-bold text-foreground">Merci, votre carte cadeau est prête</h1>
             <p className="mt-2 text-sm text-muted-foreground">
-              Carte de {formatPrice(info.amountCents)} pour {info.recipientName}. Un e-mail de confirmation vous a été envoyé.
+              Carte de {formatPrice(info.amountCents)} pour {info.recipientName}.
+              {info.buyerEmailSent ? " Un e-mail de confirmation vous a été envoyé." : ""}
             </p>
             <Link
               href={withTenant(`/cartes-cadeaux/carte/${info.code}`, tenant.slug)}

@@ -1,7 +1,9 @@
 import "server-only"
-import { eq } from "drizzle-orm"
+import { and, eq } from "drizzle-orm"
 import { db } from "@/lib/db"
-import { bookings, bookingItems, companies, settings as settingsTable } from "@/lib/db/schema"
+import { bookings, bookingItems, companies, payments, settings as settingsTable } from "@/lib/db/schema"
+import { getBookingGiftSummary } from "@/lib/gift-cards/queries"
+import { computeRemainingCents } from "@/lib/gift-cards/logic"
 import { sendEmail } from "./send"
 import { tenantPublicPathUrl } from "@/lib/tenant-shared"
 import {
@@ -99,7 +101,24 @@ async function loadBookingEmailData(
       : null
   const newBookingUrl = slug ? tenantPublicPathUrl("/reservation", slug, rootDomain) : null
 
+  // L74 — part réglée par carte cadeau (rien si aucune carte : e-mails inchangés).
+  const giftCents = (await getBookingGiftSummary(booking.companyId, booking.id)).cents
+  let gift: BookingEmailData["gift"] = null
+  if (giftCents > 0) {
+    const paidRows = await db
+      .select({ gross: payments.grossAmountCents })
+      .from(payments)
+      .where(and(eq(payments.bookingId, booking.id), eq(payments.companyId, booking.companyId), eq(payments.status, "paid")))
+    const onlineCents = paidRows.reduce((sum, p) => sum + p.gross, 0)
+    gift = {
+      giftCents,
+      onlineCents,
+      remainingCents: computeRemainingCents({ totalCents: booking.totalCents, onlineCents, giftCents }),
+    }
+  }
+
   const data: BookingEmailData = {
+    gift,
     reference: booking.reference,
     customerName: booking.customerName,
     customerPhone: booking.customerPhone,
@@ -168,6 +187,41 @@ export async function sendBookingCreatedEmails(bookingId: number): Promise<void>
 }
 
 /**
+ * L74 — réservation confirmée par carte cadeau (aucun Stripe, donc aucun webhook) :
+ * confirmation au client ET notification au professionnel, avec la part réglée par
+ * carte et le reste à payer. Non bloquant.
+ */
+export async function sendGiftConfirmedEmails(bookingId: number): Promise<void> {
+  try {
+    const loaded = await loadBookingEmailData(bookingId)
+    if (!loaded) return
+    const { data, customerEmail, proEmail } = loaded
+
+    const clientMail = statusConfirmedEmail(data)
+    await sendEmail({
+      to: customerEmail,
+      subject: clientMail.subject,
+      html: clientMail.html,
+      fromName: data.businessName,
+      replyTo: proEmail ?? undefined,
+    })
+
+    if (proEmail) {
+      const proMail = proNotificationEmail(data)
+      await sendEmail({
+        to: proEmail,
+        subject: proMail.subject,
+        html: proMail.html,
+        fromName: data.businessName,
+        replyTo: customerEmail,
+      })
+    }
+  } catch (e) {
+    console.log("[v0] sendGiftConfirmedEmails a échoué:", e instanceof Error ? e.message : e)
+  }
+}
+
+/**
  * Envoi (ou reprise) d'UN email de paiement pour UN destinataire, avec
  * idempotence DURABLE persistée dans `payments.meta.emails.<recipient>` :
  *
@@ -219,7 +273,11 @@ async function dispatchPaymentEmail(
 
     const isDeposit = claim.type === "deposit"
     const amountCents = claim.amountCents ?? 0
-    const remainingCents = isDeposit ? Math.max(0, data.totalCents - amountCents) : 0
+    const remainingCents = data.gift
+      ? data.gift.remainingCents
+      : isDeposit
+        ? Math.max(0, data.totalCents - amountCents)
+        : 0
 
     const mail =
       recipient === "client"

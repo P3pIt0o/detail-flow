@@ -8,6 +8,9 @@ import { getBookingDetail } from "@/lib/admin/queries"
 import { getInvoiceByBookingId } from "@/lib/invoice/queries"
 import { getServices, getVehicleTypes, getOptions } from "@/lib/booking/queries"
 import { getBookingRefundInfo } from "@/lib/payments/refunds"
+import { listPaymentsForBooking } from "@/lib/payments/queries"
+import { getBookingGiftSummary } from "@/lib/gift-cards/queries"
+import { computeRemainingCents } from "@/lib/gift-cards/logic"
 import { StatusBadge } from "@/components/admin/status-badge"
 import { BookingStatusActions } from "@/components/admin/booking-status-actions"
 import { InvoiceButton } from "@/components/admin/invoice-button"
@@ -56,6 +59,15 @@ export default async function ReservationDetailPage({
   // enregistré sur la réservation.
   const hasAnyRefund = refundablePayments.some((p) => p.refunds.length > 0)
   const suggestCreditNote = Boolean(existingInvoice) && hasAnyRefund
+
+  // L74 — part réglée par carte cadeau et reste à encaisser (bornés au tenant).
+  const gift = await getBookingGiftSummary(currentTenant.id, booking.id)
+  const onlinePaidCents =
+    gift.cents > 0
+      ? (await listPaymentsForBooking(booking.id, currentTenant.id))
+          .filter((p) => p.status === "paid" || p.status === "partially_refunded")
+          .reduce((sum, p) => sum + p.grossAmountCents - p.refundedAmountCents, 0)
+      : 0
 
   return (
     <div className="space-y-6">
@@ -214,6 +226,25 @@ export default async function ReservationDetailPage({
               </div>
               {booking.depositCents > 0 && (
                 <Line label="Acompte demandé" value={formatPrice(booking.depositCents)} accent />
+              )}
+              {gift.cents > 0 && (
+                <>
+                  {gift.items.map((g) => (
+                    <Line key={g.code} label={`Carte cadeau ${g.code}`} value={`−${formatPrice(g.amountCents)}`} />
+                  ))}
+                  {onlinePaidCents > 0 && <Line label="Payé en ligne" value={`−${formatPrice(onlinePaidCents)}`} />}
+                  <Line
+                    label="Reste à encaisser"
+                    value={formatPrice(
+                      computeRemainingCents({
+                        totalCents: booking.totalCents,
+                        onlineCents: onlinePaidCents,
+                        giftCents: gift.cents,
+                      }),
+                    )}
+                    strong
+                  />
+                </>
               )}
             </dl>
             {suggestCreditNote && (

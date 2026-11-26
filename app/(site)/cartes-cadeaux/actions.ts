@@ -7,9 +7,9 @@
  */
 
 import { headers } from "next/headers"
-import { resolvePublicRequestTenant } from "@/lib/tenant"
+import { resolvePublicRequestTenant, tenantAcceptsBookings } from "@/lib/tenant"
 import { withTenant } from "@/lib/tenant-link"
-import { isPromoRateLimited } from "@/lib/booking/rate-limit"
+import { isGiftPurchaseRateLimited } from "@/lib/booking/rate-limit"
 import { startGiftCardPurchase } from "@/lib/gift-cards/checkout"
 
 export type StartGiftPurchaseActionResult =
@@ -26,8 +26,10 @@ export async function startGiftPurchaseAction(input: {
 }): Promise<StartGiftPurchaseActionResult> {
   const tenant = await resolvePublicRequestTenant()
   if (!tenant) return { ok: false, error: "Page introuvable." }
+  // Pas de vente si l'entreprise ne prend plus de réservations.
+  if (!tenantAcceptsBookings(tenant)) return { ok: false, error: "Les cartes cadeaux ne sont pas disponibles." }
   const h = await headers()
-  if (await isPromoRateLimited(h)) {
+  if (await isGiftPurchaseRateLimited(h)) {
     return { ok: false, error: "Trop de tentatives. Merci de réessayer dans quelques minutes." }
   }
   const host = h.get("x-forwarded-host") ?? h.get("host") ?? "localhost:3000"

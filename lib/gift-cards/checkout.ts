@@ -3,6 +3,7 @@ import { eq, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { companies } from "@/lib/db/schema"
 import { getCompanyPaymentConfig, getStripeAccountIdForCompany } from "@/lib/payments/queries"
+import { canUseFeature } from "@/lib/licensing/enforce"
 import { getPaymentProvider } from "@/lib/payments/providers"
 import { getDefaultPlatformFeeBps } from "@/lib/payments/config"
 import {
@@ -31,12 +32,21 @@ import { sendGiftCardEmails } from "./email"
 
 /** L74 — Achat d'une carte cadeau : Stripe Connect du pro, commission = règle existante. */
 
+/**
+ * D1 — vente, ajout manuel et utilisation exigent les MÊMES conditions : droit
+ * « paiements en ligne » et compte Stripe prêt à encaisser.
+ */
+export async function canOperateGiftCards(companyId: number): Promise<boolean> {
+  if (!(await canUseFeature(companyId, "online_payments"))) return false
+  const cfg = await getCompanyPaymentConfig(companyId)
+  return Boolean(cfg?.canCollect && cfg.stripeAccountId)
+}
+
 /** Vrai si le pro vend des cartes ET peut encaisser (affichage du bouton public). */
 export async function isGiftCardSaleAvailable(companyId: number): Promise<boolean> {
   const settings = await getGiftCardSettings(companyId)
   if (!settings.enabled) return false
-  const cfg = await getCompanyPaymentConfig(companyId)
-  return Boolean(cfg?.canCollect)
+  return canOperateGiftCards(companyId)
 }
 
 export type StartGiftPurchaseInput = {
@@ -56,12 +66,11 @@ export type StartGiftPurchaseResult =
 
 export async function startGiftCardPurchase(input: StartGiftPurchaseInput): Promise<StartGiftPurchaseResult> {
   const { companyId } = input
-  // Droit : cartes activées par le pro + compte Stripe prêt à encaisser.
-  // Volontairement aucun contrôle de droit de plan « paiements en ligne » : toutes formules (fiche L74).
+  // Droit : cartes activées par le pro + D1 (paiements en ligne et Stripe prêt).
   const settings = await getGiftCardSettings(companyId)
   if (!settings.enabled) return { ok: false, error: "Les cartes cadeaux ne sont pas disponibles." }
   const cfg = await getCompanyPaymentConfig(companyId)
-  if (!cfg || !cfg.canCollect || !cfg.stripeAccountId) {
+  if (!cfg || !cfg.canCollect || !cfg.stripeAccountId || !(await canUseFeature(companyId, "online_payments"))) {
     return { ok: false, error: "Les cartes cadeaux ne sont pas disponibles." }
   }
 
@@ -97,6 +106,9 @@ export async function startGiftCardPurchase(input: StartGiftPurchaseInput): Prom
     recipientEmail: recipientRaw || null,
     message,
   })
+  if (purchaseId == null) {
+    return { ok: false, error: "Trop de paiements sont en cours. Merci de réessayer dans quelques minutes." }
+  }
 
   // Commission : même registre plafonné que les réservations, clé propre à l'achat.
   let reservation: PlatformFeeReservation
@@ -129,6 +141,7 @@ export async function startGiftCardPurchase(input: StartGiftPurchaseInput): Prom
         type: "full_payment",
       },
       returnUrl: input.returnUrl,
+      expiresInMinutes: 30,
       idempotencyKey: buildGiftCheckoutIdempotencyKey(reservation.reservationId),
     })
   } catch (e) {
@@ -149,6 +162,13 @@ export async function startGiftCardPurchase(input: StartGiftPurchaseInput): Prom
     if (!(await attachPurchaseSession(companyId, purchaseId, created.externalId))) throw new Error("purchase_not_pending")
   } catch (e) {
     console.log("[v0] gift-cards: rattachement session refusé:", (e as Error).message)
+    // La session n'est pas transmise : commission rendue, achat annulé.
+    await releasePlatformFeeReservation({
+      reservationId: reservation.reservationId,
+      companyId,
+      reason: "attach_failed",
+    }).catch(() => {})
+    await failPurchase(companyId, purchaseId)
     return { ok: false, error: "Impossible de préparer le paiement. Veuillez réessayer." }
   }
 
@@ -216,8 +236,9 @@ export async function processGiftCardCheckoutPaid(
   }
   // Commission déjà réservée avant Stripe : on la fige (idempotent).
   await consumePlatformFeeReservation({ externalPaymentId: session.id, companyId })
-  // E-mails : état durable par destinataire → jamais renvoyés, retentés si « failed ». Non bloquant.
-  await sendGiftCardEmails(companyId, purchaseId)
+  // E-mails : état durable par destinataire → jamais renvoyés. Un envoi échoué lève
+  // (500 → Stripe rejoue l'événement, la carte n'est pas recréée) pour être retenté.
+  if (!(await sendGiftCardEmails(companyId, purchaseId))) throw new Error("gift_card_email_not_sent")
   return { outcome: res.outcome }
 }
 
@@ -226,6 +247,6 @@ export async function processGiftCardCheckoutExpired(session: GiftSession, event
   const companyId = Number.parseInt(session.metadata?.companyId ?? "", 10)
   if (!Number.isInteger(companyId)) return
   const tenantAccountId = await getStripeAccountIdForCompany(companyId)
-  if (!tenantAccountId || (eventAccount && eventAccount !== tenantAccountId)) return
+  if (!tenantAccountId || eventAccount !== tenantAccountId) return
   await cancelPurchaseBySession(companyId, session.id)
 }

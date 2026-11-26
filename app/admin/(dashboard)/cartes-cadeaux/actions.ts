@@ -25,6 +25,7 @@ import {
   type GiftCardRow,
 } from "@/lib/gift-cards/queries"
 import type { GiftCardSettings } from "@/lib/gift-cards/logic"
+import { canOperateGiftCards } from "@/lib/gift-cards/checkout"
 
 const WRITE_ROLES = ["OWNER", "ADMIN"] as const
 
@@ -75,6 +76,10 @@ export async function createManualGiftCardAction(input: {
   message: string
 }): Promise<GiftAdminResult & { code?: string }> {
   const { tenant } = await requireCompanyRole([...WRITE_ROLES])
+  // D1 — mêmes conditions que la vente en ligne et l'utilisation.
+  if (!(await canOperateGiftCards(tenant.id))) {
+    return { ok: false, error: "Activez les paiements en ligne (compte Stripe prêt à encaisser) pour créer une carte cadeau." }
+  }
   const amount = input?.amountCents
   if (
     typeof amount !== "number" ||

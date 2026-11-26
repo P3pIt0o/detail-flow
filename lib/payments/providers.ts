@@ -58,6 +58,10 @@ const stripeProvider: PaymentProvider = {
         metadata: input.metadata,
         // Le caller fournit déjà l'URL complète (avec le placeholder session_id).
         return_url: input.returnUrl,
+        // Stripe exige au moins 30 minutes : une minute de marge d'horloge.
+        ...(input.expiresInMinutes
+          ? { expires_at: Math.floor(Date.now() / 1000) + input.expiresInMinutes * 60 + 60 }
+          : {}),
       },
       {
         stripeAccount: input.connectedAccountId,

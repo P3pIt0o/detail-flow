@@ -21,13 +21,18 @@ export function GiftCardField({
   chosenType?: "deposit" | "full_payment"
   /** Code déjà appliqué au paiement en cours. */
   appliedCode?: string
-  onApply: (code: string) => void
+  onApply: (code: string, coveredCents: number, stripeCents: number, remainingCents: number) => void
   onRemove: () => void
 }) {
   const [open, setOpen] = useState(false)
   const [code, setCode] = useState("")
   const [error, setError] = useState<string | null>(null)
-  const [preview, setPreview] = useState<{ code: string; coveredCents: number; stripeCents: number } | null>(null)
+  const [preview, setPreview] = useState<{
+    code: string
+    coveredCents: number
+    stripeCents: number
+    remainingCents: number
+  } | null>(null)
   const [pending, startTransition] = useTransition()
 
   const verify = () => {
@@ -39,7 +44,12 @@ export function GiftCardField({
         setError(res.error)
         return
       }
-      setPreview({ code, coveredCents: res.coveredCents, stripeCents: res.stripeCents })
+      setPreview({
+        code,
+        coveredCents: res.coveredCents,
+        stripeCents: res.stripeCents,
+        remainingCents: res.remainingCents,
+      })
     })
   }
 
@@ -121,11 +131,13 @@ export function GiftCardField({
             Carte valable : <span className="font-semibold text-primary">−{formatPrice(preview.coveredCents)}</span>.{" "}
             {preview.stripeCents > 0
               ? `Il restera ${formatPrice(preview.stripeCents)} à payer par carte bancaire.`
-              : "Votre réservation sera entièrement réglée avec cette carte."}
+              : preview.remainingCents > 0
+                ? `Après la carte, il restera ${formatPrice(preview.remainingCents)} à payer sur place.`
+                : "Votre réservation sera entièrement réglée avec cette carte."}
           </p>
           <button
             type="button"
-            onClick={() => onApply(preview.code)}
+            onClick={() => onApply(preview.code, preview.coveredCents, preview.stripeCents, preview.remainingCents)}
             className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground"
           >
             {preview.stripeCents > 0 ? "Payer le reste" : "Confirmer avec la carte cadeau"}

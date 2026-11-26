@@ -27,6 +27,7 @@ import { db } from "@/lib/db"
 import { bookings, bookingItems, bookingItemOptions } from "@/lib/db/schema"
 import { requireCompanyMember, requireCompanyRole } from "@/lib/admin"
 import { requestRefund } from "@/lib/payments/refunds"
+import { recreditGiftCardsForBooking } from "@/lib/gift-cards/queries"
 import { getSettings, getActiveBookingsForDate, countVehiclesForDate } from "@/lib/booking/queries"
 import { buildQuote } from "@/lib/booking/pricing"
 import { computeTravel } from "@/lib/booking/travel"
@@ -306,6 +307,11 @@ export async function deleteBookingAction(bookingId: number): Promise<DeleteBook
 
   try {
     await db.transaction(async (tx) => {
+      // L74 (D3) — supprimer une réservation non terminée vaut annulation : la carte
+      // cadeau est recréditée AVANT que la cascade n'efface les utilisations.
+      if (existing.status !== "completed") {
+        await recreditGiftCardsForBooking(tx, companyId, bookingId, { releaseHeld: true })
+      }
       const childItems = await tx
         .select({ id: bookingItems.id })
         .from(bookingItems)

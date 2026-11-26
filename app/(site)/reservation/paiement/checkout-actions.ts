@@ -21,9 +21,19 @@ import { db } from "@/lib/db"
 import { bookings } from "@/lib/db/schema"
 import { isPromoRateLimited } from "@/lib/booking/rate-limit"
 import { resolveCheckoutType } from "@/lib/payments/mode"
-import { sendStatusChangeEmail } from "@/lib/email/notifications"
-import { getCardByCode, getGiftCardSettings } from "@/lib/gift-cards/queries"
-import { GIFT_CARD_GENERIC_ERROR, computeCoverage, isUsableCard, normalizeGiftCode } from "@/lib/gift-cards/logic"
+import { sendGiftConfirmedEmails } from "@/lib/email/notifications"
+import { safeSyncLeadFromBooking } from "@/lib/leads/server"
+import { canOperateGiftCards } from "@/lib/gift-cards/checkout"
+import { getCardByCode, getGiftCardSettings, hasAnyGiftCard } from "@/lib/gift-cards/queries"
+import {
+  GIFT_CARD_GENERIC_ERROR,
+  GIFT_STRIPE_MIN_CENTS,
+  computeCoverage,
+  computeOnSiteCoverage,
+  computeRemainingCents,
+  isUsableCard,
+  normalizeGiftCode,
+} from "@/lib/gift-cards/logic"
 
 async function absoluteUrl(path: string): Promise<string> {
   const h = await headers()
@@ -35,7 +45,7 @@ async function absoluteUrl(path: string): Promise<string> {
 export type StartCheckoutResult =
   | { ok: true; clientSecret: string; connectedAccountId: string }
   | { ok: true; alreadyPaid: true }
-  | { ok: true; giftCovered: true }
+  | { ok: true; giftCovered: true; giftCents: number; remainingCents: number }
   | { ok: false; error: string }
 
 /**
@@ -76,13 +86,12 @@ export async function startBookingCheckout(
   const returnUrl = await absoluteUrl(
     withTenant(`/reservation/paiement/${bookingId}/retour?session_id={CHECKOUT_SESSION_ID}`, tenant.slug),
   )
-  // L74 — carte cadeau : le code n'est tenté qu'après limitation anti-devinette,
-  // et seulement si le pro a activé les cartes (relu côté serveur).
+  // L74 — carte cadeau : le code n'est tenté qu'après limitation anti-devinette.
+  // D2 : décocher la vente ne bloque pas les cartes déjà vendues ou ajoutées à la main.
   let safeGiftCode: string | undefined
   if (typeof giftCardCode === "string" && giftCardCode.trim()) {
     if (await isPromoRateLimited(await headers())) return { ok: false, error: GIFT_CARD_GENERIC_ERROR }
-    const gs = await getGiftCardSettings(tenant.id)
-    if (!gs.enabled || !normalizeGiftCode(giftCardCode)) return { ok: false, error: GIFT_CARD_GENERIC_ERROR }
+    if (!normalizeGiftCode(giftCardCode)) return { ok: false, error: GIFT_CARD_GENERIC_ERROR }
     safeGiftCode = giftCardCode.trim().slice(0, 40)
   }
   const res = await createBookingCheckout({
@@ -95,22 +104,48 @@ export async function startBookingCheckout(
   if (!res.ok) return { ok: false, error: res.error }
   if ("alreadyPaid" in res) return { ok: true, alreadyPaid: true }
   if ("giftCovered" in res) {
-    // Aucun paiement Stripe : confirmation client envoyée ici (non bloquant).
-    await sendStatusChangeEmail(bookingId, "confirmed").catch(() => {})
-    return { ok: true, giftCovered: true }
+    // Aucun paiement Stripe : client ET pro prévenus ici (non bloquant), CRM synchronisé.
+    await sendGiftConfirmedEmails(bookingId).catch(() => {})
+    await syncLeadAfterGift(tenant.id, bookingId)
+    return { ok: true, giftCovered: true, giftCents: res.giftCents, remainingCents: res.remainingCents }
   }
 
   return { ok: true, clientSecret: res.clientSecret, connectedAccountId: cfg.stripeAccountId }
 }
 
-/** Vrai si le pro a activé les cartes cadeaux (affiche le champ « Carte cadeau »). */
+/** CRM prospects après confirmation par carte : jamais bloquant. */
+async function syncLeadAfterGift(companyId: number, bookingId: number): Promise<void> {
+  try {
+    if (!(await canUseFeature(companyId, "leads_crm"))) return
+    const [b] = await db
+      .select({ email: bookings.customerEmail, phone: bookings.customerPhone })
+      .from(bookings)
+      .where(and(eq(bookings.id, bookingId), eq(bookings.companyId, companyId)))
+      .limit(1)
+    if (!b) return
+    await safeSyncLeadFromBooking({
+      companyId,
+      bookingId,
+      status: "confirmed",
+      customerEmail: b.email,
+      customerPhone: b.phone,
+    })
+  } catch (e) {
+    console.log("[v0] gift-cards: synchro CRM échouée:", e instanceof Error ? e.message : e)
+  }
+}
+
+/** Vrai si le champ « J'ai une carte cadeau » doit être proposé (D1, D2). */
 export async function giftCardsEnabledForCheckout(): Promise<boolean> {
   const tenant = await resolveRequestTenant()
   if (!tenant) return false
-  return (await getGiftCardSettings(tenant.id)).enabled
+  if (!(await canOperateGiftCards(tenant.id))) return false
+  return (await getGiftCardSettings(tenant.id)).enabled || (await hasAnyGiftCard(tenant.id))
 }
 
-export type GiftCardPreview = { ok: true; coveredCents: number; stripeCents: number } | { ok: false; error: string }
+export type GiftCardPreview =
+  | { ok: true; coveredCents: number; stripeCents: number; remainingCents: number }
+  | { ok: false; error: string }
 
 /**
  * Aperçu (sans réserver) de la couverture d'une carte pour CETTE réservation.
@@ -124,7 +159,7 @@ export async function previewGiftCard(
   const tenant = await resolveRequestTenant()
   if (!tenant || !Number.isInteger(bookingId) || bookingId <= 0) return { ok: false, error: GIFT_CARD_GENERIC_ERROR }
   if (await isPromoRateLimited(await headers())) return { ok: false, error: GIFT_CARD_GENERIC_ERROR }
-  if (!(await getGiftCardSettings(tenant.id)).enabled) return { ok: false, error: GIFT_CARD_GENERIC_ERROR }
+  if (!(await canOperateGiftCards(tenant.id))) return { ok: false, error: GIFT_CARD_GENERIC_ERROR }
   const card = await getCardByCode(tenant.id, code)
   if (!card || !isUsableCard(card, new Date())) return { ok: false, error: GIFT_CARD_GENERIC_ERROR }
   const cfg = await getCompanyPaymentConfig(tenant.id)
@@ -139,9 +174,23 @@ export async function previewGiftCard(
   const type = resolveCheckoutType(cfg.paymentMode, safeChosen)
   if (!type) return { ok: false, error: GIFT_CARD_GENERIC_ERROR }
   const due = type === "deposit" ? Math.min(b.deposit, b.total) : b.total
-  const cov = computeCoverage({ balanceCents: card.balanceCents, amountDueCents: due })
+  // D4 — montant en ligne sous le minimum Stripe : la carte s'applique sur le total.
+  const cov =
+    due < GIFT_STRIPE_MIN_CENTS
+      ? computeOnSiteCoverage({ balanceCents: card.balanceCents, totalCents: b.total })
+      : computeCoverage({ balanceCents: card.balanceCents, amountDueCents: due })
   if (!cov.ok) return { ok: false, error: cov.error }
-  return { ok: true, coveredCents: cov.coveredCents, stripeCents: cov.stripeCents }
+  return {
+    ok: true,
+    coveredCents: cov.coveredCents,
+    stripeCents: cov.stripeCents,
+    // Reste à payer sur place après la carte et le paiement en ligne.
+    remainingCents: computeRemainingCents({
+      totalCents: b.total,
+      onlineCents: cov.stripeCents,
+      giftCents: cov.coveredCents,
+    }),
+  }
 }
 
 /** Statut de paiement d'une réservation (borné au tenant). */

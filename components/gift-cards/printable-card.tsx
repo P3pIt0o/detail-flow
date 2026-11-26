@@ -12,7 +12,12 @@ export function PrintableGiftCard({
   buyerName,
   message,
   usable,
+  logoSrc,
+  accent,
 }: {
+  logoSrc?: string
+  /** Couleur principale du pro (#rrggbb) ; sinon la couleur du thème. */
+  accent?: string | null
   businessName: string
   code: string
   amountCents: number
@@ -25,8 +30,16 @@ export function PrintableGiftCard({
 }) {
   return (
     <div className="mx-auto w-full max-w-md overflow-hidden rounded-2xl border-2 border-primary bg-card shadow-sm print:shadow-none">
-      <div className="flex items-center gap-2 bg-primary px-6 py-4 text-primary-foreground">
-        <Gift className="size-5" aria-hidden="true" />
+      <div
+        className="flex items-center gap-2 bg-primary px-6 py-4 text-primary-foreground"
+        style={accent ? { backgroundColor: accent, color: "#fff" } : undefined}
+      >
+        {logoSrc ? (
+          // eslint-disable-next-line @next/next/no-img-element -- logo servi par /api/company-logo
+          <img src={logoSrc} alt="" className="h-10 w-auto max-w-32 object-contain" />
+        ) : (
+          <Gift className="size-5" aria-hidden="true" />
+        )}
         <span className="font-serif text-lg font-bold">{businessName}</span>
       </div>
       <div className="space-y-4 px-6 py-6 text-center">

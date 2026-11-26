@@ -31,6 +31,7 @@ import {
 import {
   consumeRedemptionBySession,
   disableCardForRefundedPayment,
+  recordGiftCardIncident,
   releaseRedemptionBySession,
 } from "@/lib/gift-cards/queries"
 
@@ -179,10 +180,23 @@ export async function POST(req: NextRequest) {
 
           // L74 — carte cadeau utilisée sur cette réservation : le hold devient
           // définitif (idempotent, borné au tenant vérifié ci-dessus).
-          const giftOutcome = await consumeRedemptionBySession({ companyId, bookingId, externalId: session.id })
-          if (giftOutcome === "orphan") {
-            // Paiement encaissé mais carte non débitée : incident visible, à traiter à la main.
+          const redemptionId = Number.parseInt(session.metadata?.giftRedemptionId ?? "", 10) || null
+          const giftOutcome = await consumeRedemptionBySession({
+            companyId,
+            bookingId,
+            externalId: session.id,
+            redemptionId,
+          })
+          if (giftOutcome === "orphan" || giftOutcome === "double_payment") {
+            // Incident durable (bandeau « Paiement à régulariser » de l'admin).
             console.error("[ALERTE] webhook: paiement encaissé, carte cadeau non débitée", { companyId, bookingId, sessionId: session.id })
+            await recordGiftCardIncident({
+              companyId,
+              bookingId,
+              externalId: session.id,
+              kind: giftOutcome === "orphan" ? "not_debited" : "double_payment",
+              redemptionId,
+            })
           }
 
           // Frais Stripe réels + net initial (BalanceTransaction du compte connecté).

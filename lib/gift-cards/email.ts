@@ -34,6 +34,8 @@ type CardMail = {
   buyerName: string
   message: string | null
   cardUrl: string
+  /** Logo du pro (URL absolue), s'il en a un. */
+  logoUrl?: string | null
 }
 
 function giftLayout(m: CardMail, heading: string, intro: string): string {
@@ -42,7 +44,7 @@ function giftLayout(m: CardMail, heading: string, intro: string): string {
 <body style="margin:0;padding:0;background:${BG};font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:${INK};">
   <div style="max-width:560px;margin:0 auto;padding:24px 16px;">
     <div style="background:#ffffff;border:1px solid ${BORDER};border-radius:14px;overflow:hidden;">
-      <div style="background:${m.accent};padding:20px 28px;"><div style="color:#fff;font-size:18px;font-weight:700;">${esc(m.businessName)}</div></div>
+      <div style="background:${m.accent};padding:20px 28px;">${m.logoUrl ? `<img src="${esc(m.logoUrl)}" alt="" height="40" style="display:block;height:40px;margin-bottom:8px;">` : ""}<div style="color:#fff;font-size:18px;font-weight:700;">${esc(m.businessName)}</div></div>
       <div style="padding:28px;">
         <h1 style="margin:0 0 12px;font-size:20px;color:${INK};">${esc(heading)}</h1>
         <p style="font-size:14px;line-height:1.6;color:${MUTED};margin:0 0 16px;">${intro}</p>
@@ -100,7 +102,11 @@ async function loadMailData(companyId: number, purchaseId: number) {
   if (!p || p.cardId == null) return null
   const card = await getCardById(companyId, Number(p.cardId))
   if (!card) return null
-  const [co] = await db.select({ name: companies.name, slug: companies.slug }).from(companies).where(eq(companies.id, companyId)).limit(1)
+  const [co] = await db
+    .select({ name: companies.name, slug: companies.slug, logoUrl: companies.logoUrl })
+    .from(companies)
+    .where(eq(companies.id, companyId))
+    .limit(1)
   if (!co) return null
   const acc = await db.execute(sql`SELECT "accentPrimary" FROM public_page_config WHERE "companyId" = ${companyId} LIMIT 1`).catch(() => null)
   const accentRaw = (acc?.rows[0] as { accentPrimary?: string | null } | undefined)?.accentPrimary ?? null
@@ -114,15 +120,20 @@ async function loadMailData(companyId: number, purchaseId: number) {
     buyerName: String(p.buyerName),
     message: (p.message as string | null) ?? null,
     cardUrl: tenantPublicPathUrl(`/cartes-cadeaux/carte/${card.code}`, co.slug),
+    logoUrl: co.logoUrl ? tenantPublicPathUrl(`/api/company-logo?company=${encodeURIComponent(co.slug)}`, co.slug) : null,
   }
   return { mail, buyerEmail: String(p.buyerEmail), recipientEmail: (p.recipientEmail as string | null) ?? null }
 }
 
-/** Envoie bénéficiaire + acheteur, une seule fois chacun. Ne lève jamais. */
-export async function sendGiftCardEmails(companyId: number, purchaseId: number): Promise<void> {
+/**
+ * Envoie bénéficiaire + acheteur, une seule fois chacun. Ne lève jamais.
+ * false = au moins un envoi a échoué et reste à retenter.
+ */
+export async function sendGiftCardEmails(companyId: number, purchaseId: number): Promise<boolean> {
+  let allSent = true
   try {
     const data = await loadMailData(companyId, purchaseId)
-    if (!data) return
+    if (!data) return true
     const targets: { who: GiftEmailRecipient; to: string | null; mail: { subject: string; html: string } }[] = [
       { who: "recipient", to: data.recipientEmail, mail: giftCardRecipientEmail(data.mail) },
       { who: "buyer", to: data.buyerEmail, mail: giftCardBuyerEmail(data.mail, !data.recipientEmail) },
@@ -137,8 +148,11 @@ export async function sendGiftCardEmails(companyId: number, purchaseId: number):
       }
       const r = await sendEmail({ to: t.to, subject: t.mail.subject, html: t.mail.html, fromName: data.mail.businessName })
       await markGiftEmail(companyId, purchaseId, t.who, r.ok ? "sent" : "failed")
+      if (!r.ok) allSent = false
     }
   } catch (e) {
     console.log("[v0] gift-cards: envoi e-mails échoué:", e instanceof Error ? e.message : e)
+    return false
   }
+  return allSent
 }
