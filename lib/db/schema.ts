@@ -2524,11 +2524,34 @@ export const giftCardRedemptions = pgTable(
     externalPaymentId: text("externalPaymentId"),
     createdAt: timestamp("createdAt").notNull().defaultNow(),
     updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+    // Recrédit après annulation / remboursement total (une seule fois).
+    recreditedAt: timestamp("recreditedAt"),
   },
   (t) => ({
     activeKey: uniqueIndex("gift_card_redemptions_active_key")
       .on(t.cardId, t.bookingId)
       .where(sql`${t.status} in ('held', 'consumed')`),
     byCompany: index("gift_card_redemptions_company_idx").on(t.companyId, t.bookingId),
+  }),
+)
+
+export const giftCardIncidents = pgTable(
+  "gift_card_incidents",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    bookingId: integer("bookingId").references(() => bookings.id, { onDelete: "set null" }),
+    cardId: integer("cardId").references(() => giftCards.id, { onDelete: "set null" }),
+    externalPaymentId: text("externalPaymentId").notNull(),
+    // not_debited | double_payment
+    kind: text("kind").notNull(),
+    amountCents: integer("amountCents"),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+    resolvedAt: timestamp("resolvedAt"),
+  },
+  (t) => ({
+    sessionKey: uniqueIndex("gift_card_incidents_session_key").on(t.companyId, t.externalPaymentId),
   }),
 )

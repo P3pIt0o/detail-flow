@@ -106,3 +106,24 @@ CREATE TABLE IF NOT EXISTS gift_card_redemptions (
 CREATE UNIQUE INDEX IF NOT EXISTS gift_card_redemptions_active_key
   ON gift_card_redemptions ("cardId", "bookingId") WHERE "status" IN ('held', 'consumed');
 CREATE INDEX IF NOT EXISTS gift_card_redemptions_company_idx ON gift_card_redemptions ("companyId", "bookingId");
+
+-- Date du recrédit (réservation annulée ou remboursée en totalité) : une seule fois.
+ALTER TABLE gift_card_redemptions ADD COLUMN IF NOT EXISTS "recreditedAt" timestamp;
+
+-- gift_card_incidents : paiement encaissé sans que la carte ait pu être débitée
+-- (à régulariser par le pro). Un seul incident par session de paiement.
+-- Rollback : DROP TABLE IF EXISTS gift_card_incidents;
+CREATE TABLE IF NOT EXISTS gift_card_incidents (
+  id                  serial PRIMARY KEY,
+  "companyId"         integer NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  "bookingId"         integer REFERENCES bookings(id) ON DELETE SET NULL,
+  "cardId"            integer REFERENCES gift_cards(id) ON DELETE SET NULL,
+  "externalPaymentId" text NOT NULL,
+  -- not_debited | double_payment
+  "kind"              text NOT NULL,
+  "amountCents"       integer,
+  "createdAt"         timestamp NOT NULL DEFAULT now(),
+  "resolvedAt"        timestamp
+);
+CREATE UNIQUE INDEX IF NOT EXISTS gift_card_incidents_session_key
+  ON gift_card_incidents ("companyId", "externalPaymentId");
