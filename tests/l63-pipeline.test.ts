@@ -279,4 +279,9 @@ describe("CI : job build sans secret", () => {
     const part = ci.slice(start, end > start ? end : undefined)
     expect(part).not.toContain("secrets.")
   })
+  it("le job build ne définit aucune adresse de base, même factice", () => {
+    const part = ci.slice(ci.indexOf("\n  build:"), ci.indexOf("\n  checks:"))
+    expect(part).not.toMatch(/DATABASE_URL\s*:/)
+    expect(part).not.toContain("postgres://")
+  })
 })

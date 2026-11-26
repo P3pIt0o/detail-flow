@@ -44,11 +44,10 @@ jobs:
       - name: Installer les dépendances
         run: pnpm install --frozen-lockfile
 
+      # Aucune variable : aucun code ne l'exige au chargement. Essai local du 26/11 sans DATABASE_URL NON concluant
+      # (téléchargement des polices Google refusé par le bac à sable) : la première exécution CI fait foi.
       - name: Build
         run: pnpm build
-        env:
-          # Valeur factice, NON secrète : le build ne doit jamais joindre de base (aucune adresse réelle en PR).
-          DATABASE_URL: postgres://127.0.0.1:5432/build
 
   checks:
     name: Typecheck et tests
