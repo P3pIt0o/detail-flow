@@ -4,6 +4,8 @@
  * sur des « faits par tenant » déjà agrégés.
  */
 
+import { COMMERCIAL_PLANS } from "@/lib/pricing/plans"
+
 export const DAY_MS = 86_400_000
 export const WEEKS_SHOWN = 12
 export const RELAUNCH_UNCONFIGURED_AFTER_DAYS = 3
@@ -30,12 +32,9 @@ export function stageOf(t: TenantFacts): Stage {
   return "Inscrit"
 }
 
-/** Libellés publics (lib/pricing/plans.ts : FREE→Essentiel, PRO→Indépendant, …). */
+/** Libellés publics : `lib/pricing/plans.ts` fait foi ; FOUNDER n'est pas une offre vendue. */
 const PLAN_LABELS: Record<string, string> = {
-  FREE: "Essentiel",
-  PRO: "Indépendant",
-  BUSINESS: "Performance",
-  ENTERPRISE: "Équipe",
+  ...Object.fromEntries(COMMERCIAL_PLANS.map((p) => [p.licensePlan, p.name])),
   FOUNDER: "Fondateur",
 }
 
@@ -96,13 +95,14 @@ export function countActive(tenants: TenantFacts[], now: Date): number {
   return tenants.filter((t) => isActive(t, now)).length
 }
 
+/** Toutes les formules dans l'ordre de la gamme (zéros compris), puis « Autre ». */
 export function countByPlan(tenants: TenantFacts[]): { label: string; count: number }[] {
-  const map = new Map<string, number>()
+  const map = new Map<string, number>([...Object.values(PLAN_LABELS), "Autre"].map((label) => [label, 0]))
   for (const t of tenants) {
     const l = planLabel(t.licensePlan)
     map.set(l, (map.get(l) ?? 0) + 1)
   }
-  return [...map.entries()].map(([label, count]) => ({ label, count })).sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
+  return [...map.entries()].map(([label, count]) => ({ label, count }))
 }
 
 export type RelaunchRow = {

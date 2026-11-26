@@ -1,5 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
-import { readFileSync } from "node:fs"
+import { readFileSync, readdirSync } from "node:fs"
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
 import {
   buildWeeks,
   countActive,
@@ -35,13 +37,102 @@ describe("L65 C1 — accès réservé au super-admin", () => {
     expect(read("app/super-admin/layout.tsx")).toContain("requireSuperAdmin()")
   })
   it("aucun lien vers la page côté tenant", () => {
-    for (const f of ["app/admin/layout.tsx"]) {
-      try {
-        expect(read(f)).not.toContain("super-admin/acquisition")
-      } catch (e) {
-        if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e
+    const sources = ["app/admin", "components/admin"].flatMap((dir) =>
+      readdirSync(dir, { recursive: true, encoding: "utf8" })
+        .filter((f) => /\.tsx?$/.test(f))
+        .map((f) => `${dir}/${f}`),
+    )
+    expect(sources.length).toBeGreaterThan(20)
+    for (const f of sources) expect(read(f), f).not.toContain("super-admin/acquisition")
+  })
+  it("non super-admin : 404 avant toute lecture", async () => {
+    vi.resetModules()
+    const load = vi.fn(async () => [])
+    vi.doMock("@/lib/admin", () => ({
+      requireSuperAdmin: async () => {
+        throw new Error("NEXT_NOT_FOUND")
+      },
+    }))
+    vi.doMock("@/lib/super-admin/acquisition-queries", () => ({ loadTenantFacts: load }))
+    vi.doMock("@/components/super-admin/acquisition-dashboard", () => ({ AcquisitionDashboard: () => null }))
+    const { default: Page } = await import("@/app/super-admin/acquisition/page")
+    await expect(Page()).rejects.toThrow("NEXT_NOT_FOUND")
+    expect(load).not.toHaveBeenCalled()
+    vi.doUnmock("@/lib/admin")
+    vi.doUnmock("@/lib/super-admin/acquisition-queries")
+    vi.doUnmock("@/components/super-admin/acquisition-dashboard")
+  })
+})
+
+describe("L65 C2 — assemblage des requêtes (base simulée)", () => {
+  it("page configurée = prestation ET horaires ; propriétaire le plus ancien ; dernière activité ; tenants A/B séparés", async () => {
+    vi.resetModules()
+    // Dans l'ordre des appels : tenants, prestations, horaires, réservations, sessions, propriétaires.
+    const results = [
+      [
+        { id: 1, name: "A", createdAt: ago(40), licensePlan: "FREE" },
+        { id: 2, name: "B", createdAt: ago(10), licensePlan: "PRO" },
+      ],
+      [{ companyId: 1 }, { companyId: 2 }],
+      [{ companyId: 1 }],
+      [{ companyId: 1, first: ago(20), last: ago(9) }],
+      [
+        { companyId: 1, last: ago(2) },
+        { companyId: 2, last: ago(5) },
+      ],
+      [
+        { companyId: 1, email: "ancien@a.fr" },
+        { companyId: 1, email: "recent@a.fr" },
+      ],
+    ]
+    let call = 0
+    const query = () => {
+      const rows = results[call++]
+      const chain: Record<string, unknown> = {
+        then: (ok: (v: unknown) => unknown, ko: (e: unknown) => unknown) => Promise.resolve(rows).then(ok, ko),
       }
+      for (const m of ["from", "where", "groupBy", "innerJoin", "orderBy"]) chain[m] = () => chain
+      return chain
     }
+    // Aucun insert/update/delete exposé : une écriture ferait échouer le test.
+    vi.doMock("@/lib/db", () => ({ db: { select: query, selectDistinct: query } }))
+    const { loadTenantFacts } = await import("@/lib/super-admin/acquisition-queries")
+    const [a, b] = await loadTenantFacts()
+    expect(call).toBe(6)
+    expect(a).toMatchObject({ pageConfigured: true, firstBookingAt: ago(20), lastActivityAt: ago(2), ownerEmail: "ancien@a.fr" })
+    expect(b).toMatchObject({ pageConfigured: false, firstBookingAt: null, lastActivityAt: ago(5), ownerEmail: null })
+    vi.doUnmock("@/lib/db")
+  })
+})
+
+describe("L65 — affichage conforme à l'aperçu", () => {
+  it("4 cartes, graphique, 6 formules, liste à relancer sans colonne « Raison »", async () => {
+    const { AcquisitionDashboard } = await import("@/components/super-admin/acquisition-dashboard")
+    const tenants = [T({ createdAt: ago(10), name: "Nord Detailing" })]
+    const html = renderToStaticMarkup(createElement(AcquisitionDashboard, { tenants, now }))
+    for (const text of [
+      "Inscriptions (12 sem.)",
+      "Pages configurées",
+      "Avec 1re réservation",
+      "Actifs sur 30 jours",
+      "connexion = approximatif",
+      "Par semaine",
+      "Par formule",
+      "Essentiel",
+      "Indépendant",
+      "Performance",
+      "Équipe",
+      "Fondateur",
+      "Autre",
+      "À relancer (1)",
+      "E-mail du compte",
+      "Nord Detailing",
+      "15/11/2026",
+      "Aucun message de relance",
+    ]) {
+      expect(html, text).toContain(text)
+    }
+    expect(html).not.toContain("Raison")
   })
 })
 
@@ -57,10 +148,14 @@ describe("L65 C2 — calculs", () => {
     expect(planLabel("FOUNDER")).toBe("Fondateur")
     expect(planLabel(null)).toBe("Autre")
     expect(planLabel("XYZ")).toBe("Autre")
+    // Toutes les formules, dans l'ordre de la gamme, y compris à zéro (aperçu approuvé).
     expect(countByPlan([T(), T({ licensePlan: null }), T({ licensePlan: "PRO" }), T({ licensePlan: "FREE" })])).toEqual([
       { label: "Essentiel", count: 2 },
-      { label: "Autre", count: 1 },
       { label: "Indépendant", count: 1 },
+      { label: "Performance", count: 0 },
+      { label: "Équipe", count: 0 },
+      { label: "Fondateur", count: 0 },
+      { label: "Autre", count: 1 },
     ])
   })
 

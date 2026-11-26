@@ -1,7 +1,7 @@
 import "server-only"
 import { db } from "@/lib/db"
 import { companies, companyMembers, bookings, user as userTable, session, services, businessHours } from "@/lib/db/schema"
-import { and, asc, eq, max, min } from "drizzle-orm"
+import { asc, eq, max, min } from "drizzle-orm"
 import type { TenantFacts } from "./acquisition"
 
 /**
@@ -27,7 +27,7 @@ export async function loadTenantFacts(): Promise<TenantFacts[]> {
       .select({ companyId: companyMembers.companyId, email: userTable.email })
       .from(companyMembers)
       .innerJoin(userTable, eq(userTable.id, companyMembers.userId))
-      .where(and(eq(companyMembers.role, "OWNER")))
+      .where(eq(companyMembers.role, "OWNER"))
       .orderBy(asc(companyMembers.createdAt)),
   ])
 

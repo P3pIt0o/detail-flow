@@ -17,7 +17,13 @@ export function AcquisitionCopyButton({ text }: { text: string }) {
         setTimeout(() => setDone(false), 2000)
       }}
     >
-      {done ? "Copié" : "Copier"}
+      {done ? (
+        "Copié"
+      ) : (
+        <>
+          Copier<span className="hidden sm:inline"> la liste</span>
+        </>
+      )}
     </Button>
   )
 }

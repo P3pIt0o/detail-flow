@@ -10,7 +10,10 @@ export default async function AcquisitionPage() {
   const tenants = await loadTenantFacts()
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-semibold">Acquisition</h1>
+      <div>
+        <h1 className="text-2xl font-semibold">Acquisition</h1>
+        <p className="text-sm text-muted-foreground">12 dernières semaines — lecture seule, visible uniquement par vous.</p>
+      </div>
       <AcquisitionDashboard tenants={tenants} now={new Date()} />
     </div>
   )
