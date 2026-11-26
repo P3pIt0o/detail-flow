@@ -112,6 +112,17 @@ describe("L65 C2 — assemblage des requêtes (base simulée)", () => {
     const bookingFilter = new PgDialect().sqlToQuery(wheres[3])
     expect(bookingFilter.sql).toContain('"isDemoData" =')
     expect(bookingFilter.params).toEqual([false])
+    // Prestations visibles, jours ouverts, propriétaire seul.
+    for (const [i, column, value] of [
+      [1, "visible", true],
+      [2, "isOpen", true],
+      [5, "role", "OWNER"],
+    ] as const) {
+      expect(wheres[i], column).toBeDefined()
+      const filter = new PgDialect().sqlToQuery(wheres[i])
+      expect(filter.sql, column).toContain(`"${column}" =`)
+      expect(filter.params, column).toEqual([value])
+    }
     expect(a).toMatchObject({ pageConfigured: true, firstBookingAt: ago(20), lastActivityAt: ago(2), ownerEmail: "ancien@a.fr" })
     expect(b).toMatchObject({ pageConfigured: false, firstBookingAt: null, lastActivityAt: ago(5), ownerEmail: null })
     vi.doUnmock("@/lib/db")
@@ -224,6 +235,10 @@ describe("L65 — comptes fermés, texte copié, heure de Paris", () => {
     const text = relaunchCopyText(relaunchList([T({ createdAt: ago(10), name: "X\nFaux · pirate@x.fr\t" })], now))
     expect(text.split("\n")).toHaveLength(1)
     expect(text.split(" · ")).toHaveLength(4)
+  })
+  it("à relancer : les inscriptions les plus récentes en tête (aperçu approuvé)", () => {
+    const rows = relaunchList([T({ name: "ancien", createdAt: ago(20) }), T({ name: "récent", createdAt: ago(10) })], now)
+    expect(rows.map((r) => r.name)).toEqual(["récent", "ancien"])
   })
   it("date d'inscription à l'heure de Paris", () => {
     const rows = relaunchList([T({ createdAt: new Date("2026-11-14T23:30:00Z") })], now)

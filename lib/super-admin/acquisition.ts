@@ -138,7 +138,7 @@ export function relaunchList(tenants: TenantFacts[], now: Date): RelaunchRow[] {
       out.push({ companyId: t.companyId, name: t.name, createdAt: t.createdAt, stage: stageOf(t), email: t.ownerEmail, reason })
     }
   }
-  return out.sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime())
+  return out.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()) // plus récents en tête
 }
 
 /** Une ligne par tenant : entreprise, date, étape, e-mail. Aucun message commercial. */

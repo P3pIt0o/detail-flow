@@ -147,10 +147,12 @@ export function AcquisitionDashboard({ tenants, now }: { tenants: TenantFacts[];
             </tbody>
           </table>
         </div>
-        <p className="mt-2 text-xs text-muted-foreground">
+        <p className="mt-2 hidden text-xs text-muted-foreground sm:block">
           « Copier » = une ligne par entreprise : nom, date, étape, e-mail. Aucun message de relance.
         </p>
-        <p className="text-xs text-muted-foreground sm:hidden">La colonne « Étape » est masquée ici mais incluse dans « Copier ».</p>
+        <p className="mt-2 text-xs text-muted-foreground sm:hidden">
+          Mobile : la colonne « Étape » est masquée dans le tableau mais incluse dans « Copier ».
+        </p>
       </section>
     </div>
   )
