@@ -16,6 +16,8 @@ export type TenantFacts = {
   name: string
   createdAt: Date
   licensePlan: string | null
+  /** `companies.status` : BETA | ACTIVE | SUSPENDED | ARCHIVED. */
+  status?: string | null
   /** ≥ 1 service visible ET ≥ 1 jour d'ouverture. */
   pageConfigured: boolean
   firstBookingAt: Date | null
@@ -114,10 +116,20 @@ export type RelaunchRow = {
   reason: "sans page configurée" | "sans activité 30 j"
 }
 
+/** Comptes suspendus ou fermés : jamais relancés (ils restent comptés dans les indicateurs). */
+const NEVER_RELAUNCH = new Set(["SUSPENDED", "ARCHIVED"])
+
+/** Date AAAA-MM-JJ à l'heure de Paris. */
+const parisDate = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "Europe/Paris" })
+
+/** Le nom est saisi librement : il ne doit fabriquer ni ligne ni colonne dans le texte copié. */
+const oneField = (s: string) => s.replace(/[\p{Cc}\p{Zl}\p{Zp}·]+/gu, " ").trim()
+
 /** Inscrits > 3 j sans page configurée, ou sans activité depuis 30 j. */
 export function relaunchList(tenants: TenantFacts[], now: Date): RelaunchRow[] {
   const out: RelaunchRow[] = []
   for (const t of tenants) {
+    if (NEVER_RELAUNCH.has(t.status ?? "")) continue
     const age = now.getTime() - t.createdAt.getTime()
     let reason: RelaunchRow["reason"] | null = null
     if (!t.pageConfigured && age > RELAUNCH_UNCONFIGURED_AFTER_DAYS * DAY_MS) reason = "sans page configurée"
@@ -132,7 +144,7 @@ export function relaunchList(tenants: TenantFacts[], now: Date): RelaunchRow[] {
 /** Une ligne par tenant : entreprise, date, étape, e-mail. Aucun message commercial. */
 export function relaunchCopyText(rows: RelaunchRow[]): string {
   return rows
-    .map((r) => [r.name, r.createdAt.toISOString().slice(0, 10), r.stage, r.email ?? "—"].join(" · "))
+    .map((r) => [oneField(r.name), parisDate(r.createdAt), r.stage, r.email ?? "—"].join(" · "))
     .join("\n")
 }
 
@@ -145,7 +157,7 @@ export function buildReport(tenants: TenantFacts[], now: Date) {
     byPlan: countByPlan(tenants),
     toRelaunch: relaunchList(tenants, now).map((r) => ({
       company: r.name,
-      signedUpAt: r.createdAt.toISOString().slice(0, 10),
+      signedUpAt: parisDate(r.createdAt),
       stage: r.stage,
       reason: r.reason,
       ownerEmail: r.email,

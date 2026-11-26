@@ -11,12 +11,15 @@ import type { TenantFacts } from "./acquisition"
  */
 export async function loadTenantFacts(): Promise<TenantFacts[]> {
   const [comps, svc, hours, bk, act, owners] = await Promise.all([
-    db.select({ id: companies.id, name: companies.name, createdAt: companies.createdAt, licensePlan: companies.licensePlan }).from(companies),
+    db
+      .select({ id: companies.id, name: companies.name, createdAt: companies.createdAt, licensePlan: companies.licensePlan, status: companies.status })
+      .from(companies),
     db.selectDistinct({ companyId: services.companyId }).from(services).where(eq(services.visible, true)),
     db.selectDistinct({ companyId: businessHours.companyId }).from(businessHours).where(eq(businessHours.isOpen, true)),
     db
       .select({ companyId: bookings.companyId, first: min(bookings.createdAt), last: max(bookings.createdAt) })
       .from(bookings)
+      .where(eq(bookings.isDemoData, false)) // les données de démonstration ne comptent pas
       .groupBy(bookings.companyId),
     db
       .select({ companyId: companyMembers.companyId, last: max(session.createdAt) })
@@ -46,6 +49,7 @@ export async function loadTenantFacts(): Promise<TenantFacts[]> {
       name: c.name,
       createdAt: c.createdAt,
       licensePlan: c.licensePlan,
+      status: c.status,
       pageConfigured: hasService.has(c.id) && hasHours.has(c.id),
       firstBookingAt: b?.first ?? null,
       lastActivityAt: times.length ? new Date(Math.max(...times.map((d) => d.getTime()))) : null,

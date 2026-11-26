@@ -1,8 +1,8 @@
 import { buildWeeks, countActive, countByPlan, relaunchCopyText, relaunchList, type TenantFacts } from "@/lib/super-admin/acquisition"
 import { AcquisitionCopyButton } from "./acquisition-copy-button"
 
-const day = (d: Date) => d.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", timeZone: "UTC" })
-const fullDay = (d: Date) => d.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "UTC" })
+const day = (d: Date) => d.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", timeZone: "Europe/Paris" })
+const fullDay = (d: Date) => d.toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: "Europe/Paris" })
 
 const CARD = "rounded-xl border border-border bg-card p-4"
 
@@ -19,10 +19,10 @@ export function AcquisitionDashboard({ tenants, now }: { tenants: TenantFacts[];
   const total = (key: (typeof SERIES)[number]["key"]) => weeks.reduce((sum, w) => sum + w[key], 0)
   const peak = Math.max(1, ...weeks.flatMap((w) => SERIES.map((s) => w[s.key])))
   const kpis = [
-    { label: "Inscriptions (12 sem.)", value: total("signups") },
-    { label: "Pages configurées", value: total("configured") },
-    { label: "Avec 1re réservation", value: total("firstBookings") },
-    { label: "Actifs sur 30 jours", value: countActive(tenants, now) },
+    { label: "Inscriptions (12 sem.)", short: "Inscriptions", value: total("signups") },
+    { label: "Pages configurées", short: "Pages configurées", value: total("configured") },
+    { label: "Avec 1re réservation", short: "1re réservation", value: total("firstBookings") },
+    { label: "Actifs sur 30 jours", short: "Actifs 30 j", value: countActive(tenants, now) },
   ]
 
   return (
@@ -31,12 +31,15 @@ export function AcquisitionDashboard({ tenants, now }: { tenants: TenantFacts[];
         {kpis.map((k) => (
           <div key={k.label} className={CARD}>
             <p className="text-3xl font-bold">{k.value}</p>
-            <p className="text-xs text-muted-foreground">{k.label}</p>
+            <p className="text-xs text-muted-foreground">
+              <span className="sm:hidden">{k.short}</span>
+              <span className="hidden sm:inline">{k.label}</span>
+            </p>
           </div>
         ))}
       </div>
 
-      <p className="rounded-lg border border-border bg-muted p-2 text-xs text-muted-foreground">
+      <p className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-700">
         « Actifs » : réservation ou connexion récente (connexion = approximatif).
       </p>
 
@@ -64,15 +67,14 @@ export function AcquisitionDashboard({ tenants, now }: { tenants: TenantFacts[];
               </div>
             ))}
           </div>
-          {/* Les valeurs exactes restent lisibles au toucher et au lecteur d'écran. */}
-          <details className="mt-3 text-sm">
-            <summary className="cursor-pointer text-xs text-muted-foreground">Détail par semaine</summary>
-            <table className="mt-2 w-full">
-              <thead className="text-left text-xs text-muted-foreground">
+          {/* Les valeurs exactes restent lisibles au lecteur d'écran. */}
+          <table className="sr-only">
+            <caption>Valeurs par semaine</caption>
+              <thead>
                 <tr>
-                  <th className="py-1 font-medium">Semaine du</th>
+                  <th>Semaine du</th>
                   {SERIES.map((s) => (
-                    <th key={s.key} className="py-1 font-medium">
+                    <th key={s.key}>
                       {s.label}
                     </th>
                   ))}
@@ -80,18 +82,17 @@ export function AcquisitionDashboard({ tenants, now }: { tenants: TenantFacts[];
               </thead>
               <tbody>
                 {[...weeks].reverse().map((w) => (
-                  <tr key={w.start.toISOString()} className="border-t border-border">
-                    <td className="py-1">{day(w.start)}</td>
+                  <tr key={w.start.toISOString()}>
+                    <td>{day(w.start)}</td>
                     {SERIES.map((s) => (
-                      <td key={s.key} className="py-1">
+                      <td key={s.key}>
                         {w[s.key]}
                       </td>
                     ))}
                   </tr>
                 ))}
               </tbody>
-            </table>
-          </details>
+          </table>
         </section>
 
         <section className={CARD}>

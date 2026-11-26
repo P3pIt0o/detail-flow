@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest"
 import { readFileSync, readdirSync } from "node:fs"
 import { createElement } from "react"
+import { PgDialect } from "drizzle-orm/pg-core"
+import type { SQL } from "drizzle-orm"
 import { renderToStaticMarkup } from "react-dom/server"
 import {
   buildWeeks,
@@ -86,12 +88,18 @@ describe("L65 C2 — assemblage des requêtes (base simulée)", () => {
       ],
     ]
     let call = 0
+    const wheres: Record<number, SQL> = {}
     const query = () => {
+      const index = call
       const rows = results[call++]
       const chain: Record<string, unknown> = {
         then: (ok: (v: unknown) => unknown, ko: (e: unknown) => unknown) => Promise.resolve(rows).then(ok, ko),
       }
-      for (const m of ["from", "where", "groupBy", "innerJoin", "orderBy"]) chain[m] = () => chain
+      for (const m of ["from", "groupBy", "innerJoin", "orderBy"]) chain[m] = () => chain
+      chain.where = (condition: SQL) => {
+        wheres[index] = condition
+        return chain
+      }
       return chain
     }
     // Aucun insert/update/delete exposé : une écriture ferait échouer le test.
@@ -99,6 +107,11 @@ describe("L65 C2 — assemblage des requêtes (base simulée)", () => {
     const { loadTenantFacts } = await import("@/lib/super-admin/acquisition-queries")
     const [a, b] = await loadTenantFacts()
     expect(call).toBe(6)
+    // Les réservations de démonstration ne comptent ni comme 1re réservation ni comme activité.
+    expect(wheres[3], "filtre des réservations").toBeDefined()
+    const bookingFilter = new PgDialect().sqlToQuery(wheres[3])
+    expect(bookingFilter.sql).toContain('"isDemoData" =')
+    expect(bookingFilter.params).toEqual([false])
     expect(a).toMatchObject({ pageConfigured: true, firstBookingAt: ago(20), lastActivityAt: ago(2), ownerEmail: "ancien@a.fr" })
     expect(b).toMatchObject({ pageConfigured: false, firstBookingAt: null, lastActivityAt: ago(5), ownerEmail: null })
     vi.doUnmock("@/lib/db")
@@ -133,6 +146,10 @@ describe("L65 — affichage conforme à l'aperçu", () => {
       expect(html, text).toContain(text)
     }
     expect(html).not.toContain("Raison")
+    // Aperçu approuvé : pas de bloc « Détail par semaine », note ambre, libellés courts sur mobile.
+    expect(html).not.toContain("Détail par semaine")
+    expect(html).toContain("text-amber-700")
+    for (const short of [">Inscriptions<", ">1re réservation<", ">Actifs 30 j<"]) expect(html, short).toContain(short)
   })
 })
 
@@ -192,6 +209,26 @@ describe("L65 C2 — calculs", () => {
     const noOwner = relaunchList([T({ createdAt: ago(10), ownerEmail: null })], now)
     expect(noOwner[0].email).toBeNull()
     expect(relaunchCopyText(noOwner)).toBe("Acme · 2026-11-15 · Inscrit · —")
+  })
+})
+
+describe("L65 — comptes fermés, texte copié, heure de Paris", () => {
+  it("SUSPENDED et ARCHIVED : jamais à relancer (liste et export)", () => {
+    const tenants = ["SUSPENDED", "ARCHIVED", "ACTIVE", "BETA"].map((status, i) =>
+      T({ companyId: i, name: status, status, createdAt: ago(40) }),
+    )
+    expect(relaunchList(tenants, now).map((r) => r.name)).toEqual(["ACTIVE", "BETA"])
+    expect(buildReport(tenants, now).toRelaunch.map((r) => r.company)).toEqual(["ACTIVE", "BETA"])
+  })
+  it("un nom d'entreprise ne peut pas fabriquer une ligne ou une colonne", () => {
+    const text = relaunchCopyText(relaunchList([T({ createdAt: ago(10), name: "X\nFaux · pirate@x.fr\t" })], now))
+    expect(text.split("\n")).toHaveLength(1)
+    expect(text.split(" · ")).toHaveLength(4)
+  })
+  it("date d'inscription à l'heure de Paris", () => {
+    const rows = relaunchList([T({ createdAt: new Date("2026-11-14T23:30:00Z") })], now)
+    expect(relaunchCopyText(rows)).toContain("2026-11-15")
+    expect(buildReport([T({ createdAt: new Date("2026-11-14T23:30:00Z") })], now).toRelaunch[0].signedUpAt).toBe("2026-11-15")
   })
 })
 

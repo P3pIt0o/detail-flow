@@ -12,7 +12,7 @@ export default async function AcquisitionPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold">Acquisition</h1>
-        <p className="text-sm text-muted-foreground">12 dernières semaines — lecture seule, visible uniquement par vous.</p>
+        <p className="text-sm text-muted-foreground">12 dernières semaines<span className="hidden sm:inline"> — lecture seule, visible uniquement par vous.</span></p>
       </div>
       <AcquisitionDashboard tenants={tenants} now={new Date()} />
     </div>

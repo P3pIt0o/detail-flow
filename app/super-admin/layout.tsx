@@ -23,7 +23,9 @@ export default async function SuperAdminLayout({ children }: { children: React.R
             <span className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
               <ShieldCheck className="size-5" aria-hidden="true" />
             </span>
-            DetailFlow · Super-admin
+            <span>
+              <span className="hidden sm:inline">DetailFlow · </span>Super-admin
+            </span>
           </Link>
           <div className="flex items-center gap-4">
             <Link
