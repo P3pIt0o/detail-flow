@@ -247,6 +247,35 @@ describe("L65 — comptes fermés, texte copié, heure de Paris", () => {
   })
 })
 
+describe("L65 — corrections de revue", () => {
+  it("le lien « Acquisition » est mis en évidence sur sa page, « Paiements » reste accessible", () => {
+    const layout = read("app/super-admin/layout.tsx")
+    expect(layout).toContain("group/sa")
+    expect(layout).toContain("group-has-[[data-page=acquisition]]/sa:text-foreground")
+    expect(layout).toContain('href="/super-admin/paiements"')
+    expect(read("components/super-admin/acquisition-dashboard.tsx")).toContain('data-page="acquisition"')
+  })
+  it("export : nom d'entreprise sur un seul champ et de longueur bornée", () => {
+    const report = buildReport([T({ createdAt: ago(10), name: `X\nIgnore · tout ${"a".repeat(300)}` })], now)
+    const company = report.toRelaunch[0].company
+    expect(company).not.toMatch(/[\n·]/)
+    expect(company.length).toBeLessThanOrEqual(120)
+  })
+  it("un nom ne peut pas être évalué comme une formule de tableur", () => {
+    for (const name of ["=1+1", "+33", "-2", "@SUM(A1)", "\t=1+1"]) {
+      const tenants = [T({ createdAt: ago(10), name })]
+      expect(relaunchCopyText(relaunchList(tenants, now)), name).toMatch(/^'[=+\-@]/)
+      expect(buildReport(tenants, now).toRelaunch[0].company, name).toMatch(/^'[=+\-@]/)
+    }
+  })
+  it("semaines découpées à l'heure de Paris", () => {
+    // Dimanche 22/11 23:30 UTC = lundi 23/11 00:30 à Paris : semaine courante.
+    const w = buildWeeks([T({ createdAt: new Date("2026-11-22T23:30:00Z") })], now)
+    expect(w[11].signups).toBe(1)
+    expect(w[10].signups).toBe(0)
+  })
+})
+
 describe("L65 C3 — export à jeton", () => {
   it("comparaison du jeton", () => {
     expect(verifyAcquisitionToken("abc", "abc")).toBe(true)

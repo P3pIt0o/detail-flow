@@ -45,9 +45,12 @@ export function planLabel(licensePlan: string | null): string {
   return PLAN_LABELS[licensePlan] ?? "Autre"
 }
 
-/** Lundi 00:00 UTC de la semaine contenant `d`. */
+/** Date AAAA-MM-JJ à l'heure de Paris. */
+const parisDate = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "Europe/Paris" })
+
+/** Lundi (à l'heure de Paris) de la semaine contenant `d`, porté par une date à 00:00 UTC. */
 export function weekStart(d: Date): Date {
-  const x = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()))
+  const x = new Date(`${parisDate(d)}T00:00:00Z`)
   const dow = (x.getUTCDay() + 6) % 7 // lundi = 0
   return new Date(x.getTime() - dow * DAY_MS)
 }
@@ -119,11 +122,18 @@ export type RelaunchRow = {
 /** Comptes suspendus ou fermés : jamais relancés (ils restent comptés dans les indicateurs). */
 const NEVER_RELAUNCH = new Set(["SUSPENDED", "ARCHIVED"])
 
-/** Date AAAA-MM-JJ à l'heure de Paris. */
-const parisDate = (d: Date) => d.toLocaleDateString("en-CA", { timeZone: "Europe/Paris" })
+const MAX_NAME_LENGTH = 120
 
-/** Le nom est saisi librement : il ne doit fabriquer ni ligne ni colonne dans le texte copié. */
-const oneField = (s: string) => s.replace(/[\p{Cc}\p{Zl}\p{Zp}·]+/gu, " ").trim()
+/**
+ * Le nom est saisi librement (donnée non fiable) : il ne doit fabriquer ni ligne ni colonne,
+ * ni être évalué comme une formule de tableur, et sa longueur est bornée (texte copié et export).
+ */
+const safeName = (s: string) =>
+  s
+    .replace(/[\p{Cc}\p{Zl}\p{Zp}·]+/gu, " ")
+    .trim()
+    .replace(/^(?=[=+\-@])/, "'")
+    .slice(0, MAX_NAME_LENGTH)
 
 /** Inscrits > 3 j sans page configurée, ou sans activité depuis 30 j. */
 export function relaunchList(tenants: TenantFacts[], now: Date): RelaunchRow[] {
@@ -144,7 +154,7 @@ export function relaunchList(tenants: TenantFacts[], now: Date): RelaunchRow[] {
 /** Une ligne par tenant : entreprise, date, étape, e-mail. Aucun message commercial. */
 export function relaunchCopyText(rows: RelaunchRow[]): string {
   return rows
-    .map((r) => [oneField(r.name), parisDate(r.createdAt), r.stage, r.email ?? "—"].join(" · "))
+    .map((r) => [safeName(r.name),parisDate(r.createdAt), r.stage, r.email ?? "—"].join(" · "))
     .join("\n")
 }
 
@@ -156,7 +166,7 @@ export function buildReport(tenants: TenantFacts[], now: Date) {
     totalTenants: tenants.length,
     byPlan: countByPlan(tenants),
     toRelaunch: relaunchList(tenants, now).map((r) => ({
-      company: r.name,
+      company: safeName(r.name),
       signedUpAt: parisDate(r.createdAt),
       stage: r.stage,
       reason: r.reason,
