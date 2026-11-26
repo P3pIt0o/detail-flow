@@ -5,8 +5,10 @@ import { db } from "@/lib/db"
 import {
   DEFAULT_GIFT_CARD_SETTINGS,
   GIFT_CARD_GENERIC_ERROR,
+  GIFT_PAYMENT_BUSY_ERROR,
   computeCoverage,
   computeExpiry,
+  computeOnSiteCoverage,
   generateGiftCode,
   isUsableCard,
   normalizeGiftCode,
@@ -21,6 +23,24 @@ import {
 
 type Row = Record<string, unknown>
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
+
+/**
+ * Migration pas encore appliquée (42P01) : les chemins existants (paiement de
+ * réservation, webhook) continuent comme sans carte cadeau.
+ */
+export function isMissingTable(e: unknown): boolean {
+  const err = e as { code?: string; cause?: { code?: string } } | null
+  return err?.code === "42P01" || err?.cause?.code === "42P01"
+}
+
+async function tolerateMissingTable<T>(fn: () => Promise<T>, fallback: T): Promise<T> {
+  try {
+    return await fn()
+  } catch (e) {
+    if (isMissingTable(e)) return fallback
+    throw e
+  }
+}
 
 export type GiftCardRow = {
   id: number
@@ -39,10 +59,11 @@ export type GiftCardRow = {
   createdAt: Date
   expiresAt: Date
   disabledAt: Date | null
+  disabledReason: string | null
 }
 
 const CARD_COLS = sql`id, "companyId", code, "initialCents", "balanceCents", currency, status, source,
-  "buyerName", "buyerEmail", "recipientName", "recipientEmail", message, "createdAt", "expiresAt", "disabledAt"`
+  "buyerName", "buyerEmail", "recipientName", "recipientEmail", message, "createdAt", "expiresAt", "disabledAt", "disabledReason"`
 
 function toCard(r: Row): GiftCardRow {
   return {
@@ -62,6 +83,7 @@ function toCard(r: Row): GiftCardRow {
     createdAt: new Date(r.createdAt as string | Date),
     expiresAt: new Date(r.expiresAt as string | Date),
     disabledAt: r.disabledAt ? new Date(r.disabledAt as string | Date) : null,
+    disabledReason: (r.disabledReason as string | null) ?? null,
   }
 }
 
@@ -74,9 +96,14 @@ function isUniqueViolation(e: unknown): boolean {
 /* -------------------------------------------------------------------------- */
 
 export async function getGiftCardSettings(companyId: number): Promise<GiftCardSettings> {
-  const res = await db.execute(
-    sql`SELECT "enabled", "fixedAmountsCents", "allowCustom" FROM gift_card_settings WHERE "companyId" = ${companyId} LIMIT 1`,
+  const res = await tolerateMissingTable(
+    () =>
+      db.execute(
+        sql`SELECT "enabled", "fixedAmountsCents", "allowCustom" FROM gift_card_settings WHERE "companyId" = ${companyId} LIMIT 1`,
+      ),
+    null,
   )
+  if (!res) return { ...DEFAULT_GIFT_CARD_SETTINGS }
   const r = res.rows[0] as Row | undefined
   if (!r) return { ...DEFAULT_GIFT_CARD_SETTINGS }
   return {
@@ -107,6 +134,10 @@ export async function saveGiftCardSettings(companyId: number, s: GiftCardSetting
 /*  Achat (côté public) — la carte n'existe qu'APRÈS le webhook               */
 /* -------------------------------------------------------------------------- */
 
+/** Garde-fou technique (M4) : achats en attente par pro sur 30 minutes. */
+export const GIFT_MAX_PENDING_PURCHASES = 10
+
+/** Renvoie null si le pro a déjà trop d'achats en attente (compte + insertion sous verrou). */
 export async function createPendingPurchase(input: {
   companyId: number
   amountCents: number
@@ -116,15 +147,23 @@ export async function createPendingPurchase(input: {
   recipientName: string
   recipientEmail: string | null
   message: string | null
-}): Promise<number> {
-  const res = await db.execute(sql`
+}): Promise<number | null> {
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${"gift-purchase:" + input.companyId}, 0))`)
+    const pending = await tx.execute(sql`
+      SELECT count(*)::int AS n FROM gift_card_purchases
+      WHERE "companyId" = ${input.companyId} AND status = 'pending' AND "createdAt" > now() - interval '30 minutes'
+    `)
+    if (Number((pending.rows[0] as Row).n) >= GIFT_MAX_PENDING_PURCHASES) return null
+    const res = await tx.execute(sql`
     INSERT INTO gift_card_purchases ("companyId", "amountCents", "currency", "buyerName", "buyerEmail",
       "recipientName", "recipientEmail", "message", "status")
     VALUES (${input.companyId}, ${input.amountCents}, ${input.currency}, ${input.buyerName}, ${input.buyerEmail},
       ${input.recipientName}, ${input.recipientEmail}, ${input.message}, 'pending')
     RETURNING id
   `)
-  return Number((res.rows[0] as Row).id)
+    return Number((res.rows[0] as Row).id)
+  })
 }
 
 export async function attachPurchaseSession(companyId: number, purchaseId: number, externalId: string): Promise<boolean> {
@@ -222,9 +261,9 @@ export async function getCardByCode(companyId: number, rawCode: unknown): Promis
 export async function getPurchaseStatusBySession(
   companyId: number,
   sessionId: string,
-): Promise<{ status: string; amountCents: number; recipientName: string; code: string | null } | null> {
+): Promise<{ status: string; amountCents: number; recipientName: string; code: string | null; buyerEmailSent: boolean } | null> {
   const res = await db.execute(sql`
-    SELECT p.status, p."amountCents", p."recipientName", c.code
+    SELECT p.status, p."amountCents", p."recipientName", c.code, p.emails->>'buyer' AS "buyerEmailState"
     FROM gift_card_purchases p
     LEFT JOIN gift_cards c ON c.id = p."cardId" AND c."companyId" = p."companyId"
     WHERE p."companyId" = ${companyId} AND p.provider = 'stripe' AND p."externalPaymentId" = ${sessionId}
@@ -237,6 +276,7 @@ export async function getPurchaseStatusBySession(
     amountCents: Number(r.amountCents),
     recipientName: String(r.recipientName),
     code: (r.code as string | null) ?? null,
+    buyerEmailSent: r.buyerEmailState === "sent",
   }
 }
 
@@ -329,7 +369,7 @@ export async function disableCardForRefundedPayment(input: {
   paymentIntentId: string | null
 }): Promise<boolean> {
   if (!input.connectedAccountId || !input.paymentIntentId) return false
-  return db.transaction(async (tx) => {
+  return tolerateMissingTable(() => db.transaction(async (tx) => {
     const res = await tx.execute(sql`
       UPDATE gift_card_purchases p SET status = 'refunded'
       WHERE p."paymentIntentId" = ${input.paymentIntentId}
@@ -345,7 +385,7 @@ export async function disableCardForRefundedPayment(input: {
       WHERE "purchaseId" = ${Number(r.id)} AND "companyId" = ${Number(r.companyId)} AND status = 'active'
     `)
     return true
-  })
+  }), false)
 }
 
 /* -------------------------------------------------------------------------- */
@@ -355,6 +395,27 @@ export async function disableCardForRefundedPayment(input: {
 export type HoldResult =
   | { ok: true; redemptionId: number; coveredCents: number; stripeCents: number; fullyCovered: boolean }
   | { ok: false; error: string }
+
+/** Verrou par réservation : sérialise les démarrages de paiement concurrents (deux onglets). */
+async function lockBooking(tx: Tx, companyId: number, bookingId: number): Promise<void> {
+  await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${"gift-booking:" + companyId + ":" + bookingId}, 0))`)
+}
+
+/**
+ * Vrai si un hold de la réservation appartient à une AUTRE requête encore vivante :
+ * hold récent sans session (Stripe en cours de création), ou session que l'appelant
+ * n'a pas expirée lui-même. Un tel hold n'est jamais libéré.
+ */
+async function hasForeignHold(tx: Tx, companyId: number, bookingId: number, expiredSessionIds: string[]): Promise<boolean> {
+  const res = await tx.execute(sql`
+    SELECT "externalPaymentId", ("createdAt" > now() - interval '2 minutes') AS recent
+    FROM gift_card_redemptions
+    WHERE "companyId" = ${companyId} AND "bookingId" = ${bookingId} AND status = 'held'
+  `)
+  return (res.rows as Row[]).some((r) =>
+    r.externalPaymentId == null ? r.recent === true : !expiredSessionIds.includes(String(r.externalPaymentId)),
+  )
+}
 
 /** Libère (dans la transaction) les holds en cours d'une réservation et rend le solde. */
 async function releaseHeldForBooking(tx: Tx, companyId: number, bookingId: number): Promise<void> {
@@ -371,7 +432,7 @@ async function releaseHeldForBooking(tx: Tx, companyId: number, bookingId: numbe
 }
 
 /**
- * RÉSERVE le solde (hold) pour une réservation. Carte verrouillée (FOR UPDATE),
+ * RÉSERVE le solde (hold) pour une réservation. Réservation puis carte verrouillées,
  * couverture calculée sur le solde verrouillé, débit atomique garanti par le
  * verrou + CHECK balance ≥ 0. Message d'erreur identique pour inconnu / autre pro /
  * expirée / désactivée.
@@ -381,6 +442,10 @@ export async function holdGiftCard(input: {
   bookingId: number
   rawCode: unknown
   amountDueCents: number
+  /** D4 : rien à encaisser en ligne, `amountDueCents` est alors le total. */
+  onSiteOnly?: boolean
+  /** Sessions Stripe que l'appelant vient d'expirer. */
+  expiredSessionIds?: string[]
   now?: Date
 }): Promise<HoldResult> {
   const now = input.now ?? new Date()
@@ -388,6 +453,7 @@ export async function holdGiftCard(input: {
   if (!code) return { ok: false, error: GIFT_CARD_GENERIC_ERROR }
   try {
     return await db.transaction(async (tx): Promise<HoldResult> => {
+      await lockBooking(tx, input.companyId, input.bookingId)
       const sel = await tx.execute(sql`
         SELECT id, status, "balanceCents", "expiresAt" FROM gift_cards
         WHERE "companyId" = ${input.companyId} AND code = ${code} FOR UPDATE
@@ -403,6 +469,9 @@ export async function holdGiftCard(input: {
       `)
       if (used.rows.length > 0) return { ok: false, error: GIFT_CARD_GENERIC_ERROR }
 
+      if (await hasForeignHold(tx, input.companyId, input.bookingId, input.expiredSessionIds ?? [])) {
+        return { ok: false, error: GIFT_PAYMENT_BUSY_ERROR }
+      }
       // Un nouveau hold remplace les précédents de cette réservation (rechargement de page).
       await releaseHeldForBooking(tx, input.companyId, input.bookingId)
       const fresh = await tx.execute(sql`
@@ -416,7 +485,9 @@ export async function holdGiftCard(input: {
       }
       if (!isUsableCard(card, now)) return { ok: false, error: GIFT_CARD_GENERIC_ERROR }
 
-      const cov = computeCoverage({ balanceCents: card.balanceCents, amountDueCents: input.amountDueCents })
+      const cov = input.onSiteOnly
+        ? computeOnSiteCoverage({ balanceCents: card.balanceCents, totalCents: input.amountDueCents })
+        : computeCoverage({ balanceCents: card.balanceCents, amountDueCents: input.amountDueCents })
       if (!cov.ok) return { ok: false, error: cov.error }
 
       const debit = await tx.execute(sql`
@@ -440,7 +511,8 @@ export async function holdGiftCard(input: {
       }
     })
   } catch (e) {
-    if (isUniqueViolation(e)) return { ok: false, error: GIFT_CARD_GENERIC_ERROR }
+    // Migration absente : seule la saisie d'un code est refusée.
+    if (isUniqueViolation(e) || isMissingTable(e)) return { ok: false, error: GIFT_CARD_GENERIC_ERROR }
     throw e
   }
 }
@@ -451,26 +523,60 @@ export async function holdGiftCard(input: {
  * sinon l'ancienne session resterait payable sans que la carte soit débitée.
  */
 export async function listHeldRedemptionSessions(companyId: number, bookingId: number): Promise<string[]> {
+  return tolerateMissingTable(async () => {
+    const res = await db.execute(sql`
+      SELECT "externalPaymentId" FROM gift_card_redemptions
+      WHERE "companyId" = ${companyId} AND "bookingId" = ${bookingId} AND status = 'held'
+        AND "externalPaymentId" IS NOT NULL
+    `)
+    return (res.rows as Row[]).map((r) => String(r.externalPaymentId))
+  }, [])
+}
+
+/** Vrai si une carte est réservée (held) ou utilisée (consumed) sur cette réservation. */
+export async function getBookingGiftState(companyId: number, bookingId: number): Promise<{ held: boolean; consumed: boolean }> {
+  return tolerateMissingTable(
+    async () => {
+      const res = await db.execute(sql`
+        SELECT status FROM gift_card_redemptions
+        WHERE "companyId" = ${companyId} AND "bookingId" = ${bookingId} AND status IN ('held', 'consumed')
+      `)
+      const statuses = (res.rows as Row[]).map((r) => String(r.status))
+      return { held: statuses.includes("held"), consumed: statuses.includes("consumed") }
+    },
+    { held: false, consumed: false },
+  )
+}
+
+/**
+ * Rend le solde des holds en cours (le client renonce à la carte). false : un autre
+ * paiement de cette réservation est en cours, rien n'est libéré.
+ */
+export async function releaseHeldRedemptionsForBooking(
+  companyId: number,
+  bookingId: number,
+  expiredSessionIds: string[] = [],
+): Promise<boolean> {
+  return tolerateMissingTable(
+    () =>
+      db.transaction(async (tx) => {
+        await lockBooking(tx, companyId, bookingId)
+        if (await hasForeignHold(tx, companyId, bookingId, expiredSessionIds)) return false
+        await releaseHeldForBooking(tx, companyId, bookingId)
+        return true
+      }),
+    true,
+  )
+}
+
+/** Exige exactement une ligne : false = le hold n'existe plus, la session ne doit pas être transmise. */
+export async function attachRedemptionSession(companyId: number, redemptionId: number, externalId: string): Promise<boolean> {
   const res = await db.execute(sql`
-    SELECT "externalPaymentId" FROM gift_card_redemptions
-    WHERE "companyId" = ${companyId} AND "bookingId" = ${bookingId} AND status = 'held'
-      AND "externalPaymentId" IS NOT NULL
-  `)
-  return (res.rows as Row[]).map((r) => String(r.externalPaymentId))
-}
-
-/** Rend le solde de tous les holds en cours d'une réservation (le client renonce à la carte). */
-export async function releaseHeldRedemptionsForBooking(companyId: number, bookingId: number): Promise<void> {
-  await db.transaction(async (tx) => {
-    await releaseHeldForBooking(tx, companyId, bookingId)
-  })
-}
-
-export async function attachRedemptionSession(companyId: number, redemptionId: number, externalId: string): Promise<void> {
-  await db.execute(sql`
     UPDATE gift_card_redemptions SET "externalPaymentId" = ${externalId}, "updatedAt" = now()
     WHERE id = ${redemptionId} AND "companyId" = ${companyId} AND status = 'held'
+    RETURNING id
   `)
+  return res.rows.length === 1
 }
 
 /** Libère un hold précis (échec de création Stripe) : solde rendu UNE seule fois. */
@@ -488,64 +594,85 @@ export async function releaseRedemption(companyId: number, redemptionId: number)
 
 /** Session Stripe expirée / abandonnée → hold libéré (idempotent). */
 export async function releaseRedemptionBySession(companyId: number, externalId: string): Promise<void> {
-  await db.execute(sql`
-    WITH rel AS (
-      UPDATE gift_card_redemptions SET status = 'released', "updatedAt" = now()
-      WHERE "companyId" = ${companyId} AND "externalPaymentId" = ${externalId} AND status = 'held'
-      RETURNING "cardId", "amountCents"
-    )
-    UPDATE gift_cards g SET "balanceCents" = g."balanceCents" + rel."amountCents"
-    FROM rel WHERE g.id = rel."cardId" AND g."companyId" = ${companyId}
-  `)
+  await tolerateMissingTable(async () => {
+    await db.execute(sql`
+      WITH rel AS (
+        UPDATE gift_card_redemptions SET status = 'released', "updatedAt" = now()
+        WHERE "companyId" = ${companyId} AND "externalPaymentId" = ${externalId} AND status = 'held'
+        RETURNING "cardId", "amountCents"
+      )
+      UPDATE gift_cards g SET "balanceCents" = g."balanceCents" + rel."amountCents"
+      FROM rel WHERE g.id = rel."cardId" AND g."companyId" = ${companyId}
+    `)
+  }, undefined)
 }
+
+export type ConsumeOutcome = "consumed" | "already" | "none" | "orphan" | "double_payment"
 
 /**
  * Paiement Stripe confirmé → le hold devient définitif. Idempotent (un rejeu ne
- * décrémente rien). Si le hold avait été libéré entre-temps (rechargement de
- * page), on redébite atomiquement si le solde le permet ; sinon "orphan" (journalisé).
+ * décrémente rien). `redemptionId` vient des métadonnées de la session : hold
+ * attendu mais introuvable → "orphan". Si le hold avait été libéré entre-temps,
+ * on redébite atomiquement si le solde le permet ; sinon "orphan".
+ * "double_payment" : paiement Stripe d'une réservation déjà réglée par carte seule.
  */
 export async function consumeRedemptionBySession(input: {
   companyId: number
   bookingId: number
   externalId: string
-}): Promise<"consumed" | "already" | "none" | "orphan"> {
-  const upd = await db.execute(sql`
-    UPDATE gift_card_redemptions SET status = 'consumed', "updatedAt" = now()
-    WHERE "companyId" = ${input.companyId} AND "bookingId" = ${input.bookingId}
-      AND "externalPaymentId" = ${input.externalId} AND status = 'held'
-    RETURNING id
-  `)
-  if (upd.rows.length > 0) return "consumed"
-  const cur = await db.execute(sql`
-    SELECT id, status, "cardId", "amountCents" FROM gift_card_redemptions
-    WHERE "companyId" = ${input.companyId} AND "bookingId" = ${input.bookingId} AND "externalPaymentId" = ${input.externalId}
-    LIMIT 1
-  `)
-  const r = cur.rows[0] as Row | undefined
-  if (!r) return "none"
-  if (r.status === "consumed") return "already"
-  try {
-    return await db.transaction(async (tx) => {
-      const debit = await tx.execute(sql`
-        UPDATE gift_cards SET "balanceCents" = "balanceCents" - ${Number(r.amountCents)}
-        WHERE id = ${Number(r.cardId)} AND "companyId" = ${input.companyId} AND "balanceCents" >= ${Number(r.amountCents)}
-        RETURNING id
+  redemptionId?: number | null
+}): Promise<ConsumeOutcome> {
+  return tolerateMissingTable(async (): Promise<ConsumeOutcome> => {
+    const upd = await db.execute(sql`
+      UPDATE gift_card_redemptions SET status = 'consumed', "updatedAt" = now()
+      WHERE "companyId" = ${input.companyId} AND "bookingId" = ${input.bookingId}
+        AND "externalPaymentId" = ${input.externalId} AND status = 'held'
+      RETURNING id
+    `)
+    if (upd.rows.length > 0) return "consumed"
+    const cur = await db.execute(sql`
+      SELECT id, status, "cardId", "amountCents", "recreditedAt" FROM gift_card_redemptions
+      WHERE "companyId" = ${input.companyId} AND "bookingId" = ${input.bookingId} AND "externalPaymentId" = ${input.externalId}
+      LIMIT 1
+    `)
+    const r = cur.rows[0] as Row | undefined
+    if (!r) {
+      if (input.redemptionId) return "orphan"
+      const full = await db.execute(sql`
+        SELECT 1 FROM gift_card_redemptions
+        WHERE "companyId" = ${input.companyId} AND "bookingId" = ${input.bookingId}
+          AND status = 'consumed' AND "externalPaymentId" LIKE 'gift-%' LIMIT 1
       `)
-      if (debit.rows.length === 0) return "orphan" as const
-      await tx.execute(sql`
-        UPDATE gift_card_redemptions SET status = 'consumed', "updatedAt" = now()
-        WHERE id = ${Number(r.id)} AND "companyId" = ${input.companyId} AND status = 'released'
-      `)
-      return "consumed" as const
-    })
-  } catch (e) {
-    if (isUniqueViolation(e)) return "orphan"
-    throw e
-  }
+      return full.rows.length > 0 ? "double_payment" : "none"
+    }
+    // Déjà débitée (ou débitée puis recréditée) : un rejeu ne redébite jamais.
+    if (r.status === "consumed" || r.recreditedAt != null) return "already"
+    try {
+      return await db.transaction(async (tx): Promise<ConsumeOutcome> => {
+        // Ligne d'abord (verrou) : deux webhooks simultanés ne débitent qu'une fois.
+        const claim = await tx.execute(sql`
+          UPDATE gift_card_redemptions SET status = 'consumed', "updatedAt" = now()
+          WHERE id = ${Number(r.id)} AND "companyId" = ${input.companyId} AND status = 'released' AND "recreditedAt" IS NULL
+          RETURNING id
+        `)
+        if (claim.rows.length === 0) return "already"
+        const debit = await tx.execute(sql`
+          UPDATE gift_cards SET "balanceCents" = "balanceCents" - ${Number(r.amountCents)}
+          WHERE id = ${Number(r.cardId)} AND "companyId" = ${input.companyId} AND "balanceCents" >= ${Number(r.amountCents)}
+          RETURNING id
+        `)
+        if (debit.rows.length === 0) throw new Error("gift_insufficient_balance")
+        return "consumed"
+      })
+    } catch (e) {
+      if (isUniqueViolation(e) || (e instanceof Error && e.message === "gift_insufficient_balance")) return "orphan"
+      throw e
+    }
+  }, "none")
 }
 
 /**
- * Carte couvrant 100 % : consomme le hold et confirme la réservation dans UNE
+ * Carte couvrant tout le dû : consomme le hold et confirme la réservation dans UNE
  * transaction (aucun passage par Stripe). Idempotent.
  */
 export async function confirmBookingWithGiftCard(input: {
@@ -580,9 +707,119 @@ export async function confirmBookingWithGiftCard(input: {
 
 /** Vrai si une carte a déjà réglé cette réservation (consumed) — borné au tenant. */
 export async function bookingSettledByGiftCard(companyId: number, bookingId: number): Promise<boolean> {
-  const res = await db.execute(sql`
-    SELECT 1 FROM gift_card_redemptions
-    WHERE "companyId" = ${companyId} AND "bookingId" = ${bookingId} AND status = 'consumed' LIMIT 1
+  return (await getBookingGiftState(companyId, bookingId)).consumed
+}
+
+export type BookingGiftSummary = { cents: number; items: { code: string; amountCents: number }[] }
+
+/** Part de la réservation réglée par carte cadeau (utilisations définitives, non recréditées). */
+export async function getBookingGiftSummary(companyId: number, bookingId: number): Promise<BookingGiftSummary> {
+  return tolerateMissingTable(
+    async () => {
+      const res = await db.execute(sql`
+        SELECT c.code, r."amountCents" FROM gift_card_redemptions r
+        JOIN gift_cards c ON c.id = r."cardId" AND c."companyId" = r."companyId"
+        WHERE r."companyId" = ${companyId} AND r."bookingId" = ${bookingId} AND r.status = 'consumed'
+        ORDER BY r.id
+      `)
+      const items = (res.rows as Row[]).map((r) => ({ code: String(r.code), amountCents: Number(r.amountCents) }))
+      return { cents: items.reduce((s, i) => s + i.amountCents, 0), items }
+    },
+    { cents: 0, items: [] },
+  )
+}
+
+/**
+ * D3 — réservation annulée / supprimée non terminée / paiement remboursé en totalité :
+ * le montant consommé revient sur la carte, UNE seule fois, dans la transaction de
+ * l'appelant. Ni la validité ni le statut de la carte ne changent.
+ * `releaseHeld` : rend aussi les holds (suppression, qui efface les lignes en cascade).
+ */
+export async function recreditGiftCardsForBooking(
+  tx: Pick<Tx, "execute">,
+  companyId: number,
+  bookingId: number,
+  opts: { releaseHeld?: boolean } = {},
+): Promise<void> {
+  // Test d'existence (et non rattrapage d'erreur) : une erreur annulerait la transaction.
+  const exists = await tx.execute(sql`SELECT to_regclass('gift_card_redemptions') IS NOT NULL AS ok`)
+  if ((exists?.rows?.[0] as Row | undefined)?.ok !== true) return
+  await tx.execute(sql`
+    WITH rel AS (
+      UPDATE gift_card_redemptions SET status = 'released', "recreditedAt" = now(), "updatedAt" = now()
+      WHERE "companyId" = ${companyId} AND "bookingId" = ${bookingId} AND status = 'consumed' AND "recreditedAt" IS NULL
+      RETURNING "cardId", "amountCents"
+    )
+    UPDATE gift_cards g SET "balanceCents" = LEAST(g."initialCents", g."balanceCents" + r.total)
+    FROM (SELECT "cardId", sum("amountCents")::integer AS total FROM rel GROUP BY "cardId") r
+    WHERE g.id = r."cardId" AND g."companyId" = ${companyId}
   `)
-  return res.rows.length > 0
+  if (opts.releaseHeld) await releaseHeldForBooking(tx as Tx, companyId, bookingId)
+}
+
+/* -------------------------------------------------------------------------- */
+/*  Incidents « paiement à régulariser »                                      */
+/* -------------------------------------------------------------------------- */
+
+/** Trace durable, unique par session de paiement. */
+export async function recordGiftCardIncident(input: {
+  companyId: number
+  bookingId: number
+  externalId: string
+  kind: "not_debited" | "double_payment"
+  redemptionId?: number | null
+}): Promise<void> {
+  await tolerateMissingTable(async () => {
+    const red = await db.execute(sql`
+      SELECT "cardId", "amountCents" FROM gift_card_redemptions
+      WHERE "companyId" = ${input.companyId} AND "bookingId" = ${input.bookingId}
+        AND (id = ${input.redemptionId ?? 0} OR status = 'consumed')
+      ORDER BY (id = ${input.redemptionId ?? 0}) DESC LIMIT 1
+    `)
+    const r = red.rows[0] as Row | undefined
+    await db.execute(sql`
+      INSERT INTO gift_card_incidents ("companyId", "bookingId", "cardId", "externalPaymentId", kind, "amountCents")
+      VALUES (${input.companyId}, ${input.bookingId}, ${r ? Number(r.cardId) : null}, ${input.externalId},
+        ${input.kind}, ${r ? Number(r.amountCents) : null})
+      ON CONFLICT ("companyId", "externalPaymentId") DO NOTHING
+    `)
+  }, undefined)
+}
+
+export type GiftCardIncident = {
+  id: number
+  bookingId: number | null
+  reference: string | null
+  code: string | null
+  kind: string
+  amountCents: number | null
+}
+
+export async function listOpenGiftCardIncidents(companyId: number): Promise<GiftCardIncident[]> {
+  return tolerateMissingTable(async () => {
+    const res = await db.execute(sql`
+      SELECT i.id, i."bookingId", b.reference, c.code, i.kind, i."amountCents"
+      FROM gift_card_incidents i
+      LEFT JOIN bookings b ON b.id = i."bookingId" AND b."companyId" = i."companyId"
+      LEFT JOIN gift_cards c ON c.id = i."cardId" AND c."companyId" = i."companyId"
+      WHERE i."companyId" = ${companyId} AND i."resolvedAt" IS NULL
+      ORDER BY i.id DESC LIMIT 50
+    `)
+    return (res.rows as Row[]).map((r) => ({
+      id: Number(r.id),
+      bookingId: r.bookingId == null ? null : Number(r.bookingId),
+      reference: (r.reference as string | null) ?? null,
+      code: (r.code as string | null) ?? null,
+      kind: String(r.kind),
+      amountCents: r.amountCents == null ? null : Number(r.amountCents),
+    }))
+  }, [])
+}
+
+/** Vrai si le pro a au moins une carte (le champ reste proposé même si la vente est coupée). */
+export async function hasAnyGiftCard(companyId: number): Promise<boolean> {
+  return tolerateMissingTable(async () => {
+    const res = await db.execute(sql`SELECT 1 FROM gift_cards WHERE "companyId" = ${companyId} LIMIT 1`)
+    return res.rows.length > 0
+  }, false)
 }

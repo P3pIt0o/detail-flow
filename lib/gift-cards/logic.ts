@@ -19,7 +19,7 @@ export const GIFT_VALIDITY_MONTHS = 12
 export const GIFT_STRIPE_MIN_CENTS = 50
 
 /** Message UNIQUE : code inconnu, autre pro, expiré, désactivé, solde nul (aucune fuite d'information). */
-export const GIFT_CARD_GENERIC_ERROR = "Cette carte cadeau n'est pas valide."
+export const GIFT_CARD_GENERIC_ERROR = "Code non valide ou expiré"
 
 export type GiftCardSettings = {
   enabled: boolean
@@ -149,6 +149,33 @@ export function computeCoverage(input: { balanceCents: number; amountDueCents: n
     }
   }
   return { ok: true, coveredCents, stripeCents, fullyCovered: stripeCents === 0 }
+}
+
+/** Refus quand un autre démarrage de paiement de la même réservation est en cours. */
+export const GIFT_PAYMENT_BUSY_ERROR =
+  "Un paiement est déjà en cours pour cette réservation. Veuillez patienter un instant puis réessayer."
+
+/**
+ * D4 — montant en ligne sous le minimum Stripe : la carte s'applique sur le TOTAL,
+ * le reste se paie sur place (aucun Stripe, donc aucun minimum sur le reste).
+ */
+export function computeOnSiteCoverage(input: { balanceCents: number; totalCents: number }): GiftCoverage {
+  const { balanceCents, totalCents } = input
+  if (!Number.isInteger(balanceCents) || !Number.isInteger(totalCents) || balanceCents <= 0 || totalCents <= 0) {
+    return { ok: false, error: GIFT_CARD_GENERIC_ERROR }
+  }
+  return { ok: true, coveredCents: Math.min(balanceCents, totalCents), stripeCents: 0, fullyCovered: true }
+}
+
+/** Reste à encaisser : total − payé en ligne − part carte (jamais négatif). */
+export function computeRemainingCents(input: { totalCents: number; onlineCents: number; giftCents: number }): number {
+  return Math.max(0, input.totalCents - input.onlineCents - input.giftCents)
+}
+
+/** Part carte au-delà de l'acompte DÉJÀ déduit d'une facture (jamais comptée deux fois). */
+export function invoiceGiftSettlementCents(input: { giftCents: number; depositCents: number; totalCents: number }): number {
+  const beyondDeposit = input.giftCents - Math.max(0, input.depositCents)
+  return Math.max(0, Math.min(beyondDeposit, input.totalCents - Math.max(0, input.depositCents)))
 }
 
 export function isValidEmail(v: unknown): v is string {
