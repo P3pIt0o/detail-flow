@@ -22,7 +22,8 @@ export async function loadTenantFacts(): Promise<TenantFacts[]> {
       .where(eq(bookings.isDemoData, false)) // les données de démonstration ne comptent pas
       .groupBy(bookings.companyId),
     db
-      .select({ companyId: companyMembers.companyId, last: max(session.createdAt) })
+      // updatedAt : rafraîchi quand la session est prolongée à l'usage (createdAt = connexion seule).
+      .select({ companyId: companyMembers.companyId, last: max(session.updatedAt) })
       .from(companyMembers)
       .innerJoin(session, eq(session.userId, companyMembers.userId))
       .groupBy(companyMembers.companyId),

@@ -89,8 +89,10 @@ describe("L65 C2 — assemblage des requêtes (base simulée)", () => {
     ]
     let call = 0
     const wheres: Record<number, SQL> = {}
-    const query = () => {
+    const selected: Record<number, Record<string, SQL>> = {}
+    const query = (fields: Record<string, SQL>) => {
       const index = call
+      selected[index] = fields
       const rows = results[call++]
       const chain: Record<string, unknown> = {
         then: (ok: (v: unknown) => unknown, ko: (e: unknown) => unknown) => Promise.resolve(rows).then(ok, ko),
@@ -107,6 +109,8 @@ describe("L65 C2 — assemblage des requêtes (base simulée)", () => {
     const { loadTenantFacts } = await import("@/lib/super-admin/acquisition-queries")
     const [a, b] = await loadTenantFacts()
     expect(call).toBe(6)
+    // Activité = dernière visite (session prolongée à l'usage), pas la date de connexion.
+    expect(new PgDialect().sqlToQuery(selected[4].last).sql).toBe('max("session"."updatedAt")')
     // Les réservations de démonstration ne comptent ni comme 1re réservation ni comme activité.
     expect(wheres[3], "filtre des réservations").toBeDefined()
     const bookingFilter = new PgDialect().sqlToQuery(wheres[3])
