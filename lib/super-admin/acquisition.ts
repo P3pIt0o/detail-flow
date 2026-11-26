@@ -154,7 +154,7 @@ export function relaunchList(tenants: TenantFacts[], now: Date): RelaunchRow[] {
 /** Une ligne par tenant : entreprise, date, étape, e-mail. Aucun message commercial. */
 export function relaunchCopyText(rows: RelaunchRow[]): string {
   return rows
-    .map((r) => [safeName(r.name),parisDate(r.createdAt), r.stage, r.email ?? "—"].join(" · "))
+    .map((r) => [safeName(r.name), parisDate(r.createdAt), r.stage, r.email ?? "—"].join(" · "))
     .join("\n")
 }
 
