@@ -42,9 +42,11 @@ describe("L13 — A1 : fonctions futures séparées des droits", () => {
   })
 
   it("L78 : `blog` = Indépendant (PRO), Business, Enterprise, Founder ; pas Essentiel ni gratuit", () => {
-    const has = (p: keyof typeof PLAN_MATRIX) => PLAN_MATRIX[p].features.blog === true
-    expect(["PRO", "BUSINESS", "ENTERPRISE", "FOUNDER"].map((p) => has(p as keyof typeof PLAN_MATRIX))).toEqual([true, true, true, true])
-    expect(has("FREE") || has("ESSENTIAL")).toBe(false)
+    // Garde stricte : valeur exacte pour CHAQUE formule ; une formule ajoutée ou un droit changé fait échouer le test.
+    const blogByPlan = Object.fromEntries(
+      Object.entries(PLAN_MATRIX).map(([p, cfg]) => [p, (cfg.features as Record<string, boolean>).blog]),
+    )
+    expect(blogByPlan).toEqual({ FREE: false, ESSENTIAL: false, PRO: true, BUSINESS: true, ENTERPRISE: true, FOUNDER: true })
   })
 })
 

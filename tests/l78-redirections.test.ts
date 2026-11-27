@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { NextRequest } from "next/server"
 import { middleware } from "@/middleware"
-import { readdirSync } from "node:fs"
+import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
 import { hasSessionCookie, INDEXABLE_LOCAL_SLUGS, isIndexablePublicPath, tenantSubdomainRedirect } from "@/lib/tenant-shared"
 import { rozanLocalSlugs } from "@/components/custom-sites/rozan/content"
@@ -19,6 +19,15 @@ describe("L78 — liste blanche des pages indexables synchronisée avec les rout
     const local = [...rozanLocalSlugs(), CLZ_ZONE_PAGE.slug, SPIRIT_ZONE_SLUG].sort()
     expect([...INDEXABLE_LOCAL_SLUGS].sort()).toEqual(local)
     for (const s of local) expect(isIndexablePublicPath(`/${s}`), s).toBe(true)
+  })
+
+  it("la route des pages locales n'a pas d'autre source que celles synchronisées ci-dessus", () => {
+    // Revue métier L78 : un futur site personnalisé avec pages locales doit faire échouer ce test
+    // tant que `INDEXABLE_LOCAL_SLUGS` n'est pas mis à jour (sinon page servie sous deux adresses).
+    const src = readFileSync(join(process.cwd(), "app/(site)/[localSlug]/page.tsx"), "utf8")
+    expect(src).toContain("return [...rozanLocalSlugs(), CLZ_ZONE_PAGE.slug, SPIRIT_ZONE_SLUG].map(")
+    const branches = [...src.matchAll(/customSite\?\.key (?:===|!==) "([a-z-]+)"/g)].map((m) => m[1])
+    expect([...new Set(branches)].sort()).toEqual(["cleanyzer", "rozan", "spirit-acs"])
   })
 
   it("chaque route réelle est classée : seules les rubriques vitrines sont redirigées", () => {
