@@ -87,7 +87,11 @@ export function PaymentCheckout({
   const [clientSecret, setClientSecret] = useState<string | null>(null)
   const [giftEnabled, setGiftEnabled] = useState(false)
   const [giftCode, setGiftCode] = useState<string | undefined>(undefined)
-  const [giftResult, setGiftResult] = useState<{ giftCents: number; remainingCents: number } | null>(null)
+  const [giftResult, setGiftResult] = useState<{
+    giftCents: number
+    remainingCents: number
+    paymentType: "deposit" | "full_payment"
+  } | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -128,7 +132,7 @@ export function PaymentCheckout({
         return
       }
       if ("giftCovered" in res) {
-        setGiftResult({ giftCents: res.giftCents, remainingCents: res.remainingCents })
+        setGiftResult({ giftCents: res.giftCents, remainingCents: res.remainingCents, paymentType: res.paymentType })
         setStatus("giftPaid")
         return
       }
@@ -182,7 +186,7 @@ export function PaymentCheckout({
         <p className="font-semibold text-foreground">Réservation confirmée</p>
         <p className="mt-1 text-sm text-muted-foreground">
           {rest > 0
-            ? `${onSiteOnly ? "Carte cadeau enregistrée" : "Acompte réglé"} (${formatPrice(giftResult.giftCents)} par carte cadeau), reste ${formatPrice(rest)} à payer sur place.`
+            ? `${onSiteOnly || giftResult.paymentType !== "deposit" ? "Carte cadeau enregistrée" : "Acompte réglé"} (${formatPrice(giftResult.giftCents)} par carte cadeau), reste ${formatPrice(rest)} à payer sur place.`
             : "Votre carte cadeau a réglé la totalité. Merci !"}
         </p>
       </div>

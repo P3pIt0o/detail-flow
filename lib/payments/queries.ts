@@ -237,7 +237,7 @@ export type CreateCheckoutResult =
   | { ok: true; clientSecret: string; amountCents: number; type: PaymentType }
   | { ok: true; alreadyPaid: true }
   /** L74 — la carte évite Stripe : réservation confirmée, `remainingCents` à payer sur place. */
-  | { ok: true; giftCovered: true; giftCents: number; remainingCents: number }
+  | { ok: true; giftCovered: true; giftCents: number; remainingCents: number; paymentType: PaymentType }
   | { ok: false; error: string }
 
 /**
@@ -331,6 +331,7 @@ export async function createBookingCheckout(input: {
       return {
         ok: true,
         giftCovered: true,
+        paymentType: type,
         giftCents: hold.coveredCents,
         remainingCents: computeRemainingCents({
           totalCents: booking.totalCents,

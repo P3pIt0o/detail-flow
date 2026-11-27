@@ -109,10 +109,7 @@ function toReservation(row: ReservationRow, created: boolean): PlatformFeeReserv
 export async function reservePlatformFee(
   input: {
     companyId: number
-    /** Réservation concernée. Absent (L74) pour l'achat d'une carte cadeau : alors `attemptKey` est obligatoire. */
-    bookingId?: number | null
-    /** Clé de tentative explicite (achat de carte cadeau) ; remplace celle des réservations. */
-    attemptKey?: string
+    bookingId: number
     /** L74 — hold de carte cadeau rattaché à cette tentative (entre dans la clé). */
     giftRedemptionId?: number | null
     type: string
@@ -123,25 +120,18 @@ export async function reservePlatformFee(
   },
   deps?: LedgerDeps,
 ): Promise<PlatformFeeReservation> {
-  const hasBooking = isPositiveInt(input.bookingId)
-  if (
-    !isPositiveInt(input.companyId) ||
-    !isPositiveInt(input.grossAmountCents) ||
-    (!hasBooking && !input.attemptKey)
-  ) {
+  if (!isPositiveInt(input.companyId) || !isPositiveInt(input.bookingId) || !isPositiveInt(input.grossAmountCents)) {
     throw new PlatformFeeLedgerError("INVALID_INPUT")
   }
   const now = input.now ?? new Date()
-  const attemptKey =
-    input.attemptKey ??
-    buildCheckoutAttemptKey({
-      companyId: input.companyId,
-      bookingId: input.bookingId as number,
-      type: input.type,
-      grossAmountCents: input.grossAmountCents,
-      now,
-      giftRedemptionId: input.giftRedemptionId,
-    })
+  const attemptKey = buildCheckoutAttemptKey({
+    companyId: input.companyId,
+    bookingId: input.bookingId,
+    type: input.type,
+    grossAmountCents: input.grossAmountCents,
+    now,
+    giftRedemptionId: input.giftRedemptionId,
+  })
 
   const attempt = () =>
     withTransaction(deps, async (client) => {
@@ -214,7 +204,7 @@ export async function reservePlatformFee(
          RETURNING "id", "monthKey", "feeBps", "reservedCents", "monthlyCapCents", "feeSource", "status", "externalPaymentId"`,
         [
           input.companyId,
-          hasBooking ? input.bookingId : null,
+          input.bookingId,
           monthKey,
           attemptKey,
           input.grossAmountCents,

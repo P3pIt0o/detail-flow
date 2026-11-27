@@ -1,22 +1,13 @@
 import "server-only"
-import { eq, sql } from "drizzle-orm"
+import { sql } from "drizzle-orm"
 import { db } from "@/lib/db"
-import { companies } from "@/lib/db/schema"
 import { getCompanyPaymentConfig, getStripeAccountIdForCompany } from "@/lib/payments/queries"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { getPaymentProvider } from "@/lib/payments/providers"
-import { getDefaultPlatformFeeBps } from "@/lib/payments/config"
-import {
-  attachExternalPaymentId,
-  consumePlatformFeeReservation,
-  releasePlatformFeeReservation,
-  reservePlatformFee,
-  type PlatformFeeReservation,
-} from "@/lib/payments/platform-fee-ledger"
-import { buildGiftCheckoutIdempotencyKey, buildGiftPurchaseAttemptKey } from "@/lib/payments/platform-fee-ledger-logic"
 import {
   GIFT_PURCHASE_KIND,
   GIFT_STRIPE_MIN_CENTS,
+  buildGiftPurchaseIdempotencyKey,
   cleanText,
   isValidEmail,
   validatePurchaseAmount,
@@ -30,7 +21,11 @@ import {
 } from "./queries"
 import { sendGiftCardEmails } from "./email"
 
-/** L74 — Achat d'une carte cadeau : Stripe Connect du pro, commission = règle existante. */
+/**
+ * L74 — Achat d'une carte cadeau : Stripe Connect du pro. AUCUNE commission
+ * DetailFlow sur la vente d'une carte, quelle que soit l'offre (décision de
+ * Clément) : ni `application_fee`, ni écriture au registre de commission.
+ */
 
 /**
  * D1 — vente, ajout manuel et utilisation exigent les MÊMES conditions : droit
@@ -92,7 +87,8 @@ export async function startGiftCardPurchase(input: StartGiftPurchaseInput): Prom
   const provider = getPaymentProvider("stripe")
   if (!provider) return { ok: false, error: "Fournisseur de paiement indisponible." }
 
-  const [co] = await db.select({ currency: companies.currency, name: companies.name }).from(companies).where(eq(companies.id, companyId)).limit(1)
+  const coRes = await db.execute(sql`SELECT currency, name FROM companies WHERE id = ${companyId} LIMIT 1`)
+  const co = coRes.rows[0] as { currency: string | null; name: string } | undefined
   if (!co) return { ok: false, error: "Les cartes cadeaux ne sont pas disponibles." }
   const currency = co.currency || "EUR"
 
@@ -110,29 +106,14 @@ export async function startGiftCardPurchase(input: StartGiftPurchaseInput): Prom
     return { ok: false, error: "Trop de paiements sont en cours. Merci de réessayer dans quelques minutes." }
   }
 
-  // Commission : même registre plafonné que les réservations, clé propre à l'achat.
-  let reservation: PlatformFeeReservation
-  try {
-    reservation = await reservePlatformFee({
-      companyId,
-      attemptKey: buildGiftPurchaseAttemptKey({ companyId, purchaseId }),
-      type: "full_payment",
-      grossAmountCents: amount.amountCents,
-      fallbackFeeBps: await getDefaultPlatformFeeBps(),
-    })
-  } catch (e) {
-    console.log("[v0] gift-cards: réservation commission impossible:", (e as Error).message)
-    await failPurchase(companyId, purchaseId)
-    return { ok: false, error: "Les paiements en ligne sont momentanément indisponibles." }
-  }
-
   let created: { externalId: string; clientSecret: string }
   try {
     created = await provider.createPayment({
       connectedAccountId: cfg.stripeAccountId,
       amountCents: amount.amountCents,
       currency,
-      applicationFeeCents: reservation.feeCents,
+      // Aucune commission sur la vente d'une carte cadeau.
+      applicationFeeCents: 0,
       description: `Carte cadeau — ${co.name}`,
       metadata: {
         kind: GIFT_PURCHASE_KIND,
@@ -142,32 +123,19 @@ export async function startGiftCardPurchase(input: StartGiftPurchaseInput): Prom
       },
       returnUrl: input.returnUrl,
       expiresInMinutes: 30,
-      idempotencyKey: buildGiftCheckoutIdempotencyKey(reservation.reservationId),
+      idempotencyKey: buildGiftPurchaseIdempotencyKey({ companyId, purchaseId }),
     })
   } catch (e) {
-    if (reservation.created) {
-      await releasePlatformFeeReservation({
-        reservationId: reservation.reservationId,
-        companyId,
-        reason: "stripe_create_failed",
-      }).catch(() => {})
-    }
     await failPurchase(companyId, purchaseId)
     console.log("[v0] gift-cards: échec création Stripe:", (e as Error).message)
     return { ok: false, error: "Impossible de préparer le paiement. Veuillez réessayer." }
   }
 
   try {
-    await attachExternalPaymentId({ reservationId: reservation.reservationId, companyId, externalPaymentId: created.externalId })
     if (!(await attachPurchaseSession(companyId, purchaseId, created.externalId))) throw new Error("purchase_not_pending")
   } catch (e) {
     console.log("[v0] gift-cards: rattachement session refusé:", (e as Error).message)
-    // La session n'est pas transmise : commission rendue, achat annulé.
-    await releasePlatformFeeReservation({
-      reservationId: reservation.reservationId,
-      companyId,
-      reason: "attach_failed",
-    }).catch(() => {})
+    // La session n'est pas transmise (elle expirera) : achat annulé.
     await failPurchase(companyId, purchaseId)
     return { ok: false, error: "Impossible de préparer le paiement. Veuillez réessayer." }
   }
@@ -234,8 +202,6 @@ export async function processGiftCardCheckoutPaid(
     console.log("[v0] webhook gift: achat non appliqué", { outcome: res.outcome, companyId, purchaseId })
     return { outcome: res.outcome }
   }
-  // Commission déjà réservée avant Stripe : on la fige (idempotent).
-  await consumePlatformFeeReservation({ externalPaymentId: session.id, companyId })
   // E-mails : état durable par destinataire → jamais renvoyés. Un envoi échoué lève
   // (500 → Stripe rejoue l'événement, la carte n'est pas recréée) pour être retenté.
   if (!(await sendGiftCardEmails(companyId, purchaseId))) throw new Error("gift_card_email_not_sent")

@@ -21,7 +21,11 @@ const { holder, mocks } = vi.hoisted(() => ({
     canUseFeature: vi.fn(async () => true),
     paymentConfig: vi.fn(async (companyId: number) => ({ canCollect: true, stripeAccountId: `acct_${companyId}` })),
     sendGiftCardEmails: vi.fn(async () => true),
+    resendGiftCardEmails: vi.fn(async () => true),
     consumeFee: vi.fn(async () => {}),
+    reserveFee: vi.fn(async () => ({ reservationId: 1, feeCents: 0, created: true })),
+    defaultBps: vi.fn(async () => 0),
+    provider: null as null | { createPayment: ReturnType<typeof vi.fn> },
   },
 }))
 
@@ -44,15 +48,18 @@ vi.mock("@/lib/payments/queries", () => ({
   getCompanyPaymentConfig: mocks.paymentConfig,
   getStripeAccountIdForCompany: async (companyId: number) => `acct_${companyId}`,
 }))
-vi.mock("@/lib/payments/providers", () => ({ getPaymentProvider: () => null }))
-vi.mock("@/lib/payments/config", () => ({ getDefaultPlatformFeeBps: async () => 0 }))
+vi.mock("@/lib/payments/providers", () => ({ getPaymentProvider: () => mocks.provider }))
+vi.mock("@/lib/payments/config", () => ({ getDefaultPlatformFeeBps: mocks.defaultBps }))
 vi.mock("@/lib/payments/platform-fee-ledger", () => ({
   attachExternalPaymentId: async () => {},
   consumePlatformFeeReservation: mocks.consumeFee,
   releasePlatformFeeReservation: async () => {},
-  reservePlatformFee: async () => ({ reservationId: 1, feeCents: 0, created: true }),
+  reservePlatformFee: mocks.reserveFee,
 }))
-vi.mock("@/lib/gift-cards/email", () => ({ sendGiftCardEmails: mocks.sendGiftCardEmails }))
+vi.mock("@/lib/gift-cards/email", () => ({
+  sendGiftCardEmails: mocks.sendGiftCardEmails,
+  resendGiftCardEmails: mocks.resendGiftCardEmails,
+}))
 vi.mock("@/lib/admin", () => ({
   requireCompanyMember: async () => ({ tenant: { id: holder.tenant, currency: "EUR" } }),
   requireCompanyRole: async () => ({ tenant: { id: holder.tenant, currency: "EUR" } }),
@@ -65,7 +72,11 @@ import {
   processGiftCardCheckoutPaid,
   startGiftCardPurchase,
 } from "@/lib/gift-cards/checkout"
-import { createManualGiftCardAction, disableGiftCardAction } from "@/app/admin/(dashboard)/cartes-cadeaux/actions"
+import {
+  createManualGiftCardAction,
+  disableGiftCardAction,
+  resendGiftCardEmailAction,
+} from "@/app/admin/(dashboard)/cartes-cadeaux/actions"
 
 const A = 1
 const B = 2
@@ -83,7 +94,7 @@ const card = async (companyId = A, cents = 10_000) =>
 beforeAll(async () => {
   pg = new PGlite()
   await pg.exec(`
-    CREATE TABLE companies (id serial PRIMARY KEY, name text, "stripeAccountId" text);
+    CREATE TABLE companies (id serial PRIMARY KEY, name text, "stripeAccountId" text, currency text DEFAULT 'EUR');
     CREATE TABLE bookings (id serial PRIMARY KEY, "companyId" int REFERENCES companies(id), status text, reference text);
     INSERT INTO companies(name, "stripeAccountId") VALUES ('A', 'acct_1'), ('B', 'acct_2');
   `)
@@ -96,6 +107,12 @@ beforeEach(() => {
   mocks.canUseFeature.mockImplementation(async () => true)
   mocks.paymentConfig.mockImplementation(async (companyId: number) => ({ canCollect: true, stripeAccountId: `acct_${companyId}` }))
   mocks.sendGiftCardEmails.mockClear()
+  mocks.resendGiftCardEmails.mockReset()
+  mocks.resendGiftCardEmails.mockImplementation(async () => true)
+  mocks.consumeFee.mockClear()
+  mocks.reserveFee.mockClear()
+  mocks.defaultBps.mockImplementation(async () => 0)
+  mocks.provider = null
 })
 
 describe("L74 — D5 : montants", () => {
@@ -154,19 +171,22 @@ describe("L74 — webhook d'achat", () => {
     expect(await n(`SELECT count(*)::int AS n FROM gift_cards WHERE "purchaseId" = $1`, [pid])).toBe(0)
   })
 
-  it("remboursement d'achat : carte désactivée une fois, rejeu sans effet ; autre compte sans effet", async () => {
+  it("remboursement total d'achat : carte désactivée une fois, rejeu sans effet ; autre compte sans effet", async () => {
     const pid = await pending()
     await q.attachPurchaseSession(A, pid, "cs_refund")
     const r = await paid(A, pid, "cs_refund", "acct_1")
     expect(r.outcome).toBe("created")
-    expect(await q.disableCardForRefundedPayment({ connectedAccountId: "acct_2", paymentIntentId: "pi_cs_refund" })).toBe(false)
+    const refund = (account: string) =>
+      q.applyGiftPurchaseRefund({ connectedAccountId: account, paymentIntentId: "pi_cs_refund", refundId: "re_full", amountCents: 5000 })
+    expect(await refund("acct_2")).toBe("ignored")
     expect((await one<{ status: string }>(`SELECT status FROM gift_cards WHERE "purchaseId" = $1`, [pid])).status).toBe("active")
-    expect(await q.disableCardForRefundedPayment({ connectedAccountId: "acct_1", paymentIntentId: "pi_cs_refund" })).toBe(true)
+    expect(await refund("acct_1")).toBe("applied")
     const first = await one<{ status: string; disabledAt: Date }>(`SELECT status, "disabledAt" FROM gift_cards WHERE "purchaseId" = $1`, [pid])
     expect(first.status).toBe("disabled")
-    await q.disableCardForRefundedPayment({ connectedAccountId: "acct_1", paymentIntentId: "pi_cs_refund" })
+    expect(await refund("acct_1")).toBe("already")
     const again = await one<{ disabledAt: Date }>(`SELECT "disabledAt" FROM gift_cards WHERE "purchaseId" = $1`, [pid])
     expect(new Date(again.disabledAt).getTime()).toBe(new Date(first.disabledAt).getTime())
+    expect((await one<{ status: string }>(`SELECT status FROM gift_card_purchases WHERE id = $1`, [pid])).status).toBe("refunded")
   })
 
   it("M4 : le 11e achat en attente est refusé", async () => {
@@ -375,7 +395,7 @@ describe("L74 — M2 : migration absente", () => {
       expect(await q.consumeRedemptionBySession({ companyId: A, bookingId: 1, externalId: "cs" })).toBe("none")
       expect((await q.getBookingGiftSummary(A, 1)).cents).toBe(0)
       expect(await q.hasAnyGiftCard(A)).toBe(false)
-      expect(await q.disableCardForRefundedPayment({ connectedAccountId: "acct_1", paymentIntentId: "pi" })).toBe(false)
+      expect(await q.applyGiftPurchaseRefund({ connectedAccountId: "acct_1", paymentIntentId: "pi", refundId: "re", amountCents: 100 })).toBe("ignored")
       await q.releaseRedemptionBySession(A, "cs")
       await q.recreditGiftCardsForBooking({ execute: dbExec } as never, A, 1)
       expect(await q.getGiftCardSettings(A)).toMatchObject({ enabled: false })
@@ -383,6 +403,154 @@ describe("L74 — M2 : migration absente", () => {
       holder.pg = saved
       await bare.close()
     }
+  })
+})
+
+/** Carte achetée en ligne (achat payé), pour les cas de remboursement. */
+let onlineSeq = 0
+async function onlineCard(companyId = A, cents = 10_000) {
+  const session = `cs_online_${++onlineSeq}`
+  const pid = (await q.createPendingPurchase({ companyId, amountCents: cents, currency: "EUR", buyerName: "Paul", buyerEmail: "p@x.fr", recipientName: "Léa", recipientEmail: "l@x.fr", message: null }))!
+  await q.attachPurchaseSession(companyId, pid, session)
+  const r = await processGiftCardCheckoutPaid(
+    { id: session, payment_status: "paid", payment_intent: `pi_${session}`, amount_total: cents, metadata: { kind: "gift_card_purchase", companyId: String(companyId), purchaseId: String(pid) } },
+    `acct_${companyId}`,
+  )
+  expect(r.outcome).toBe("created")
+  const c = await one<{ id: number; code: string }>(`SELECT id, code FROM gift_cards WHERE "purchaseId" = $1`, [pid])
+  return { id: Number(c.id), code: String(c.code), pid, pi: `pi_${session}` }
+}
+const cardState = (id: number) =>
+  one<{ balanceCents: number; refundDueCents: number; status: string }>(
+    `SELECT "balanceCents", "refundDueCents", status FROM gift_cards WHERE id = $1`,
+    [id],
+  )
+
+describe("L74 — aucune commission sur la vente d'une carte", () => {
+  it("achat : application_fee à 0, aucune réservation ni consommation au registre, même avec un taux par défaut", async () => {
+    mocks.defaultBps.mockImplementation(async () => 500)
+    const createPayment = vi.fn(async () => ({ externalId: "cs_nofee", clientSecret: "sec" }))
+    mocks.provider = { createPayment }
+    await q.saveGiftCardSettings(A, { enabled: true, fixedAmountsCents: [5000], allowCustom: false })
+    const buy = await startGiftCardPurchase({ companyId: A, amountCents: 5000, buyerName: "P", buyerEmail: "p@x.fr", recipientName: "L", recipientEmail: "", message: "", returnUrl: "https://x" })
+    expect(buy.ok).toBe(true)
+    expect(createPayment).toHaveBeenCalledTimes(1)
+    const arg = (createPayment.mock.calls[0] as unknown[])[0] as { applicationFeeCents: number; idempotencyKey: string; metadata: Record<string, string> }
+    expect(arg.applicationFeeCents).toBe(0)
+    expect(arg.idempotencyKey).toBe(`df-gift-purchase-${A}-${arg.metadata.purchaseId}`)
+    expect(mocks.reserveFee).not.toHaveBeenCalled()
+    // Paiement confirmé : aucune écriture au registre de commission.
+    const r = await processGiftCardCheckoutPaid(
+      { id: "cs_nofee", payment_status: "paid", payment_intent: "pi_nofee", amount_total: 5000, metadata: { kind: "gift_card_purchase", companyId: String(A), purchaseId: arg.metadata.purchaseId } },
+      "acct_1",
+    )
+    expect(r.outcome).toBe("created")
+    expect(mocks.consumeFee).not.toHaveBeenCalled()
+    await q.saveGiftCardSettings(A, { enabled: false, fixedAmountsCents: [5000], allowCustom: false })
+  })
+})
+
+describe("L74 — D4 : reste de 1 à 49 centimes", () => {
+  it("hold : carte déduite, rien en ligne", async () => {
+    const c = await card(A, 5000)
+    const h = await q.holdGiftCard({ companyId: A, bookingId: await newBooking(), rawCode: c.code, amountDueCents: 5030 })
+    expect(h).toMatchObject({ ok: true, coveredCents: 5000, stripeCents: 0, fullyCovered: true })
+    expect(await balance(c.id)).toBe(0)
+  })
+})
+
+describe("L74 — remboursement partiel d'un achat", () => {
+  it("solde baissé, cumul jusqu'au total, rejeu et charge.refunded comptés une fois", async () => {
+    const c = await onlineCard()
+    const ref = (refundId: string, amountCents: number) =>
+      q.applyGiftPurchaseRefund({ connectedAccountId: "acct_1", paymentIntentId: c.pi, refundId, amountCents })
+    expect(await ref("re_p1", 1000)).toBe("applied")
+    expect(await cardState(c.id)).toMatchObject({ balanceCents: 9000, refundDueCents: 0, status: "active" })
+    // refund.updated puis charge.refunded du même remboursement : une seule fois.
+    expect(await ref("re_p1", 1000)).toBe("already")
+    expect(await cardState(c.id)).toMatchObject({ balanceCents: 9000, status: "active" })
+    expect((await one<{ status: string }>(`SELECT status FROM gift_card_purchases WHERE id = $1`, [c.pid])).status).toBe("paid")
+    expect(await ref("re_p2", 9000)).toBe("applied")
+    expect(await cardState(c.id)).toMatchObject({ balanceCents: 0, refundDueCents: 0, status: "disabled" })
+    expect((await one<{ status: string }>(`SELECT status FROM gift_card_purchases WHERE id = $1`, [c.pid])).status).toBe("refunded")
+  })
+
+  it("montant invalide ou compte d'un autre pro : sans effet", async () => {
+    const c = await onlineCard()
+    expect(await q.applyGiftPurchaseRefund({ connectedAccountId: "acct_1", paymentIntentId: c.pi, refundId: "re_bad", amountCents: null })).toBe("ignored")
+    expect(await q.applyGiftPurchaseRefund({ connectedAccountId: "acct_1", paymentIntentId: c.pi, refundId: "re_neg", amountCents: -5 })).toBe("ignored")
+    expect(await q.applyGiftPurchaseRefund({ connectedAccountId: "acct_2", paymentIntentId: c.pi, refundId: "re_b", amountCents: 1000 })).toBe("ignored")
+    expect(await cardState(c.id)).toMatchObject({ balanceCents: 10_000, status: "active" })
+  })
+
+  it("carte déjà dépensée : solde à 0, manque retenu, alerte, puis déduit d'un recrédit", async () => {
+    const c = await onlineCard()
+    const bk = await newBooking()
+    const h = await q.holdGiftCard({ companyId: A, bookingId: bk, rawCode: c.code, amountDueCents: 6000 })
+    if (!h.ok) throw new Error(h.error)
+    await q.attachRedemptionSession(A, h.redemptionId, `cs_spent_${c.id}`)
+    await q.consumeRedemptionBySession({ companyId: A, bookingId: bk, externalId: `cs_spent_${c.id}` })
+    expect(await q.applyGiftPurchaseRefund({ connectedAccountId: "acct_1", paymentIntentId: c.pi, refundId: `re_s_${c.id}`, amountCents: 5000 })).toBe("applied")
+    expect(await cardState(c.id)).toMatchObject({ balanceCents: 0, refundDueCents: 1000, status: "active" })
+    expect((await q.listGiftCards(A)).find((x) => x.id === c.id)?.refundDueCents).toBe(1000)
+    // Annulation de la réservation : 6 000 rendus, dont 1 000 retenus pour le manque.
+    await q.recreditGiftCardsForBooking({ execute: dbExec } as never, A, bk)
+    expect(await cardState(c.id)).toMatchObject({ balanceCents: 5000, refundDueCents: 0 })
+  })
+
+  it("hold en cours puis libéré : le manque est déduit du montant rendu", async () => {
+    const c = await onlineCard()
+    const bk = await newBooking()
+    const h = await q.holdGiftCard({ companyId: A, bookingId: bk, rawCode: c.code, amountDueCents: 6000 })
+    if (!h.ok) throw new Error(h.error)
+    await q.attachRedemptionSession(A, h.redemptionId, `cs_hold_${c.id}`)
+    await q.applyGiftPurchaseRefund({ connectedAccountId: "acct_1", paymentIntentId: c.pi, refundId: `re_h_${c.id}`, amountCents: 5000 })
+    expect(await cardState(c.id)).toMatchObject({ balanceCents: 0, refundDueCents: 1000 })
+    await q.releaseRedemptionBySession(A, `cs_hold_${c.id}`)
+    expect(await cardState(c.id)).toMatchObject({ balanceCents: 5000, refundDueCents: 0 })
+  })
+})
+
+describe("L74 — renvoi de l'e-mail de carte", () => {
+  const t0 = new Date("2026-12-01T10:00:00Z")
+  const plus = (min: number) => new Date(t0.getTime() + min * 60_000)
+
+  it("succès, délai de 10 minutes, 6e renvoi refusé", async () => {
+    const c = await onlineCard()
+    expect((await q.claimGiftCardResend(A, c.id, t0)).ok).toBe(true)
+    expect(await q.claimGiftCardResend(A, c.id, plus(5))).toEqual({ ok: false, reason: "too_soon" })
+    for (let i = 1; i <= 4; i++) expect((await q.claimGiftCardResend(A, c.id, plus(10 * i))).ok).toBe(true)
+    expect(await q.claimGiftCardResend(A, c.id, plus(100))).toEqual({ ok: false, reason: "limit" })
+  })
+
+  it("carte désactivée, expirée ou sans adresse : refusée sans consommer le quota", async () => {
+    const dis = await onlineCard()
+    await q.disableCard(A, dis.id, "test")
+    expect(await q.claimGiftCardResend(A, dis.id, t0)).toEqual({ ok: false, reason: "inactive" })
+    const exp = await onlineCard()
+    expect(await q.claimGiftCardResend(A, exp.id, new Date("2099-01-01T00:00:00Z"))).toEqual({ ok: false, reason: "inactive" })
+    const manual = await card(A)
+    expect(await q.claimGiftCardResend(A, manual.id, t0)).toEqual({ ok: false, reason: "no_email" })
+    expect(await n(`SELECT "resendCount" AS n FROM gift_cards WHERE id = $1`, [manual.id])).toBe(0)
+  })
+
+  it("action admin : envoie, et le tenant B ne renvoie pas la carte du tenant A", async () => {
+    const c = await onlineCard()
+    holder.tenant = B
+    expect((await resendGiftCardEmailAction(c.id)).ok).toBe(false)
+    expect(mocks.resendGiftCardEmails).not.toHaveBeenCalled()
+    expect(await n(`SELECT "resendCount" AS n FROM gift_cards WHERE id = $1`, [c.id])).toBe(0)
+    holder.tenant = A
+    expect(await resendGiftCardEmailAction(c.id)).toEqual({ ok: true })
+    expect(mocks.resendGiftCardEmails).toHaveBeenCalledTimes(1)
+    const again = await resendGiftCardEmailAction(c.id)
+    expect(again).toEqual({ ok: false, error: "Veuillez patienter 10 minutes avant un nouvel envoi." })
+  })
+
+  it("un état « sending » bloqué sur l'achat n'empêche pas le renvoi", async () => {
+    const c = await onlineCard()
+    await pg.query(`UPDATE gift_card_purchases SET emails = '{"recipient":"sending","buyer":"sending"}'::jsonb WHERE id = $1`, [c.pid])
+    expect(await resendGiftCardEmailAction(c.id)).toEqual({ ok: true })
   })
 })
 

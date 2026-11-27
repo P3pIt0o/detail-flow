@@ -2455,6 +2455,8 @@ export const giftCardPurchases = pgTable(
     status: text("status").notNull().default("pending"),
     cardId: integer("cardId"),
     emails: jsonb("emails"),
+    // Remboursements Stripe comptés : { "re_…": centimes }.
+    refunds: jsonb("refunds"),
     createdAt: timestamp("createdAt").notNull().defaultNow(),
     paidAt: timestamp("paidAt"),
   },
@@ -2491,6 +2493,10 @@ export const giftCards = pgTable(
     recipientEmail: text("recipientEmail"),
     message: text("message"),
     disabledReason: text("disabledReason"),
+    // Remboursé au-delà du solde disponible : retenu sur tout montant rendu à la carte.
+    refundDueCents: integer("refundDueCents").notNull().default(0),
+    resendCount: integer("resendCount").notNull().default(0),
+    lastResendAt: timestamp("lastResendAt"),
     createdAt: timestamp("createdAt").notNull().defaultNow(),
     expiresAt: timestamp("expiresAt").notNull(),
     disabledAt: timestamp("disabledAt"),

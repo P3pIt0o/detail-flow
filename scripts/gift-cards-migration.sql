@@ -127,3 +127,13 @@ CREATE TABLE IF NOT EXISTS gift_card_incidents (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS gift_card_incidents_session_key
   ON gift_card_incidents ("companyId", "externalPaymentId");
+
+-- Remboursements Stripe d'un achat, par identifiant de remboursement
+-- ({"re_…": montant en centimes}) : chaque remboursement n'est compté qu'une fois.
+ALTER TABLE gift_card_purchases ADD COLUMN IF NOT EXISTS "refunds" jsonb;
+-- Montant remboursé au-delà du solde disponible (carte déjà dépensée ou montant
+-- en cours de paiement) : retenu sur tout montant rendu ensuite à la carte.
+ALTER TABLE gift_cards ADD COLUMN IF NOT EXISTS "refundDueCents" integer NOT NULL DEFAULT 0;
+-- Renvoi de l'e-mail de la carte depuis l'admin (limité).
+ALTER TABLE gift_cards ADD COLUMN IF NOT EXISTS "resendCount" integer NOT NULL DEFAULT 0;
+ALTER TABLE gift_cards ADD COLUMN IF NOT EXISTS "lastResendAt" timestamp;

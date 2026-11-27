@@ -7,6 +7,7 @@ import { formatPrice } from "@/lib/format"
 import {
   createManualGiftCardAction,
   disableGiftCardAction,
+  resendGiftCardEmailAction,
   type GiftCardAdminRow,
 } from "@/app/admin/(dashboard)/cartes-cadeaux/actions"
 import type { GiftCardSettings as Settings } from "@/lib/gift-cards/logic"
@@ -19,6 +20,11 @@ function statusOf(c: GiftCardAdminRow): string {
   if (new Date(c.expiresAt).getTime() <= Date.now()) return "Expirée"
   if (c.balanceCents <= 0) return "Utilisée"
   return "Active"
+}
+
+/** Renvoi possible : carte active, non expirée, avec au moins une adresse connue. */
+function canResend(c: GiftCardAdminRow): boolean {
+  return c.status === "active" && new Date(c.expiresAt).getTime() > Date.now() && Boolean(c.recipientEmail || c.buyerEmail)
 }
 
 const fmt = (iso: string) => new Date(iso).toLocaleDateString("fr-FR")
@@ -66,6 +72,36 @@ export function GiftCardsManager({
       router.refresh()
     })
   }
+
+  const [resendMsg, setResendMsg] = useState<{ id: number; ok: boolean; text: string } | null>(null)
+  const resend = (id: number) => {
+    setResendMsg(null)
+    startTransition(async () => {
+      const res = await resendGiftCardEmailAction(id)
+      setResendMsg(res.ok ? { id, ok: true, text: "E-mail renvoyé." } : { id, ok: false, text: res.error })
+    })
+  }
+
+  const actions = (c: GiftCardAdminRow) =>
+    canEdit && c.status === "active" ? (
+      <span className="inline-flex flex-wrap items-center justify-end gap-3">
+        {canResend(c) ? (
+          <button type="button" onClick={() => resend(c.id)} disabled={pending} className="rounded-md border border-primary px-2 py-1 text-xs font-medium text-primary hover:bg-primary/10">
+            Renvoyer l&apos;e-mail
+          </button>
+        ) : null}
+        <button type="button" onClick={() => disable(c.id)} disabled={pending} className="text-xs font-medium text-destructive hover:underline">
+          Désactiver
+        </button>
+      </span>
+    ) : null
+
+  const resendNote = (c: GiftCardAdminRow) =>
+    resendMsg && resendMsg.id === c.id ? (
+      <p role={resendMsg.ok ? "status" : "alert"} className={`text-xs ${resendMsg.ok ? "text-muted-foreground" : "text-destructive"}`}>
+        {resendMsg.text}
+      </p>
+    ) : null
 
   const disable = (id: number) => {
     if (!window.confirm("Désactiver cette carte ? Elle ne pourra plus être utilisée.")) return
@@ -120,12 +156,9 @@ export function GiftCardsManager({
               </p>
               <div className="flex items-center justify-between gap-3">
                 <span className="font-medium">{statusOf(c)}</span>
-                {canEdit && c.status === "active" ? (
-                  <button type="button" onClick={() => disable(c.id)} disabled={pending} className="text-xs font-medium text-destructive hover:underline">
-                    Désactiver
-                  </button>
-                ) : null}
+                {actions(c)}
               </div>
+              {resendNote(c)}
             </li>
           ))
         )}
@@ -165,11 +198,8 @@ export function GiftCardsManager({
                   <td className="px-3 py-2">{fmt(c.expiresAt)}</td>
                   <td className="px-3 py-2">{statusOf(c)}</td>
                   <td className="px-3 py-2 text-right">
-                    {canEdit && c.status === "active" ? (
-                      <button type="button" onClick={() => disable(c.id)} disabled={pending} className="text-xs font-medium text-destructive hover:underline">
-                        Désactiver
-                      </button>
-                    ) : null}
+                    {actions(c)}
+                    {resendNote(c)}
                   </td>
                 </tr>
               ))

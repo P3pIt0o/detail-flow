@@ -16,7 +16,9 @@ import {
   isValidEmail,
   sanitizeGiftCardSettings,
 } from "@/lib/gift-cards/logic"
+import { resendGiftCardEmails } from "@/lib/gift-cards/email"
 import {
+  claimGiftCardResend,
   createManualCard,
   disableCard,
   getGiftCardSettings,
@@ -102,6 +104,27 @@ export async function createManualGiftCardAction(input: {
   })
   revalidate()
   return { ok: true, code: card.code }
+}
+
+const RESEND_ERRORS: Record<"not_found" | "inactive" | "no_email" | "too_soon" | "limit", string> = {
+  not_found: "Carte introuvable.",
+  inactive: "Seule une carte active et non expirée peut être renvoyée.",
+  no_email: "Aucune adresse e-mail n'est connue pour cette carte.",
+  too_soon: "Veuillez patienter 10 minutes avant un nouvel envoi.",
+  limit: "Nombre maximum de renvois atteint pour cette carte (5).",
+}
+
+/** Renvoie l'e-mail de la carte (bénéficiaire et acheteur connus). Limite en base : 1 / 10 min, 5 max. */
+export async function resendGiftCardEmailAction(cardId: number): Promise<GiftAdminResult> {
+  const { tenant } = await requireCompanyRole([...WRITE_ROLES])
+  if (!Number.isInteger(cardId) || cardId <= 0) return { ok: false, error: RESEND_ERRORS.not_found }
+  // Borné par companyId : la carte d'un autre pro n'est jamais trouvée.
+  const claim = await claimGiftCardResend(tenant.id, cardId)
+  if (!claim.ok) return { ok: false, error: RESEND_ERRORS[claim.reason] }
+  if (!(await resendGiftCardEmails(tenant.id, claim.card))) {
+    return { ok: false, error: "L'envoi a échoué. Réessayez dans 10 minutes." }
+  }
+  return { ok: true }
 }
 
 export async function disableGiftCardAction(cardId: number): Promise<GiftAdminResult> {

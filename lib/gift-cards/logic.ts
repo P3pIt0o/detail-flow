@@ -126,7 +126,8 @@ export function validatePurchaseAmount(
 
 /**
  * Couverture d'un montant dû (centimes) par un solde de carte.
- * Le reste à payer par Stripe ne peut jamais être entre 1 et 49 centimes.
+ * D4 — un reste en ligne de 1 à 49 centimes (sous le minimum Stripe) n'est pas
+ * encaissé en ligne : la carte est déduite et ce reste se paie sur place.
  */
 export type GiftCoverage =
   | { ok: true; coveredCents: number; stripeCents: number; fullyCovered: boolean }
@@ -138,16 +139,19 @@ export function computeCoverage(input: { balanceCents: number; amountDueCents: n
     return { ok: false, error: GIFT_CARD_GENERIC_ERROR }
   }
   const coveredCents = Math.min(balanceCents, amountDueCents)
-  const stripeCents = amountDueCents - coveredCents
-  if (stripeCents > 0 && stripeCents < GIFT_STRIPE_MIN_CENTS) {
-    return {
-      ok: false,
-      error:
-        "Avec cette carte, le reste à payer serait inférieur au minimum accepté en ligne (0,50 €). Réglez sans carte ou contactez le professionnel.",
-    }
-  }
+  const rest = amountDueCents - coveredCents
+  const stripeCents = rest >= GIFT_STRIPE_MIN_CENTS ? rest : 0
   return { ok: true, coveredCents, stripeCents, fullyCovered: stripeCents === 0 }
 }
+
+/** Clé d'idempotence Stripe d'un achat de carte : une session par (entreprise, achat). */
+export function buildGiftPurchaseIdempotencyKey(input: { companyId: number; purchaseId: number }): string {
+  return `df-gift-purchase-${input.companyId}-${input.purchaseId}`
+}
+
+/** Renvoi de l'e-mail d'une carte depuis l'admin : 1 toutes les 10 minutes, 5 au maximum. */
+export const GIFT_RESEND_MAX = 5
+export const GIFT_RESEND_INTERVAL_MINUTES = 10
 
 /** Refus quand un autre démarrage de paiement de la même réservation est en cours. */
 export const GIFT_PAYMENT_BUSY_ERROR =

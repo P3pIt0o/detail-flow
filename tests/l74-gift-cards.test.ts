@@ -7,8 +7,10 @@ import {
   GIFT_CODE_ALPHABET,
   GIFT_CUSTOM_MAX_CENTS,
   GIFT_CUSTOM_MIN_CENTS,
+  buildGiftPurchaseIdempotencyKey,
   computeCoverage,
   computeExpiry,
+  computeRemainingCents,
   generateGiftCode,
   isExpired,
   isUsableCard,
@@ -16,7 +18,6 @@ import {
   sanitizeGiftCardSettings,
   validatePurchaseAmount,
 } from "@/lib/gift-cards/logic"
-import { buildGiftCheckoutIdempotencyKey, buildGiftPurchaseAttemptKey } from "@/lib/payments/platform-fee-ledger-logic"
 
 const read = (f: string) => readFileSync(resolve(process.cwd(), f), "utf8")
 const settings = { enabled: true, fixedAmountsCents: [5000, 10000, 15000], allowCustom: true }
@@ -92,10 +93,24 @@ describe("L74 — expiration, usage, solde", () => {
     expect(computeCoverage({ balanceCents: -5, amountDueCents: 100 }).ok).toBe(false)
   })
 
-  it("reste Stripe entre 1 et 49 centimes refusé", () => {
-    expect(computeCoverage({ balanceCents: 11990, amountDueCents: 12000 }).ok).toBe(false)
-    expect(computeCoverage({ balanceCents: 11951, amountDueCents: 12000 }).ok).toBe(false)
-    expect(computeCoverage({ balanceCents: 11950, amountDueCents: 12000 }).ok).toBe(true)
+  it("D4 : reste en ligne de 1 à 49 centimes = carte déduite, rien en ligne, reste sur place", () => {
+    for (const balanceCents of [11999, 11990, 11951]) {
+      expect(computeCoverage({ balanceCents, amountDueCents: 12000 })).toEqual({
+        ok: true,
+        coveredCents: balanceCents,
+        stripeCents: 0,
+        fullyCovered: true,
+      })
+    }
+    // Reste de 50 centimes : payé en ligne.
+    expect(computeCoverage({ balanceCents: 11950, amountDueCents: 12000 })).toEqual({
+      ok: true,
+      coveredCents: 11950,
+      stripeCents: 50,
+      fullyCovered: false,
+    })
+    // Reste sur place = total − carte (1 à 49 c compris).
+    expect(computeRemainingCents({ totalCents: 12000, onlineCents: 0, giftCents: 11951 })).toBe(49)
   })
 })
 
@@ -124,10 +139,14 @@ describe("L74 — montants et réglages", () => {
     })
   })
 
-  it("commission : clés distinctes de celles des réservations, une par achat", () => {
-    expect(buildGiftPurchaseAttemptKey({ companyId: 3, purchaseId: 9 })).toBe("gift:3:9")
-    expect(buildGiftPurchaseAttemptKey({ companyId: 4, purchaseId: 9 })).not.toBe("gift:3:9")
-    expect(buildGiftCheckoutIdempotencyKey(5)).not.toBe("df-booking-checkout-res-5")
+  it("achat : clé d'idempotence Stripe liée à l'entreprise et à l'achat, aucune commission", () => {
+    expect(buildGiftPurchaseIdempotencyKey({ companyId: 3, purchaseId: 9 })).toBe("df-gift-purchase-3-9")
+    expect(buildGiftPurchaseIdempotencyKey({ companyId: 4, purchaseId: 9 })).not.toBe("df-gift-purchase-3-9")
+    const ledgerLogic = read("lib/payments/platform-fee-ledger-logic.ts")
+    expect(ledgerLogic).not.toMatch(/buildGiftPurchaseAttemptKey|buildGiftCheckoutIdempotencyKey/)
+    const checkout = read("lib/gift-cards/checkout.ts")
+    expect(checkout).not.toMatch(/reservePlatformFee|consumePlatformFeeReservation|getDefaultPlatformFeeBps/)
+    expect(checkout).toMatch(/applicationFeeCents: 0/)
   })
 })
 
@@ -168,7 +187,8 @@ describe("L74 — sources : webhook, tenant, droits", () => {
     expect(gift).toBeLessThan(booking)
     expect(webhook).toMatch(/consumeRedemptionBySession/)
     expect(webhook).toMatch(/releaseRedemptionBySession/)
-    expect(webhook).toMatch(/disableCardForRefundedPayment/)
+    expect(webhook).toMatch(/applyGiftPurchaseRefund/)
+    expect(webhook).not.toMatch(/disableCardForRefundedPayment/)
   })
 
   it("toute requête de lib/gift-cards est bornée par companyId", () => {
@@ -208,7 +228,8 @@ describe("L74 — sources : webhook, tenant, droits", () => {
     expect(read("scripts/gift-cards-migration.sql")).toMatch(/"balanceCents" >= 0 AND "balanceCents" <= "initialCents"/)
   })
 
-  it("remboursement Stripe → carte désactivée, borné au compte connecté", () => {
+  it("remboursement Stripe : borné au compte connecté, compté par identifiant de remboursement", () => {
+    expect(queries).toMatch(/export async function applyGiftPurchaseRefund/)
     expect(queries).toMatch(/stripeAccountId" = \$\{input\.connectedAccountId\}/)
     expect(queries).toMatch(/SET status = 'disabled'|status = 'disabled'/)
   })

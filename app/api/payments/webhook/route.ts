@@ -29,8 +29,8 @@ import {
   processGiftCardCheckoutPaid,
 } from "@/lib/gift-cards/checkout"
 import {
+  applyGiftPurchaseRefund,
   consumeRedemptionBySession,
-  disableCardForRefundedPayment,
   recordGiftCardIncident,
   releaseRedemptionBySession,
 } from "@/lib/gift-cards/queries"
@@ -227,7 +227,7 @@ export async function POST(req: NextRequest) {
         const session = event.data.object as { id: string; metadata?: Record<string, string> | null }
         if (isGiftCardSession(session)) {
           await processGiftCardCheckoutExpired(session, eventAccount)
-          // Commission libérée ci-dessous comme pour une réservation expirée.
+          // Aucune commission sur un achat de carte : la libération ci-dessous ne trouve rien.
         }
         await settlePaymentCancelled(session.id)
         // Rien encaissé → libère la commission réservée sur son mois ORIGINAL
@@ -267,11 +267,14 @@ export async function POST(req: NextRequest) {
           amountCents: typeof refund.amount === "number" ? refund.amount : null,
           connectedAccountId: eventAccount,
         })
-        // L74 — achat de carte cadeau remboursé : carte désactivée (idempotent).
+        // L74 — achat de carte cadeau remboursé : solde baissé du montant, carte
+        // désactivée seulement si tout est remboursé (compté une fois par remboursement).
         if (refund.status === "succeeded") {
-          await disableCardForRefundedPayment({
+          await applyGiftPurchaseRefund({
             connectedAccountId: eventAccount,
             paymentIntentId: typeof refund.payment_intent === "string" ? refund.payment_intent : null,
+            refundId: refund.id,
+            amountCents: typeof refund.amount === "number" ? refund.amount : null,
           })
         }
         // Email client UNE SEULE FOIS, uniquement quand le remboursement DEVIENT
@@ -290,10 +293,14 @@ export async function POST(req: NextRequest) {
           refunds?: { data?: { id: string; status?: string | null; amount?: number | null }[] } | null
         }
         const list = charge.refunds?.data ?? []
-        if (list.some((r) => r.status === "succeeded")) {
-          await disableCardForRefundedPayment({
+        // L74 — même règle que refund.* : chaque remboursement compté une seule fois.
+        for (const r of list) {
+          if (r.status !== "succeeded") continue
+          await applyGiftPurchaseRefund({
             connectedAccountId: eventAccount,
             paymentIntentId: typeof charge.payment_intent === "string" ? charge.payment_intent : null,
+            refundId: r.id,
+            amountCents: typeof r.amount === "number" ? r.amount : null,
           })
         }
         for (const r of list) {

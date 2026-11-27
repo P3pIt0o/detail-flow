@@ -5,7 +5,7 @@ import { companies } from "@/lib/db/schema"
 import { sendEmail } from "@/lib/email/send"
 import { tenantPublicPathUrl } from "@/lib/tenant-shared"
 import { formatDateLong, formatPrice } from "@/lib/format"
-import { claimGiftEmail, getCardById, markGiftEmail, type GiftEmailRecipient } from "./queries"
+import { claimGiftEmail, getCardById, markGiftEmail, type GiftCardRow, type GiftEmailRecipient } from "./queries"
 import { isValidEmail } from "./logic"
 
 /**
@@ -68,6 +68,17 @@ function giftLayout(m: CardMail, heading: string, intro: string): string {
 }
 
 export function giftCardRecipientEmail(m: CardMail) {
+  // Carte ajoutée à la main sans nom d'acheteur : texte sans « X vous offre ».
+  if (!m.buyerName) {
+    return {
+      subject: `Votre carte cadeau ${m.businessName}`,
+      html: giftLayout(
+        m,
+        "Vous avez reçu une carte cadeau",
+        `Bonjour${m.recipientName ? ` ${esc(m.recipientName)}` : ""}, voici votre carte cadeau de ${formatPrice(m.amountCents)} chez ${esc(m.businessName)}.`,
+      ),
+    }
+  }
   return {
     subject: `${m.buyerName} vous offre une carte cadeau ${m.businessName}`,
     html: giftLayout(
@@ -93,6 +104,34 @@ export function giftCardBuyerEmail(m: CardMail, printedByBuyer: boolean) {
   }
 }
 
+/** Données de mise en forme d'une carte (nom, couleur, logo du pro), bornées au tenant. */
+async function buildCardMail(
+  companyId: number,
+  card: GiftCardRow,
+  names: { recipientName: string; buyerName: string; message: string | null },
+): Promise<CardMail | null> {
+  const [co] = await db
+    .select({ name: companies.name, slug: companies.slug, logoUrl: companies.logoUrl })
+    .from(companies)
+    .where(eq(companies.id, companyId))
+    .limit(1)
+  if (!co) return null
+  const acc = await db.execute(sql`SELECT "accentPrimary" FROM public_page_config WHERE "companyId" = ${companyId} LIMIT 1`).catch(() => null)
+  const accentRaw = (acc?.rows[0] as { accentPrimary?: string | null } | undefined)?.accentPrimary ?? null
+  return {
+    businessName: co.name,
+    accent: accentRaw && HEX.test(accentRaw) ? accentRaw : "#2563eb",
+    code: card.code,
+    amountCents: card.initialCents,
+    expiresAt: card.expiresAt,
+    recipientName: names.recipientName,
+    buyerName: names.buyerName,
+    message: names.message,
+    cardUrl: tenantPublicPathUrl(`/cartes-cadeaux/carte/${card.code}`, co.slug),
+    logoUrl: co.logoUrl ? tenantPublicPathUrl(`/api/company-logo?company=${encodeURIComponent(co.slug)}`, co.slug) : null,
+  }
+}
+
 async function loadMailData(companyId: number, purchaseId: number) {
   const res = await db.execute(sql`
     SELECT p."cardId", p."buyerName", p."buyerEmail", p."recipientName", p."recipientEmail", p.message
@@ -102,27 +141,45 @@ async function loadMailData(companyId: number, purchaseId: number) {
   if (!p || p.cardId == null) return null
   const card = await getCardById(companyId, Number(p.cardId))
   if (!card) return null
-  const [co] = await db
-    .select({ name: companies.name, slug: companies.slug, logoUrl: companies.logoUrl })
-    .from(companies)
-    .where(eq(companies.id, companyId))
-    .limit(1)
-  if (!co) return null
-  const acc = await db.execute(sql`SELECT "accentPrimary" FROM public_page_config WHERE "companyId" = ${companyId} LIMIT 1`).catch(() => null)
-  const accentRaw = (acc?.rows[0] as { accentPrimary?: string | null } | undefined)?.accentPrimary ?? null
-  const mail: CardMail = {
-    businessName: co.name,
-    accent: accentRaw && HEX.test(accentRaw) ? accentRaw : "#2563eb",
-    code: card.code,
-    amountCents: card.initialCents,
-    expiresAt: card.expiresAt,
+  const mail = await buildCardMail(companyId, card, {
     recipientName: String(p.recipientName),
     buyerName: String(p.buyerName),
     message: (p.message as string | null) ?? null,
-    cardUrl: tenantPublicPathUrl(`/cartes-cadeaux/carte/${card.code}`, co.slug),
-    logoUrl: co.logoUrl ? tenantPublicPathUrl(`/api/company-logo?company=${encodeURIComponent(co.slug)}`, co.slug) : null,
-  }
+  })
+  if (!mail) return null
   return { mail, buyerEmail: String(p.buyerEmail), recipientEmail: (p.recipientEmail as string | null) ?? null }
+}
+
+/**
+ * Renvoi depuis l'admin (limite déjà réservée par `claimGiftCardResend`) : au
+ * bénéficiaire et à l'acheteur dont l'adresse est connue, cartes manuelles
+ * comprises. Ignore l'état d'envoi de l'achat (un « sending » bloqué n'empêche
+ * rien). Ne lève jamais ; true si au moins un e-mail est parti.
+ */
+export async function resendGiftCardEmails(companyId: number, card: GiftCardRow): Promise<boolean> {
+  try {
+    const mail = await buildCardMail(companyId, card, {
+      recipientName: card.recipientName ?? "",
+      buyerName: card.buyerName ?? "",
+      message: card.message,
+    })
+    if (!mail) return false
+    const targets: { to: string | null; m: { subject: string; html: string } }[] = [
+      { to: card.recipientEmail, m: giftCardRecipientEmail(mail) },
+      // Seules les cartes achetées en ligne ont une adresse d'acheteur.
+      { to: card.buyerEmail, m: giftCardBuyerEmail(mail, !card.recipientEmail) },
+    ]
+    let sent = false
+    for (const t of targets) {
+      if (!isValidEmail(t.to)) continue
+      const r = await sendEmail({ to: t.to, subject: t.m.subject, html: t.m.html, fromName: mail.businessName })
+      if (r.ok) sent = true
+    }
+    return sent
+  } catch (e) {
+    console.log("[v0] gift-cards: renvoi e-mail échoué:", e instanceof Error ? e.message : e)
+    return false
+  }
 }
 
 /**

@@ -27,19 +27,6 @@ export function buildCheckoutAttemptKey(input: {
 }
 
 /**
- * L74 — Clé de tentative d'un achat de carte cadeau (pas de réservation) :
- * une seule réservation de commission par achat (double clic / retry).
- */
-export function buildGiftPurchaseAttemptKey(input: { companyId: number; purchaseId: number }): string {
-  return `gift:${input.companyId}:${input.purchaseId}`
-}
-
-/** L74 — Clé d'idempotence Stripe d'un achat de carte cadeau (distincte des réservations). */
-export function buildGiftCheckoutIdempotencyKey(reservationId: number): string {
-  return `df-gift-checkout-res-${reservationId}`
-}
-
-/**
  * Clé d'idempotence Stripe dérivée de la réservation : deux appels concurrents
  * partageant la réservation obtiennent la MÊME session Stripe ; une nouvelle
  * réservation (après libération) obtient une nouvelle clé.

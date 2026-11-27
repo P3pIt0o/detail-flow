@@ -45,7 +45,7 @@ async function absoluteUrl(path: string): Promise<string> {
 export type StartCheckoutResult =
   | { ok: true; clientSecret: string; connectedAccountId: string }
   | { ok: true; alreadyPaid: true }
-  | { ok: true; giftCovered: true; giftCents: number; remainingCents: number }
+  | { ok: true; giftCovered: true; giftCents: number; remainingCents: number; paymentType: "deposit" | "full_payment" }
   | { ok: false; error: string }
 
 /**
@@ -107,7 +107,13 @@ export async function startBookingCheckout(
     // Aucun paiement Stripe : client ET pro prévenus ici (non bloquant), CRM synchronisé.
     await sendGiftConfirmedEmails(bookingId).catch(() => {})
     await syncLeadAfterGift(tenant.id, bookingId)
-    return { ok: true, giftCovered: true, giftCents: res.giftCents, remainingCents: res.remainingCents }
+    return {
+      ok: true,
+      giftCovered: true,
+      giftCents: res.giftCents,
+      remainingCents: res.remainingCents,
+      paymentType: res.paymentType,
+    }
   }
 
   return { ok: true, clientSecret: res.clientSecret, connectedAccountId: cfg.stripeAccountId }

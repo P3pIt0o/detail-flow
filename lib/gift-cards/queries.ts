@@ -6,11 +6,14 @@ import {
   DEFAULT_GIFT_CARD_SETTINGS,
   GIFT_CARD_GENERIC_ERROR,
   GIFT_PAYMENT_BUSY_ERROR,
+  GIFT_RESEND_INTERVAL_MINUTES,
+  GIFT_RESEND_MAX,
   computeCoverage,
   computeExpiry,
   computeOnSiteCoverage,
   generateGiftCode,
   isUsableCard,
+  isValidEmail,
   normalizeGiftCode,
   type GiftCardSettings,
 } from "./logic"
@@ -60,10 +63,24 @@ export type GiftCardRow = {
   expiresAt: Date
   disabledAt: Date | null
   disabledReason: string | null
+  /** Remboursé au-delà du solde disponible, à régulariser (alerte admin). */
+  refundDueCents: number
 }
 
 const CARD_COLS = sql`id, "companyId", code, "initialCents", "balanceCents", currency, status, source,
-  "buyerName", "buyerEmail", "recipientName", "recipientEmail", message, "createdAt", "expiresAt", "disabledAt", "disabledReason"`
+  "buyerName", "buyerEmail", "recipientName", "recipientEmail", message, "createdAt", "expiresAt", "disabledAt", "disabledReason",
+  "refundDueCents"`
+
+/**
+ * Règle UNIQUE de retour d'un montant sur une carte (hold libéré, recrédit D3) :
+ * le manque d'un remboursement (`refundDueCents`) est déduit d'abord, le reste
+ * revient au solde (jamais au-delà du montant initial). `total` = expression SQL
+ * du montant rendu ; la carte est aliasée `g`.
+ */
+function creditCardSet(total: ReturnType<typeof sql>) {
+  return sql`"balanceCents" = LEAST(g."initialCents", g."balanceCents" + GREATEST(0, ${total} - g."refundDueCents")),
+    "refundDueCents" = GREATEST(0, g."refundDueCents" - ${total})`
+}
 
 function toCard(r: Row): GiftCardRow {
   return {
@@ -84,6 +101,7 @@ function toCard(r: Row): GiftCardRow {
     expiresAt: new Date(r.expiresAt as string | Date),
     disabledAt: r.disabledAt ? new Date(r.disabledAt as string | Date) : null,
     disabledReason: (r.disabledReason as string | null) ?? null,
+    refundDueCents: Number(r.refundDueCents ?? 0),
   }
 }
 
@@ -360,32 +378,99 @@ export async function disableCard(companyId: number, cardId: number, reason: str
   return res.rows.length > 0
 }
 
+export type PurchaseRefundOutcome = "applied" | "already" | "ignored"
+
 /**
- * Remboursement Stripe d'un achat de carte : achat « refunded » + carte « désactivée »
- * (idempotent). Le tenant est résolu depuis le compte connecté de l'événement.
+ * Remboursement Stripe (réussi) d'un achat de carte, compté UNE fois par
+ * identifiant de remboursement (refund.* et charge.refunded, rejeux compris).
+ * - Solde baissé du montant, jamais sous zéro ; ce qui dépasse le solde disponible
+ *   (carte dépensée ou montant en cours de paiement) est retenu dans
+ *   `refundDueCents` (alerte admin, déduit de tout montant rendu ensuite).
+ * - Carte désactivée seulement quand le cumul remboursé atteint le prix d'achat.
+ * Le tenant est résolu depuis le compte connecté de l'événement.
  */
-export async function disableCardForRefundedPayment(input: {
+export async function applyGiftPurchaseRefund(input: {
   connectedAccountId: string | null
   paymentIntentId: string | null
-}): Promise<boolean> {
-  if (!input.connectedAccountId || !input.paymentIntentId) return false
-  return tolerateMissingTable(() => db.transaction(async (tx) => {
-    const res = await tx.execute(sql`
-      UPDATE gift_card_purchases p SET status = 'refunded'
-      WHERE p."paymentIntentId" = ${input.paymentIntentId}
-        AND p."companyId" = (SELECT id FROM companies WHERE "stripeAccountId" = ${input.connectedAccountId} LIMIT 1)
-        AND p.status IN ('paid', 'refunded')
-      RETURNING p.id, p."companyId"
-    `)
-    const r = res.rows[0] as Row | undefined
-    if (!r) return false
-    await tx.execute(sql`
-      UPDATE gift_cards SET status = 'disabled', "disabledAt" = coalesce("disabledAt", now()),
-        "disabledReason" = coalesce("disabledReason", 'Paiement remboursé')
-      WHERE "purchaseId" = ${Number(r.id)} AND "companyId" = ${Number(r.companyId)} AND status = 'active'
-    `)
-    return true
-  }), false)
+  refundId: string | null
+  amountCents: number | null
+}): Promise<PurchaseRefundOutcome> {
+  const amount = input.amountCents
+  if (!input.connectedAccountId || !input.paymentIntentId || !input.refundId) return "ignored"
+  if (typeof amount !== "number" || !Number.isInteger(amount) || amount <= 0) {
+    console.error("[ALERTE] remboursement carte cadeau sans montant exploitable", { refundId: input.refundId })
+    return "ignored"
+  }
+  const refundId = input.refundId
+  return tolerateMissingTable(
+    () =>
+      db.transaction(async (tx): Promise<PurchaseRefundOutcome> => {
+        const sel = await tx.execute(sql`
+          SELECT p.id, p."companyId", p."amountCents", p.refunds, p."cardId" FROM gift_card_purchases p
+          WHERE p."paymentIntentId" = ${input.paymentIntentId}
+            AND p."companyId" = (SELECT id FROM companies WHERE "stripeAccountId" = ${input.connectedAccountId} LIMIT 1)
+            AND p.status IN ('paid', 'refunded')
+          FOR UPDATE
+        `)
+        const p = sel.rows[0] as Row | undefined
+        if (!p) return "ignored"
+        const companyId = Number(p.companyId)
+        const purchaseId = Number(p.id)
+        const raw = p.refunds
+        const seen: Record<string, unknown> =
+          raw && typeof raw === "object" ? (raw as Record<string, unknown>) : typeof raw === "string" ? JSON.parse(raw) : {}
+        if (Object.prototype.hasOwnProperty.call(seen, refundId)) return "already"
+        const total = Object.values(seen).reduce<number>((s, v) => s + (Number(v) || 0), 0) + amount
+        const full = total >= Number(p.amountCents)
+        await tx.execute(sql`
+          UPDATE gift_card_purchases
+          SET refunds = coalesce(refunds, '{}'::jsonb) || jsonb_build_object(${refundId}::text, ${amount}::integer),
+            status = ${full ? "refunded" : "paid"}
+          WHERE id = ${purchaseId} AND "companyId" = ${companyId}
+        `)
+        if (p.cardId != null) {
+          await tx.execute(sql`
+            UPDATE gift_cards SET
+              "balanceCents" = GREATEST(0, "balanceCents" - ${amount}::integer),
+              "refundDueCents" = "refundDueCents" + GREATEST(0, ${amount}::integer - "balanceCents"),
+              status = CASE WHEN ${full} THEN 'disabled' ELSE status END,
+              "disabledAt" = CASE WHEN ${full} THEN coalesce("disabledAt", now()) ELSE "disabledAt" END,
+              "disabledReason" = CASE WHEN ${full} THEN coalesce("disabledReason", 'Paiement remboursé') ELSE "disabledReason" END
+            WHERE id = ${Number(p.cardId)} AND "companyId" = ${companyId}
+          `)
+        }
+        return "applied"
+      }),
+    "ignored",
+  )
+}
+
+export type ResendClaim =
+  | { ok: true; card: GiftCardRow }
+  | { ok: false; reason: "not_found" | "inactive" | "no_email" | "too_soon" | "limit" }
+
+/**
+ * Réserve un renvoi de l'e-mail d'une carte (bornée au tenant) : carte active et
+ * non expirée, avec au moins une adresse ; 1 toutes les 10 minutes, 5 au maximum.
+ * Limite appliquée atomiquement en base (deux clics simultanés = un seul renvoi).
+ */
+export async function claimGiftCardResend(companyId: number, cardId: number, now: Date = new Date()): Promise<ResendClaim> {
+  const card = await getCardById(companyId, cardId)
+  if (!card) return { ok: false, reason: "not_found" }
+  if (card.status !== "active" || now.getTime() >= card.expiresAt.getTime()) return { ok: false, reason: "inactive" }
+  if (!isValidEmail(card.recipientEmail) && !isValidEmail(card.buyerEmail)) return { ok: false, reason: "no_email" }
+  const since = new Date(now.getTime() - GIFT_RESEND_INTERVAL_MINUTES * 60_000)
+  const upd = await db.execute(sql`
+    UPDATE gift_cards SET "resendCount" = "resendCount" + 1, "lastResendAt" = ${now}
+    WHERE id = ${cardId} AND "companyId" = ${companyId} AND status = 'active' AND "expiresAt" > ${now}
+      AND "resendCount" < ${GIFT_RESEND_MAX}
+      AND ("lastResendAt" IS NULL OR "lastResendAt" <= ${since})
+    RETURNING id
+  `)
+  if (upd.rows.length > 0) return { ok: true, card }
+  const cur = await db.execute(sql`SELECT "resendCount" FROM gift_cards WHERE id = ${cardId} AND "companyId" = ${companyId}`)
+  const count = Number((cur.rows[0] as Row | undefined)?.resendCount ?? 0)
+  return { ok: false, reason: count >= GIFT_RESEND_MAX ? "limit" : "too_soon" }
 }
 
 /* -------------------------------------------------------------------------- */
@@ -425,7 +510,7 @@ async function releaseHeldForBooking(tx: Tx, companyId: number, bookingId: numbe
       WHERE "companyId" = ${companyId} AND "bookingId" = ${bookingId} AND status = 'held'
       RETURNING "cardId", "amountCents"
     )
-    UPDATE gift_cards g SET "balanceCents" = g."balanceCents" + r.total
+    UPDATE gift_cards g SET ${creditCardSet(sql`r.total`)}
     FROM (SELECT "cardId", sum("amountCents")::integer AS total FROM rel GROUP BY "cardId") r
     WHERE g.id = r."cardId" AND g."companyId" = ${companyId}
   `)
@@ -587,7 +672,7 @@ export async function releaseRedemption(companyId: number, redemptionId: number)
       WHERE id = ${redemptionId} AND "companyId" = ${companyId} AND status = 'held'
       RETURNING "cardId", "amountCents"
     )
-    UPDATE gift_cards g SET "balanceCents" = g."balanceCents" + rel."amountCents"
+    UPDATE gift_cards g SET ${creditCardSet(sql`rel."amountCents"`)}
     FROM rel WHERE g.id = rel."cardId" AND g."companyId" = ${companyId}
   `)
 }
@@ -601,7 +686,7 @@ export async function releaseRedemptionBySession(companyId: number, externalId: 
         WHERE "companyId" = ${companyId} AND "externalPaymentId" = ${externalId} AND status = 'held'
         RETURNING "cardId", "amountCents"
       )
-      UPDATE gift_cards g SET "balanceCents" = g."balanceCents" + rel."amountCents"
+      UPDATE gift_cards g SET ${creditCardSet(sql`rel."amountCents"`)}
       FROM rel WHERE g.id = rel."cardId" AND g."companyId" = ${companyId}
     `)
   }, undefined)
@@ -750,7 +835,7 @@ export async function recreditGiftCardsForBooking(
       WHERE "companyId" = ${companyId} AND "bookingId" = ${bookingId} AND status = 'consumed' AND "recreditedAt" IS NULL
       RETURNING "cardId", "amountCents"
     )
-    UPDATE gift_cards g SET "balanceCents" = LEAST(g."initialCents", g."balanceCents" + r.total)
+    UPDATE gift_cards g SET ${creditCardSet(sql`r.total`)}
     FROM (SELECT "cardId", sum("amountCents")::integer AS total FROM rel GROUP BY "cardId") r
     WHERE g.id = r."cardId" AND g."companyId" = ${companyId}
   `)

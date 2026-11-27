@@ -25,6 +25,13 @@ export default async function CartesCadeauxAdminPage() {
             : `, carte ${i.code ?? "inconnue"} non débitée${i.amountCents ? ` de ${formatPrice(i.amountCents)}` : ""}.`}
         </p>
       ))}
+      {cards
+        .filter((c) => c.refundDueCents > 0)
+        .map((c) => (
+          <p key={`refund-${c.id}`} role="alert" className="rounded-xl border border-amber-600 bg-amber-500/10 px-4 py-3 text-sm">
+            <strong>Remboursement à vérifier</strong> : carte {c.code}, {formatPrice(c.refundDueCents)} remboursés au-delà du solde disponible.
+          </p>
+        ))}
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-balance">Cartes cadeaux</h1>
         <p className="text-sm text-muted-foreground text-pretty">
