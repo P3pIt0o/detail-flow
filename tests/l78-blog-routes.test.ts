@@ -112,6 +112,13 @@ describe("L78 — GET /api/blog-image", () => {
     expect((await img("garage-a", "blog/company-1-brouillon.jpg")).status).toBe(404)
     expect((await GET(new NextRequest("https://www.detailflow.fr/api/blog-image?company=garage-a"))).status).toBe(400)
   })
+
+  it("entreprise suspendue : image publiée → 404, comme le sitemap", async () => {
+    h.session = null
+    h.companies["garage-b"].status = "SUSPENDED"
+    expect((await img("garage-b", "blog/company-12-publie.jpg")).status).toBe(404)
+    expect(h.blobGets).toEqual([])
+  })
 })
 
 describe("L78 — POST /api/blog-upload", () => {

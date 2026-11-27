@@ -25,7 +25,7 @@ export async function GET(request: NextRequest) {
     .from(companies)
     .where(eq(companies.slug, slug))
     .limit(1)
-  if (!company || company.status === "ARCHIVED" || !isOwnBlogImage(pathname, company.id)) {
+  if (!company || company.status === "ARCHIVED" || company.status === "SUSPENDED" || !isOwnBlogImage(pathname, company.id)) {
     return new NextResponse("Not found", { status: 404 })
   }
 

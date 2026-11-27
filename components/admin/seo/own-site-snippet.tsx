@@ -36,6 +36,9 @@ export function OwnSiteSnippet({ code }: { code: string }) {
       >
         {copied ? "Code copié" : "Copier le code"}
       </button>
+      <p className="mt-3 text-sm text-muted-foreground">
+        Vous avez déjà collé le code de réservation sur votre site ? Recopiez le nouveau code : il évite les sauts d&apos;affichage.
+      </p>
     </section>
   )
 }

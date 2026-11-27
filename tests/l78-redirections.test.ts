@@ -30,6 +30,33 @@ describe("L78 — liste blanche des pages indexables synchronisée avec les rout
     expect([...new Set(branches)].sort()).toEqual(["cleanyzer", "rozan", "spirit-acs"])
   })
 
+  it("la route des pages locales n'importe que Rozan, Cleanyzer et Spirit ACS", () => {
+    // R5 : un autre site sur mesure branché dans `[localSlug]` doit faire échouer ce test
+    // tant que `INDEXABLE_LOCAL_SLUGS` n'est pas mis à jour.
+    const src = readFileSync(join(process.cwd(), "app/(site)/[localSlug]/page.tsx"), "utf8")
+    const sites = [...src.matchAll(/from "@\/components\/custom-sites\/([a-z0-9-]+)\//g)].map((m) => m[1])
+    expect([...new Set(sites)].sort()).toEqual(["cleanyzer", "rozan", "spirit-acs"])
+  })
+
+  it("aucune nouvelle route dynamique sous app/(site) sans classement des redirections", () => {
+    // R5 : toute nouvelle route dynamique doit être classée (indexable ou non) dans `isIndexablePublicPath`.
+    const found = readdirSync(join(process.cwd(), "app/(site)"), { recursive: true, withFileTypes: true })
+      .filter((e) => e.isDirectory() && e.name.startsWith("["))
+      .map((e) => join(e.parentPath, e.name).split("(site)")[1].replaceAll("\\", "/"))
+      .sort()
+    expect(found).toEqual(
+      [
+        "/[localSlug]",
+        "/blog/[slug]",
+        "/demande/[token]",
+        "/detailing/[commune]",
+        "/prestations/[service]",
+        "/reservation/gerer/[token]",
+        "/reservation/paiement/[bookingId]",
+      ].sort(),
+    )
+  })
+
   it("chaque route réelle est classée : seules les rubriques vitrines sont redirigées", () => {
     const indexable = new Set(["prestations", "avis", "contact", "formules", "mentions-legales", "blog", "detailing"])
     const dirs = [...routeDirs("app"), ...routeDirs("app/(site)")]
