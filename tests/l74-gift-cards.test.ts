@@ -10,6 +10,7 @@ import {
   buildGiftPurchaseIdempotencyKey,
   computeCoverage,
   computeExpiry,
+  computeOnSiteCoverage,
   computeRemainingCents,
   generateGiftCode,
   isExpired,
@@ -111,6 +112,28 @@ describe("L74 — expiration, usage, solde", () => {
     })
     // Reste sur place = total − carte (1 à 49 c compris).
     expect(computeRemainingCents({ totalCents: 12000, onlineCents: 0, giftCents: 11951 })).toBe(49)
+  })
+
+  it("D4 : restes explicites de 1, 49 et 50 centimes", () => {
+    expect(computeCoverage({ balanceCents: 11999, amountDueCents: 12000 })).toMatchObject({ coveredCents: 11999, stripeCents: 0 })
+    expect(computeRemainingCents({ totalCents: 12000, onlineCents: 0, giftCents: 11999 })).toBe(1)
+    expect(computeCoverage({ balanceCents: 11951, amountDueCents: 12000 })).toMatchObject({ coveredCents: 11951, stripeCents: 0 })
+    expect(computeRemainingCents({ totalCents: 12000, onlineCents: 0, giftCents: 11951 })).toBe(49)
+    expect(computeCoverage({ balanceCents: 11950, amountDueCents: 12000 })).toMatchObject({ coveredCents: 11950, stripeCents: 50 })
+    expect(computeRemainingCents({ totalCents: 12000, onlineCents: 50, giftCents: 11950 })).toBe(0)
+  })
+
+  it("D4 : montant dû en ligne sous 0,50 € = carte déduite du total, rien en ligne, reste sur place", () => {
+    // Acompte de 30 c sur 120 € : aucun Stripe, la carte (50 €) est déduite, 70 € sur place.
+    const partial = computeOnSiteCoverage({ balanceCents: 5000, totalCents: 12000 })
+    expect(partial).toEqual({ ok: true, coveredCents: 5000, stripeCents: 0, fullyCovered: true })
+    expect(computeRemainingCents({ totalCents: 12000, onlineCents: 0, giftCents: 5000 })).toBe(7000)
+    // Carte plus grosse que le total : jamais plus que le total.
+    expect(computeOnSiteCoverage({ balanceCents: 20000, totalCents: 12000 })).toMatchObject({ coveredCents: 12000, stripeCents: 0 })
+    // Montant dû de 1 et 49 c sans carte suffisante : toujours rien en ligne.
+    expect(computeOnSiteCoverage({ balanceCents: 1, totalCents: 49 })).toMatchObject({ coveredCents: 1, stripeCents: 0 })
+    expect(computeOnSiteCoverage({ balanceCents: 0, totalCents: 49 }).ok).toBe(false)
+    expect(computeOnSiteCoverage({ balanceCents: 100, totalCents: 0 }).ok).toBe(false)
   })
 })
 
