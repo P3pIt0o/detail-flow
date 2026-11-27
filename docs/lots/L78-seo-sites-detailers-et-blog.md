@@ -58,3 +58,6 @@ Aperçu `.lot-state/L78.apercu.html` : écran réglages « Référencement » (m
 - Tests : canonical/sitemap par domaine perso, redirections 308, article publié dans le sitemap, brouillon absent, isolation tenants.
 - Migration additive et idempotente, non exécutée.
 - Aucune mention d'IA ni de Claude dans ce qui est visible par les detailers ou leurs clients.
+
+## Délégation de Clément (26/11)
+Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
