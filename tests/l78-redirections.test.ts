@@ -1,0 +1,138 @@
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { NextRequest } from "next/server"
+import { middleware } from "@/middleware"
+import { hasSessionCookie, isIndexablePublicPath, tenantSubdomainRedirect } from "@/lib/tenant-shared"
+
+/**
+ * L78 — Redirections 308 vers le sous-domaine officiel (D1, D3) : `?tenant=` et `/p/{slug}`, même chemin,
+ * pages indexables seulement, GET/HEAD, jamais un visiteur connecté ni le widget, jamais de boucle.
+ */
+const go = (url: string, over: Partial<Parameters<typeof tenantSubdomainRedirect>[0]> = {}) => {
+  const u = new URL(url, "https://www.detailflow.fr")
+  return tenantSubdomainRedirect({
+    enabled: true,
+    method: "GET",
+    host: u.host,
+    rootDomain: "detailflow.fr",
+    pathname: u.pathname,
+    searchParams: u.searchParams,
+    signedIn: false,
+    ...over,
+  })
+}
+
+describe("L78 — redirections vers le sous-domaine", () => {
+  it("?tenant= et /p/{slug} → même chemin sur le sous-domaine, paramètres conservés sauf tenant", () => {
+    expect(go("/?tenant=garage-martin")).toBe("https://garage-martin.detailflow.fr/")
+    expect(go("https://detailflow.fr/avis?tenant=garage-martin&utm_source=ig")).toBe("https://garage-martin.detailflow.fr/avis?utm_source=ig")
+    expect(go("/p/garage-martin")).toBe("https://garage-martin.detailflow.fr/")
+    expect(go("/p/garage-martin/prestations/lavage-complet")).toBe("https://garage-martin.detailflow.fr/prestations/lavage-complet")
+    expect(go("/blog/proteger-sa-peinture?tenant=garage-martin")).toBe("https://garage-martin.detailflow.fr/blog/proteger-sa-peinture")
+    expect(go("/contact?tenant=garage-martin")).toBe("https://garage-martin.detailflow.fr/contact")
+    expect(go("/formules?tenant=garage-martin")).toBe("https://garage-martin.detailflow.fr/formules")
+    expect(go("/mentions-legales?tenant=garage-martin")).toBe("https://garage-martin.detailflow.fr/mentions-legales")
+    expect(go("/nettoyage-voiture-annecy?tenant=garage-martin")).toBe("https://garage-martin.detailflow.fr/nettoyage-voiture-annecy")
+    expect(go("/", { method: "HEAD", searchParams: new URLSearchParams("tenant=garage-martin") })).toBe("https://garage-martin.detailflow.fr/")
+  })
+
+  it("interrupteur inactif : aucune redirection", () => {
+    expect(go("/?tenant=garage-martin", { enabled: false })).toBeNull()
+    expect(go("/p/garage-martin", { enabled: false })).toBeNull()
+  })
+
+  it("cas exclus (D3) : réservation, paiement, gestion, demandes, admin, API, widget, /book, POST, connecté", () => {
+    const excluded = [
+      "/reservation?tenant=garage-martin",
+      "/reservation/paiement?tenant=garage-martin",
+      "/reservation/gerer?tenant=garage-martin",
+      "/reservation/confirmation?tenant=garage-martin",
+      "/demande?tenant=garage-martin",
+      "/demande/abc123?tenant=garage-martin",
+      "/admin?tenant=garage-martin",
+      "/api/blog-image?tenant=garage-martin",
+      "/book/garage-martin",
+      "/compte?tenant=garage-martin",
+      "/cgv?tenant=garage-martin",
+      "/?tenant=garage-martin&embed=1",
+      "/p/garage-martin/reservation",
+      "/p/garage-martin/reservation?embed=1",
+      "/p/garage-martin?embed=1",
+      "/prestations/a/b?tenant=garage-martin",
+    ]
+    for (const url of excluded) expect(go(url), url).toBeNull()
+    expect(go("/?tenant=garage-martin", { method: "POST" })).toBeNull()
+    expect(go("/?tenant=garage-martin", { signedIn: true })).toBeNull()
+  })
+
+  it("domaines personnels, slugs réservés ou invalides : règles existantes, pas de sous-domaine", () => {
+    for (const url of ["/?tenant=cleanyzer", "/p/cleanyzer/avis", "/?tenant=spirit-acs", "/p/spirit-acs", "/?tenant=admin", "/?tenant=detailflow", "/p/detailflow", "/?tenant=a%20b"]) {
+      expect(go(url), url).toBeNull()
+    }
+  })
+
+  it("seul l'hôte racine redirige : jamais de boucle, jamais en aperçu", () => {
+    const target = go("/avis?tenant=garage-martin")!
+    const again = new URL(target)
+    expect(go(again.toString(), { host: again.host })).toBeNull()
+    expect(go("/?tenant=garage-martin", { host: "garage-martin.detailflow.fr" })).toBeNull()
+    expect(go("/?tenant=garage-martin", { host: "localhost:3000" })).toBeNull()
+    expect(go("/?tenant=garage-martin", { host: "projet.vercel.app" })).toBeNull()
+    expect(go("/?tenant=garage-martin", { host: "www.cleanyzer.fr" })).toBeNull()
+    expect(go("/?tenant=garage-martin", { rootDomain: undefined })).toBeNull()
+    expect(go("/p/garage-martin/p/autre")).toBeNull()
+  })
+
+  it("pages indexables (D3)", () => {
+    for (const p of ["/", "/prestations", "/prestations/lavage", "/avis", "/contact", "/formules", "/mentions-legales", "/blog", "/blog/article", "/detailing/annecy", "/ma-ville"]) {
+      expect(isIndexablePublicPath(p), p).toBe(true)
+    }
+    for (const p of ["/reservation", "/demande", "/admin/x", "/api/x", "/book/x", "/avis/x", "/Majuscule", "/a/b/c", "/confidentialite"]) {
+      expect(isIndexablePublicPath(p), p).toBe(false)
+    }
+  })
+
+  it("cookie de session Better Auth détecté (http et https)", () => {
+    expect(hasSessionCookie(["better-auth.session_token"])).toBe(true)
+    expect(hasSessionCookie(["__Secure-better-auth.session_token"])).toBe(true)
+    expect(hasSessionCookie(["_ga", "theme"])).toBe(false)
+  })
+})
+
+describe("L78 — middleware", () => {
+  afterEach(() => vi.unstubAllEnvs())
+  const run = (url: string, init: { cookie?: string; method?: string } = {}) => {
+    const u = new URL(url)
+    const headers: Record<string, string> = { host: u.host }
+    if (init.cookie) headers.cookie = init.cookie
+    return middleware(new NextRequest(u, { headers, method: init.method ?? "GET" }))
+  }
+
+  it("interrupteur actif : 308 vers le sous-domaine", () => {
+    vi.stubEnv("TENANT_SUBDOMAIN_URLS", "1")
+    vi.stubEnv("NEXT_PUBLIC_ROOT_DOMAIN", "detailflow.fr")
+    const res = run("https://www.detailflow.fr/avis?tenant=garage-martin")
+    expect(res.status).toBe(308)
+    expect(res.headers.get("location")).toBe("https://garage-martin.detailflow.fr/avis")
+  })
+
+  it("interrupteur actif mais visiteur connecté : pas de redirection", () => {
+    vi.stubEnv("TENANT_SUBDOMAIN_URLS", "1")
+    vi.stubEnv("NEXT_PUBLIC_ROOT_DOMAIN", "detailflow.fr")
+    const res = run("https://www.detailflow.fr/?tenant=garage-martin", { cookie: "__Secure-better-auth.session_token=x" })
+    expect(res.status).not.toBe(308)
+  })
+
+  it("interrupteur absent : aucune redirection vers un sous-domaine", () => {
+    vi.stubEnv("NEXT_PUBLIC_ROOT_DOMAIN", "detailflow.fr")
+    const res = run("https://www.detailflow.fr/avis?tenant=garage-martin")
+    expect(res.status).not.toBe(308)
+    expect(res.headers.get("location")).toBeNull()
+  })
+
+  it("pages du widget (embed=1) : en-tête noindex", () => {
+    vi.stubEnv("NEXT_PUBLIC_ROOT_DOMAIN", "detailflow.fr")
+    expect(run("https://www.detailflow.fr/p/garage-martin/reservation?embed=1").headers.get("x-robots-tag")).toBe("noindex, nofollow")
+    expect(run("https://garage-martin.detailflow.fr/reservation?embed=1").headers.get("x-robots-tag")).toBe("noindex, nofollow")
+    expect(run("https://garage-martin.detailflow.fr/reservation").headers.get("x-robots-tag")).toBeNull()
+  })
+})

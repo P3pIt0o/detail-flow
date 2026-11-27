@@ -547,6 +547,54 @@ export const photoGallery = pgTable(
 )
 
 /**
+ * L78 (reprise L56) — Articles de blog d'une entreprise (Markdown restreint stocké en texte).
+ * Isolé par `companyId` ; slug unique PAR entreprise. `status` : "draft" | "published".
+ * `coverAlt` : texte alternatif obligatoire si une couverture existe. `cities` : villes en texte libre.
+ * `serviceId` : prestation liée facultative (re-vérifiée comme appartenant au tenant à chaque écriture).
+ * Migration : scripts/l78-seo-blog-migration.sql.
+ */
+export const blogPosts = pgTable(
+  "blogPosts",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    slug: text("slug").notNull(),
+    title: text("title").notNull(),
+    summary: text("summary").notNull().default(""),
+    body: text("body").notNull().default(""),
+    coverImage: text("coverImage"),
+    coverAlt: text("coverAlt").notNull().default(""),
+    cities: text("cities").notNull().default(""),
+    serviceId: integer("serviceId").references(() => services.id, { onDelete: "set null" }),
+    status: text("status").notNull().default("draft"),
+    publishedAt: timestamp("publishedAt"),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    uniqSlug: uniqueIndex("blogPosts_companyId_slug_key").on(t.companyId, t.slug),
+    byStatus: index("blogPosts_companyId_status_published_idx").on(t.companyId, t.status, t.publishedAt),
+  }),
+)
+
+/**
+ * L78 — Réglages « Référencement » d'une entreprise (une ligne max par entreprise).
+ * Table à part (pas dans `companies`) : une migration en retard ne casse aucun site.
+ */
+export const tenantSeoSettings = pgTable("tenantSeoSettings", {
+  companyId: integer("companyId")
+    .primaryKey()
+    .references(() => companies.id, { onDelete: "cascade" }),
+  homeTitle: text("homeTitle").notNull().default(""),
+  homeDescription: text("homeDescription").notNull().default(""),
+  googleSiteVerification: text("googleSiteVerification").notNull().default(""),
+  googleBusinessUrl: text("googleBusinessUrl").notNull().default(""),
+  updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+})
+
+/**
  * Avis clients de l'entreprise. Texte pur (aucune image / Blob). Chaque ligne
  * est isolée par `companyId` ; seule la colonne `visible` détermine l'affichage
  * sur la vitrine publique du tenant. Suppression en cascade avec l'entreprise.

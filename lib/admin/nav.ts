@@ -222,7 +222,10 @@ export function buildAdminNavGroups(opts: {
 /*  Les liens métier viennent toujours de `buildAdminNav` (mêmes règles).     */
 /* ------------------------------------------------------------------------- */
 
-export type MainNavIcon = AdminNavIcon | "today" | "more" | "export" | "reviews"
+export type MainNavIcon = AdminNavIcon | "today" | "more" | "export" | "reviews" | "seo" | "blog"
+
+/** L78 (décision L56) : sites sur mesure sans blog — pas d'entrée « Blog » dans « Plus ». */
+const SITE_KEYS_WITHOUT_BLOG = new Set(["cleanyzer", "rozan"])
 
 export type MainNavItem = { href: string; label: string; icon: MainNavIcon }
 
@@ -285,6 +288,11 @@ export function buildPlusGroups(opts: {
       label: "Me faire connaître",
       items: [
         ...fromNav(webNavItem(opts.intent).href),
+        // L78 : « Référencement » et « Blog » sous « Mon site » (pas d'entrée dans le menu principal).
+        { href: "/admin/referencement", label: "Référencement", icon: "seo" as const },
+        ...(SITE_KEYS_WITHOUT_BLOG.has(opts.customSiteKey ?? "")
+          ? []
+          : [{ href: "/admin/blog", label: "Blog", icon: "blog" as const }]),
         ...fromNav("/admin/offres"),
         ...settingsTab("reviews", "Avis clients", "reviews"),
         // Un tenant au site 100 % personnalisé l'a déjà : pas de proposition en double.

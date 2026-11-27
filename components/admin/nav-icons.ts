@@ -13,8 +13,10 @@ import {
   Inbox,
   LayoutDashboard,
   LayoutGrid,
+  Newspaper,
   Package,
   Repeat,
+  SearchCheck,
   Settings,
   Sparkles,
   Star,
@@ -46,4 +48,6 @@ export const NAV_ICONS: Record<MainNavIcon, ComponentType<{ className?: string }
   settings: Settings,
   billing: CreditCard,
   reviews: Star,
+  seo: SearchCheck,
+  blog: Newspaper,
 }

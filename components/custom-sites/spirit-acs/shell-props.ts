@@ -6,6 +6,7 @@
  */
 
 import type { CustomSitePublicData } from "@/lib/custom-sites/types"
+import { tenantHasPublishedBlog } from "@/lib/blog/server"
 import { SPIRIT_SECTIONS, SPIRIT_LOGO_FALLBACK, type SpiritNavItem, type SpiritResolvedContent } from "./tokens"
 
 export type SpiritShellProps = {
@@ -46,6 +47,8 @@ export async function buildSpiritShellPropsForSubpage(
     { id: SPIRIT_SECTIONS.prestations, label: "Prestations", route: `/#${SPIRIT_SECTIONS.prestations}` },
     { id: SPIRIT_SECTIONS.apropos, label: "À propos", route: `/#${SPIRIT_SECTIONS.apropos}` },
     { id: SPIRIT_SECTIONS.faq, label: "FAQ", route: `/#${SPIRIT_SECTIONS.faq}` },
+    // L78 (décision L56) : « Blog » avant « Contact », seulement s'il y a au moins un article publié.
+    ...((await tenantHasPublishedBlog()) ? [{ id: "blog", label: "Blog", route: "/blog" }] : []),
     { id: SPIRIT_SECTIONS.contact, label: "Contact", route: "/contact" },
   ]
 

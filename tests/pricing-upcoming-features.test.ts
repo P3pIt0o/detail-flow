@@ -34,8 +34,17 @@ describe("L13 — A1 : fonctions futures séparées des droits", () => {
   })
 
   it("PLAN_MATRIX strictement identique à main @ 0fe7302", () => {
-    const hash = createHash("sha256").update(JSON.stringify(PLAN_MATRIX)).digest("hex")
+    // L78 : seule la clé `blog` a été ajoutée ; hors `blog`, la matrice reste identique à main.
+    const stripped = JSON.parse(JSON.stringify(PLAN_MATRIX))
+    for (const plan of Object.values<{ features: Record<string, boolean> }>(stripped)) delete plan.features.blog
+    const hash = createHash("sha256").update(JSON.stringify(stripped)).digest("hex")
     expect(hash).toBe("87ddd660258a01af2e05849e89224acfb58d556556136b1773595d17e4972e17")
+  })
+
+  it("L78 : `blog` = Indépendant (PRO), Business, Enterprise, Founder ; pas Essentiel ni gratuit", () => {
+    const has = (p: keyof typeof PLAN_MATRIX) => PLAN_MATRIX[p].features.blog === true
+    expect(["PRO", "BUSINESS", "ENTERPRISE", "FOUNDER"].map((p) => has(p as keyof typeof PLAN_MATRIX))).toEqual([true, true, true, true])
+    expect(has("FREE") || has("ESSENTIAL")).toBe(false)
   })
 })
 
