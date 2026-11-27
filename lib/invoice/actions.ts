@@ -299,23 +299,32 @@ export async function createInvoiceFromBooking(
   })
 
   // L74 — part réglée par carte cadeau AU-DELÀ de l'acompte déjà déduit (jamais deux fois).
-  const giftSettlementCents = invoiceGiftSettlementCents({
-    giftCents: (await getBookingGiftSummary(companyId, bookingId)).cents,
-    depositCents: booking.depositCents,
-    totalCents: totals.totalCents,
-  })
-  if (giftSettlementCents > 0) {
-    await db.insert(invoicePayments).values({
-      invoiceId,
-      amountCents: giftSettlementCents,
-      method: "Carte cadeau",
-      paidAt: new Date().toISOString().slice(0, 10),
-      note: "Réglé par carte cadeau",
+  // Le brouillon existe déjà ici : une erreur de lecture des cartes ne doit pas le rendre
+  // « créé mais en échec ». Elle est tracée sur la facture pour vérification manuelle.
+  let giftWarning: string | null = null
+  try {
+    const giftSettlementCents = invoiceGiftSettlementCents({
+      giftCents: (await getBookingGiftSummary(companyId, bookingId)).cents,
+      depositCents: booking.depositCents,
+      totalCents: totals.totalCents,
     })
-    await recalcInvoice(invoiceId)
+    if (giftSettlementCents > 0) {
+      await db.insert(invoicePayments).values({
+        invoiceId,
+        amountCents: giftSettlementCents,
+        method: "Carte cadeau",
+        paidAt: new Date().toISOString().slice(0, 10),
+        note: "Réglé par carte cadeau",
+      })
+      await recalcInvoice(invoiceId)
+    }
+  } catch (e) {
+    console.error("[invoice] part carte cadeau non reprise", { companyId, bookingId, invoiceId, error: e })
+    giftWarning = "Part réglée par carte cadeau non reprise automatiquement : vérifiez les règlements."
   }
 
   await logEvent(invoiceId, "created", `Brouillon généré depuis la réservation ${booking.reference}.`)
+  if (giftWarning) await logEvent(invoiceId, "gift_card_warning", giftWarning)
   revalidate()
   return { ok: true, data: { invoiceId, existed: false } }
 }
