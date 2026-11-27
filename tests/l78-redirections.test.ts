@@ -1,7 +1,33 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { NextRequest } from "next/server"
 import { middleware } from "@/middleware"
-import { hasSessionCookie, isIndexablePublicPath, tenantSubdomainRedirect } from "@/lib/tenant-shared"
+import { readdirSync } from "node:fs"
+import { join } from "node:path"
+import { hasSessionCookie, INDEXABLE_LOCAL_SLUGS, isIndexablePublicPath, tenantSubdomainRedirect } from "@/lib/tenant-shared"
+import { rozanLocalSlugs } from "@/components/custom-sites/rozan/content"
+import { CLZ_ZONE_PAGE } from "@/components/custom-sites/cleanyzer/seo-content"
+import { SPIRIT_ZONE_SLUG } from "@/components/custom-sites/spirit-acs/seo-content"
+
+/** Dossiers de routes de premier niveau (hors groupes, segments dynamiques et fichiers). */
+const routeDirs = (dir: string) =>
+  readdirSync(join(process.cwd(), dir), { withFileTypes: true })
+    .filter((e) => e.isDirectory() && !e.name.startsWith("(") && !e.name.startsWith("[") && !e.name.startsWith("_"))
+    .map((e) => e.name)
+
+describe("L78 — liste blanche des pages indexables synchronisée avec les routes", () => {
+  it("chaque page locale existante est indexable, et rien d'autre en segment seul", () => {
+    const local = [...rozanLocalSlugs(), CLZ_ZONE_PAGE.slug, SPIRIT_ZONE_SLUG].sort()
+    expect([...INDEXABLE_LOCAL_SLUGS].sort()).toEqual(local)
+    for (const s of local) expect(isIndexablePublicPath(`/${s}`), s).toBe(true)
+  })
+
+  it("chaque route réelle est classée : seules les rubriques vitrines sont redirigées", () => {
+    const indexable = new Set(["prestations", "avis", "contact", "formules", "mentions-legales", "blog", "detailing"])
+    const dirs = [...routeDirs("app"), ...routeDirs("app/(site)")]
+    expect(dirs).toContain("reservation")
+    for (const d of dirs) expect(isIndexablePublicPath(`/${d}`), d).toBe(indexable.has(d))
+  })
+})
 
 /**
  * L78 — Redirections 308 vers le sous-domaine officiel (D1, D3) : `?tenant=` et `/p/{slug}`, même chemin,
@@ -31,7 +57,10 @@ describe("L78 — redirections vers le sous-domaine", () => {
     expect(go("/contact?tenant=garage-martin")).toBe("https://garage-martin.detailflow.fr/contact")
     expect(go("/formules?tenant=garage-martin")).toBe("https://garage-martin.detailflow.fr/formules")
     expect(go("/mentions-legales?tenant=garage-martin")).toBe("https://garage-martin.detailflow.fr/mentions-legales")
-    expect(go("/nettoyage-voiture-annecy?tenant=garage-martin")).toBe("https://garage-martin.detailflow.fr/nettoyage-voiture-annecy")
+    expect(go("/nettoyage-auto-geneve?tenant=garage-martin")).toBe("https://garage-martin.detailflow.fr/nettoyage-auto-geneve")
+    // Segment inconnu (page future de gestion, demande…) : jamais redirigé (liste blanche D3).
+    expect(go("/nettoyage-voiture-annecy?tenant=garage-martin")).toBeNull()
+    expect(go("/suivi?tenant=garage-martin")).toBeNull()
     expect(go("/", { method: "HEAD", searchParams: new URLSearchParams("tenant=garage-martin") })).toBe("https://garage-martin.detailflow.fr/")
   })
 
@@ -83,10 +112,10 @@ describe("L78 — redirections vers le sous-domaine", () => {
   })
 
   it("pages indexables (D3)", () => {
-    for (const p of ["/", "/prestations", "/prestations/lavage", "/avis", "/contact", "/formules", "/mentions-legales", "/blog", "/blog/article", "/detailing/annecy", "/ma-ville"]) {
+    for (const p of ["/", "/prestations", "/prestations/lavage", "/avis", "/contact", "/formules", "/mentions-legales", "/blog", "/blog/article", "/detailing/annecy", "/zone-intervention"]) {
       expect(isIndexablePublicPath(p), p).toBe(true)
     }
-    for (const p of ["/reservation", "/demande", "/admin/x", "/api/x", "/book/x", "/avis/x", "/Majuscule", "/a/b/c", "/confidentialite"]) {
+    for (const p of ["/ma-ville", "/suivi", "/gerer", "/reservation", "/demande", "/admin/x", "/api/x", "/book/x", "/avis/x", "/Majuscule", "/a/b/c", "/confidentialite"]) {
       expect(isIndexablePublicPath(p), p).toBe(false)
     }
   })

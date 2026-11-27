@@ -22,6 +22,8 @@ import {
   type RawBlogInput,
 } from "@/lib/blog/model"
 
+const BLOG_BODY_REQUIRED = "Rédigez l'article avant de le publier."
+
 export type BlogActionResult = { ok: true; id: number } | { ok: false; error: string }
 
 /**
@@ -93,6 +95,8 @@ export async function updateBlogPost(id: number, raw: RawBlogInput): Promise<Blo
   if (!current) return { ok: false, error: "Article introuvable." }
   // EMPLOYEE : brouillons uniquement.
   if (current.status === "published" && !g.canManage) return { ok: false, error: BLOG_EDIT_PUBLISHED_DENIED }
+  // Un article en ligne garde les mêmes exigences qu'à la publication (corps non vide).
+  if (current.status === "published" && !v.value.body.trim()) return { ok: false, error: BLOG_BODY_REQUIRED }
   const serviceError = await checkService(g.companyId, v.value)
   if (serviceError) return { ok: false, error: serviceError }
   const hasSlug = typeof raw.slug === "string" && raw.slug.trim() !== ""
@@ -110,7 +114,14 @@ export async function updateBlogPost(id: number, raw: RawBlogInput): Promise<Blo
     const rows = await db
       .update(blogPosts)
       .set({ ...v.value, ...(slug ? { slug } : {}), updatedAt: new Date() })
-      .where(and(eq(blogPosts.id, id), eq(blogPosts.companyId, g.companyId)))
+      // EMPLOYEE : la condition de statut empêche d'écraser un article publié entre-temps.
+      .where(
+        and(
+          eq(blogPosts.id, id),
+          eq(blogPosts.companyId, g.companyId),
+          g.canManage ? undefined : eq(blogPosts.status, "draft"),
+        ),
+      )
       .returning({ id: blogPosts.id })
     if (!rows.length) return { ok: false, error: "Article introuvable." }
   } catch (e) {
@@ -131,7 +142,7 @@ async function setStatus(id: number, status: "draft" | "published"): Promise<Blo
     .where(and(eq(blogPosts.id, id), eq(blogPosts.companyId, g.companyId)))
     .limit(1)
   if (!post) return { ok: false, error: "Article introuvable." }
-  if (status === "published" && !post.body.trim()) return { ok: false, error: "Rédigez l'article avant de le publier." }
+  if (status === "published" && !post.body.trim()) return { ok: false, error: BLOG_BODY_REQUIRED }
   if (status === "published" && post.coverImage && !post.coverAlt.trim()) {
     return { ok: false, error: "Décrivez la photo de couverture avant de publier." }
   }

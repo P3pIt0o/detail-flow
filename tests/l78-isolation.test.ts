@@ -206,6 +206,22 @@ describe("L78 — articles : tenant A ne touche jamais aux articles de B", () =>
     expect(await blog.publishBlogPost(10)).toEqual({ ok: false, error: "locked" })
   })
 
+  it("article publié : enregistrer un corps vide est refusé, l'article reste intact", async () => {
+    expect(await blog.updateBlogPost(11, { title: "Hiver", body: "   " })).toEqual({
+      ok: false,
+      error: "Rédigez l'article avant de le publier.",
+    })
+    expect(find(11)?.body).toBe("corps")
+    expect((await blog.updateBlogPost(10, { title: "Brouillon vide", body: "" })).ok).toBe(true)
+  })
+
+  it("EMPLOYEE : l'écriture exige status = draft (article publié entre-temps non écrasé)", async () => {
+    h.role = "EMPLOYEE"
+    await blog.updateBlogPost(10, { title: "Brouillon", body: "y" })
+    const upd = h.wheres.filter((w) => w.table === "blogPosts" && w.kind === "update")
+    expect(flat(upd.at(-1)!.cond as Cond)).toContainEqual({ col: "status", val: "draft" })
+  })
+
   it("publication refusée si la couverture n'a pas de description", async () => {
     find(10)!.coverImage = "blog/company-1-a.jpg"
     expect((await blog.publishBlogPost(10)).ok).toBe(false)

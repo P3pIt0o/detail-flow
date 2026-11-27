@@ -468,9 +468,20 @@ export function subdomainSlugForHost(
   return label
 }
 
-/** Premier segment des pages INDEXABLES (décision D3). Une page locale `/[localSlug]` est un segment seul hors liste exclue. */
+/** Premier segment des pages INDEXABLES (décision D3) : LISTE BLANCHE, tout segment inconnu n'est jamais redirigé. */
 const INDEXABLE_SECTIONS = new Set(["prestations", "avis", "contact", "formules", "mentions-legales", "blog", "detailing"])
 const INDEXABLE_NESTED = new Set(["prestations", "blog", "detailing"])
+/**
+ * Pages locales `/[localSlug]` existantes (Rozan, Cleanyzer, Spirit ACS). Recopiées ici pour ne pas charger
+ * le contenu des sites dans le middleware ; `tests/l78-redirections.test.ts` vérifie qu'elles restent synchronisées.
+ */
+export const INDEXABLE_LOCAL_SLUGS: ReadonlySet<string> = new Set([
+  "nettoyage-canape-geneve",
+  "nettoyage-canape-gex",
+  "nettoyage-auto-geneve",
+  "zone-intervention-annecy",
+  "zone-intervention",
+])
 const NON_INDEXABLE_SEGMENTS = new Set([
   "reservation",
   "demande",
@@ -504,7 +515,7 @@ export function isIndexablePublicPath(pathname: string): boolean {
   if (segments.some((s) => !/^[a-z0-9][a-z0-9-]*$/.test(s))) return false
   const [first] = segments
   if (NON_INDEXABLE_SEGMENTS.has(first)) return false
-  if (segments.length === 1) return true // section connue ou page locale
+  if (segments.length === 1) return INDEXABLE_SECTIONS.has(first) || INDEXABLE_LOCAL_SLUGS.has(first)
   if (segments.length === 2) return INDEXABLE_NESTED.has(first)
   return false
 }
