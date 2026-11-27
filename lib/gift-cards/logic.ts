@@ -165,6 +165,16 @@ export function computeOnSiteCoverage(input: { balanceCents: number; totalCents:
   return { ok: true, coveredCents: Math.min(balanceCents, totalCents), stripeCents: 0, fullyCovered: true }
 }
 
+/**
+ * Expiration de TOUTES les sessions Stripe ouvertes d'une réservation : seulement
+ * quand un code de carte est saisi (B1 : la session plein tarif ne doit plus être
+ * payable). Sans code, seules les sessions liées à un hold sont expirées : un
+ * appel public anonyme ne coupe jamais le paiement en cours d'un autre client.
+ */
+export function shouldExpireAllPendingSessions(giftCardCode: string | null | undefined): boolean {
+  return typeof giftCardCode === "string" && giftCardCode.trim().length > 0
+}
+
 /** Reste à encaisser : total − payé en ligne − part carte (jamais négatif). */
 export function computeRemainingCents(input: { totalCents: number; onlineCents: number; giftCents: number }): number {
   return Math.max(0, input.totalCents - input.onlineCents - input.giftCents)
