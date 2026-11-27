@@ -13,7 +13,6 @@ export const GIFT_CODE_LENGTH = 8
 export const GIFT_CUSTOM_MIN_CENTS = 2_000
 export const GIFT_CUSTOM_MAX_CENTS = 50_000
 export const GIFT_DEFAULT_FIXED_CENTS = [5_000, 10_000, 15_000]
-export const GIFT_MAX_FIXED_AMOUNTS = 6
 export const GIFT_VALIDITY_MONTHS = 12
 /** Minimum encaissable par Stripe (EUR). Identique à STRIPE_MIN_CENTS (lib/payments/mode). */
 export const GIFT_STRIPE_MIN_CENTS = 50
@@ -93,7 +92,6 @@ export function sanitizeGiftCardSettings(input: {
     new Set(list.map((n) => Number(n)).filter((n) => Number.isInteger(n) && n > 0)),
   ).sort((a, b) => a - b)
   if (list.length > 0 && amounts.length === 0) return { ok: false, error: "Montants invalides." }
-  if (amounts.length > GIFT_MAX_FIXED_AMOUNTS) return { ok: false, error: "Six montants fixes au maximum." }
   for (const a of amounts) {
     if (a < GIFT_CUSTOM_MIN_CENTS || a > GIFT_CUSTOM_MAX_CENTS) {
       return { ok: false, error: "Chaque montant doit être compris entre 20 € et 500 €." }
