@@ -13,7 +13,8 @@ export type PushTarget = { endpoint: string; p256dh: string; auth: string }
 
 const RECORD_SIZE = 4096
 const TTL_SECONDS = 24 * 3600
-const TIMEOUT_MS = 8000
+// Court : l'envoi est attendu dans le webhook Stripe (revue L123), qui doit répondre vite.
+const TIMEOUT_MS = 4000
 
 function hmac(key: Buffer, data: Buffer): Buffer {
   return createHmac("sha256", key).update(data).digest()
