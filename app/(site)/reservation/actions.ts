@@ -13,6 +13,7 @@
 import { db } from "@/lib/db"
 import { bookings, bookingItems, bookingItemOptions } from "@/lib/db/schema"
 import { sendBookingCreatedEmails } from "@/lib/email/notifications"
+import { notifyPushEvent } from "@/lib/push/notify"
 import {
   getSettings,
   getServices,
@@ -722,6 +723,9 @@ export async function createBookingAction(input: CreateBookingInput): Promise<Cr
     })
     if (!requiresOnlinePayment) {
       await sendBookingCreatedEmails(result.id)
+      // L123 : notification au pro. Avec paiement en ligne, elle part du webhook
+      // à l'encaissement (comme les e-mails). Non bloquante.
+      await notifyPushEvent({ kind: "booking_created", companyId, bookingId: result.id }).catch(() => {})
     }
 
     if (paymentsReady) {
