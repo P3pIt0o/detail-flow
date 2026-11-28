@@ -50,7 +50,16 @@ export interface NewsletterStore {
   /** Réserve l'envoi (contrainte unique campagne + adresse) ; null si déjà réservé. */
   claimDelivery(input: { campaignId: number; email: string; dayKey: string }): Promise<number | null>
   finishDelivery(id: number, result: { ok: boolean; messageId?: string }): Promise<void>
+  /** Annule une réservation restée sans envoi réussi : l'adresse sera reprise après réactivation. */
+  releaseDelivery(id: number): Promise<void>
+  /** Suspend les envois (même réglage que le bouton du super-admin). */
+  pause(reason: string): Promise<void>
 }
+
+/** Échecs d'envoi d'affilée au-delà desquels le passage s'arrête et suspend les envois (domaine non vérifié, clé invalide…). */
+export const MAX_CONSECUTIVE_FAILURES = 3
+export const FAILURE_PAUSE_REASON =
+  "Arrêt automatique : 3 envois d'affilée refusés par le service d'e-mails. Vérifiez le domaine d'envoi et la clé, puis réactivez."
 
 export type ParisClock = { weekday: number; hour: number; dayKey: string }
 
@@ -112,7 +121,7 @@ export function unsubscribeUrlFor(email: string, baseUrl = siteBaseUrl()): strin
 
 export type TickResult =
   | { status: "skipped"; reason: "hors-fenetre" | "non-configure" | "suspendu" | "plafond-atteint" | "rien-de-nouveau" | "deja-envoye-aujourdhui" | "campagne-du-jour-terminee" }
-  | { status: "sent"; campaignId: number; sent: number; failed: number; completed: boolean }
+  | { status: "sent"; campaignId: number; sent: number; failed: number; completed: boolean; paused: boolean }
 
 export type TickDeps = {
   now: Date
@@ -122,10 +131,30 @@ export type TickDeps = {
   news?: readonly NewsItem[]
   /** Adresses qui reçoivent une copie de chaque campagne (SUPER_ADMIN_EMAILS). */
   copyTo?: string[]
+  /** Délai minimal entre deux envois (limite de débit du service d'e-mails) ; 0 dans les tests. */
+  minIntervalMs?: number
+}
+
+/** Délai par défaut entre deux envois : reste sous la limite de 2 requêtes par seconde de Resend. */
+export const SEND_INTERVAL_MS = 600
+
+function pacer(minIntervalMs: number): () => Promise<void> {
+  let last = 0
+  return async () => {
+    if (minIntervalMs <= 0) return
+    const wait = last + minIntervalMs - Date.now()
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait))
+    last = Date.now()
+  }
 }
 
 export async function runNewsletterTick(deps: TickDeps): Promise<TickResult> {
-  const { now, store, sender, config } = deps
+  const { now, store, config } = deps
+  const pace = pacer(deps.minIntervalMs ?? 0)
+  const sender: NewsletterSender = async (message) => {
+    await pace()
+    return deps.sender(message)
+  }
   // 1. Hors fenêtre ou non configuré : AUCUN accès base.
   if (!isSendWindow(now)) return { status: "skipped", reason: "hors-fenetre" }
   if (!config.ready) return { status: "skipped", reason: "non-configure" }
@@ -164,9 +193,14 @@ export async function runNewsletterTick(deps: TickDeps): Promise<TickResult> {
 
   let sent = 0
   let failed = 0
+  let consecutiveFailures = 0
+  let paused = false
+  const failedThisRun: number[] = []
   for (const r of batch) {
     const unsubscribeUrl = unsubscribeUrlFor(r.email)
     if (!unsubscribeUrl) break
+    // Au plus un envoi : une coupure entre la réservation et l'envoi laisse la ligne « en cours » ; elle n'est
+    // jamais renvoyée (risque d'e-mail perdu préféré au doublon) et compte « en échec » dans le journal.
     const deliveryId = await store.claimDelivery({ campaignId: campaign.id, email: r.email, dayKey: clock.dayKey })
     if (deliveryId === null) continue
     const message = renderNewsletter({
@@ -178,13 +212,27 @@ export async function runNewsletterTick(deps: TickDeps): Promise<TickResult> {
     })
     const result = await sender({ to: r.email, ...message, unsubscribeUrl, idempotencyKey: idempotencyKeyFor(campaign.id, r.email) })
     await store.finishDelivery(deliveryId, { ok: result.ok, messageId: result.id })
-    if (result.ok) sent++
-    else failed++
+    if (result.ok) {
+      sent++
+      consecutiveFailures = 0
+      continue
+    }
+    failed++
+    consecutiveFailures++
+    failedThisRun.push(deliveryId)
+    if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
+      // Panne générale probable : on suspend, et les adresses en échec de ce passage seront reprises
+      // après réactivation (la campagne reste ouverte, ses nouveautés ne sont pas perdues).
+      for (const id of failedThisRun) await store.releaseDelivery(id)
+      await store.pause(FAILURE_PAUSE_REASON)
+      paused = true
+      break
+    }
   }
 
-  const completed = pending.length <= batch.length
+  const completed = !paused && pending.length <= batch.length
   if (completed) await store.completeCampaign(campaign.id)
-  return { status: "sent", campaignId: campaign.id, sent, failed, completed }
+  return { status: "sent", campaignId: campaign.id, sent, failed, completed, paused }
 }
 
 async function sendCopies(campaign: CampaignRow, sender: NewsletterSender, copyTo: string[]): Promise<void> {
@@ -224,6 +272,7 @@ export async function runScheduledNewsletter(now: Date = new Date()): Promise<Ti
       sender: send.sendNewsletterEmail,
       config: send.newsletterConfig(),
       copyTo: superAdminCopyList(),
+      minIntervalMs: SEND_INTERVAL_MS,
     })
   } catch (error) {
     console.error("[newsletter] passage en échec", { code: (error as { code?: string })?.code ?? "unknown" })

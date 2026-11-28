@@ -80,6 +80,15 @@ export function pickFreshNews(
   return { all, shown: all.slice(0, MAX_NEWS_PER_EMAIL) }
 }
 
+/**
+ * Identifiants des nouveautés réellement présentes dans l'e-mail d'une campagne.
+ * `newsIds` est enregistré dans le même ordre que l'e-mail (les `shownCount` premières y figurent) ;
+ * les suivantes sont seulement marquées envoyées et restent sur la page.
+ */
+export function newsIdsInEmail(newsIds: readonly string[], shownCount: number): string[] {
+  return shownCount > 0 ? newsIds.slice(0, shownCount) : [...newsIds]
+}
+
 /** Date lisible en français (ex. « 27 novembre 2026 »). */
 export function formatNewsDate(isoDate: string): string {
   const [y, m, d] = isoDate.split("-").map(Number)

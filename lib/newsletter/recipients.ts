@@ -50,12 +50,20 @@ export function firstNameOf(name: string | null | undefined): string | null {
   return first.charAt(0).toUpperCase() + first.slice(1)
 }
 
+/** Prénom tiré d'un nom complet de compte : seulement s'il y a au moins deux mots (« Detailing » seul → « Bonjour, »). */
+export function firstNameOfFullName(name: string | null | undefined): string | null {
+  return (name ?? "").trim().split(/\s+/).length >= 2 ? firstNameOf(name) : null
+}
+
 /** Pays deviné d'un prospect bêta (ni pays ni accord en base). Suisse testée en premier (plus protecteur). */
 export function guessLeadCountry(email: string, phone: string | null | undefined): "CH" | "FR" | null {
   const p = (phone ?? "").replace(/[\s.\-()]/g, "")
   const e = normalizeEmail(email)
   if (p.startsWith("+41") || p.startsWith("0041") || e.endsWith(".ch")) return "CH"
-  if (p.startsWith("+33") || p.startsWith("0033") || p.startsWith("06") || e.endsWith(".fr")) return "FR"
+  if (p.startsWith("+33") || p.startsWith("0033")) return "FR"
+  // Indicatif d'un autre pays (+32, 0032…) : pays inconnu, même avec une adresse en .fr (prudence).
+  if (p.startsWith("+") || p.startsWith("00")) return null
+  if (p.startsWith("06") || e.endsWith(".fr")) return "FR"
   return null
 }
 
@@ -117,7 +125,7 @@ export function buildAudience(input: {
     }
     seen.add(email)
     stats.accounts++
-    recipients.push({ email, firstName: firstNameOf(a.name), kind: "account", source: null })
+    recipients.push({ email, firstName: firstNameOfFullName(a.name), kind: "account", source: null })
   }
 
   // 2. Prospects : l'import prime sur le bêta pour le pays, l'accord et le prénom.

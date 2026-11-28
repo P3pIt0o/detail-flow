@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { buildAudience, firstNameOf, guessLeadCountry, prospectVerdict, type BlockReason } from "@/lib/newsletter/recipients"
+import { buildAudience, firstNameOf, firstNameOfFullName, guessLeadCountry, prospectVerdict, type BlockReason } from "@/lib/newsletter/recipients"
 import { normalizeCountry, parseConsent, parseContactsCsv } from "@/lib/newsletter/csv"
 
 const acc = (email: string, extra: Partial<{ name: string; emailVerified: boolean; superAdmin: boolean }> = {}) => ({
@@ -92,6 +92,10 @@ describe("L109 — destinataires", () => {
     expect(guessLeadCountry("a@gmail.com", "06.12.34.56.78")).toBe("FR")
     expect(guessLeadCountry("a@orange.fr", null)).toBe("FR")
     expect(guessLeadCountry("a@gmail.com", "07 12")).toBe(null)
+    // Indicatif étranger autre que +33 : inconnu, même avec une adresse en .fr (pas d'envoi sans accord).
+    expect(guessLeadCountry("a@orange.fr", "+32 470 00 00 00")).toBe(null)
+    expect(guessLeadCountry("a@orange.fr", "0032 470")).toBe(null)
+    expect(guessLeadCountry("a@orange.fr", "0033 6 12")).toBe("FR")
     expect(prospectVerdict(null, true)).toBe("unknown-country")
   })
 
@@ -100,6 +104,16 @@ describe("L109 — destinataires", () => {
     expect(firstNameOf("")).toBe(null)
     expect(firstNameOf("<script>")).toBe(null)
     expect(firstNameOf("J")).toBe(null)
+    // Compte : nom d'un seul mot (souvent l'entreprise) → « Bonjour, ».
+    expect(firstNameOfFullName("Detailing")).toBe(null)
+    expect(firstNameOfFullName("julie martin")).toBe("Julie")
+    const { recipients } = buildAudience({
+      accounts: [{ email: "pro@garage.fr", name: "Lavauto", emailVerified: true, superAdmin: false }],
+      betaLeads: [],
+      imported: [],
+      blocked: new Map(),
+    })
+    expect(recipients[0].firstName).toBe(null)
   })
 })
 

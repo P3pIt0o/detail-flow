@@ -14,6 +14,7 @@ import {
 } from "@/lib/db/schema"
 import type { CampaignRow, NewsletterStore } from "./campaign"
 import type { ImportedContact } from "./csv"
+import { newsIdsInEmail } from "./news"
 import type { BlockReason } from "./recipients"
 import type { NewsletterItem } from "./template"
 import { normalizeEmail } from "./token"
@@ -138,6 +139,13 @@ export const newsletterStore: NewsletterStore & WebhookStore = {
       .update(newsletterDeliveries)
       .set({ status: result.ok ? "sent" : "failed", messageId: result.messageId ?? null, updatedAt: new Date() })
       .where(eq(newsletterDeliveries.id, id))
+  },
+
+  async releaseDelivery(id) {
+    // Jamais une ligne déjà envoyée : seule une réservation en échec est rendue.
+    await db
+      .delete(newsletterDeliveries)
+      .where(and(eq(newsletterDeliveries.id, id), eq(newsletterDeliveries.status, "failed")))
   },
 
   // --- Webhook ------------------------------------------------------------
@@ -281,6 +289,7 @@ export async function listNewsletterJournal(limit = 20): Promise<JournalRow[]> {
       id: newsletterCampaigns.id,
       sendDate: newsletterCampaigns.sendDate,
       newsIds: newsletterCampaigns.newsIds,
+      items: newsletterCampaigns.items,
       status: newsletterCampaigns.status,
       sent: sql<number>`count(${newsletterDeliveries.id}) filter (where ${newsletterDeliveries.status} in ('sent','complained'))::int`,
       failed: sql<number>`count(${newsletterDeliveries.id}) filter (where ${newsletterDeliveries.status} in ('failed','sending'))::int`,
@@ -292,7 +301,10 @@ export async function listNewsletterJournal(limit = 20): Promise<JournalRow[]> {
     .groupBy(newsletterCampaigns.id)
     .orderBy(desc(newsletterCampaigns.sendDate))
     .limit(limit)
-  return rows.map((r) => ({ ...r, newsIds: Array.isArray(r.newsIds) ? (r.newsIds as string[]) : [] }))
+  return rows.map(({ items, ...r }) => ({
+    ...r,
+    newsIds: newsIdsInEmail(Array.isArray(r.newsIds) ? (r.newsIds as string[]) : [], Array.isArray(items) ? items.length : 0),
+  }))
 }
 
 export async function countSendDaysSoFar(): Promise<number> {

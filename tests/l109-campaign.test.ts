@@ -11,7 +11,9 @@ import {
   type CampaignRow,
   type NewsletterStore,
 } from "@/lib/newsletter/campaign"
-import type { NewsItem } from "@/lib/newsletter/news"
+import { NEWS as REAL_NEWS, newsIdsInEmail, pickFreshNews, type NewsItem } from "@/lib/newsletter/news"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import type { NewsletterConfig, NewsletterMessage } from "@/lib/newsletter/send"
 
 process.env.BETTER_AUTH_SECRET = "test-secret-for-newsletter-0123456789"
@@ -40,6 +42,8 @@ type Delivery = { id: number; campaignId: number; email: string; dayKey: string;
 function fakeStore(audience: Partial<Audience> = {}) {
   const state = {
     paused: false,
+    pausedReason: null as string | null,
+    seq: 1000, // au-dessus des ids posés à la main dans les tests
     campaigns: [] as CampaignRow[],
     deliveries: [] as Delivery[],
     calls: 0,
@@ -97,13 +101,22 @@ function fakeStore(audience: Partial<Audience> = {}) {
     async claimDelivery({ campaignId, email, dayKey }) {
       touch()
       if (state.deliveries.some((d) => d.campaignId === campaignId && d.email === email)) return null
-      const id = state.deliveries.length + 1
+      const id = ++state.seq
       state.deliveries.push({ id, campaignId, email, dayKey, status: "sending" })
       return id
     },
     async finishDelivery(id, r) {
       touch()
       state.deliveries.find((d) => d.id === id)!.status = r.ok ? "sent" : "failed"
+    },
+    async releaseDelivery(id) {
+      touch()
+      state.deliveries = state.deliveries.filter((d) => !(d.id === id && d.status === "failed"))
+    },
+    async pause(reason) {
+      touch()
+      state.paused = true
+      state.pausedReason = reason
     },
   }
   return { state, store }
@@ -287,6 +300,45 @@ describe("L109 — campagne", () => {
     expect(state.deliveries.map((d) => d.email)).toEqual(["owner0@garage.fr", "owner1@garage.fr", "lead@garage.fr"])
   })
 
+  it("3 refus d'affilée (domaine non vérifié) → arrêt, suspension, campagne gardée ouverte, adresses reprises après réactivation", async () => {
+    const { state, store } = fakeStore({ accounts: accounts(5) })
+    const failing = vi.fn(async (_m: NewsletterMessage) => ({ ok: false, error: "domain not verified" }))
+    const r = await runNewsletterTick({ now: new Date("2026-12-02T17:00:00Z"), store, sender: failing, config: READY, news: NEWS })
+    expect(r).toMatchObject({ status: "sent", sent: 0, failed: 3, completed: false, paused: true })
+    expect(failing).toHaveBeenCalledTimes(3)
+    expect(state.paused).toBe(true)
+    expect(state.pausedReason).toMatch(/Arrêt automatique/)
+    expect(state.campaigns[0].status).toBe("sending")
+    expect(state.deliveries).toHaveLength(0)
+
+    // Clément corrige le domaine et réactive : les 5 adresses partent, la campagne se ferme.
+    state.paused = false
+    const again = await runNewsletterTick({ now: new Date("2026-12-02T17:00:00Z"), store, sender, config: READY, news: NEWS })
+    expect(again).toMatchObject({ status: "sent", sent: 5, failed: 0, completed: true, paused: false })
+    expect(sent.map((m) => m.to).sort()).toEqual(accounts(5).map((a) => a.email).sort())
+    expect(state.campaigns).toHaveLength(1)
+  })
+
+  it("échec isolé → pas d'arrêt, les autres partent", async () => {
+    const { state, store } = fakeStore({ accounts: accounts(4) })
+    const flaky = vi.fn(async (m: NewsletterMessage) => (m.to === "owner1@garage.fr" ? { ok: false } : { ok: true, id: "x" }))
+    const r = await runNewsletterTick({ now: new Date("2026-12-02T17:00:00Z"), store, sender: flaky, config: READY, news: NEWS })
+    expect(r).toMatchObject({ sent: 3, failed: 1, paused: false })
+    expect(state.paused).toBe(false)
+  })
+
+  it("espacement minimal entre deux envois (limite de débit)", async () => {
+    const { store } = fakeStore({ accounts: accounts(3) })
+    const times: number[] = []
+    const timed = vi.fn(async (_m: NewsletterMessage) => {
+      times.push(Date.now())
+      return { ok: true, id: "x" }
+    })
+    await runNewsletterTick({ now: new Date("2026-12-02T17:00:00Z"), store, sender: timed, config: READY, news: NEWS, minIntervalMs: 40 })
+    expect(times).toHaveLength(3)
+    for (let i = 1; i < times.length; i++) expect(times[i] - times[i - 1]).toBeGreaterThanOrEqual(35)
+  })
+
   it("désinscrit entre deux passages → exclu au passage suivant", async () => {
     const blocked = new Map()
     const { state, store } = fakeStore({ accounts: accounts(20), blocked })
@@ -296,5 +348,20 @@ describe("L109 — campagne", () => {
       await runNewsletterTick({ now: new Date(Date.UTC(2026, 11, 2, h - 1)), store, sender, config: READY, news: NEWS })
     }
     expect(state.deliveries.map((d) => d.email)).not.toContain("owner19@garage.fr")
+  })
+})
+
+describe("L109 — super-admin : compteur et journal alignés sur l'e-mail", () => {
+  it("le journal n'affiche que les nouveautés présentes dans l'e-mail", () => {
+    expect(newsIdsInEmail(["L97", "L96", "L82", "L77", "L75", "L73"], 4)).toEqual(["L97", "L96", "L82", "L77"])
+    expect(newsIdsInEmail(["L97"], 1)).toEqual(["L97"])
+    expect(newsIdsInEmail(["L97", "L96"], 0)).toEqual(["L97", "L96"])
+  })
+
+  it("« nouveautés prêtes » = nombre repris dans le prochain e-mail (4 au départ, pas 6)", () => {
+    expect(pickFreshNews([], REAL_NEWS).shown).toHaveLength(4)
+    const page = readFileSync(join(process.cwd(), "app/super-admin/nouveautes/page.tsx"), "utf8")
+    expect(page).not.toMatch(/pickFreshNews\([^)]*\)\.all\.length/)
+    expect(page.match(/pickFreshNews\([^)]*\)\.shown\.length/g)).toHaveLength(2)
   })
 })

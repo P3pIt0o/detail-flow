@@ -29,7 +29,7 @@ export default async function SuperAdminNewsletterPage() {
     paused: settings.paused,
     pausedReason: settings.reason,
     nextSend: nextSendLabel(now),
-    freshCount: pickFreshNews([]).all.length,
+    freshCount: pickFreshNews([]).shown.length,
     dailyCap: dailyCap(0),
     stats: null,
     journal: [],
@@ -53,7 +53,7 @@ export default async function SuperAdminNewsletterPage() {
       )
       data = {
         ...data,
-        freshCount: pickFreshNews(sentIds).all.length,
+        freshCount: pickFreshNews(sentIds).shown.length,
         dailyCap: dailyCap(sendDays),
         stats,
         journal: journalWithPending,

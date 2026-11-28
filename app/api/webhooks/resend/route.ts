@@ -4,6 +4,8 @@ import { newsletterStore } from "@/lib/newsletter/store"
 
 export const dynamic = "force-dynamic"
 
+const MAX_BODY_BYTES = 256 * 1024
+
 /**
  * L109 — Webhook Resend (rebonds, plaintes, ouvertures).
  * Fail-closed : 503 sans RESEND_WEBHOOK_SECRET, 401 si la signature est invalide.
@@ -13,8 +15,10 @@ export async function POST(request: Request) {
   const secret = process.env.RESEND_WEBHOOK_SECRET
   if (!secret) return NextResponse.json({ ok: false }, { status: 503 })
 
+  // Taille annoncée contrôlée AVANT de lire le corps, puis taille réelle (en-tête absent ou faux).
+  if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) return NextResponse.json({ ok: false }, { status: 413 })
   const body = await request.text()
-  if (body.length > 256 * 1024) return NextResponse.json({ ok: false }, { status: 413 })
+  if (body.length > MAX_BODY_BYTES) return NextResponse.json({ ok: false }, { status: 413 })
   const id = request.headers.get("svix-id")
   const valid = verifyResendSignature({
     secret,

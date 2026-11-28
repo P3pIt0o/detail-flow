@@ -108,6 +108,20 @@ describe("L109 — webhook Resend", () => {
     expect(store.blockEmail).not.toHaveBeenCalled()
   })
 
+  it("taille annoncée trop grande → 413 avant toute lecture ni effet", async () => {
+    process.env.RESEND_WEBHOOK_SECRET = WH_SECRET
+    const req = webhookRequest(complained)
+    const big = new Request(req.url, {
+      method: "POST",
+      body: complained,
+      headers: { ...Object.fromEntries(req.headers), "content-length": String(10 * 1024 * 1024) },
+    })
+    const res = await (await webhook()).POST(big)
+    expect(res.status).toBe(413)
+    expect(big.bodyUsed).toBe(false)
+    expect(store.recordWebhookEvent).not.toHaveBeenCalled()
+  })
+
   it("signature valide → plainte bloquée", async () => {
     process.env.RESEND_WEBHOOK_SECRET = WH_SECRET
     const res = await (await webhook()).POST(webhookRequest(complained))
