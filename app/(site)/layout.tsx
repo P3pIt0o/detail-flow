@@ -175,7 +175,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
   if (useOwnShell) {
     return (
       <div style={hasBrandColors ? brandStyle : undefined}>
-        {tenant && <SiteTracker />}
+        {tenant && <SiteTracker tenant={tenant.slug} />}
         {localBusinessJsonLd && <StructuredData jsonLd={localBusinessJsonLd} />}
         {/* Le bouton WhatsApp des sites à shell propre est monté PAR leur shell
             (ex. SpiritSiteShell), afin de porter un message pré-rempli adapté à
@@ -189,7 +189,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
     <div style={hasBrandColors ? brandStyle : undefined}>
       {/* Tracking analytics des pages publiques tenant uniquement (jamais admin,
           jamais la vitrine racine sans tenant). companyId résolu côté serveur. */}
-      {tenant && <SiteTracker />}
+      {tenant && <SiteTracker tenant={tenant.slug} />}
       {localBusinessJsonLd && <StructuredData jsonLd={localBusinessJsonLd} />}
       {/* `data-df-chrome` : chrome du site standard, masqué en mode embarqué
           (widget de réservation `?embed=1`). `contents` = le wrapper ne crée

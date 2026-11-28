@@ -101,6 +101,7 @@ export function DashboardAnalytics({ stats }: { stats: VisitStats }) {
           <p className="text-xs text-muted-foreground">Évolution visiteurs</p>
         </div>
       </div>
+      <p className="mt-2 text-xs text-muted-foreground">Un même visiteur compte une fois par jour.</p>
 
       <div className="mt-4 border-t border-border pt-3">
         <div className="mb-1 flex items-center justify-between text-xs text-muted-foreground">

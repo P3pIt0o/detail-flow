@@ -215,7 +215,7 @@ export function TodayScreen({
                     </dl>
                   ) : null}
                   <Link href={statsHref} className="mt-1 flex min-h-11 items-center gap-1 text-sm text-muted-foreground">
-                    {visits !== null ? `${visits.toLocaleString("fr-FR")} ${visits > 1 ? "visites" : "visite"} sur 30 jours · ` : ""}
+                    {visits !== null ? `${visits.toLocaleString("fr-FR")} ${visits > 1 ? "visiteurs" : "visiteur"} sur 30 jours · ` : ""}
                     <span className="font-semibold text-primary">Statistiques</span>
                     <ChevronRight className="size-4 text-primary" aria-hidden="true" />
                   </Link>
