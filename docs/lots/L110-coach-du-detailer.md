@@ -1,0 +1,35 @@
+# L110 — Le coach du detailer : une suggestion utile chaque jour, adaptée à son activité
+
+Risque : critique (données de l'entreprise lues pour personnaliser, notifications, e-mails). Demande de Clément (27/11) : « que l'application soit vraiment
+une niche de savoir-faire : comme une IA qui aide le detailer chaque jour avec des suggestions, et il peut arrêter s'il veut ».
+
+## Ce que voit le detailer
+- Chaque jour, **une** suggestion courte (titre + 3 à 5 lignes + une action en un toucher) sur l'écran « Aujourd'hui » (L96), et en notification
+  (notification de l'application installée, sinon e-mail du matin, au choix). Boutons « Utile », « Pas pour moi », « Plus tard ».
+- Thèmes : **trouver des clients** (démarchage local, partenariats garages/concessions/entreprises, avis Google, réseaux), **publicité** (quand et comment
+  lancer une campagne, lien vers le module pub L100 et le Programme Pub), **facturation et argent** (fixer ses prix, acompte, relancer un impayé, mentions
+  de facture — lien vers L107), **technique** (méthodes pas à pas pour les débutants : intérieur, lavage sans rayures, décontamination, polissage,
+  céramique, cuir, textiles, odeurs), **produits** (quel type de produit pour quelle tâche, précautions, dilutions à vérifier sur l'étiquette du fabricant).
+- **Personnalisé** sans rien demander de plus : niveau (débutant / confirmé, question posée une fois à l'inscription, modifiable), lieu (domicile / atelier),
+  et la situation réelle lue dans ses données : agenda vide les prochains jours → idées pour trouver des clients ou lancer une pub ; factures impayées →
+  relance ; peu d'avis → demander des avis ; saison (pollen, sel de déneigement, avant l'été) → offre adaptée.
+- **Il peut tout arrêter** (un interrupteur dans « Messages » des réglages), ou seulement certains thèmes, ou changer l'heure. Respect immédiat.
+
+## Le savoir-faire (bibliothèque de conseils)
+- Bibliothèque versionnée dans le dépôt (`content/conseils/*.md`, un fichier par conseil : thème, niveau, conditions d'affichage, texte, action) :
+  **au moins 120 conseils** pour démarrer, écrits en français simple, vouvoiement, sans marque de produit imposée, sans chiffre inventé (un exemple de prix
+  est marqué « exemple »), sans promesse de résultat ; règles de sécurité pour les produits (gants, aération, test sur zone cachée, fiche de données de
+  sécurité du fabricant). Aucune mention d'IA.
+- Sources de savoir-faire fournies par Clément (conseils échangés dans son groupe de detailers) : **résumées et reformulées, jamais copiées mot pour mot,
+  sans nom ni numéro de personne** ; déposées dans `~/lots-a-venir/L110-sources/` quand elles arrivent.
+- Choix du conseil du jour par règles simples et testées (pas de répétition avant d'avoir épuisé le thème, priorité aux situations urgentes). Une version
+  plus tard avec un assistant qui répond aux questions pourra s'appuyer sur la même bibliothèque.
+
+## Technique
+Feature disponible pour toutes les formules (c'est l'argument « niche de savoir-faire ») ; e-mails via Resend avec désinscription en un clic ;
+notification de l'application si l'installation le permet ; aucune donnée d'une entreprise utilisée pour une autre (tests tenant B ≠ A) ; migration
+additive (préférences, historique des conseils vus), exécutée par Clément.
+Aperçu : la suggestion sur « Aujourd'hui », la notification, l'écran de réglage (téléphone).
+
+## Délégation de Clément (26/11)
+Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
