@@ -1,6 +1,7 @@
 # L117 — Accueil « Aujourd'hui » : encore mieux (suite de L96)
 
 Risque : moyen (affichage du tableau de bord, lectures seulement, aucune migration, aucun paiement).
+Dépend de : L116
 **Ordre impératif : ne commencer qu'une fois L116 (rétablir L102) fusionné dans main** (mêmes fichiers). Si L116 n'est pas dans main,
 s'arrêter au plan et à l'aperçu.
 Aperçu `.lot-state/L117.apercu.html` obligatoire, en version téléphone, avec 3 cas : detailer chargé (AutoCare), detailer sans RDV,
@@ -45,6 +46,3 @@ Ordre de la carte principale (chaque cas), comparaison à même période (mois d
 ## Hors périmètre
 Pas de nouvelle entrée de menu, pas de nouvel indicateur commercial ou tarifaire, aucune modification de la barre du bas.
 Aucune décision de Clément nécessaire (affichage seulement) : trancher avec l'option la plus simple et l'écrire dans le rapport.
-
-## Délégation de Clément (26/11)
-Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
