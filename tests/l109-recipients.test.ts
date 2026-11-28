@@ -63,14 +63,15 @@ describe("L109 — destinataires", () => {
   it("Suisse sans accord et pays inconnu exclus ; Suisse avec accord et France envoyés", () => {
     const { recipients, stats } = buildAudience({
       accounts: [],
-      betaLeads: [lead("ch@garage.ch"), lead("inconnu@gmail.com"), lead("fr@gmail.com", "06 12 34 56 78"), lead("refus@garage.fr", null, "declined")],
+      betaLeads: [lead("ch@garage.ch"), lead("inconnu@gmail.com"), lead("fr@gmail.com", "+33 6 12 34 56 78"), lead("bale@gmail.com", "061 123 45 67"), lead("refus@garage.fr", null, "declined")],
       imported: [imp("chok@gmail.com", "CH", true), imp("be@gmail.com", "BE", false), imp("x@gmail.com", null)],
       blocked: none,
     })
     expect(recipients.map((r) => r.email).sort()).toEqual(["chok@gmail.com", "fr@gmail.com"])
     expect(stats.swissWithoutConsent).toBe(1)
     expect(stats.otherWithoutConsent).toBe(1)
-    expect(stats.unknownCountry).toBe(2)
+    // Prospect bêta de Bâle (061…, sans indicatif) : pays inconnu, donc jamais envoyé.
+    expect(stats.unknownCountry).toBe(3)
   })
 
   it("le pays de l'import prime sur celui deviné du prospect bêta", () => {
@@ -89,7 +90,10 @@ describe("L109 — destinataires", () => {
     expect(guessLeadCountry("a@gmail.com", "0041 79 000")).toBe("CH")
     expect(guessLeadCountry("a@gmail.fr", "+41 79")).toBe("CH")
     expect(guessLeadCountry("a@gmail.com", "+33 6 00")).toBe("FR")
-    expect(guessLeadCountry("a@gmail.com", "06.12.34.56.78")).toBe("FR")
+    // Numéro national en 06 : ambigu (Suisse 061, 062…), donc pays inconnu sans adresse en .fr (aucun envoi).
+    expect(guessLeadCountry("a@gmail.com", "06.12.34.56.78")).toBe(null)
+    expect(guessLeadCountry("a@gmail.com", "061 123 45 67")).toBe(null)
+    expect(guessLeadCountry("a@gmail.com", "062 212 00 00")).toBe(null)
     expect(guessLeadCountry("a@orange.fr", null)).toBe("FR")
     expect(guessLeadCountry("a@gmail.com", "07 12")).toBe(null)
     // Indicatif étranger autre que +33 : inconnu, même avec une adresse en .fr (pas d'envoi sans accord).

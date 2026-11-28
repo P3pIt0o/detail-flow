@@ -319,6 +319,36 @@ describe("L109 — campagne", () => {
     expect(state.campaigns).toHaveLength(1)
   })
 
+  it("3 adresses refusées par Resend (erreur propre à l'adresse) → pas de suspension, pas de boucle, campagne close", async () => {
+    const { state, store } = fakeStore({ accounts: accounts(5) })
+    const bad = new Set(["owner0@garage.fr", "owner1@garage.fr", "owner2@garage.fr"])
+    const picky = vi.fn(async (m: NewsletterMessage) =>
+      bad.has(m.to) ? { ok: false, error: "Invalid `to` field", recipientError: true } : { ok: true, id: "x" },
+    )
+    const r = await runNewsletterTick({ now: new Date("2026-12-02T17:00:00Z"), store, sender: picky, config: READY, news: NEWS })
+    expect(r).toMatchObject({ status: "sent", sent: 2, failed: 3, completed: true, paused: false })
+    expect(state.paused).toBe(false)
+    expect(state.campaigns[0].status).toBe("done")
+    expect(state.deliveries.filter((d) => d.status === "failed").map((d) => d.email).sort()).toEqual([...bad].sort())
+
+    // Passage suivant : les adresses refusées ne sont jamais retentées, aucune boucle.
+    picky.mockClear()
+    const again = await runNewsletterTick({ now: new Date("2026-12-02T16:00:00Z"), store, sender: picky, config: READY, news: NEWS })
+    expect(again.status).toBe("skipped")
+    expect(picky).not.toHaveBeenCalled()
+  })
+
+  it("panne générale après des refus d'adresse : seules les erreurs globales sont libérées et comptées", async () => {
+    const { state, store } = fakeStore({ accounts: accounts(6) })
+    const mixed = vi.fn(async (m: NewsletterMessage) =>
+      m.to === "owner0@garage.fr" ? { ok: false, error: "Invalid `to`", recipientError: true } : { ok: false, error: "server down" },
+    )
+    const r = await runNewsletterTick({ now: new Date("2026-12-02T17:00:00Z"), store, sender: mixed, config: READY, news: NEWS })
+    expect(r).toMatchObject({ failed: 4, paused: true, completed: false })
+    expect(state.deliveries.map((d) => d.email)).toEqual(["owner0@garage.fr"])
+    expect(state.deliveries[0].status).toBe("failed")
+  })
+
   it("échec isolé → pas d'arrêt, les autres partent", async () => {
     const { state, store } = fakeStore({ accounts: accounts(4) })
     const flaky = vi.fn(async (m: NewsletterMessage) => (m.to === "owner1@garage.fr" ? { ok: false } : { ok: true, id: "x" }))

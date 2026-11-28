@@ -122,6 +122,15 @@ describe("L109 — webhook Resend", () => {
     expect(store.recordWebhookEvent).not.toHaveBeenCalled()
   })
 
+  it("corps multi-octets au-delà de 256 Ko (en octets, sous la limite en caractères) → 413", async () => {
+    process.env.RESEND_WEBHOOK_SECRET = WH_SECRET
+    const heavy = JSON.stringify({ type: "email.complained", data: { email_id: "re_1", to: ["a@b.fr"], pad: "é".repeat(150 * 1024) } })
+    expect(heavy.length).toBeLessThan(256 * 1024)
+    const res = await (await webhook()).POST(webhookRequest(heavy))
+    expect(res.status).toBe(413)
+    expect(store.recordWebhookEvent).not.toHaveBeenCalled()
+  })
+
   it("signature valide → plainte bloquée", async () => {
     process.env.RESEND_WEBHOOK_SECRET = WH_SECRET
     const res = await (await webhook()).POST(webhookRequest(complained))

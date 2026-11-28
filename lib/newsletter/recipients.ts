@@ -63,7 +63,9 @@ export function guessLeadCountry(email: string, phone: string | null | undefined
   if (p.startsWith("+33") || p.startsWith("0033")) return "FR"
   // Indicatif d'un autre pays (+32, 0032…) : pays inconnu, même avec une adresse en .fr (prudence).
   if (p.startsWith("+") || p.startsWith("00")) return null
-  if (p.startsWith("06") || e.endsWith(".fr")) return "FR"
+  // Un numéro national (06…) ne prouve rien : les numéros suisses 061, 062… commencent pareil. Seule une adresse en
+  // .fr fait conclure à la France ; sinon pays inconnu, donc aucun envoi (prudence).
+  if (e.endsWith(".fr")) return "FR"
   return null
 }
 

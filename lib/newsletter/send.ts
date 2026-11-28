@@ -45,7 +45,17 @@ export type NewsletterMessage = {
   idempotencyKey: string
 }
 
-export type NewsletterSendResult = { ok: boolean; id?: string; error?: string }
+/**
+ * `recipientError` : le refus vise CETTE adresse (adresse invalide), pas l'envoi en général. La ligne reste en échec,
+ * n'est jamais retentée et ne compte pas pour l'arrêt automatique (sinon boucle suspension → réactivation → suspension).
+ */
+export type NewsletterSendResult = { ok: boolean; id?: string; error?: string; recipientError?: boolean }
+
+/** Erreur Resend propre au destinataire : 422 de validation. `invalid_from_address` (422 aussi) reste une erreur globale. */
+export function isRecipientError(error: { statusCode?: number | null; name?: string } | null | undefined): boolean {
+  if (!error || error.statusCode !== 422) return false
+  return error.name === "validation_error" || error.name === "invalid_parameter"
+}
 export type NewsletterSender = (message: NewsletterMessage) => Promise<NewsletterSendResult>
 
 /** En-têtes exigés par Gmail / Yahoo pour les envois en nombre (désinscription en un clic). */
@@ -76,7 +86,7 @@ export const sendNewsletterEmail: NewsletterSender = async (message) => {
       },
       { idempotencyKey: message.idempotencyKey },
     )
-    if (error) return { ok: false, error: error.message }
+    if (error) return { ok: false, error: error.message, recipientError: isRecipientError(error) }
     return { ok: true, id: data?.id }
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "erreur inconnue" }

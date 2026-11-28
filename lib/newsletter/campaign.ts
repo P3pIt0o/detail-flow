@@ -211,13 +211,20 @@ export async function runNewsletterTick(deps: TickDeps): Promise<TickResult> {
       unsubscribeUrl,
     })
     const result = await sender({ to: r.email, ...message, unsubscribeUrl, idempotencyKey: idempotencyKeyFor(campaign.id, r.email) })
-    await store.finishDelivery(deliveryId, { ok: result.ok, messageId: result.id })
+    try {
+      await store.finishDelivery(deliveryId, { ok: result.ok, messageId: result.id })
+    } catch (e) {
+      // L'e-mail est parti (ou non) : la ligne reste « en cours », jamais renvoyée (pas de doublon). On le trace.
+      console.error("[newsletter] finishDelivery a échoué", { deliveryId, ok: result.ok, error: e instanceof Error ? e.message : e })
+    }
     if (result.ok) {
       sent++
       consecutiveFailures = 0
       continue
     }
     failed++
+    // Adresse refusée par Resend : reste en échec (jamais retentée) et ne déclenche pas l'arrêt automatique.
+    if (result.recipientError) continue
     consecutiveFailures++
     failedThisRun.push(deliveryId)
     if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {

@@ -18,7 +18,7 @@ export async function POST(request: Request) {
   // Taille annoncée contrôlée AVANT de lire le corps, puis taille réelle (en-tête absent ou faux).
   if (Number(request.headers.get("content-length") ?? 0) > MAX_BODY_BYTES) return NextResponse.json({ ok: false }, { status: 413 })
   const body = await request.text()
-  if (body.length > MAX_BODY_BYTES) return NextResponse.json({ ok: false }, { status: 413 })
+  if (Buffer.byteLength(body, "utf8") > MAX_BODY_BYTES) return NextResponse.json({ ok: false }, { status: 413 })
   const id = request.headers.get("svix-id")
   const valid = verifyResendSignature({
     secret,

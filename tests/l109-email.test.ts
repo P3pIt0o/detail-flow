@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { renderNewsletter, escapeHtml } from "@/lib/newsletter/template"
-import { newsletterConfig, unsubscribeHeaders } from "@/lib/newsletter/send"
+import { isRecipientError, newsletterConfig, unsubscribeHeaders } from "@/lib/newsletter/send"
 import { createUnsubscribeToken, verifyUnsubscribeToken } from "@/lib/newsletter/token"
 import { idempotencyKeyFor, unsubscribeUrlFor } from "@/lib/newsletter/campaign"
 import { NEWS } from "@/lib/newsletter/news"
@@ -109,6 +109,18 @@ describe("L109 — en-têtes et configuration", () => {
     const same = newsletterConfig(env({ NEWSLETTER_FROM: "Nouveautés <news@detailflow.fr>" }))
     expect(same.ready).toBe(false)
     expect(same.problems[0]).toMatch(/autre domaine/)
+  })
+
+  it("seul un refus de validation (422) vise l'adresse ; domaine, clé, quota et panne restent globaux", () => {
+    expect(isRecipientError({ statusCode: 422, name: "validation_error" })).toBe(true)
+    expect(isRecipientError({ statusCode: 422, name: "invalid_parameter" })).toBe(true)
+    expect(isRecipientError({ statusCode: 422, name: "invalid_from_address" })).toBe(false)
+    expect(isRecipientError({ statusCode: 403, name: "validation_error" })).toBe(false)
+    expect(isRecipientError({ statusCode: 401, name: "invalid_api_key" })).toBe(false)
+    expect(isRecipientError({ statusCode: 429, name: "rate_limit_exceeded" })).toBe(false)
+    expect(isRecipientError({ statusCode: 500, name: "internal_server_error" })).toBe(false)
+    expect(isRecipientError({ statusCode: null, name: "application_error" })).toBe(false)
+    expect(isRecipientError(null)).toBe(false)
   })
 })
 
