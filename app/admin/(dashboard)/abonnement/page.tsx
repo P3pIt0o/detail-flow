@@ -7,15 +7,23 @@ import {
   describeCurrentSaasPlanName,
   describeSaasPeriodEndLabel,
   describeSaasStatusBadges,
+  getAllInOfferDisplay,
   getFreePlanDisplay,
+  isLegacyPriceSubscriber,
 } from "@/lib/billing/saas-admin"
+import { OFFRE_UNIQUE } from "@/lib/pricing/offer-mode"
+import { monthlyIncludedSms } from "@/lib/sms/config"
 import { SUBSCRIPTION_TRIAL_DAYS, describeSubscriptionPlan, isCompanyTrialEligible } from "@/lib/billing/subscription-core"
 import { createPgSubscriptionStore } from "@/lib/billing/subscription-server"
 import { parseDesiredPlan } from "@/lib/pricing/desired-plan"
 import { INDEPENDANT_ZERO_COMMISSION_HIGHLIGHT, getCommercialPlanByLicensePlan } from "@/lib/pricing/plans"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { SaasCheckoutButton, SaasPortalButton } from "@/components/admin/saas-billing/billing-buttons"
+import {
+  SaasAllInOfferCard,
+  SaasCheckoutButton,
+  SaasPortalButton,
+} from "@/components/admin/saas-billing/billing-buttons"
 
 export const metadata: Metadata = { title: "Mon abonnement DetailFlow", robots: { index: false, follow: false } }
 export const dynamic = "force-dynamic"
@@ -41,6 +49,7 @@ export default async function SaasBillingPage({
   const hasSubscription = Boolean(company?.stripeSubscriptionId)
   const trialEligible = company ? isCompanyTrialEligible(company) : true
   const free = getFreePlanDisplay()
+  const allIn = getAllInOfferDisplay()
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-8">
@@ -72,6 +81,11 @@ export default async function SaasBillingPage({
               <h2 id="current-plan" className="text-xl font-semibold">
                 {describeCurrentSaasPlanName(company.licensePlan)}
               </h2>
+              {OFFRE_UNIQUE && isLegacyPriceSubscriber(company) ? (
+                <p className="text-sm leading-relaxed text-muted-foreground">
+                  Vous gardez votre prix actuel et profitez de toute l&apos;offre.
+                </p>
+              ) : null}
             </div>
             <div className="flex flex-wrap gap-2">
               {describeSaasStatusBadges(company).map((badge) => (
@@ -116,6 +130,32 @@ export default async function SaasBillingPage({
             <p className="text-xl font-semibold">{euros(free.monthlyPriceCents)}</p>
           </section>
 
+          {OFFRE_UNIQUE ? (
+            <section aria-labelledby="upgrade" className="flex flex-col gap-4">
+              <h2 id="upgrade" className="text-lg font-semibold text-foreground">
+                Passer à {allIn.name}
+              </h2>
+              <SaasAllInOfferCard
+                plan="ENTERPRISE"
+                name={allIn.name}
+                monthlyPriceCents={allIn.monthlyPriceCents}
+                yearlyPriceCents={allIn.yearlyPriceCents}
+                yearlyAvailable={allIn.yearlyAvailable}
+                isOwner={isOwner}
+                highlights={[
+                  trialEligible ? `${SUBSCRIPTION_TRIAL_DAYS} jours gratuits, sans carte bancaire` : "Essai gratuit déjà utilisé",
+                  INDEPENDANT_ZERO_COMMISSION_HIGHLIGHT,
+                  `${monthlyIncludedSms("ENTERPRISE")} SMS offerts chaque mois`,
+                ]}
+              />
+              {trialEligible ? (
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  Ajoutez un moyen de paiement avant la fin de l&apos;essai pour continuer sur {allIn.name}. Sinon, retour à
+                  Essentiel.
+                </p>
+              ) : null}
+            </section>
+          ) : (
           <section aria-labelledby="upgrade" className="flex flex-col gap-4">
             <h2 id="upgrade" className="text-lg font-semibold text-foreground">
               Passer à la formule supérieure
@@ -200,6 +240,7 @@ export default async function SaasBillingPage({
               })}
             </div>
           </section>
+          )}
 
           {isOwner && company?.stripeCustomerId ? <SaasPortalButton /> : null}
         </>

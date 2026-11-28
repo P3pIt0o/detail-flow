@@ -41,6 +41,8 @@ export const FEATURE_KEYS = [
   // Fonctionnalité de BASE (tous les plans) : capacité différenciée par
   // `maxActiveCustomerSubscriptions` + commission (lib/customer-subscriptions).
   "customer_subscriptions",
+  // L112 — facture électronique (module livré par L107). Clé prête, aucun module encore.
+  "e_invoicing",
 ] as const
 export type FeatureKey = (typeof FEATURE_KEYS)[number]
 
@@ -52,6 +54,8 @@ export const LIMIT_KEYS = [
   "maxQuotesPerMonth",
   "maxInvoicesPerMonth",
   "maxActiveCustomerSubscriptions",
+  // L112 — membres de l'équipe, propriétaire compris (contrôle serveur via canCreateWithinLimit, écran : L93).
+  "maxTeamMembers",
 ] as const
 export type LimitKey = (typeof LIMIT_KEYS)[number]
 

@@ -33,10 +33,10 @@ function ctx(plan: LicensePlan | null, overrides: ResolvedOverride[] = []): Lice
 const NOW = new Date("2026-02-15T12:00:00Z")
 
 describe("leads_crm — matrice des offres", () => {
-  it("FREE / ESSENTIAL / PRO => refusé (le CRM devient une vraie feature Ultime)", () => {
+  it("FREE / ESSENTIAL => refusé ; PRO (ancien abonné) => autorisé (L112, offre unique)", () => {
     expect(resolveFeature(ctx("FREE"), "leads_crm", NOW)).toBe(false)
     expect(resolveFeature(ctx("ESSENTIAL"), "leads_crm", NOW)).toBe(false)
-    expect(resolveFeature(ctx("PRO"), "leads_crm", NOW)).toBe(false)
+    expect(resolveFeature(ctx("PRO"), "leads_crm", NOW)).toBe(true)
   })
 
   it("BUSINESS (Ultime) / ENTERPRISE => autorisé", () => {

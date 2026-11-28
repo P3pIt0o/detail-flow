@@ -1,13 +1,15 @@
 import type { Metadata, Viewport } from "next"
 import { MARKETING_MAINTENANCE_ENABLED } from "@/lib/marketing/maintenance"
+import { ALL_IN_MONTHLY_PRICE_CENTS, formatPriceCents } from "@/lib/pricing/plans"
 import { SiteNav } from "@/components/marketing/v4/site-nav"
 import { SiteFooter } from "@/components/marketing/v4/site-footer"
 
 // `title.absolute` évite le gabarit "%s | DetailFlow" du root layout : la marque
 // n'apparaît donc qu'UNE fois dans le <title> de la home marketing.
-const marketingTitle = "DetailFlow — Logiciel de gestion et de réservation pour le detailing automobile"
+// L112 : prix lus dans la source unique (aucun montant en dur).
+const marketingTitle = `DetailFlow — Logiciel pour detailing automobile, ${formatPriceCents(ALL_IN_MONTHLY_PRICE_CENTS)}/mois tout compris`
 const marketingDescription =
-  "Site internet, réservation en ligne, planning, clients et véhicules, acomptes, facturation : DetailFlow réunit la gestion de votre centre de detailing dans une seule plateforme."
+  "Site internet, réservation en ligne, planning, clients et véhicules, acomptes, facturation : DetailFlow réunit la gestion de votre centre de detailing dans une seule plateforme. Gratuit pour commencer."
 
 export const metadata: Metadata = {
   title: { absolute: marketingTitle },

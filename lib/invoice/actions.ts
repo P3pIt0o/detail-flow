@@ -177,7 +177,7 @@ export async function createInvoiceFromBooking(
     return {
       ok: false,
       error:
-        "Vous avez atteint les 10 factures mensuelles incluses dans Essentiel. Passez à Indépendant pour créer des factures sans limite.",
+        "Vous avez atteint les 10 factures mensuelles incluses dans Essentiel. Passez à DetailFlow pour créer des factures sans limite.",
     }
   }
 

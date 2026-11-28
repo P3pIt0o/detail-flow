@@ -11,7 +11,13 @@
  */
 
 import type Stripe from "stripe"
-import { BILLING_PLANS, type BillingLicensePlan } from "@/lib/billing/config"
+import {
+  ALL_IN_OFFER_METADATA_VALUE,
+  ALL_IN_PRICE_CONFIG,
+  BILLING_PLANS,
+  type BillingInterval,
+  type BillingLicensePlan,
+} from "@/lib/billing/config"
 
 export type StripeMode = "TEST" | "LIVE"
 
@@ -54,7 +60,9 @@ function hasDetailflowSubscriptionMeta(metadata: Stripe.Metadata | null | undefi
   return (
     metadata?.app === "detailflow" &&
     metadata?.billing_type === "subscription" &&
-    metadata?.license_plan === plan
+    metadata?.license_plan === plan &&
+    // L112 : le Product de l'offre unique (même plan technique ENTERPRISE) n'est jamais pris pour l'ancien.
+    metadata?.offer !== ALL_IN_OFFER_METADATA_VALUE
   )
 }
 
@@ -139,6 +147,64 @@ export function assertPriceMatchesConfig(price: Stripe.Price, plan: BillingLicen
   if (problems.length > 0) {
     throw new StripeSetupError(
       `Le Price Stripe existant ${expected.lookupKey} ne correspond pas à la configuration DetailFlow attendue : ${problems.join(" ; ")}.`,
+    )
+  }
+}
+
+/* -------------------------------------------------------------------------- */
+/*  4. L112 — Offre unique « DetailFlow » (Product distinct, 2 Prices)         */
+/* -------------------------------------------------------------------------- */
+
+/** Métadonnées exactes du Product ET des Prices de l'offre unique. */
+export function allInMetadata(interval?: BillingInterval): Record<string, string> {
+  const base: Record<string, string> = {
+    app: "detailflow",
+    billing_type: "subscription",
+    license_plan: ALL_IN_PRICE_CONFIG.month.licensePlan,
+    offer: ALL_IN_OFFER_METADATA_VALUE,
+  }
+  return interval ? { ...base, billing_interval: interval } : base
+}
+
+function hasAllInMeta(metadata: Stripe.Metadata | null | undefined): boolean {
+  const expected = allInMetadata()
+  return Object.entries(expected).every(([key, value]) => metadata?.[key] === value)
+}
+
+/** Product actif de l'offre unique (0 → null ; ≥ 2 → erreur, jamais de choix arbitraire). */
+export function selectAllInProduct(products: Stripe.Product[]): Stripe.Product | null {
+  const matches = products.filter((p) => p.active === true && hasAllInMeta(p.metadata))
+  if (matches.length > 1) {
+    throw new StripeSetupError(
+      `Plusieurs Products Stripe actifs correspondent à l'offre unique (${matches.map((m) => m.id).join(", ")}). Corrigez manuellement les doublons avant de relancer.`,
+    )
+  }
+  return matches[0] ?? null
+}
+
+/** Vérifie qu'un Price correspond EXACTEMENT à l'offre unique pour cet intervalle (montant, intervalle, lookup_key…). */
+export function assertAllInPriceMatches(price: Stripe.Price, interval: BillingInterval, productId: string): void {
+  const config = ALL_IN_PRICE_CONFIG[interval]
+  const productRef = typeof price.product === "string" ? price.product : (price.product?.id ?? null)
+  const problems: string[] = []
+  if (price.active !== true) problems.push("price inactif")
+  if (price.type !== "recurring") problems.push("price non récurrent")
+  if (price.currency !== config.currency) problems.push(`devise « ${price.currency} » ≠ « ${config.currency} »`)
+  if (price.unit_amount !== config.unitAmount) problems.push(`montant ${price.unit_amount ?? "aucun"} ≠ ${config.unitAmount}`)
+  if (price.recurring?.interval !== interval) {
+    problems.push(`interval « ${price.recurring?.interval ?? "aucun"} » ≠ « ${interval} »`)
+  }
+  if (price.recurring?.interval_count !== 1) problems.push("interval_count ≠ 1")
+  if (productRef !== productId) problems.push(`product « ${productRef ?? "aucun"} » ≠ « ${productId} »`)
+  if (price.lookup_key !== config.lookupKey) {
+    problems.push(`lookup_key « ${price.lookup_key ?? "aucun"} » ≠ « ${config.lookupKey} »`)
+  }
+  for (const [key, value] of Object.entries(allInMetadata(interval))) {
+    if (price.metadata?.[key] !== value) problems.push(`metadata.${key} ≠ ${value}`)
+  }
+  if (problems.length > 0) {
+    throw new StripeSetupError(
+      `Le Price Stripe ${config.lookupKey} ne correspond pas à l'offre DetailFlow attendue : ${problems.join(" ; ")}.`,
     )
   }
 }

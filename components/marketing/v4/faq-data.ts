@@ -3,9 +3,19 @@
  * fonctionnalité non livrée). Partagée entre le composant FAQ et le JSON-LD.
  * Montants dérivés de `lib/pricing/plans.ts` (L41 : aucun prix en dur ici).
  */
-import { COMMISSION_DISPLAY, formatPriceCents, getCommercialPlanByLicensePlan } from "@/lib/pricing/plans"
+import { SMS_MONTHLY_INCLUDED_BY_PLAN } from "@/lib/sms/config"
+import {
+  ALL_IN_MONTHLY_PRICE_CENTS,
+  ALL_IN_OFFER_NAME,
+  ALL_IN_YEARLY_PRICE_CENTS,
+  COMMISSION_DISPLAY,
+  formatPriceCents,
+} from "@/lib/pricing/plans"
 
-const INDEPENDANT_PRICE = formatPriceCents(getCommercialPlanByLicensePlan("PRO")?.monthlyPriceCents ?? 0)
+// L112 : offre unique « DetailFlow » (montants lus dans lib/pricing/plans.ts).
+const MONTHLY_PRICE = formatPriceCents(ALL_IN_MONTHLY_PRICE_CENTS)
+const YEARLY_PRICE = formatPriceCents(ALL_IN_YEARLY_PRICE_CENTS)
+const SMS_INCLUDED = SMS_MONTHLY_INCLUDED_BY_PLAN.ENTERPRISE ?? 0
 
 export const LANDING_FAQ: { q: string; a: string }[] = [
   {
@@ -42,14 +52,26 @@ export const LANDING_FAQ: { q: string; a: string }[] = [
   },
   {
     q: "Combien coûte DetailFlow ?",
-    a: `Essentiel est gratuit et disponible dès maintenant. Indépendant coûte ${INDEPENDANT_PRICE}/mois avec 30 jours gratuits et est également disponible. Les offres Performance et Équipe sont présentées dans la section Tarifs et seront bientôt disponibles. Automatisations avancées, Marketing avancé, Campagnes et relances clients et Domaine personnalisé sont en préparation et ne sont incluses dans aucune offre actuellement.`,
+    a: `Essentiel est gratuit. L'offre ${ALL_IN_OFFER_NAME} coûte ${MONTHLY_PRICE}/mois tout compris, avec 30 jours gratuits.`,
+  },
+  {
+    q: `Que comprend l'offre à ${MONTHLY_PRICE} ?`,
+    a: `Toutes les fonctionnalités disponibles : réservation et site, agenda, ${SMS_INCLUDED} SMS offerts par mois, paiements en ligne sans commission DetailFlow, devis et factures illimités, prospects et statistiques. Les nouveautés annoncées « arrive bientôt » y seront ajoutées sans supplément.`,
+  },
+  {
+    q: "Puis-je payer à l'année ?",
+    a: `Oui : ${YEARLY_PRICE} par an, soit 2 mois offerts. Le paiement mensuel reste proposé par défaut.`,
+  },
+  {
+    q: "Que devient mon abonnement actuel ?",
+    a: "Vous gardez votre prix et recevez tout. Vous n'avez rien à faire.",
   },
   {
     q: "Les SMS sont-ils inclus ?",
-    a: "Essentiel n'inclut aucun SMS mensuel, mais vous pouvez acheter des packs SMS. Indépendant crédite 20 SMS chaque mois, avec la possibilité d'acheter des packs supplémentaires.",
+    a: `Essentiel n'inclut aucun SMS mensuel (packs disponibles). ${ALL_IN_OFFER_NAME} crédite ${SMS_INCLUDED} SMS chaque mois, packs en plus si besoin.`,
   },
   {
     q: "Comment fonctionne la commission DetailFlow ?",
-    a: `Vous ne payez une commission DetailFlow que sur l'offre Essentiel, lorsque vous encaissez en ligne : ${COMMISSION_DISPLAY.essentielRate}, plafonnée à ${COMMISSION_DISPLAY.essentielMonthlyCap}/mois. Indépendant, Performance et Équipe : ${COMMISSION_DISPLAY.paidPlansRate} de commission. Les frais Stripe restent distincts.`,
+    a: `Vous ne payez une commission DetailFlow que sur l'offre Essentiel, lorsque vous encaissez en ligne : ${COMMISSION_DISPLAY.essentielRate}, plafonnée à ${COMMISSION_DISPLAY.essentielMonthlyCap}/mois. Avec ${ALL_IN_OFFER_NAME} : ${COMMISSION_DISPLAY.paidPlansRate} de commission. Les frais Stripe restent distincts.`,
   },
 ]

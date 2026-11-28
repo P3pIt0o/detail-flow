@@ -12,8 +12,20 @@
 import type Stripe from "stripe"
 import type { LicensePlan } from "@/lib/licensing/types"
 import { getLoyaltyDiscountBps } from "./commercial-rules"
-import { BILLING_PLANS, BillingConfigError, resolvePlanForStripePriceId } from "./config"
-import { StripeSetupError, assertPriceMatchesConfig, selectProductForPlan } from "./stripe-setup"
+import {
+  BILLING_PLANS,
+  BillingConfigError,
+  resolveAllInIntervalForPriceId,
+  resolvePlanForStripePriceId,
+  type BillingInterval,
+} from "./config"
+import {
+  StripeSetupError,
+  assertAllInPriceMatches,
+  assertPriceMatchesConfig,
+  selectAllInProduct,
+  selectProductForPlan,
+} from "./stripe-setup"
 import { ACTIVE_SUBSCRIPTION_STATUSES, isSubscriptionStatus, type BillingMode, type SubscriptionStatus } from "./types"
 
 type EnvLike = Record<string, string | undefined>
@@ -195,14 +207,42 @@ export function validateSubscriptionPrice(price: Stripe.Price, plan: Subscriptio
   }
 }
 
+/**
+ * L112 — Price de l'offre unique : Product distinct (`metadata.offer=all_in`) + Price conforme (montant, intervalle
+ * mensuel ou annuel, lookup_key, métadonnées). Récupéré avec `expand: ["product"]`.
+ */
+export function validateAllInSubscriptionPrice(price: Stripe.Price, interval: BillingInterval, expectedPriceId: string): void {
+  try {
+    if (price.id !== expectedPriceId) throw new StripeSetupError("Price ID inattendu.")
+    const product = price.product
+    if (!product || typeof product === "string" || ("deleted" in product && product.deleted)) {
+      throw new StripeSetupError("Product Stripe non chargé ou supprimé.")
+    }
+    const selected = selectAllInProduct([product as Stripe.Product])
+    if (!selected) throw new StripeSetupError("Product Stripe inactif ou métadonnées de l'offre unique incohérentes.")
+    assertAllInPriceMatches(price, interval, selected.id)
+  } catch (error) {
+    if (error instanceof StripeSetupError) {
+      throw new SubscriptionError("PRICE_INVALID", `Price Stripe refusé pour l'offre DetailFlow : ${error.message}`)
+    }
+    throw error
+  }
+}
+
 /* ------------------------- Métadonnées / Checkout ------------------------- */
 
-export function buildSubscriptionMetadata(companyId: number, plan: SubscriptionPlan): Record<string, string> {
+export function buildSubscriptionMetadata(
+  companyId: number,
+  plan: SubscriptionPlan,
+  interval?: BillingInterval,
+): Record<string, string> {
   return {
     app: "detailflow",
     billing_type: "subscription",
     company_id: String(companyId),
     license_plan: plan,
+    // L112 : sert à refuser la remise fidélité sur une facture annuelle et à ne réutiliser qu'un Checkout identique.
+    ...(interval ? { billing_interval: interval } : {}),
   }
 }
 
@@ -215,6 +255,8 @@ export interface SubscriptionCheckoutParamsInput {
   cancelUrl: string
   /** Essai offert une seule fois par entreprise (subscriptionStartedAt NULL). */
   trialEligible: boolean
+  /** L112 — intervalle de l'offre unique (absent pour les anciennes formules, mensuelles). */
+  interval?: BillingInterval
 }
 
 /** L'essai n'est offert qu'aux entreprises n'ayant jamais démarré de souscription. */
@@ -224,7 +266,7 @@ export function isCompanyTrialEligible(company: Pick<CompanyBillingState, "subsc
 
 export function buildSubscriptionCheckoutParams(input: SubscriptionCheckoutParamsInput): Stripe.Checkout.SessionCreateParams {
   const metadata = {
-    ...buildSubscriptionMetadata(input.companyId, input.plan),
+    ...buildSubscriptionMetadata(input.companyId, input.plan, input.interval),
     trial_eligible: input.trialEligible ? "true" : "false",
   }
   const base = {
@@ -439,6 +481,23 @@ export function resolveInvoiceLoyaltyReferenceDate(
     .filter((value): value is number => typeof value === "number" && value > 0)
   const unix = starts.length > 0 ? Math.max(...starts) : invoice.period_end
   return new Date(unix * 1000 + LOYALTY_REFERENCE_GRACE_MS)
+}
+
+/**
+ * L112 — Facture de l'offre ANNUELLE : aucune remise fidélité (non cumulable, décision L101). Reconnue par
+ * l'intervalle des métadonnées d'abonnement, le Price des lignes, ou le Price enregistré pour le tenant.
+ */
+export function isYearlySubscriptionInvoice(
+  invoice: Pick<Stripe.Invoice, "parent" | "lines">,
+  company: Pick<CompanyBillingState, "subscriptionPriceId">,
+  env: EnvLike,
+): boolean {
+  if (getInvoiceSubscriptionMetadata(invoice)?.billing_interval === "year") return true
+  for (const line of invoice.lines?.data ?? []) {
+    const price = stripeRefId(line.pricing?.price_details?.price as string | { id: string } | null | undefined)
+    if (resolveAllInIntervalForPriceId(price, env) === "year") return true
+  }
+  return resolveAllInIntervalForPriceId(company.subscriptionPriceId, env) === "year"
 }
 
 export function getInvoiceLoyaltyDiscountBps(

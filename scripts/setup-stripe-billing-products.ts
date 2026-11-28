@@ -10,6 +10,11 @@
  *      Performance  → BUSINESS     → 34,90 € / mois  (3490)
  *      Équipe       → ENTERPRISE   → 59,90 € / mois  (5990)
  *
+ *  L112 — et l'offre unique « DetailFlow » (Product distinct, metadata.offer=all_in) :
+ *      DetailFlow   → ENTERPRISE   → 39 € / mois   (3900, detailflow_all_in_monthly)
+ *                                  → 390 € / an    (39000, detailflow_all_in_yearly)
+ *  Variables à renseigner ensuite : STRIPE_PRICE_ALL_IN_MONTHLY, STRIPE_PRICE_ALL_IN_YEARLY.
+ *
  *  Le plan « Essentiel » (FREE) est gratuit : AUCUN Product/Price.
  *  Le « Lifetime » est une offre distincte, livrée dans le LOT S2.5 : ce script
  *  ne crée AUCUN Product/Price Lifetime, aucun paiement fractionné.
@@ -67,8 +72,23 @@
  */
 
 import Stripe from "stripe"
-import { BILLING_PLANS, PAID_BILLING_PLANS, type BillingLicensePlan } from "@/lib/billing/config"
-import { assertPriceMatchesConfig, detectStripeMode, selectProductForPlan } from "@/lib/billing/stripe-setup"
+import {
+  ALL_IN_INTERVALS,
+  ALL_IN_OFFER_METADATA_VALUE,
+  ALL_IN_PRICE_CONFIG,
+  BILLING_PLANS,
+  PAID_BILLING_PLANS,
+  type BillingInterval,
+  type BillingLicensePlan,
+} from "@/lib/billing/config"
+import {
+  allInMetadata,
+  assertAllInPriceMatches,
+  assertPriceMatchesConfig,
+  detectStripeMode,
+  selectAllInProduct,
+  selectProductForPlan,
+} from "@/lib/billing/stripe-setup"
 
 function log(message: string): void {
   // Préfixe maison (jamais [v0]) ; aucune donnée sensible.
@@ -130,6 +150,48 @@ async function ensurePrice(stripe: Stripe, plan: BillingLicensePlan, productId: 
   return created
 }
 
+/* --------------------- L112 — offre unique « DetailFlow » --------------------- */
+
+async function ensureAllInProduct(stripe: Stripe): Promise<Stripe.Product> {
+  const query = `active:'true' AND metadata['app']:'detailflow' AND metadata['billing_type']:'subscription' AND metadata['offer']:'${ALL_IN_OFFER_METADATA_VALUE}'`
+  const result = await stripe.products.search({ query, limit: 10 })
+  const existing = selectAllInProduct(result.data)
+  if (existing) {
+    log(`Product déjà présent pour l'offre unique : ${existing.id}`)
+    return existing
+  }
+  const created = await stripe.products.create(
+    { name: ALL_IN_PRICE_CONFIG.month.commercialName, metadata: allInMetadata() },
+    { idempotencyKey: "detailflow-setup-all-in-product" },
+  )
+  log(`Product créé pour l'offre unique : ${created.id}`)
+  return created
+}
+
+async function ensureAllInPrice(stripe: Stripe, interval: BillingInterval, productId: string): Promise<Stripe.Price> {
+  const config = ALL_IN_PRICE_CONFIG[interval]
+  const existing = await findPriceByLookupKey(stripe, config.lookupKey)
+  if (existing) {
+    // Fail-closed : un Price au bon lookup_key mais au mauvais montant / intervalle STOPPE le script.
+    assertAllInPriceMatches(existing, interval, productId)
+    log(`Price déjà présent et conforme (${config.lookupKey}) : ${existing.id}`)
+    return existing
+  }
+  const created = await stripe.prices.create(
+    {
+      product: productId,
+      currency: config.currency,
+      unit_amount: config.unitAmount,
+      recurring: { interval: config.interval, interval_count: 1 },
+      lookup_key: config.lookupKey,
+      metadata: allInMetadata(interval),
+    },
+    { idempotencyKey: `detailflow-setup-${config.lookupKey}-${productId}` },
+  )
+  log(`Price créé (${config.lookupKey}) : ${created.id}`)
+  return created
+}
+
 async function main(): Promise<void> {
   const secretKey = process.env.STRIPE_SECRET_KEY
   if (!secretKey) {
@@ -158,6 +220,13 @@ async function main(): Promise<void> {
     const price = await ensurePrice(stripe, plan, product.id)
     const envName = BILLING_PLANS[plan].stripePriceEnv
     if (envName) results[envName] = price.id
+  }
+
+  // L112 : offre unique (Product distinct, deux Prices). Les anciens Prices ci-dessus ne sont jamais modifiés.
+  const allInProduct = await ensureAllInProduct(stripe)
+  for (const interval of ALL_IN_INTERVALS) {
+    const price = await ensureAllInPrice(stripe, interval, allInProduct.id)
+    results[ALL_IN_PRICE_CONFIG[interval].stripePriceEnv] = price.id
   }
 
   log("---------------------------------------------------------------")
