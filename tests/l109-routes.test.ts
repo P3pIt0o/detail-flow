@@ -15,7 +15,7 @@ const store = {
 vi.mock("@/lib/newsletter/store", () => ({ unsubscribeAddress, newsletterStore: store }))
 
 import { createUnsubscribeToken } from "@/lib/newsletter/token"
-import { handleResendEvent, verifyResendSignature } from "@/lib/newsletter/webhook"
+import { COMPLAINT_RATE_LIMIT, handleResendEvent, verifyResendSignature } from "@/lib/newsletter/webhook"
 
 const UNSUB = "https://www.detailflow.fr/api/newsletter/unsubscribe"
 const route = () => import("@/app/api/newsletter/unsubscribe/route")
@@ -25,7 +25,7 @@ beforeEach(() => {
   vi.clearAllMocks()
   unsubscribeAddress.mockResolvedValue(undefined)
   store.recordWebhookEvent.mockResolvedValue(true)
-  store.complaintStats.mockResolvedValue({ sent: 1000, complaints: 1 })
+  store.complaintStats.mockResolvedValue({ sent: 2000, complaints: 1 })
 })
 
 describe("L109 — désinscription", () => {
@@ -153,12 +153,19 @@ describe("L109 — webhook Resend", () => {
     expect(store.blockEmail).not.toHaveBeenCalled()
   })
 
-  it("seuil de plaintes ≥ 0,3 % sur 30 jours → suspension automatique", async () => {
-    store.complaintStats.mockResolvedValueOnce({ sent: 1000, complaints: 3 })
+  it("seuil de plaintes ≥ 0,1 % sur 30 jours → suspension automatique (limite exacte)", async () => {
+    expect(COMPLAINT_RATE_LIMIT).toBe(0.001)
+    store.complaintStats.mockResolvedValueOnce({ sent: 1000, complaints: 1 })
     expect(await handleResendEvent("e3", JSON.parse(complained), store)).toBe("suspended")
     expect(store.pause).toHaveBeenCalledTimes(1)
-    store.complaintStats.mockResolvedValueOnce({ sent: 1000, complaints: 2 })
+    store.complaintStats.mockResolvedValueOnce({ sent: 1001, complaints: 1 })
     expect(await handleResendEvent("e4", JSON.parse(complained), store)).toBe("blocked")
+    expect(store.pause).toHaveBeenCalledTimes(1)
+  })
+
+  it("moins de 1 000 envois sur 30 jours : une seule plainte suspend tout", async () => {
+    store.complaintStats.mockResolvedValueOnce({ sent: 20, complaints: 1 })
+    expect(await handleResendEvent("e7", JSON.parse(complained), store)).toBe("suspended")
     expect(store.pause).toHaveBeenCalledTimes(1)
   })
 

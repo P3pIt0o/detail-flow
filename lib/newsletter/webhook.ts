@@ -8,8 +8,11 @@ import { createHmac, timingSafeEqual } from "node:crypto"
 import { normalizeEmail } from "./token"
 
 export const SIGNATURE_TOLERANCE_SECONDS = 5 * 60
-/** Seuil Gmail à ne jamais atteindre : 0,3 % de plaintes. */
-export const COMPLAINT_RATE_LIMIT = 0.003
+/**
+ * Arrêt automatique à 0,1 % de plaintes sur 30 jours (seuil Gmail sous lequel rester).
+ * Pas de minimum d'envois : sous 1 000 envois, une seule plainte suspend tout (réactivation à la main).
+ */
+export const COMPLAINT_RATE_LIMIT = 0.001
 
 export function verifyResendSignature(input: {
   secret: string
