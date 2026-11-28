@@ -20,20 +20,20 @@ describe("L118 — carte digitale dans les Paramètres de L97", () => {
     expect(hrefs("carte digitale").some((h) => h.startsWith(HREF))).toBe(true)
   })
 
-  it.each(["carte digitale", "qr code", "vcard"])("Spirit ACS : « %s » ne propose pas la carte (règle L102)", (q) => {
-    expect(hrefs(q, "spirit-acs").some((h) => h.startsWith(HREF))).toBe(false)
+  // L124 : la carte est aussi pour les sites sur mesure (remplace le masquage L118).
+  it.each(["carte digitale", "qr code", "vcard"])("Spirit ACS : « %s » propose la carte", (q) => {
+    expect(hrefs(q, "spirit-acs").some((h) => h.startsWith(HREF))).toBe(true)
   })
 
-  it("Cleanyzer : ni onglet ni adresse directe (règle L102)", () => {
+  it("Cleanyzer : onglet et adresse directe", () => {
     const tabs = getVisibleSettingsCategories("cleanyzer").flatMap((c) => c.subTabs.map((t) => t.value))
-    expect(tabs).not.toContain("digital-card")
-    expect(findCategoryByTab("digital-card", "cleanyzer")).toBeNull()
-    // La page redirige l'adresse directe d'un onglet masqué par le profil.
-    expect(isSettingsTabHidden("cleanyzer", "digital-card")).toBe(true)
+    expect(tabs).toContain("digital-card")
+    expect(findCategoryByTab("digital-card", "cleanyzer")).not.toBeNull()
+    expect(isSettingsTabHidden("cleanyzer", "digital-card")).toBe(false)
   })
 
-  it.each(["carte digitale", "qr code", "vcard"])("Cleanyzer : « %s » ne propose pas la carte", (q) => {
-    expect(hrefs(q, "cleanyzer").some((h) => h.startsWith(HREF))).toBe(false)
+  it.each(["carte digitale", "qr code", "vcard"])("Cleanyzer : « %s » propose la carte", (q) => {
+    expect(hrefs(q, "cleanyzer").some((h) => h.startsWith(HREF))).toBe(true)
   })
 
   it.each([null, "rozan", "justclean"])("autre tenant (%s) : la carte reste accessible", (key) => {
