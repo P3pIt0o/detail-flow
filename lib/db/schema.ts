@@ -2465,3 +2465,51 @@ export const calendarExternalBlocks = pgTable(
     byCompany: index("calendar_external_blocks_companyId_idx").on(t.companyId),
   }),
 )
+
+/* ------------------------------------------------------------------ */
+/*  L123 — notifications sur le téléphone (Web Push)                  */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Appareil abonné aux notifications : lié à l'utilisateur ET à l'entreprise.
+ * `disabledTypes` : types refusés sur cet appareil (vide = tous activés).
+ * Migration : scripts/l123-notifications-migration.sql.
+ */
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    userId: text("userId")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    disabledTypes: jsonb("disabledTypes").$type<string[]>().notNull().default([]),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompanyEndpoint: uniqueIndex("push_subscriptions_companyId_endpoint_idx").on(t.companyId, t.endpoint),
+    byUser: index("push_subscriptions_userId_idx").on(t.userId),
+  }),
+)
+
+/** Événement déjà notifié (envoi au plus une fois par entreprise et par événement). */
+export const pushDeliveries = pgTable(
+  "push_deliveries",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    eventKey: text("eventKey").notNull(),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompanyEvent: uniqueIndex("push_deliveries_companyId_eventKey_idx").on(t.companyId, t.eventKey),
+  }),
+)

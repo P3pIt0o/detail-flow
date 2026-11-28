@@ -1,60 +1,64 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { Download, X, Share } from "lucide-react"
+import { CheckCircle2, Download, PlusSquare, Share, X } from "lucide-react"
+import {
+  INSTALL_DISMISS_KEY,
+  detectIos,
+  isStandaloneDisplay,
+  readFlag,
+  shouldShowInstallHint,
+  writeFlag,
+  type InstallHintVariant,
+  type InstallPlatform,
+} from "@/lib/push/client"
 
 /**
- * Aide légère à l'installation de la PWA, affichée UNIQUEMENT dans l'admin.
- * - Android/Chrome : capture `beforeinstallprompt` et déclenche le prompt natif.
- * - iOS/Safari : courte instruction "Partager → Ajouter à l'écran d'accueil".
- * Masquée si l'app est déjà installée (mode standalone) ou déjà rejetée.
- * Aucun état sensible, aucune donnée privée.
+ * Installation de l'appli (un seul composant, L123) :
+ * - `invite` (« Aujourd'hui ») : refermable, plus jamais montrée après refus ou installation ;
+ * - `button` (« Plus ») : bouton permanent tant que l'appli n'est pas installée.
+ * Android/Chrome : invite native. iPhone : 3 étapes. Sinon : menu du navigateur.
  */
 type BeforeInstallPromptEvent = Event & {
   prompt: () => Promise<void>
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>
 }
 
-const DISMISS_KEY = "df_pwa_hint_dismissed"
-
-export function PwaInstallHint() {
+export function PwaInstallHint({ variant }: { variant: InstallHintVariant | null }) {
   const [deferred, setDeferred] = useState<BeforeInstallPromptEvent | null>(null)
-  const [isIOS, setIsIOS] = useState(false)
-  const [visible, setVisible] = useState(false)
+  const [platform, setPlatform] = useState<InstallPlatform>("menu")
+  const [ready, setReady] = useState(false)
+  const [standalone, setStandalone] = useState(true)
+  const [dismissed, setDismissed] = useState(true)
 
   useEffect(() => {
-    if (typeof window === "undefined") return
-    // Déjà installée (lancée depuis l'écran d'accueil) : ne rien afficher.
-    const standalone =
-      window.matchMedia("(display-mode: standalone)").matches ||
-      (window.navigator as unknown as { standalone?: boolean }).standalone === true
-    if (standalone) return
-    if (localStorage.getItem(DISMISS_KEY) === "1") return
-
-    const ua = window.navigator.userAgent
-    const iOS = /iphone|ipad|ipod/i.test(ua) && !/crios|fxios/i.test(ua)
-    if (iOS) {
-      setIsIOS(true)
-      setVisible(true)
-      return
+    setStandalone(isStandaloneDisplay())
+    setDismissed(readFlag(INSTALL_DISMISS_KEY))
+    if (detectIos(window.navigator.userAgent)) {
+      setPlatform("ios")
+      setReady(true)
     }
-
     const onPrompt = (e: Event) => {
       e.preventDefault()
       setDeferred(e as BeforeInstallPromptEvent)
-      setVisible(true)
+      setPlatform("native")
+      setReady(true)
+    }
+    const onInstalled = () => {
+      writeFlag(INSTALL_DISMISS_KEY)
+      setStandalone(true)
     }
     window.addEventListener("beforeinstallprompt", onPrompt)
-    return () => window.removeEventListener("beforeinstallprompt", onPrompt)
+    window.addEventListener("appinstalled", onInstalled)
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onPrompt)
+      window.removeEventListener("appinstalled", onInstalled)
+    }
   }, [])
 
   function dismiss() {
-    setVisible(false)
-    try {
-      localStorage.setItem(DISMISS_KEY, "1")
-    } catch {
-      /* ignore */
-    }
+    writeFlag(INSTALL_DISMISS_KEY)
+    setDismissed(true)
   }
 
   async function install() {
@@ -65,40 +69,57 @@ export function PwaInstallHint() {
     dismiss()
   }
 
-  if (!visible) return null
+  if (!shouldShowInstallHint({ variant, standalone, dismissed })) return null
+  // L'invitation n'apparaît que si l'installation est possible (invite native ou iPhone).
+  if (variant === "invite" && !ready) return null
 
   return (
-    <div className="mb-4 flex items-start gap-3 rounded-lg border border-border bg-card p-3 text-sm text-card-foreground">
-      <div className="mt-0.5 shrink-0 rounded-md bg-primary/10 p-1.5 text-primary">
-        <Download className="h-4 w-4" aria-hidden="true" />
-      </div>
+    <div className="mb-4 flex items-start gap-3 rounded-xl border border-border bg-card p-3 text-sm text-card-foreground">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/icons/icon-192.png" alt="" className="size-10 shrink-0 rounded-lg" />
       <div className="min-w-0 flex-1">
-        <p className="font-medium">Installer DetailFlow sur mon téléphone</p>
-        {isIOS ? (
-          <p className="mt-0.5 text-muted-foreground">
-            Appuyez sur{" "}
-            <Share className="inline h-3.5 w-3.5 align-text-bottom" aria-label="Partager" /> Partager,
-            puis « Ajouter à l&apos;écran d&apos;accueil ».
-          </p>
-        ) : (
+        <p className="font-semibold">Installer l&apos;appli</p>
+        {variant === "invite" ? (
+          <p className="mt-0.5 text-muted-foreground">Vos rendez-vous à portée de main, avec les notifications.</p>
+        ) : null}
+        {platform === "ios" ? (
+          <ol className="mt-2 flex flex-col gap-1.5">
+            <li className="flex items-center gap-2">
+              <Share className="size-4 shrink-0 text-primary" aria-hidden="true" />
+              1. Touchez « Partager » en bas de Safari
+            </li>
+            <li className="flex items-center gap-2">
+              <PlusSquare className="size-4 shrink-0 text-primary" aria-hidden="true" />
+              2. Choisissez « Sur l&apos;écran d&apos;accueil »
+            </li>
+            <li className="flex items-center gap-2">
+              <CheckCircle2 className="size-4 shrink-0 text-primary" aria-hidden="true" />
+              3. Touchez « Ajouter »
+            </li>
+          </ol>
+        ) : platform === "native" ? (
           <button
             type="button"
             onClick={install}
-            className="mt-1 inline-flex items-center gap-1.5 rounded-md bg-primary px-2.5 py-1 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            className="mt-2 inline-flex min-h-9 items-center gap-1.5 rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
           >
-            <Download className="h-3.5 w-3.5" aria-hidden="true" />
-            Installer l&apos;application
+            <Download className="size-4" aria-hidden="true" />
+            Installer l&apos;appli
           </button>
+        ) : (
+          <p className="mt-0.5 text-muted-foreground">Ouvrez le menu du navigateur, puis « Installer ».</p>
         )}
       </div>
-      <button
-        type="button"
-        onClick={dismiss}
-        aria-label="Masquer"
-        className="shrink-0 rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
-      >
-        <X className="h-4 w-4" aria-hidden="true" />
-      </button>
+      {variant === "invite" ? (
+        <button
+          type="button"
+          onClick={dismiss}
+          aria-label="Masquer"
+          className="shrink-0 rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+        >
+          <X className="size-4" aria-hidden="true" />
+        </button>
+      ) : null}
     </div>
   )
 }
