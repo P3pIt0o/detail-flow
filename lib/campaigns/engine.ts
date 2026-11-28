@@ -270,8 +270,17 @@ async function deliver(
   }
 }
 
+/** Marge minimale pour traiter un destinataire de plus (appel fournisseur + écriture). */
+const MIN_TIME_PER_RECIPIENT_MS = 5_000
+
+export type PassOptions = {
+  /** Temps restant avant la fin de la fonction ; absent = pas de budget (tests, appels manuels). */
+  timeLeftMs?: () => number
+}
+
 /** Passe cron (toutes les 30 min, dans /api/cron/notifications). */
-export async function runCampaignPass(now: Date, ports: PassPorts): Promise<CampaignPassResult> {
+export async function runCampaignPass(now: Date, ports: PassPorts, opts: PassOptions = {}): Promise<CampaignPassResult> {
+  const hasTime = () => !opts.timeLeftMs || opts.timeLeftMs() > MIN_TIME_PER_RECIPIENT_MS
   if (!ports.enabled()) return { ran: false, reason: "disabled", ...EMPTY_PASS }
   if (!(await ports.schemaReady())) return { ran: false, reason: "migration_pending", ...EMPTY_PASS }
 
@@ -283,6 +292,7 @@ export async function runCampaignPass(now: Date, ports: PassPorts): Promise<Camp
   const links = ports.linkContext()
 
   for (const c of due) {
+    if (!hasTime()) break
     try {
       const allowed =
         (await ports.canUse(c.companyId, "client_campaigns")) && (c.channel !== "sms" || (await ports.canUse(c.companyId, "sms")))
@@ -297,6 +307,13 @@ export async function runCampaignPass(now: Date, ports: PassPorts): Promise<Camp
 
       const batch = await ports.claim(c.companyId, c.id, now, (sent) => hourlyAllowance(sent))
       for (const r of batch) {
+        if (!hasTime()) {
+          // Budget épuisé : rien n'est parti pour ce destinataire, il repasse « en attente »
+          // (jamais « à vérifier » : son crédit n'est pas perdu).
+          acc.deferred += 1
+          await ports.finish(c.companyId, r.id, "retry", now)
+          continue
+        }
         let unsub: boolean
         try {
           unsub = await ports.isUnsubscribed(c.companyId, r.email, r.phone)

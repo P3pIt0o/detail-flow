@@ -310,7 +310,7 @@ describe("L90 — historique", () => {
   it("en cours (SMS) : progression et lignes à vérifier", () => {
     const s = campaignSummary({ ...base, channel: "sms", status: "sending", recipientsCount: 140, sent: 100, uncertain: 1 }, "Europe/Paris")
     expect(s.status).toBe("En cours")
-    expect(s.detail).toBe("100 sur 140 envoyés · suite dans l'heure (de 8 h à 20 h) · 1 à vérifier")
+    expect(s.detail).toBe("100 sur 140 envoyés · suite dans les prochaines heures (de 8 h à 20 h) · 1 à vérifier")
   })
 
   it("clients d'une prestation : nom de la prestation en titre", () => {

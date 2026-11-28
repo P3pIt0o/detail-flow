@@ -16,7 +16,7 @@ export const SEGMENT_LABELS: Record<CampaignSegment, string> = {
   inactive_6m: "Sans visite depuis 6 mois",
   inactive_12m: "Sans visite depuis 12 mois",
   service: "Clients d'une prestation",
-  all: "Tous mes clients",
+  all: "Tous mes clients ayant déjà réservé",
 }
 export const CHANNEL_LABELS: Record<CampaignChannel, string> = { email: "E-mail", sms: "SMS" }
 
@@ -418,7 +418,7 @@ export function campaignSummary(c: CampaignSummaryInput, timeZone: string): { ti
   const parts: string[] = []
   if (c.status === "sending") {
     parts.push(`${c.sent} sur ${c.recipientsCount} envoyés`)
-    parts.push(c.channel === "sms" ? "suite dans l'heure (de 8 h à 20 h)" : "suite dans l'heure")
+    parts.push(c.channel === "sms" ? "suite dans les prochaines heures (de 8 h à 20 h)" : "suite dans les prochaines heures")
   } else {
     parts.push(plural(c.sent, "envoyé", "envoyés"))
     parts.push(plural(c.failed, "échec", "échecs"))

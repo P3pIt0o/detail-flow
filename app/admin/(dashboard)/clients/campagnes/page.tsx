@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { requireCompanyMember } from "@/lib/admin"
-import { canUseFeature } from "@/lib/licensing/enforce"
+import { canUseCampaignFeature } from "@/lib/campaigns/store"
 import {
   CAMPAIGNS_DISABLED_MESSAGE,
   CAMPAIGNS_LOCKED_MESSAGE,
@@ -26,7 +26,7 @@ export default async function CampaignsPage({ searchParams }: { searchParams: Pr
   const q = tenant ? `?tenant=${encodeURIComponent(tenant)}` : ""
   const canManage = ctx.role === "OWNER" || ctx.role === "ADMIN"
 
-  const allowed = await canUseFeature(companyId, "client_campaigns")
+  const allowed = await canUseCampaignFeature(companyId, "client_campaigns")
   const ready = allowed ? await campaignsSchemaReady() : false
   const enabled = campaignsEnabled()
   const [items, company] = ready ? await Promise.all([listCampaigns(companyId), getCompanyInfo(companyId)]) : [[], null]

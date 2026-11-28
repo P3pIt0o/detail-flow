@@ -12,7 +12,8 @@ import "server-only"
 import { sql } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { clientCampaignRecipients, clientCampaigns } from "@/lib/db/schema"
-import { canUseFeature } from "@/lib/licensing/enforce"
+import { loadLicenseContext } from "@/lib/licensing/server"
+import { campaignFeatureAllowed } from "./access"
 import { sendEmail } from "@/lib/email/send"
 import { sendSms } from "@/lib/sms/send"
 import { resolvePublicBaseUrl } from "@/lib/notifications/runtime"
@@ -36,6 +37,7 @@ import {
   type ClaimedRecipient,
   type CompanyInfo,
   type CreatePorts,
+  type CampaignFeature,
   type DueCampaign,
   type FinishOutcome,
   type LinkContext,
@@ -215,10 +217,18 @@ async function persistCampaign(args: PersistArgs): Promise<{ ok: true; campaignI
   })
 }
 
+/**
+ * Droit campagnes (création, passe, écrans) : comme `canUseFeature`, mais un compte
+ * LEGACY (sans offre) est refusé. Voir `./access`.
+ */
+export async function canUseCampaignFeature(companyId: number, key: CampaignFeature): Promise<boolean> {
+  return campaignFeatureAllowed(await loadLicenseContext(companyId), key, new Date())
+}
+
 export function createPorts(): CreatePorts {
   return {
     enabled: () => campaignsEnabled(),
-    canUse: (companyId, key) => canUseFeature(companyId, key),
+    canUse: canUseCampaignFeature,
     schemaReady: campaignsSchemaReady,
     company: getCompanyInfo,
     serviceName: serviceNameFor,
@@ -378,7 +388,7 @@ export function passPorts(): PassPorts {
           WHERE status = 'sending' ORDER BY id LIMIT 50`),
       ).map((c): DueCampaign => ({ ...c, id: Number(c.id), companyId: Number(c.companyId) }))
     },
-    canUse: (companyId, key) => canUseFeature(companyId, key),
+    canUse: canUseCampaignFeature,
     company: getCompanyInfo,
     async cancelCampaign(companyId, campaignId, now) {
       await cancelCampaignRow(companyId, campaignId, ["scheduled", "sending"], now)
@@ -411,8 +421,16 @@ export function passPorts(): PassPorts {
 }
 
 /** Point d'entrée cron (ajouté à /api/cron/notifications). */
+/**
+ * Budget de temps de la passe (le cron a `maxDuration = 300` s et lance d'abord les
+ * notifications) : au-delà, plus rien n'est réclamé et les destinataires réclamés
+ * non traités repassent « en attente » pour la passe suivante.
+ */
+export const CAMPAIGN_PASS_BUDGET_MS = 180_000
+
 export function processDueCampaigns(now: Date = new Date()): Promise<CampaignPassResult> {
-  return runCampaignPass(now, passPorts())
+  const deadline = Date.now() + CAMPAIGN_PASS_BUDGET_MS
+  return runCampaignPass(now, passPorts(), { timeLeftMs: () => deadline - Date.now() })
 }
 
 /* ------------------------------- Historique ------------------------------- */

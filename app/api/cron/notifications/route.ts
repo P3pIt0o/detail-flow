@@ -5,6 +5,9 @@ import { processDueCampaigns } from "@/lib/campaigns/store"
 
 // Toujours dynamique : ne jamais mettre en cache l'exécution du cron.
 export const dynamic = "force-dynamic"
+// L90 — la passe des campagnes a un budget de 180 s (CAMPAIGN_PASS_BUDGET_MS) après
+// les notifications : la fonction doit vivre au-delà pour ne jamais couper un envoi.
+export const maxDuration = 300
 
 /**
  * Passe des notifications LOT D, toutes les 30 minutes (vercel.json) :
