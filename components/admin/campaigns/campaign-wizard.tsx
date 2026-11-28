@@ -12,6 +12,7 @@ import {
   SEGMENT_LABELS,
   SMS_END_HOUR,
   SMS_START_HOUR,
+  estimatedSendLabel,
   personalize,
   smsSegmentCount,
   type CampaignChannel,
@@ -74,12 +75,13 @@ export function CampaignWizard({ services, smsAllowed, historyHref, smsSettingsH
   const [body, setBody] = useState(DEFAULT_TEMPLATES.email.body)
   const [sendMode, setSendMode] = useState<"now" | "later">("now")
   const [scheduledLocal, setScheduledLocal] = useState("")
+  const [smsConsent, setSmsConsent] = useState(false)
   const [preview, setPreview] = useState<PreviewResult | null>(null)
   const [error, setError] = useState<{ message: string; missingCredits?: number } | null>(null)
   const [done, setDone] = useState<{ recipients: number; scheduled: boolean } | null>(null)
   const [pending, startTransition] = useTransition()
 
-  const draft = { segment, serviceId, channel, subject, body, sendMode, scheduledLocal }
+  const draft = { segment, serviceId, channel, subject, body, sendMode, scheduledLocal, smsConsent: channel === "sms" && smsConsent }
 
   // Nombre de destinataires recalculé côté serveur quand le public ou le canal change.
   useEffect(() => {
@@ -256,6 +258,7 @@ export function CampaignWizard({ services, smsAllowed, historyHref, smsSettingsH
           <div className="mt-3 rounded-xl border border-border bg-card p-3">
             <Row label="Destinataires" value={count ?? "…"} />
             <Row label="Canal" value={channel === "sms" ? "SMS" : "E-mail"} />
+            {count ? <Row label="Durée estimée" value={estimatedSendLabel(count, channel)} /> : null}
             {channel === "sms" && preview?.ok && (
               <>
                 <Row label="Crédits nécessaires" value={preview.creditsNeeded} />
@@ -272,6 +275,17 @@ export function CampaignWizard({ services, smsAllowed, historyHref, smsSettingsH
             {CAMPAIGN_HOURLY_LIMIT} messages par heure maximum.
             {channel === "sms" ? ` SMS envoyés de ${SMS_START_HOUR} h à ${SMS_END_HOUR} h, jamais le dimanche.` : ""}
           </p>
+          {channel === "sms" && (
+            <label className="mt-3 flex items-start gap-2 rounded-xl border border-border bg-card p-3 text-sm">
+              <input
+                type="checkbox"
+                className="mt-0.5 h-4 w-4"
+                checked={smsConsent}
+                onChange={(e) => setSmsConsent(e.target.checked)}
+              />
+              <span>Je confirme que ces clients ont accepté de recevoir mes SMS.</span>
+            </label>
+          )}
           {error && (
             <div className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert">
               {error.message}
@@ -297,7 +311,7 @@ export function CampaignWizard({ services, smsAllowed, historyHref, smsSettingsH
               <Button variant="outline" onClick={() => setStep(2)} disabled={pending}>
                 Retour
               </Button>
-              <Button onClick={submit} disabled={pending || !count || (sendMode === "later" && !scheduledLocal)}>
+              <Button onClick={submit} disabled={pending || !count || (sendMode === "later" && !scheduledLocal) || (channel === "sms" && !smsConsent)}>
                 {pending ? "Envoi…" : sendMode === "later" ? "Programmer" : "Envoyer la campagne"}
               </Button>
             </div>

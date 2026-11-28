@@ -131,7 +131,8 @@ export type PreviewResult =
 
 /** Résumé avant validation (aucune écriture). */
 export async function previewCampaign(companyId: number, input: DraftInput, ports: CreatePorts, now: Date): Promise<PreviewResult> {
-  const p = await prepare(companyId, input, ports, now)
+  // Le résumé n'écrit rien : la confirmation du consentement SMS n'est exigée qu'à la validation.
+  const p = await prepare(companyId, { ...input, smsConsent: true }, ports, now)
   if (!p.ok) return p
   const balance = p.draft.channel === "sms" ? await ports.balance(companyId) : null
   return {

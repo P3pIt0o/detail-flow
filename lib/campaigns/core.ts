@@ -302,6 +302,16 @@ export function hourlyAllowance(sentInLastHour: number, limit: number = CAMPAIGN
   return Math.max(0, limit - Math.max(0, sentInLastHour))
 }
 
+/** Durée estimée de l'envoi d'après la limite horaire (affichée dans l'assistant). */
+export function estimatedSendLabel(recipients: number, channel: CampaignChannel, limit: number = CAMPAIGN_HOURLY_LIMIT): string {
+  if (!(recipients > 0)) return ""
+  const hours = Math.ceil(recipients / Math.max(1, limit))
+  if (hours <= 1) return "moins d'une heure"
+  return channel === "sms"
+    ? `environ ${hours} heures d'envoi, entre ${SMS_START_HOUR} h et ${SMS_END_HOUR} h`
+    : `environ ${hours} heures`
+}
+
 export function insufficientCreditsMessage(needed: number, balance: number): string {
   const missing = needed - balance
   const word = missing > 1 ? "crédits" : "crédit"
@@ -332,7 +342,11 @@ export type DraftInput = {
   body?: unknown
   sendMode?: unknown
   scheduledLocal?: unknown
+  smsConsent?: unknown
 }
+
+/** RGPD : le pro confirme que ses clients ont accepté de recevoir ses SMS. */
+export const SMS_CONSENT_ERROR = "Confirmez que vos clients ont accepté de recevoir vos SMS."
 
 export function validateDraft(
   input: DraftInput,
@@ -362,6 +376,7 @@ export function validateDraft(
   } else if (body.length > SMS_BODY_MAX) {
     return { ok: false, error: `Le SMS ne doit pas dépasser ${SMS_BODY_MAX} caractères.` }
   }
+  if (channel === "sms" && input.smsConsent !== true) return { ok: false, error: SMS_CONSENT_ERROR }
 
   let scheduledAt = now
   if (input.sendMode === "later") {

@@ -68,7 +68,7 @@ function makeCreatePorts(over: Partial<CreatePorts> = {}) {
   return { ports, balances, features, persisted }
 }
 
-const smsInput = { segment: "all", channel: "sms", body: "Bonjour {prénom}, on se revoit ?", sendMode: "now" }
+const smsInput = { segment: "all", channel: "sms", body: "Bonjour {prénom}, on se revoit ?", sendMode: "now", smsConsent: true }
 const emailInput = { segment: "inactive_6m", channel: "email", subject: "Bonjour", body: "Bonjour {prénom}", sendMode: "now" }
 
 describe("L90 — création : droits et interrupteur", () => {

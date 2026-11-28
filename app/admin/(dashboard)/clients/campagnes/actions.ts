@@ -26,6 +26,7 @@ function pickDraft(input: unknown): DraftInput {
     body: o.body,
     sendMode: o.sendMode,
     scheduledLocal: o.scheduledLocal,
+    smsConsent: o.smsConsent,
   }
 }
 

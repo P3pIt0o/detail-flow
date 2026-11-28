@@ -215,7 +215,7 @@ describe("L90 — validation du brouillon", () => {
     expect(validateDraft({ ...base, channel: "fax" }, now, toInstant).ok).toBe(false)
     expect(validateDraft({ ...base, body: "  " }, now, toInstant).ok).toBe(false)
     expect(validateDraft({ ...base, subject: "" }, now, toInstant).ok).toBe(false)
-    expect(validateDraft({ ...base, channel: "sms", subject: "" }, now, toInstant).ok).toBe(true)
+    expect(validateDraft({ ...base, channel: "sms", subject: "", smsConsent: true }, now, toInstant).ok).toBe(true)
   })
 
   it("segment prestation : identifiant entier obligatoire", () => {
