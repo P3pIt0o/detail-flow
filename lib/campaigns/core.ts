@@ -1,5 +1,3 @@
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto"
-
 /**
  * L90 — Campagnes et relances clients : règles PURES (aucun accès base, aucun
  * secret lu ici). Tout ce qui décide « à qui », « combien », « quand » et
@@ -381,45 +379,60 @@ export function validateDraft(
   return { ok: true, draft: { segment, serviceId, channel, subject, body, scheduledAt } }
 }
 
-/* ------------------------------- Liens signés ------------------------------ */
+/* -------------------------------- Historique ------------------------------- */
 
-export type TokenPurpose = "u" | "c"
-
-/** Référence aléatoire du destinataire (aucune donnée personnelle dans les liens). */
-export function newRecipientRef(): string {
-  return randomBytes(12).toString("base64url")
+export type CampaignSummaryInput = {
+  segment: CampaignSegment
+  serviceName: string | null
+  channel: CampaignChannel
+  status: string
+  scheduledAt: Date
+  recipientsCount: number
+  sent: number
+  failed: number
+  uncertain: number
+  unsubscribed: number
+  pending: number
+  bookingsFromLink: number
 }
 
-export function isValidRef(ref: unknown): ref is string {
-  return typeof ref === "string" && /^[A-Za-z0-9_-]{16}$/.test(ref)
+function plural(n: number, one: string, many: string): string {
+  return `${n} ${n > 1 ? many : one}`
 }
 
-function tokenPayload(purpose: TokenPurpose, companyId: number, ref: string): string {
-  return `campaign:${purpose}:${companyId}:${ref}`
-}
-
-/** Jeton HMAC lié à l'usage (désinscription / clic), au tenant et au destinataire. */
-export function makeCampaignToken(purpose: TokenPurpose, companyId: number, ref: string, secret: string): string {
-  return createHmac("sha256", secret).update(tokenPayload(purpose, companyId, ref)).digest("base64url").slice(0, 32)
-}
-
-export function verifyCampaignToken(
-  purpose: TokenPurpose,
-  companyId: number,
-  ref: string,
-  token: unknown,
-  secret: string,
-): boolean {
-  if (typeof token !== "string" || !token || !secret) return false
-  const a = Buffer.from(makeCampaignToken(purpose, companyId, ref, secret))
-  const b = Buffer.from(token)
-  return a.length === b.length && timingSafeEqual(a, b)
-}
-
-export function campaignLinkUrl(base: string, purpose: TokenPurpose, companyId: number, ref: string, secret: string): string {
-  const path = purpose === "u" ? "desinscription" : "lien"
-  const params = new URLSearchParams({ r: ref, t: makeCampaignToken(purpose, companyId, ref, secret) })
-  return `${base}/api/campaigns/${path}?${params.toString()}`
+/** Libellés de l'historique (titre, statut, détail), au fuseau de l'entreprise. */
+export function campaignSummary(c: CampaignSummaryInput, timeZone: string): { title: string; status: string; detail: string; cancellable: boolean } {
+  const who = c.segment === "service" && c.serviceName ? c.serviceName : SEGMENT_LABELS[c.segment] ?? c.segment
+  const title = `${who} · ${CHANNEL_LABELS[c.channel] ?? c.channel}`
+  if (c.status === "scheduled") {
+    const when = new Intl.DateTimeFormat("fr-FR", {
+      timeZone: safeZone(timeZone),
+      day: "2-digit",
+      month: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    }).format(c.scheduledAt)
+    const [d, h] = when.split(" ")
+    return { title, status: `Programmée le ${d} à ${h ?? ""}`.trim(), detail: plural(c.recipientsCount, "destinataire", "destinataires"), cancellable: true }
+  }
+  const parts: string[] = []
+  if (c.status === "sending") {
+    parts.push(`${c.sent} sur ${c.recipientsCount} envoyés`)
+    parts.push(c.channel === "sms" ? "suite dans l'heure (de 8 h à 20 h)" : "suite dans l'heure")
+  } else {
+    parts.push(plural(c.sent, "envoyé", "envoyés"))
+    parts.push(plural(c.failed, "échec", "échecs"))
+  }
+  if (c.uncertain > 0) parts.push(`${c.uncertain} à vérifier`)
+  if (c.unsubscribed > 0) parts.push(plural(c.unsubscribed, "désinscrit", "désinscrits"))
+  if (c.status !== "sending") {
+    if (c.channel === "email") {
+      parts.push("ouvertures non disponibles")
+      parts.push(plural(c.bookingsFromLink, "réservation depuis le lien", "réservations depuis le lien"))
+    }
+  }
+  const status = c.status === "sending" ? "En cours" : c.status === "cancelled" ? "Annulée" : "Envoyée"
+  return { title, status, detail: parts.join(" · "), cancellable: false }
 }
 
 /* --------------------------------- Schéma --------------------------------- */

@@ -1,8 +1,9 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { UserPlus } from "lucide-react"
-import { requireAdmin } from "@/lib/admin"
+import { requireCompanyMember } from "@/lib/admin"
 import { getMergedClients } from "@/lib/admin/queries"
+import { canUseFeature } from "@/lib/licensing/enforce"
 import { ClientsTable } from "@/components/admin/clients-table"
 import { buttonVariants } from "@/components/ui/button"
 
@@ -14,10 +15,13 @@ export default async function ClientsPage({
 }: {
   searchParams: Promise<{ tenant?: string }>
 }) {
-  await requireAdmin()
+  const ctx = await requireCompanyMember()
   const clients = await getMergedClients()
   const { tenant } = await searchParams
   const newHref = tenant ? `/admin/clients/new?tenant=${tenant}` : "/admin/clients/new"
+  // L90 — bouton « Campagnes » seulement si l'offre le permet (contrôle aussi côté serveur).
+  const campaignsAllowed = await canUseFeature(ctx.tenant.id, "client_campaigns").catch(() => false)
+  const campaignsHref = tenant ? `/admin/clients/campagnes?tenant=${encodeURIComponent(tenant)}` : "/admin/clients/campagnes"
 
   return (
     <div className="space-y-6">
@@ -28,10 +32,17 @@ export default async function ClientsPage({
             Vos fiches clients et les clients issus des réservations, dédoublonnés.
           </p>
         </div>
-        <Link href={newHref} className={buttonVariants()}>
-          <UserPlus className="size-4" aria-hidden="true" />
-          Ajouter un client
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link href={newHref} className={buttonVariants()}>
+            <UserPlus className="size-4" aria-hidden="true" />
+            Ajouter un client
+          </Link>
+          {campaignsAllowed && (
+            <Link href={campaignsHref} className={buttonVariants({ variant: "outline" })}>
+              Campagnes
+            </Link>
+          )}
+        </div>
       </div>
       <ClientsTable clients={clients} />
     </div>

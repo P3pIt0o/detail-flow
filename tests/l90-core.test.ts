@@ -12,16 +12,16 @@ import {
   classifySmsFailure,
   personalize,
   buildCampaignEmailHtml,
-  makeCampaignToken,
-  verifyCampaignToken,
-  newRecipientRef,
-  isValidRef,
   evaluateCampaignsSchema,
   CAMPAIGNS_REQUIRED_COLUMNS,
   CAMPAIGNS_REQUIRED_UNIQUE_INDEXES,
   localDate,
+  campaignSummary,
   type HistoryRow,
 } from "@/lib/campaigns/core"
+import { makeCampaignToken, verifyCampaignToken, newRecipientRef, isValidRef } from "@/lib/campaigns/tokens"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 
 const NO_UNSUB = { emails: new Set<string>(), phones: new Set<string>() }
 const row = (o: Partial<HistoryRow>): HistoryRow => ({
@@ -274,6 +274,54 @@ describe("L90 — lien signé", () => {
     expect(verifyCampaignToken("u", 7, ref, t.slice(0, -1) + (t.endsWith("A") ? "B" : "A"), secret)).toBe(false)
     expect(verifyCampaignToken("u", 7, ref, "", secret)).toBe(false)
     expect(verifyCampaignToken("u", 7, ref, t, "autre-secret-".repeat(3))).toBe(false)
+  })
+})
+
+describe("L90 — historique", () => {
+  const base = {
+    segment: "inactive_6m" as const,
+    serviceName: null,
+    channel: "email" as const,
+    scheduledAt: new Date("2026-12-02T09:00:00Z"),
+    recipientsCount: 24,
+    sent: 24,
+    failed: 0,
+    uncertain: 0,
+    unsubscribed: 0,
+    pending: 0,
+    bookingsFromLink: 3,
+  }
+
+  it("envoyée : envoyés, échecs, ouvertures non disponibles, réservations depuis le lien", () => {
+    expect(campaignSummary({ ...base, status: "done" }, "Europe/Paris")).toEqual({
+      title: "Sans visite depuis 6 mois · E-mail",
+      status: "Envoyée",
+      detail: "24 envoyés · 0 échec · ouvertures non disponibles · 3 réservations depuis le lien",
+      cancellable: false,
+    })
+  })
+
+  it("programmée : date au fuseau de l'entreprise, annulable", () => {
+    const s = campaignSummary({ ...base, status: "scheduled" }, "Europe/Paris")
+    expect(s.status).toBe("Programmée le 02/12 à 10:00")
+    expect(s.cancellable).toBe(true)
+  })
+
+  it("en cours (SMS) : progression et lignes à vérifier", () => {
+    const s = campaignSummary({ ...base, channel: "sms", status: "sending", recipientsCount: 140, sent: 100, uncertain: 1 }, "Europe/Paris")
+    expect(s.status).toBe("En cours")
+    expect(s.detail).toBe("100 sur 140 envoyés · suite dans l'heure (de 8 h à 20 h) · 1 à vérifier")
+  })
+
+  it("clients d'une prestation : nom de la prestation en titre", () => {
+    expect(campaignSummary({ ...base, segment: "service", serviceName: "Lavage complet", status: "done" }, "Europe/Paris").title).toBe(
+      "Lavage complet · E-mail",
+    )
+  })
+
+  it("le cœur reste utilisable par l'interface (aucune dépendance node:crypto)", () => {
+    const src = readFileSync(join(process.cwd(), "lib/campaigns/core.ts"), "utf8")
+    expect(src).not.toMatch(/from "node:/)
   })
 })
 

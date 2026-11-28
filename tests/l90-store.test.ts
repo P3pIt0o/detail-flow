@@ -41,7 +41,7 @@ import {
   passPorts,
   createPorts,
 } from "@/lib/campaigns/store"
-import { makeCampaignToken } from "@/lib/campaigns/core"
+import { makeCampaignToken } from "@/lib/campaigns/tokens"
 
 const dialect = new PgDialect()
 const q = (i: number) => dialect.sqlToQuery(m.execute.mock.calls[i][0] as SQL)

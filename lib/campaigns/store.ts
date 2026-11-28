@@ -24,14 +24,12 @@ import {
   STALE_SENDING_MINUTES,
   campaignsEnabled,
   evaluateCampaignsSchema,
-  isValidRef,
-  newRecipientRef,
-  verifyCampaignToken,
   type CampaignChannel,
   type CampaignSegment,
   type HistoryRow,
   type UnsubscribedSets,
 } from "./core"
+import { isValidRef, newRecipientRef, verifyCampaignToken } from "./tokens"
 import {
   runCampaignPass,
   type CampaignPassResult,

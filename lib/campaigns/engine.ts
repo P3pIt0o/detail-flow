@@ -13,7 +13,6 @@ import {
   buildAudience,
   buildCampaignEmailHtml,
   buildSmsText,
-  campaignLinkUrl,
   classifySmsFailure,
   firstNameOf,
   hourlyAllowance,
@@ -29,6 +28,7 @@ import {
   type UnsubscribedSets,
   type ValidDraft,
 } from "./core"
+import { campaignLinkUrl } from "./tokens"
 
 export type CampaignFeature = "client_campaigns" | "sms"
 export type CompanyInfo = { name: string; timezone: string; slug: string }
