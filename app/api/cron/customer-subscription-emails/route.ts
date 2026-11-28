@@ -6,6 +6,9 @@ import { rejectUnauthorizedCron } from "@/lib/cron/auth"
 import { runScheduledNewsletter } from "@/lib/newsletter/campaign"
 
 export const dynamic = "force-dynamic"
+// L109 : l'outbox puis un passage de nouveautés (600 ms entre deux envois)
+// peuvent dépasser la durée par défaut de la fonction.
+export const maxDuration = 60
 
 /**
  * Worker dédié à l'outbox emails des abonnements clients (voir vercel.json).
