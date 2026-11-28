@@ -66,7 +66,11 @@ describe("un seul lien et un seul QR code", () => {
   const html = (search: string, defaultTab = "site") => {
     h.search = search
     return renderToStaticMarkup(
-      createElement(HideOnTab, { tab: "digital-card", defaultTab }, createElement("p", null, "Votre lien de réservation")),
+      createElement(HideOnTab, {
+        tab: "digital-card",
+        defaultTab,
+        children: createElement("p", null, "Votre lien de réservation"),
+      }),
     )
   }
 
