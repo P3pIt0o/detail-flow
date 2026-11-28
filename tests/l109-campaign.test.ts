@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import {
   dailyCap,
   isSendWindow,
+  MAX_CONSECUTIVE_RECIPIENT_REFUSALS,
   nextSendLabel,
   parisClock,
   runBudget,
@@ -347,6 +348,46 @@ describe("L109 — campagne", () => {
     expect(r).toMatchObject({ failed: 4, paused: true, completed: false })
     expect(state.deliveries.map((d) => d.email)).toEqual(["owner0@garage.fr"])
     expect(state.deliveries[0].status).toBe("failed")
+  })
+
+  it("tous refusés en 422 (cause globale déguisée en refus d'adresse) → arrêt après 5, campagne gardée ouverte, sans boucle", async () => {
+    const { state, store } = fakeStore({ accounts: accounts(8) })
+    const all422 = vi.fn(async (_m: NewsletterMessage) => ({ ok: false, error: "Invalid header", recipientError: true }))
+    const r = await runNewsletterTick({ now: new Date("2026-12-02T17:00:00Z"), store, sender: all422, config: READY, news: NEWS })
+    expect(r).toMatchObject({ status: "sent", sent: 0, failed: MAX_CONSECUTIVE_RECIPIENT_REFUSALS, completed: false, paused: true })
+    expect(all422).toHaveBeenCalledTimes(MAX_CONSECUTIVE_RECIPIENT_REFUSALS)
+    expect(state.paused).toBe(true)
+    expect(state.pausedReason).toMatch(/Arrêt automatique/)
+    expect(state.campaigns[0].status).toBe("sending")
+    // Les adresses refusées restent en échec (jamais retentées) : après réactivation, le passage avance.
+    state.paused = false
+    const again = await runNewsletterTick({ now: new Date("2026-12-02T17:00:00Z"), store, sender, config: READY, news: NEWS })
+    expect(again).toMatchObject({ status: "sent", sent: 3, completed: true, paused: false })
+    expect(state.campaigns[0].status).toBe("done")
+  })
+
+  it("le service d'e-mails lève une exception → ligne en échec, jamais laissée « en cours »", async () => {
+    const { state, store } = fakeStore({ accounts: accounts(2) })
+    const throwing = vi.fn(async (m: NewsletterMessage) => {
+      if (m.to === "owner0@garage.fr") throw new Error("boom")
+      return { ok: true, id: "x" }
+    })
+    const r = await runNewsletterTick({ now: new Date("2026-12-02T17:00:00Z"), store, sender: throwing, config: READY, news: NEWS })
+    expect(r).toMatchObject({ sent: 1, failed: 1, paused: false })
+    expect(state.deliveries.find((d) => d.email === "owner0@garage.fr")?.status).toBe("failed")
+  })
+
+  it("lien de désinscription impossible à signer → aucun envoi et campagne gardée ouverte", async () => {
+    const { state, store } = fakeStore({ accounts: accounts(2) })
+    const prev = process.env.BETTER_AUTH_SECRET
+    delete process.env.BETTER_AUTH_SECRET
+    try {
+      const r = await runNewsletterTick({ now: new Date("2026-12-02T17:00:00Z"), store, sender, config: READY, news: NEWS })
+      expect(r).toMatchObject({ sent: 0, completed: false })
+      expect(state.campaigns[0].status).toBe("sending")
+    } finally {
+      if (prev !== undefined) process.env.BETTER_AUTH_SECRET = prev
+    }
   })
 
   it("échec isolé → pas d'arrêt, les autres partent", async () => {

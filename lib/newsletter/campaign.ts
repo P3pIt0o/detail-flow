@@ -10,7 +10,7 @@ import { createHash } from "node:crypto"
 import { pickFreshNews, NEWS, type NewsItem } from "./news"
 import { buildAudience, type AccountInput, type BetaLeadInput, type BlockReason, type ImportedInput } from "./recipients"
 import { renderNewsletter, newsletterSubject, siteBaseUrl, type NewsletterItem } from "./template"
-import type { NewsletterConfig, NewsletterSender } from "./send"
+import type { NewsletterConfig, NewsletterSender, NewsletterSendResult } from "./send"
 import { createUnsubscribeToken, normalizeEmail } from "./token"
 
 /** Paliers de montée en charge : destinataires max par jour d'envoi (1er, 2e, 3e, puis suivants). */
@@ -60,6 +60,14 @@ export interface NewsletterStore {
 export const MAX_CONSECUTIVE_FAILURES = 3
 export const FAILURE_PAUSE_REASON =
   "Arrêt automatique : 3 envois d'affilée refusés par le service d'e-mails. Vérifiez le domaine d'envoi et la clé, puis réactivez."
+/**
+ * Refus « propres à l'adresse » (422) d'affilée au-delà desquels on soupçonne une cause globale (en-tête, contenu,
+ * expéditeur) : le passage s'arrête et suspend. Les adresses refusées restent en échec (jamais rendues), donc après
+ * réactivation le passage avance : pas de boucle suspension → réactivation → suspension sur les mêmes adresses.
+ */
+export const MAX_CONSECUTIVE_RECIPIENT_REFUSALS = 5
+export const RECIPIENT_PAUSE_REASON =
+  "Arrêt automatique : 5 adresses d'affilée refusées par le service d'e-mails. Vérifiez le contenu et l'adresse d'envoi, puis réactivez."
 
 export type ParisClock = { weekday: number; hour: number; dayKey: string }
 
@@ -194,11 +202,17 @@ export async function runNewsletterTick(deps: TickDeps): Promise<TickResult> {
   let sent = 0
   let failed = 0
   let consecutiveFailures = 0
+  let consecutiveRefusals = 0
   let paused = false
+  let interrupted = false
   const failedThisRun: number[] = []
   for (const r of batch) {
     const unsubscribeUrl = unsubscribeUrlFor(r.email)
-    if (!unsubscribeUrl) break
+    if (!unsubscribeUrl) {
+      // Lien de désinscription impossible à signer : rien ne part et la campagne reste ouverte (nouveautés gardées).
+      interrupted = true
+      break
+    }
     // Au plus un envoi : une coupure entre la réservation et l'envoi laisse la ligne « en cours » ; elle n'est
     // jamais renvoyée (risque d'e-mail perdu préféré au doublon) et compte « en échec » dans le journal.
     const deliveryId = await store.claimDelivery({ campaignId: campaign.id, email: r.email, dayKey: clock.dayKey })
@@ -210,7 +224,13 @@ export async function runNewsletterTick(deps: TickDeps): Promise<TickResult> {
       source: r.source,
       unsubscribeUrl,
     })
-    const result = await sender({ to: r.email, ...message, unsubscribeUrl, idempotencyKey: idempotencyKeyFor(campaign.id, r.email) })
+    let result: NewsletterSendResult
+    try {
+      result = await sender({ to: r.email, ...message, unsubscribeUrl, idempotencyKey: idempotencyKeyFor(campaign.id, r.email) })
+    } catch (e) {
+      // Exception de l'envoyeur : traitée comme un échec (la ligne ne reste jamais « en cours »).
+      result = { ok: false, error: e instanceof Error ? e.message : "erreur inconnue" }
+    }
     try {
       await store.finishDelivery(deliveryId, { ok: result.ok, messageId: result.id })
     } catch (e) {
@@ -220,11 +240,23 @@ export async function runNewsletterTick(deps: TickDeps): Promise<TickResult> {
     if (result.ok) {
       sent++
       consecutiveFailures = 0
+      consecutiveRefusals = 0
       continue
     }
     failed++
-    // Adresse refusée par Resend : reste en échec (jamais retentée) et ne déclenche pas l'arrêt automatique.
-    if (result.recipientError) continue
+    // Adresse refusée par Resend : reste en échec (jamais retentée) et ne compte pas pour l'arrêt « panne générale ».
+    // Mais 5 refus d'affilée trahissent une cause globale : arrêt et suspension, campagne gardée ouverte.
+    if (result.recipientError) {
+      consecutiveRefusals++
+      if (consecutiveRefusals >= MAX_CONSECUTIVE_RECIPIENT_REFUSALS) {
+        for (const id of failedThisRun) await store.releaseDelivery(id)
+        await store.pause(RECIPIENT_PAUSE_REASON)
+        paused = true
+        break
+      }
+      continue
+    }
+    consecutiveRefusals = 0
     consecutiveFailures++
     failedThisRun.push(deliveryId)
     if (consecutiveFailures >= MAX_CONSECUTIVE_FAILURES) {
@@ -237,7 +269,7 @@ export async function runNewsletterTick(deps: TickDeps): Promise<TickResult> {
     }
   }
 
-  const completed = !paused && pending.length <= batch.length
+  const completed = !paused && !interrupted && pending.length <= batch.length
   if (completed) await store.completeCampaign(campaign.id)
   return { status: "sent", campaignId: campaign.id, sent, failed, completed, paused }
 }
