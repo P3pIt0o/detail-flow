@@ -43,7 +43,7 @@ describe("notifyPushEvent", () => {
     expect(deps.listRecipients).toHaveBeenCalledWith(1)
     expect(deps.loadBookingSlot).toHaveBeenCalledWith(1, 10)
     expect(deps.send).toHaveBeenCalledTimes(2)
-    expect(deps.send.mock.calls[0][1]).toEqual({
+    expect(vi.mocked(deps.send).mock.calls[0][1]).toEqual({
       title: "Nouvelle réservation",
       body: "Le 3 décembre à 14:00",
       url: "/admin/clients/reservation/10",
@@ -57,14 +57,14 @@ describe("notifyPushEvent", () => {
     await notifyPushEvent(paid, deps)
     await Promise.all([notifyPushEvent(created, deps), notifyPushEvent(created, deps)])
     expect(deps.send).toHaveBeenCalledTimes(2)
-    expect(deps.send.mock.calls[0][1]).toMatchObject({ title: "Nouvelle réservation, paiement reçu" })
+    expect(vi.mocked(deps.send).mock.calls[0][1]).toMatchObject({ title: "Nouvelle réservation, paiement reçu" })
   })
 
   it("paiement après une réservation déjà notifiée → « Paiement reçu »", async () => {
     const deps = makeDeps([recipient(1)])
     await notifyPushEvent(created, deps)
     await notifyPushEvent(paid, deps)
-    expect(deps.send.mock.calls[1][1]).toMatchObject({ title: "Paiement reçu" })
+    expect(vi.mocked(deps.send).mock.calls[1][1]).toMatchObject({ title: "Paiement reçu" })
   })
 
   it("404/410 : abonnement supprimé ; autre erreur : conservé", async () => {
@@ -73,7 +73,7 @@ describe("notifyPushEvent", () => {
       send: vi.fn(async (t: { endpoint: string }) => ({ status: statuses[t.endpoint.split("/").pop()!] })),
     })
     await notifyPushEvent(created, deps)
-    expect(deps.removeSubscriptionById.mock.calls).toEqual([
+    expect(vi.mocked(deps.removeSubscriptionById).mock.calls).toEqual([
       [1, 1],
       [1, 2],
     ])
@@ -88,7 +88,7 @@ describe("notifyPushEvent", () => {
     expect(deps.claimDelivery).not.toHaveBeenCalled()
     await notifyPushEvent(paid, deps)
     expect(deps.send).toHaveBeenCalledTimes(1)
-    expect(deps.send.mock.calls[0][0]).toMatchObject({ endpoint: off.endpoint })
+    expect(vi.mocked(deps.send).mock.calls[0][0]).toMatchObject({ endpoint: off.endpoint })
   })
 
   it("sans clés VAPID : aucun accès base, aucun envoi", async () => {
@@ -124,7 +124,7 @@ describe("notifyPushEvent", () => {
     const deps = makeDeps([recipient(1)])
     await notifyPushEvent({ kind: "custom_request", companyId: 1, requestId: 7 }, deps)
     expect(deps.loadBookingSlot).not.toHaveBeenCalled()
-    expect(deps.send.mock.calls[0][1]).toMatchObject({ title: "Nouvelle demande spéciale", url: "/admin/demandes/7" })
+    expect(vi.mocked(deps.send).mock.calls[0][1]).toMatchObject({ title: "Nouvelle demande spéciale", url: "/admin/demandes/7" })
   })
 })
 
