@@ -167,7 +167,7 @@ describe("resolver — vue complète + fail-closed + legacy", () => {
 
 describe("offre FREE — découverte limitée (non-régression)", () => {
   it("FREE n'active aucune feature premium", () => {
-    for (const k of ["automations", "email_reminders", "review_requests", "business_stats", "expense_management", "profitability_analysis", "advanced_reporting", "marketing", "leads_crm", "early_access"] as const) {
+    for (const k of ["automations", "email_reminders", "review_requests", "business_stats", "expense_management", "profitability_analysis", "advanced_reporting", "marketing", "leads_crm", "client_campaigns", "early_access"] as const) {
       expect(PLAN_MATRIX.FREE.features[k], k).toBe(false)
     }
   })

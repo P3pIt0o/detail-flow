@@ -80,6 +80,8 @@ export const FEATURE_REGISTRY: Record<FeatureKey, FeatureDefinition> = {
     label: "Abonnements clients",
     generation: "LIFETIME_V1",
   },
+  // L90 — campagnes et relances clients (Performance / Équipe).
+  client_campaigns: { key: "client_campaigns", label: "Campagnes et relances clients", generation: "LIFETIME_V1" },
 }
 
 /* -------------------------- Registre des limites ------------------------- */
@@ -178,6 +180,8 @@ export const BUSINESS_FEATURES: readonly FeatureKey[] = [
   "leads_crm",
   // Fonctionnalité de base (tous plans) — capacité illimitée pour BUSINESS.
   "customer_subscriptions",
+  // L90 — campagnes et relances clients (offre Performance).
+  "client_campaigns",
 ]
 
 /**

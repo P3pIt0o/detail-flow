@@ -16,7 +16,8 @@ const byId = Object.fromEntries(COMMERCIAL_PLANS.map((p) => [p.id, p]))
 const rows = COMPARE_CATEGORIES.flatMap((c) => c.rows)
 const row = (label: string) => rows.find((r) => r.label === label)
 
-const P6 = ["Automatisations avancées", "Marketing avancé", "Campagnes et relances clients", "Domaine personnalisé"]
+// L90 : « Campagnes et relances clients » est livré, il quitte la liste « Prochainement ».
+const P6 = ["Automatisations avancées", "Marketing avancé", "Domaine personnalisé"]
 const P11 =
   "Ces fonctionnalités sont en préparation. Elles ne sont pas incluses actuellement dans l'offre Performance. Leur disponibilité sera annoncée ultérieurement."
 
@@ -33,9 +34,10 @@ describe("L13 — A1 : fonctions futures séparées des droits", () => {
     expect(byId.ultime.includedFeatures).not.toContain("marketing")
   })
 
-  it("PLAN_MATRIX strictement identique à main @ 0fe7302", () => {
+  it("PLAN_MATRIX strictement identique à main @ 0fe7302 + `client_campaigns` (L90)", () => {
     const hash = createHash("sha256").update(JSON.stringify(PLAN_MATRIX)).digest("hex")
-    expect(hash).toBe("87ddd660258a01af2e05849e89224acfb58d556556136b1773595d17e4972e17")
+    // L90 : seule évolution = client_campaigns à true pour BUSINESS, ENTERPRISE, FOUNDER.
+    expect(hash).toBe("40535982340d22cd376cbd1ab6c3b68e48f5eaa02cf77ade1f7622800de59fbe")
   })
 })
 
@@ -65,19 +67,17 @@ describe("L13 — A5 : libellés P6 identiques partout", () => {
     expect(byId.entreprise.upcomingFeatures).toEqual([
       "Comptes et agendas par collaborateur",
       "Rendez-vous simultanés",
-      "Campagnes et relances clients",
       "Domaine personnalisé",
     ])
     expect(byId.starter.upcomingFeatures).toEqual([])
     expect(byId.pro.upcomingFeatures).toEqual([])
   })
 
-  it("comparateur et volet : Campagnes et Domaine en « soon » pour Performance et Équipe", () => {
-    for (const label of ["Campagnes et relances clients", "Domaine personnalisé"]) {
-      expect(row(label)?.values).toEqual({ starter: false, pro: false, ultime: "soon", entreprise: "soon" })
-    }
+  it("comparateur et volet : Domaine en « soon », Campagnes coché (L90) pour Performance et Équipe", () => {
+    expect(row("Domaine personnalisé")?.values).toEqual({ starter: false, pro: false, ultime: "soon", entreprise: "soon" })
+    expect(row("Campagnes et relances clients")?.values).toEqual({ starter: false, pro: false, ultime: true, entreprise: true })
     expect(rows.some((r) => r.label === "Campagnes & relances clients")).toBe(false)
-    expect(getPlanUpcomingFeatures("ultime").map((i) => i.label)).toEqual(["Campagnes et relances clients", "Domaine personnalisé"])
+    expect(getPlanUpcomingFeatures("ultime").map((i) => i.label)).toEqual(["Domaine personnalisé"])
   })
 
   it("lignes d'équipe : « soon » pour Équipe, aucune coche", () => {
@@ -86,10 +86,10 @@ describe("L13 — A5 : libellés P6 identiques partout", () => {
     }
   })
 
-  it("FAQ : les 4 libellés P6, texte validé, réponse domaine exacte", () => {
+  it("FAQ : les libellés P6, texte validé, réponse domaine exacte", () => {
     const price = LANDING_FAQ.find((f) => f.q === "Combien coûte DetailFlow ?")?.a
     expect(price).toBe(
-      "Essentiel est gratuit et disponible dès maintenant. Indépendant coûte 19,90 €/mois avec 30 jours gratuits et est également disponible. Les offres Performance et Équipe sont présentées dans la section Tarifs et seront bientôt disponibles. Automatisations avancées, Marketing avancé, Campagnes et relances clients et Domaine personnalisé sont en préparation et ne sont incluses dans aucune offre actuellement.",
+      "Essentiel est gratuit et disponible dès maintenant. Indépendant coûte 19,90 €/mois avec 30 jours gratuits et est également disponible. Les offres Performance et Équipe sont présentées dans la section Tarifs et seront bientôt disponibles. Automatisations avancées, Marketing avancé et Domaine personnalisé sont en préparation et ne sont incluses dans aucune offre actuellement.",
     )
     expect(LANDING_FAQ.find((f) => f.q === "Puis-je utiliser mon propre domaine ?")?.a).toBe(
       "Oui, un domaine peut déjà être relié sur demande, avec notre accompagnement. La gestion autonome du domaine personnalisé depuis votre espace arrive bientôt.",
@@ -132,6 +132,8 @@ describe("L13 — N1 : points forts, valeurs issues des règles existantes", () 
       "0 % de commission sur vos paiements en ligne",
       "Gestion des prospects (CRM)",
       "Statistiques avancées et répartition du chiffre d'affaires",
+      // L90 : fonction livrée, adossée à `client_campaigns`.
+      "Campagnes et relances clients",
     ])
     expect(byId.ultime.description).toBe(
       "Développez votre activité avec une gestion avancée de vos clients, de vos prospects et de votre rentabilité.",

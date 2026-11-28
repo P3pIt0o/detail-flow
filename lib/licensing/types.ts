@@ -41,6 +41,9 @@ export const FEATURE_KEYS = [
   // Fonctionnalité de BASE (tous les plans) : capacité différenciée par
   // `maxActiveCustomerSubscriptions` + commission (lib/customer-subscriptions).
   "customer_subscriptions",
+  // L90 — campagnes e-mail / SMS vers ses clients. Accordé à BUSINESS/ENTERPRISE
+  // (FOUNDER par génération). Envoi SMS : exige AUSSI `sms`.
+  "client_campaigns",
 ] as const
 export type FeatureKey = (typeof FEATURE_KEYS)[number]
 

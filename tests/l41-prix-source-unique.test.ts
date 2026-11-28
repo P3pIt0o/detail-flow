@@ -50,7 +50,7 @@ describe("L41 — rendu identique au caractère près (littéraux d'avant)", () 
 
   it("FAQ (L40 et L48)", () => {
     expect(LANDING_FAQ.map((f) => f.a)).toContain(
-      "Essentiel est gratuit et disponible dès maintenant. Indépendant coûte 19,90 €/mois avec 30 jours gratuits et est également disponible. Les offres Performance et Équipe sont présentées dans la section Tarifs et seront bientôt disponibles. Automatisations avancées, Marketing avancé, Campagnes et relances clients et Domaine personnalisé sont en préparation et ne sont incluses dans aucune offre actuellement.",
+      "Essentiel est gratuit et disponible dès maintenant. Indépendant coûte 19,90 €/mois avec 30 jours gratuits et est également disponible. Les offres Performance et Équipe sont présentées dans la section Tarifs et seront bientôt disponibles. Automatisations avancées, Marketing avancé et Domaine personnalisé sont en préparation et ne sont incluses dans aucune offre actuellement.",
     )
     expect(faq("Comment fonctionne la commission DetailFlow ?")).toBe(
       "Vous ne payez une commission DetailFlow que sur l'offre Essentiel, lorsque vous encaissez en ligne : 2 %, plafonnée à 19,90 €/mois. Indépendant, Performance et Équipe : 0 % de commission. Les frais Stripe restent distincts.",
