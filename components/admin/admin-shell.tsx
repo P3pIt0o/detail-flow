@@ -248,7 +248,11 @@ export function AdminShell({
         {hideShareActions ? null : widgetAction ? (
           <WidgetActionButton action={widgetAction} />
         ) : (
-          <CopyLinkButton url={publicUrl} />
+          // L96 : sur mobile, l'accueil « Aujourd'hui » n'affiche pas « Copier mon lien »
+          // (le partage est dans l'écran lui-même quand il est utile).
+          <div className="max-lg:group-has-[[data-today-home]]/shell:hidden">
+            <CopyLinkButton url={publicUrl} />
+          </div>
         )}
         {publicUrl && hideShareActions ? (
           <a
@@ -317,7 +321,7 @@ export function AdminShell({
     ) : null
 
   return (
-    <div className="flex min-h-svh bg-background">
+    <div className="group/shell flex min-h-svh bg-background">
       {desktopSidebar}
       <div className="flex min-w-0 flex-1 flex-col">
         {header}
