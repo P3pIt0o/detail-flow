@@ -126,8 +126,8 @@ describe("L97 — recherche complétée", () => {
   ])("« %s »", (q, href) => {
     expect(searchSettings(q).map((r) => r.href)).toContain(href)
   })
-  it("Spirit : pas de lien ni QR code", () => {
-    expect(searchSettings("QR code", "spirit-acs")).toEqual([])
+  it("Spirit : seule la carte digitale sort, jamais « Lien et QR code » (L124)", () => {
+    expect(searchSettings("QR code", "spirit-acs").map((r) => r.label)).toEqual(["Carte digitale"])
   })
 })
 
