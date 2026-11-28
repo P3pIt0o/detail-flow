@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { processDueNotifications } from "@/lib/notifications/outbox"
 import { rejectUnauthorizedCron } from "@/lib/cron/auth"
+import { processDueCampaigns } from "@/lib/campaigns/store"
 
 // Toujours dynamique : ne jamais mettre en cache l'exécution du cron.
 export const dynamic = "force-dynamic"
@@ -22,8 +23,18 @@ export async function GET(request: Request) {
   if (denied) return denied
 
   try {
-    const result = await processDueNotifications(new Date())
-    return NextResponse.json({ ok: true, ...result })
+    const now = new Date()
+    const result = await processDueNotifications(now)
+    // L90 — passe des campagnes (fail-closed : CAMPAIGNS_ENABLED ≠ "true" ou migration
+    // absente => ran:false). Isolée : son échec n'annule pas le résultat des notifications.
+    let campaigns: Awaited<ReturnType<typeof processDueCampaigns>> | { ran: false; reason: "error" }
+    try {
+      campaigns = await processDueCampaigns(now)
+    } catch (e) {
+      console.error("[cron/notifications] campaigns_error", { kind: e instanceof Error ? e.name : "unknown" })
+      campaigns = { ran: false, reason: "error" }
+    }
+    return NextResponse.json({ ok: true, ...result, campaigns })
   } catch (e) {
     console.error("[cron/notifications] unexpected_error", { kind: e instanceof Error ? e.name : "unknown" })
     return NextResponse.json({ ok: false, error: "internal_error" }, { status: 500 })
