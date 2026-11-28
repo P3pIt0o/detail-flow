@@ -1,0 +1,232 @@
+/**
+ * L109 — Orchestration d'un passage horaire de la newsletter.
+ *
+ * Appelée par le passage horaire existant `customer-subscription-emails` (aucun
+ * cron ajouté, L81). Ne touche la base QUE le mercredi et le dimanche, de 10 h à
+ * 18 h (heure de Paris). Ne lève jamais vers l'appelant (runScheduledNewsletter).
+ */
+
+import { createHash } from "node:crypto"
+import { pickFreshNews, NEWS, type NewsItem } from "./news"
+import { buildAudience, type AccountInput, type BetaLeadInput, type BlockReason, type ImportedInput } from "./recipients"
+import { renderNewsletter, newsletterSubject, siteBaseUrl, type NewsletterItem } from "./template"
+import type { NewsletterConfig, NewsletterSender } from "./send"
+import { createUnsubscribeToken, normalizeEmail } from "./token"
+
+/** Paliers de montée en charge : destinataires max par jour d'envoi (1er, 2e, 3e, puis suivants). */
+export const RAMP = [20, 50, 100, 200] as const
+export const FIRST_HOUR = 10
+export const LAST_HOUR = 18
+export const SEND_WEEKDAYS = [3, 0] as const // mercredi, dimanche
+
+export type CampaignRow = {
+  id: number
+  sendDate: string
+  subject: string
+  newsIds: string[]
+  items: NewsletterItem[]
+  status: "sending" | "done"
+}
+
+export type Audience = {
+  accounts: AccountInput[]
+  betaLeads: BetaLeadInput[]
+  imported: ImportedInput[]
+  blocked: Map<string, BlockReason>
+}
+
+/** Accès base de la newsletter (implémenté par store.ts ; simulé dans les tests). */
+export interface NewsletterStore {
+  getSettings(): Promise<{ paused: boolean }>
+  countDeliveriesOnDay(dayKey: string): Promise<number>
+  countSendDaysBefore(dayKey: string): Promise<number>
+  listOpenCampaigns(): Promise<CampaignRow[]>
+  listSentNewsIds(): Promise<string[]>
+  /** Insère la campagne du jour ; null si une campagne existe déjà pour cette date (contrainte unique). */
+  createCampaign(input: { sendDate: string; subject: string; newsIds: string[]; items: NewsletterItem[] }): Promise<CampaignRow | null>
+  completeCampaign(id: number): Promise<void>
+  loadAudience(): Promise<Audience>
+  listCampaignEmails(campaignId: number): Promise<Set<string>>
+  /** Réserve l'envoi (contrainte unique campagne + adresse) ; null si déjà réservé. */
+  claimDelivery(input: { campaignId: number; email: string; dayKey: string }): Promise<number | null>
+  finishDelivery(id: number, result: { ok: boolean; messageId?: string }): Promise<void>
+}
+
+export type ParisClock = { weekday: number; hour: number; dayKey: string }
+
+export function parisClock(now: Date): ParisClock {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-GB", {
+      timeZone: "Europe/Paris",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      hourCycle: "h23",
+      weekday: "short",
+    })
+      .formatToParts(now)
+      .map((p) => [p.type, p.value]),
+  )
+  const weekday = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(parts.weekday)
+  return { weekday, hour: Number(parts.hour), dayKey: `${parts.year}-${parts.month}-${parts.day}` }
+}
+
+export function isSendWindow(now: Date): boolean {
+  const c = parisClock(now)
+  return (SEND_WEEKDAYS as readonly number[]).includes(c.weekday) && c.hour >= FIRST_HOUR && c.hour <= LAST_HOUR
+}
+
+/** Libellé du prochain passage d'envoi (super-admin). */
+export function nextSendLabel(now: Date): string {
+  const c = parisClock(now)
+  if (isSendWindow(now)) return "aujourd'hui, en cours jusqu'à 18 h"
+  if ((SEND_WEEKDAYS as readonly number[]).includes(c.weekday) && c.hour < FIRST_HOUR) return "aujourd'hui, 10 h"
+  for (let d = 1; d <= 7; d++) {
+    const wd = (c.weekday + d) % 7
+    if (wd === 3) return "mercredi, 10 h"
+    if (wd === 0) return "dimanche, 10 h"
+  }
+  return "mercredi, 10 h"
+}
+
+export function dailyCap(priorSendDays: number): number {
+  return RAMP[Math.min(Math.max(priorSendDays, 0), RAMP.length - 1)]
+}
+
+/** Part du plafond du jour pour ce passage : étalement sur les passages restants jusqu'à 18 h. */
+export function runBudget(remainingToday: number, hour: number): number {
+  if (remainingToday <= 0) return 0
+  const runsLeft = Math.max(1, LAST_HOUR - hour + 1)
+  return Math.ceil(remainingToday / runsLeft)
+}
+
+export function idempotencyKeyFor(campaignId: number, email: string): string {
+  return `newsletter-${campaignId}-${createHash("sha256").update(normalizeEmail(email)).digest("hex").slice(0, 32)}`
+}
+
+export function unsubscribeUrlFor(email: string, baseUrl = siteBaseUrl()): string | null {
+  const token = createUnsubscribeToken(email)
+  return token ? `${baseUrl}/api/newsletter/unsubscribe?t=${encodeURIComponent(token)}` : null
+}
+
+export type TickResult =
+  | { status: "skipped"; reason: "hors-fenetre" | "non-configure" | "suspendu" | "plafond-atteint" | "rien-de-nouveau" | "deja-envoye-aujourdhui" | "campagne-du-jour-terminee" }
+  | { status: "sent"; campaignId: number; sent: number; failed: number; completed: boolean }
+
+export type TickDeps = {
+  now: Date
+  store: NewsletterStore
+  sender: NewsletterSender
+  config: NewsletterConfig
+  news?: readonly NewsItem[]
+  /** Adresses qui reçoivent une copie de chaque campagne (SUPER_ADMIN_EMAILS). */
+  copyTo?: string[]
+}
+
+export async function runNewsletterTick(deps: TickDeps): Promise<TickResult> {
+  const { now, store, sender, config } = deps
+  // 1. Hors fenêtre ou non configuré : AUCUN accès base.
+  if (!isSendWindow(now)) return { status: "skipped", reason: "hors-fenetre" }
+  if (!config.ready) return { status: "skipped", reason: "non-configure" }
+
+  const settings = await store.getSettings()
+  if (settings.paused) return { status: "skipped", reason: "suspendu" }
+
+  const clock = parisClock(now)
+  const sentToday = await store.countDeliveriesOnDay(clock.dayKey)
+  const cap = dailyCap(await store.countSendDaysBefore(clock.dayKey))
+  const budget = runBudget(cap - sentToday, clock.hour)
+  if (budget <= 0) return { status: "skipped", reason: "plafond-atteint" }
+
+  // 2. Le reste d'une campagne précédente part avant toute nouvelle campagne.
+  let campaign: CampaignRow | null = (await store.listOpenCampaigns())[0] ?? null
+  if (!campaign) {
+    if (sentToday > 0) return { status: "skipped", reason: "deja-envoye-aujourdhui" }
+    const fresh = pickFreshNews(await store.listSentNewsIds(), deps.news ?? NEWS)
+    if (!fresh.shown.length) return { status: "skipped", reason: "rien-de-nouveau" }
+    const items = fresh.shown.map((n) => ({ title: n.title, body: n.body }))
+    campaign = await store.createCampaign({
+      sendDate: clock.dayKey,
+      subject: newsletterSubject(items),
+      newsIds: fresh.all.map((n) => n.id),
+      items,
+    })
+    if (!campaign) return { status: "skipped", reason: "campagne-du-jour-terminee" }
+    await sendCopies(campaign, sender, deps.copyTo ?? [])
+  }
+
+  // 3. Destinataires recalculés à chaque passage (une désinscription compte tout de suite).
+  const { recipients } = buildAudience(await store.loadAudience())
+  const done = await store.listCampaignEmails(campaign.id)
+  const pending = recipients.filter((r) => !done.has(r.email))
+  const batch = pending.slice(0, budget)
+
+  let sent = 0
+  let failed = 0
+  for (const r of batch) {
+    const unsubscribeUrl = unsubscribeUrlFor(r.email)
+    if (!unsubscribeUrl) break
+    const deliveryId = await store.claimDelivery({ campaignId: campaign.id, email: r.email, dayKey: clock.dayKey })
+    if (deliveryId === null) continue
+    const message = renderNewsletter({
+      items: campaign.items,
+      firstName: r.firstName,
+      kind: r.kind,
+      source: r.source,
+      unsubscribeUrl,
+    })
+    const result = await sender({ to: r.email, ...message, unsubscribeUrl, idempotencyKey: idempotencyKeyFor(campaign.id, r.email) })
+    await store.finishDelivery(deliveryId, { ok: result.ok, messageId: result.id })
+    if (result.ok) sent++
+    else failed++
+  }
+
+  const completed = pending.length <= batch.length
+  if (completed) await store.completeCampaign(campaign.id)
+  return { status: "sent", campaignId: campaign.id, sent, failed, completed }
+}
+
+async function sendCopies(campaign: CampaignRow, sender: NewsletterSender, copyTo: string[]): Promise<void> {
+  for (const raw of copyTo) {
+    const email = normalizeEmail(raw)
+    const unsubscribeUrl = unsubscribeUrlFor(email)
+    if (!email || !unsubscribeUrl) continue
+    const message = renderNewsletter({ items: campaign.items, firstName: null, kind: "account", source: null, unsubscribeUrl })
+    await sender({
+      to: email,
+      ...message,
+      subject: `[Copie] ${message.subject}`,
+      unsubscribeUrl,
+      idempotencyKey: `newsletter-copy-${idempotencyKeyFor(campaign.id, email)}`,
+    })
+  }
+}
+
+export function superAdminCopyList(env: NodeJS.ProcessEnv = process.env): string[] {
+  return (env.SUPER_ADMIN_EMAILS ?? "")
+    .split(",")
+    .map((e) => normalizeEmail(e))
+    .filter((e) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e))
+}
+
+/**
+ * Point d'entrée du passage horaire. Hors mercredi/dimanche 10 h–18 h : retour
+ * immédiat, sans même charger le module base. Ne lève jamais.
+ */
+export async function runScheduledNewsletter(now: Date = new Date()): Promise<TickResult | { status: "error" }> {
+  if (!isSendWindow(now)) return { status: "skipped", reason: "hors-fenetre" }
+  try {
+    const [{ newsletterStore }, send] = await Promise.all([import("./store"), import("./send")])
+    return await runNewsletterTick({
+      now,
+      store: newsletterStore,
+      sender: send.sendNewsletterEmail,
+      config: send.newsletterConfig(),
+      copyTo: superAdminCopyList(),
+    })
+  } catch (error) {
+    console.error("[newsletter] passage en échec", { code: (error as { code?: string })?.code ?? "unknown" })
+    return { status: "error" }
+  }
+}

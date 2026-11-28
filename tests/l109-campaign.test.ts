@@ -1,0 +1,300 @@
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import {
+  dailyCap,
+  isSendWindow,
+  nextSendLabel,
+  parisClock,
+  runBudget,
+  runNewsletterTick,
+  runScheduledNewsletter,
+  type Audience,
+  type CampaignRow,
+  type NewsletterStore,
+} from "@/lib/newsletter/campaign"
+import type { NewsItem } from "@/lib/newsletter/news"
+import type { NewsletterConfig, NewsletterMessage } from "@/lib/newsletter/send"
+
+process.env.BETTER_AUTH_SECRET = "test-secret-for-newsletter-0123456789"
+
+// Mercredi 2 décembre 2026 (heure d'hiver, UTC+1) et mercredi 1er juillet 2026 (heure d'été, UTC+2).
+const WED_WINTER_10H = new Date("2026-12-02T09:00:00Z")
+const WED_WINTER_9H = new Date("2026-12-02T08:00:00Z")
+const WED_SUMMER_10H = new Date("2026-07-01T08:00:00Z")
+const WED_SUMMER_9H = new Date("2026-07-01T07:59:00Z")
+const SUN_18H = new Date("2026-12-06T17:30:00Z")
+const SUN_19H = new Date("2026-12-06T18:00:00Z")
+const THU_10H = new Date("2026-12-03T09:00:00Z")
+
+const READY: NewsletterConfig = { ready: true, from: "DetailFlow <bonjour@nouveautes.detailflow.fr>", missing: [], problems: [] }
+
+const NEWS: NewsItem[] = [
+  { id: "N5", date: "2026-11-30", title: "Cinq", body: "b5" },
+  { id: "N4", date: "2026-11-29", title: "Quatre", body: "b4" },
+  { id: "N3", date: "2026-11-28", title: "Trois", body: "b3" },
+  { id: "N2", date: "2026-11-27", title: "Deux", body: "b2" },
+  { id: "N1", date: "2026-11-26", title: "Un", body: "b1" },
+]
+
+type Delivery = { id: number; campaignId: number; email: string; dayKey: string; status: string }
+
+function fakeStore(audience: Partial<Audience> = {}) {
+  const state = {
+    paused: false,
+    campaigns: [] as CampaignRow[],
+    deliveries: [] as Delivery[],
+    calls: 0,
+    audience: {
+      accounts: [],
+      betaLeads: [],
+      imported: [],
+      blocked: new Map(),
+      ...audience,
+    } as Audience,
+  }
+  const touch = () => {
+    state.calls++
+  }
+  const store: NewsletterStore = {
+    async getSettings() {
+      touch()
+      return { paused: state.paused }
+    },
+    async countDeliveriesOnDay(day) {
+      touch()
+      return state.deliveries.filter((d) => d.dayKey === day).length
+    },
+    async countSendDaysBefore(day) {
+      touch()
+      return new Set(state.deliveries.filter((d) => d.dayKey < day && d.status !== "failed").map((d) => d.dayKey)).size
+    },
+    async listOpenCampaigns() {
+      touch()
+      return state.campaigns.filter((c) => c.status === "sending")
+    },
+    async listSentNewsIds() {
+      touch()
+      return state.campaigns.flatMap((c) => c.newsIds)
+    },
+    async createCampaign(input) {
+      touch()
+      if (state.campaigns.some((c) => c.sendDate === input.sendDate)) return null
+      const row: CampaignRow = { id: state.campaigns.length + 1, status: "sending", ...input }
+      state.campaigns.push(row)
+      return row
+    },
+    async completeCampaign(id) {
+      touch()
+      state.campaigns.find((c) => c.id === id)!.status = "done"
+    },
+    async loadAudience() {
+      touch()
+      return state.audience
+    },
+    async listCampaignEmails(id) {
+      touch()
+      return new Set(state.deliveries.filter((d) => d.campaignId === id).map((d) => d.email))
+    },
+    async claimDelivery({ campaignId, email, dayKey }) {
+      touch()
+      if (state.deliveries.some((d) => d.campaignId === campaignId && d.email === email)) return null
+      const id = state.deliveries.length + 1
+      state.deliveries.push({ id, campaignId, email, dayKey, status: "sending" })
+      return id
+    },
+    async finishDelivery(id, r) {
+      touch()
+      state.deliveries.find((d) => d.id === id)!.status = r.ok ? "sent" : "failed"
+    },
+  }
+  return { state, store }
+}
+
+const accounts = (n: number, prefix = "owner") =>
+  Array.from({ length: n }, (_, i) => ({ email: `${prefix}${i}@garage.fr`, name: "Julie Martin", emailVerified: true, superAdmin: false }))
+
+let sent: NewsletterMessage[] = []
+const sender = vi.fn(async (m: NewsletterMessage) => {
+  sent.push(m)
+  return { ok: true, id: `msg-${sent.length}` }
+})
+
+beforeEach(() => {
+  sent = []
+  sender.mockClear()
+})
+
+describe("L109 — fenêtre d'envoi (heure de Paris)", () => {
+  it("mercredi et dimanche de 10 h à 18 h, en heure d'hiver et d'été", () => {
+    expect(isSendWindow(WED_WINTER_10H)).toBe(true)
+    expect(isSendWindow(WED_WINTER_9H)).toBe(false)
+    expect(isSendWindow(WED_SUMMER_10H)).toBe(true)
+    expect(isSendWindow(WED_SUMMER_9H)).toBe(false)
+    expect(isSendWindow(SUN_18H)).toBe(true)
+    expect(isSendWindow(SUN_19H)).toBe(false)
+    expect(isSendWindow(THU_10H)).toBe(false)
+    expect(parisClock(WED_WINTER_10H)).toEqual({ weekday: 3, hour: 10, dayKey: "2026-12-02" })
+  })
+
+  it("prochain envoi lisible", () => {
+    expect(nextSendLabel(THU_10H)).toBe("dimanche, 10 h")
+    expect(nextSendLabel(WED_WINTER_9H)).toBe("aujourd'hui, 10 h")
+    expect(nextSendLabel(SUN_19H)).toBe("mercredi, 10 h")
+  })
+
+  it("hors fenêtre → aucun accès base, aucun envoi", async () => {
+    for (const now of [WED_WINTER_9H, WED_SUMMER_9H, THU_10H, SUN_19H]) {
+      const { state, store } = fakeStore({ accounts: accounts(3) })
+      const r = await runNewsletterTick({ now, store, sender, config: READY, news: NEWS })
+      expect(r).toEqual({ status: "skipped", reason: "hors-fenetre" })
+      expect(state.calls).toBe(0)
+    }
+    expect(sender).not.toHaveBeenCalled()
+  })
+
+  it("runScheduledNewsletter hors fenêtre ne charge même pas le module base", async () => {
+    vi.doMock("@/lib/newsletter/store", () => {
+      throw new Error("ne doit pas être chargé")
+    })
+    expect(await runScheduledNewsletter(THU_10H)).toEqual({ status: "skipped", reason: "hors-fenetre" })
+    vi.doUnmock("@/lib/newsletter/store")
+  })
+})
+
+describe("L109 — conditions d'envoi", () => {
+  it("non configuré → aucun accès base, aucun envoi", async () => {
+    const { state, store } = fakeStore({ accounts: accounts(3) })
+    const r = await runNewsletterTick({
+      now: WED_WINTER_10H,
+      store,
+      sender,
+      config: { ready: false, from: null, missing: ["NEWSLETTER_FROM"], problems: [] },
+      news: NEWS,
+    })
+    expect(r).toEqual({ status: "skipped", reason: "non-configure" })
+    expect(state.calls).toBe(0)
+    expect(sender).not.toHaveBeenCalled()
+  })
+
+  it("suspendu → aucun envoi ni campagne", async () => {
+    const { state, store } = fakeStore({ accounts: accounts(3) })
+    state.paused = true
+    const r = await runNewsletterTick({ now: WED_WINTER_10H, store, sender, config: READY, news: NEWS })
+    expect(r).toEqual({ status: "skipped", reason: "suspendu" })
+    expect(state.campaigns).toHaveLength(0)
+    expect(sender).not.toHaveBeenCalled()
+  })
+
+  it("rien de nouveau → aucune campagne, aucun e-mail", async () => {
+    const { state, store } = fakeStore({ accounts: accounts(3) })
+    const r = await runNewsletterTick({ now: WED_WINTER_10H, store, sender, config: READY, news: [] })
+    expect(r).toEqual({ status: "skipped", reason: "rien-de-nouveau" })
+    expect(state.campaigns).toHaveLength(0)
+    expect(sender).not.toHaveBeenCalled()
+  })
+
+  it("nouveautés déjà envoyées → rien de nouveau", async () => {
+    const { state, store } = fakeStore({ accounts: accounts(3) })
+    state.campaigns.push({ id: 1, sendDate: "2026-11-29", subject: "s", newsIds: NEWS.map((n) => n.id), items: [], status: "done" })
+    const r = await runNewsletterTick({ now: WED_WINTER_10H, store, sender, config: READY, news: NEWS })
+    expect(r).toEqual({ status: "skipped", reason: "rien-de-nouveau" })
+    expect(sender).not.toHaveBeenCalled()
+  })
+})
+
+describe("L109 — campagne", () => {
+  it("4 plus récentes affichées, toutes marquées envoyées, objet sur la première, copie au super-admin", async () => {
+    const { state, store } = fakeStore({ accounts: accounts(2) })
+    const r = await runNewsletterTick({ now: WED_WINTER_10H, store, sender, config: READY, news: NEWS, copyTo: ["Clement@Exemple.fr"] })
+    expect(r).toMatchObject({ status: "sent", sent: 2, failed: 0, completed: true })
+    const c = state.campaigns[0]
+    expect(c.newsIds).toEqual(["N5", "N4", "N3", "N2", "N1"])
+    expect(c.items.map((i) => i.title)).toEqual(["Cinq", "Quatre", "Trois", "Deux"])
+    expect(c.subject).toBe("Nouveau : Cinq")
+    expect(c.status).toBe("done")
+    const copy = sent.find((m) => m.to === "clement@exemple.fr")
+    expect(copy?.subject).toBe("[Copie] Nouveau : Cinq")
+    expect(state.deliveries.map((d) => d.email)).not.toContain("clement@exemple.fr")
+    const real = sent.filter((m) => m.to !== "clement@exemple.fr")
+    expect(real).toHaveLength(2)
+    expect(new Set(real.map((m) => m.idempotencyKey)).size).toBe(2)
+  })
+
+  it("une seule nouveauté → un seul bloc, rien d'inventé", async () => {
+    const { state, store } = fakeStore({ accounts: accounts(1) })
+    await runNewsletterTick({ now: WED_WINTER_10H, store, sender, config: READY, news: [NEWS[0]] })
+    expect(state.campaigns[0].items).toEqual([{ title: "Cinq", body: "b5" }])
+  })
+
+  it("double déclenchement → aucun doublon (campagne ni e-mail)", async () => {
+    const { state, store } = fakeStore({ accounts: accounts(2) })
+    await runNewsletterTick({ now: WED_WINTER_10H, store, sender, config: READY, news: NEWS })
+    const again = await runNewsletterTick({ now: new Date("2026-12-02T09:05:00Z"), store, sender, config: READY, news: NEWS })
+    expect(again.status).toBe("skipped")
+    expect(state.campaigns).toHaveLength(1)
+    expect(sender).toHaveBeenCalledTimes(2)
+  })
+
+  it("deux passages concurrents → la réservation unique empêche le double envoi", async () => {
+    const { state, store } = fakeStore({ accounts: accounts(3) })
+    await Promise.all([
+      runNewsletterTick({ now: WED_WINTER_10H, store, sender, config: READY, news: NEWS }),
+      runNewsletterTick({ now: WED_WINTER_10H, store, sender, config: READY, news: NEWS }),
+    ])
+    expect(state.campaigns).toHaveLength(1)
+    const tos = sent.map((m) => m.to)
+    expect(new Set(tos).size).toBe(tos.length)
+  })
+
+  it("ligne restée « en cours » après coupure → jamais renvoyée", async () => {
+    const { state, store } = fakeStore({ accounts: accounts(2) })
+    state.campaigns.push({ id: 1, sendDate: "2026-11-29", subject: "s", newsIds: ["N5"], items: [{ title: "Cinq", body: "b5" }], status: "sending" })
+    state.deliveries.push({ id: 1, campaignId: 1, email: "owner0@garage.fr", dayKey: "2026-11-29", status: "sending" })
+    await runNewsletterTick({ now: WED_WINTER_10H, store, sender, config: READY, news: NEWS })
+    expect(sent.map((m) => m.to)).toEqual(["owner1@garage.fr"])
+  })
+
+  it("paliers 20 → 50 → 100 → 200, étalés sur la journée, reste au prochain jour avant toute nouvelle campagne", async () => {
+    expect([0, 1, 2, 3, 9].map(dailyCap)).toEqual([20, 50, 100, 200, 200])
+    expect(runBudget(20, 10)).toBe(3) // 9 passages restants (10 h → 18 h)
+    expect(runBudget(20, 18)).toBe(20)
+    expect(runBudget(0, 12)).toBe(0)
+
+    const { state, store } = fakeStore({ accounts: accounts(100) })
+    // Mercredi : passages de 10 h à 18 h.
+    for (let h = 10; h <= 18; h++) {
+      await runNewsletterTick({ now: new Date(Date.UTC(2026, 11, 2, h - 1)), store, sender, config: READY, news: NEWS })
+    }
+    expect(state.deliveries.filter((d) => d.dayKey === "2026-12-02")).toHaveLength(20)
+    expect(state.campaigns).toHaveLength(1)
+    expect(state.campaigns[0].status).toBe("sending")
+
+    // Nouvelle nouveauté entre-temps : le reste de la campagne 1 part d'abord (palier 50).
+    const more: NewsItem[] = [{ id: "N6", date: "2026-12-04", title: "Six", body: "b6" }, ...NEWS]
+    for (let h = 10; h <= 18; h++) {
+      await runNewsletterTick({ now: new Date(Date.UTC(2026, 11, 6, h - 1)), store, sender, config: READY, news: more })
+    }
+    expect(state.deliveries.filter((d) => d.dayKey === "2026-12-06")).toHaveLength(50)
+    expect(state.campaigns).toHaveLength(1)
+    expect(new Set(state.deliveries.map((d) => d.email)).size).toBe(70)
+  })
+
+  it("comptes servis avant les prospects", async () => {
+    const { state, store } = fakeStore({
+      accounts: accounts(2),
+      betaLeads: [{ email: "lead@garage.fr", contactName: "Paul", phone: null, status: "new" }],
+    })
+    await runNewsletterTick({ now: new Date("2026-12-02T17:00:00Z"), store, sender, config: READY, news: NEWS })
+    expect(state.deliveries.map((d) => d.email)).toEqual(["owner0@garage.fr", "owner1@garage.fr", "lead@garage.fr"])
+  })
+
+  it("désinscrit entre deux passages → exclu au passage suivant", async () => {
+    const blocked = new Map()
+    const { state, store } = fakeStore({ accounts: accounts(20), blocked })
+    await runNewsletterTick({ now: WED_WINTER_10H, store, sender, config: READY, news: NEWS })
+    blocked.set("owner19@garage.fr", "unsubscribed")
+    for (let h = 11; h <= 18; h++) {
+      await runNewsletterTick({ now: new Date(Date.UTC(2026, 11, 2, h - 1)), store, sender, config: READY, news: NEWS })
+    }
+    expect(state.deliveries.map((d) => d.email)).not.toContain("owner19@garage.fr")
+  })
+})

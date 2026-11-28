@@ -1,0 +1,304 @@
+import "server-only"
+import { and, asc, desc, eq, gte, inArray, isNull, lt, ne, sql } from "drizzle-orm"
+import { db } from "@/lib/db"
+import {
+  betaLeads,
+  companyMembers,
+  newsletterBlocklist,
+  newsletterCampaigns,
+  newsletterContacts,
+  newsletterDeliveries,
+  newsletterSettings,
+  newsletterWebhookEvents,
+  user,
+} from "@/lib/db/schema"
+import type { CampaignRow, NewsletterStore } from "./campaign"
+import type { ImportedContact } from "./csv"
+import type { BlockReason } from "./recipients"
+import type { NewsletterItem } from "./template"
+import { normalizeEmail } from "./token"
+import type { WebhookStore } from "./webhook"
+
+/**
+ * L109 — Accès base de la newsletter. Tables de PLATEFORME (aucun companyId) :
+ * appelé uniquement par le passage horaire, le webhook Resend, la désinscription
+ * par jeton et les actions super-admin (requireSuperAdmin).
+ */
+
+const toCampaign = (r: typeof newsletterCampaigns.$inferSelect): CampaignRow => ({
+  id: r.id,
+  sendDate: r.sendDate,
+  subject: r.subject,
+  newsIds: Array.isArray(r.newsIds) ? (r.newsIds as string[]) : [],
+  items: Array.isArray(r.items) ? (r.items as NewsletterItem[]) : [],
+  status: r.status === "done" ? "done" : "sending",
+})
+
+export const newsletterStore: NewsletterStore & WebhookStore = {
+  async getSettings() {
+    const [row] = await db.select({ paused: newsletterSettings.paused }).from(newsletterSettings).where(eq(newsletterSettings.id, 1))
+    // Ligne absente = suspendu (prudence).
+    return { paused: row ? row.paused : true }
+  },
+
+  async countDeliveriesOnDay(dayKey) {
+    const [row] = await db
+      .select({ n: sql<number>`count(*)::int` })
+      .from(newsletterDeliveries)
+      .where(eq(newsletterDeliveries.dayKey, dayKey))
+    return row?.n ?? 0
+  },
+
+  async countSendDaysBefore(dayKey) {
+    const [row] = await db
+      .select({ n: sql<number>`count(distinct ${newsletterDeliveries.dayKey})::int` })
+      .from(newsletterDeliveries)
+      .where(and(lt(newsletterDeliveries.dayKey, dayKey), ne(newsletterDeliveries.status, "failed")))
+    return row?.n ?? 0
+  },
+
+  async listOpenCampaigns() {
+    const rows = await db
+      .select()
+      .from(newsletterCampaigns)
+      .where(eq(newsletterCampaigns.status, "sending"))
+      .orderBy(asc(newsletterCampaigns.sendDate))
+    return rows.map(toCampaign)
+  },
+
+  async listSentNewsIds() {
+    const rows = await db.select({ newsIds: newsletterCampaigns.newsIds }).from(newsletterCampaigns)
+    return rows.flatMap((r) => (Array.isArray(r.newsIds) ? (r.newsIds as string[]) : []))
+  },
+
+  async createCampaign(input) {
+    const [row] = await db
+      .insert(newsletterCampaigns)
+      .values({ sendDate: input.sendDate, subject: input.subject, newsIds: input.newsIds, items: input.items })
+      .onConflictDoNothing({ target: newsletterCampaigns.sendDate })
+      .returning()
+    return row ? toCampaign(row) : null
+  },
+
+  async completeCampaign(id) {
+    await db
+      .update(newsletterCampaigns)
+      .set({ status: "done", completedAt: new Date() })
+      .where(eq(newsletterCampaigns.id, id))
+  },
+
+  async loadAudience() {
+    const [accounts, leads, imported, blocked] = await Promise.all([
+      db
+        .selectDistinct({ email: user.email, name: user.name, emailVerified: user.emailVerified, superAdmin: user.superAdmin })
+        .from(companyMembers)
+        .innerJoin(user, eq(user.id, companyMembers.userId))
+        .where(eq(companyMembers.role, "OWNER")),
+      db
+        .select({ email: betaLeads.email, contactName: betaLeads.contactName, phone: betaLeads.phone, status: betaLeads.status })
+        .from(betaLeads),
+      db
+        .select({
+          email: newsletterContacts.email,
+          firstName: newsletterContacts.firstName,
+          country: newsletterContacts.country,
+          consent: newsletterContacts.consent,
+          source: newsletterContacts.source,
+        })
+        .from(newsletterContacts),
+      db.select({ email: newsletterBlocklist.email, reason: newsletterBlocklist.reason }).from(newsletterBlocklist),
+    ])
+    return {
+      accounts,
+      betaLeads: leads,
+      imported,
+      blocked: new Map(blocked.map((b) => [normalizeEmail(b.email), b.reason as BlockReason])),
+    }
+  },
+
+  async listCampaignEmails(campaignId) {
+    const rows = await db
+      .select({ email: newsletterDeliveries.email })
+      .from(newsletterDeliveries)
+      .where(eq(newsletterDeliveries.campaignId, campaignId))
+    return new Set(rows.map((r) => r.email))
+  },
+
+  async claimDelivery({ campaignId, email, dayKey }) {
+    const [row] = await db
+      .insert(newsletterDeliveries)
+      .values({ campaignId, email: normalizeEmail(email), dayKey, status: "sending" })
+      .onConflictDoNothing({ target: [newsletterDeliveries.campaignId, newsletterDeliveries.email] })
+      .returning({ id: newsletterDeliveries.id })
+    return row?.id ?? null
+  },
+
+  async finishDelivery(id, result) {
+    await db
+      .update(newsletterDeliveries)
+      .set({ status: result.ok ? "sent" : "failed", messageId: result.messageId ?? null, updatedAt: new Date() })
+      .where(eq(newsletterDeliveries.id, id))
+  },
+
+  // --- Webhook ------------------------------------------------------------
+  async recordWebhookEvent(id, type) {
+    const rows = await db
+      .insert(newsletterWebhookEvents)
+      .values({ id: id.slice(0, 200), type })
+      .onConflictDoNothing({ target: newsletterWebhookEvents.id })
+      .returning({ id: newsletterWebhookEvents.id })
+    return rows.length > 0
+  },
+
+  async forgetWebhookEvent(id) {
+    await db.delete(newsletterWebhookEvents).where(eq(newsletterWebhookEvents.id, id.slice(0, 200)))
+  },
+
+  async blockEmail(email, reason) {
+    await blockAddress(email, reason)
+  },
+
+  async markDeliveryByMessageId(messageId, change) {
+    const rows = await db
+      .update(newsletterDeliveries)
+      .set(
+        change === "opened"
+          ? { openedAt: sql`coalesce(${newsletterDeliveries.openedAt}, now())`, updatedAt: new Date() }
+          : { status: "complained", updatedAt: new Date() },
+      )
+      .where(eq(newsletterDeliveries.messageId, messageId))
+      .returning({ id: newsletterDeliveries.id })
+    return rows.length > 0
+  },
+
+  async complaintStats(sinceDays) {
+    const since = new Date(Date.now() - sinceDays * 24 * 3600 * 1000)
+    const [row] = await db
+      .select({
+        sent: sql<number>`count(*) filter (where ${newsletterDeliveries.status} in ('sent','complained'))::int`,
+        complaints: sql<number>`count(*) filter (where ${newsletterDeliveries.status} = 'complained')::int`,
+      })
+      .from(newsletterDeliveries)
+      .where(gte(newsletterDeliveries.createdAt, since))
+    return { sent: row?.sent ?? 0, complaints: row?.complaints ?? 0 }
+  },
+
+  async pause(reason) {
+    await setNewsletterPaused(true, reason)
+  },
+}
+
+/** Bloque une adresse pour toujours. Une désinscription ne remplace pas un rebond/une plainte déjà notés. */
+export async function blockAddress(email: string, reason: BlockReason): Promise<void> {
+  const e = normalizeEmail(email)
+  if (!e) return
+  if (reason === "unsubscribed") {
+    await db.insert(newsletterBlocklist).values({ email: e, reason }).onConflictDoNothing({ target: newsletterBlocklist.email })
+  } else {
+    await db
+      .insert(newsletterBlocklist)
+      .values({ email: e, reason })
+      .onConflictDoUpdate({ target: newsletterBlocklist.email, set: { reason } })
+  }
+}
+
+/** Désinscription par jeton : blocage + rattachement au dernier envoi reçu (journal). */
+export async function unsubscribeAddress(email: string): Promise<void> {
+  const e = normalizeEmail(email)
+  await blockAddress(e, "unsubscribed")
+  const [last] = await db
+    .select({ id: newsletterDeliveries.id })
+    .from(newsletterDeliveries)
+    .where(and(eq(newsletterDeliveries.email, e), isNull(newsletterDeliveries.unsubscribedAt)))
+    .orderBy(desc(newsletterDeliveries.createdAt))
+    .limit(1)
+  if (last) {
+    await db.update(newsletterDeliveries).set({ unsubscribedAt: new Date() }).where(eq(newsletterDeliveries.id, last.id))
+  }
+}
+
+export async function setNewsletterPaused(paused: boolean, reason: string | null): Promise<void> {
+  await db
+    .insert(newsletterSettings)
+    .values({ id: 1, paused, pausedReason: reason, updatedAt: new Date() })
+    .onConflictDoUpdate({ target: newsletterSettings.id, set: { paused, pausedReason: reason, updatedAt: new Date() } })
+}
+
+/** Réglage pour le super-admin ; `available: false` si la migration n'est pas appliquée. */
+export async function readNewsletterSettings(): Promise<{ available: boolean; paused: boolean; reason: string | null }> {
+  try {
+    const [row] = await db.select().from(newsletterSettings).where(eq(newsletterSettings.id, 1))
+    return { available: true, paused: row ? row.paused : true, reason: row?.pausedReason ?? null }
+  } catch {
+    return { available: false, paused: true, reason: null }
+  }
+}
+
+/** Import CSV : ajoute ou met à jour. Ne touche JAMAIS la liste de blocage (réimporter ne réabonne pas). */
+export async function importNewsletterContacts(rows: ImportedContact[]): Promise<{ added: number; updated: number }> {
+  if (!rows.length) return { added: 0, updated: 0 }
+  let added = 0
+  for (let i = 0; i < rows.length; i += 500) {
+    const chunk = rows.slice(i, i + 500)
+    const existing = await db
+      .select({ email: newsletterContacts.email })
+      .from(newsletterContacts)
+      .where(inArray(newsletterContacts.email, chunk.map((r) => r.email)))
+    const known = new Set(existing.map((r) => r.email))
+    added += chunk.filter((r) => !known.has(r.email)).length
+    await db
+      .insert(newsletterContacts)
+      .values(chunk.map((r) => ({ ...r, updatedAt: new Date() })))
+      .onConflictDoUpdate({
+        target: newsletterContacts.email,
+        set: {
+          firstName: sql`excluded."firstName"`,
+          company: sql`excluded."company"`,
+          country: sql`excluded."country"`,
+          consent: sql`excluded."consent"`,
+          source: sql`excluded."source"`,
+          updatedAt: new Date(),
+        },
+      })
+  }
+  return { added, updated: rows.length - added }
+}
+
+export type JournalRow = {
+  id: number
+  sendDate: string
+  newsIds: string[]
+  status: string
+  sent: number
+  failed: number
+  opened: number
+  unsubscribed: number
+}
+
+export async function listNewsletterJournal(limit = 20): Promise<JournalRow[]> {
+  const rows = await db
+    .select({
+      id: newsletterCampaigns.id,
+      sendDate: newsletterCampaigns.sendDate,
+      newsIds: newsletterCampaigns.newsIds,
+      status: newsletterCampaigns.status,
+      sent: sql<number>`count(${newsletterDeliveries.id}) filter (where ${newsletterDeliveries.status} in ('sent','complained'))::int`,
+      failed: sql<number>`count(${newsletterDeliveries.id}) filter (where ${newsletterDeliveries.status} in ('failed','sending'))::int`,
+      opened: sql<number>`count(${newsletterDeliveries.openedAt})::int`,
+      unsubscribed: sql<number>`count(${newsletterDeliveries.unsubscribedAt})::int`,
+    })
+    .from(newsletterCampaigns)
+    .leftJoin(newsletterDeliveries, eq(newsletterDeliveries.campaignId, newsletterCampaigns.id))
+    .groupBy(newsletterCampaigns.id)
+    .orderBy(desc(newsletterCampaigns.sendDate))
+    .limit(limit)
+  return rows.map((r) => ({ ...r, newsIds: Array.isArray(r.newsIds) ? (r.newsIds as string[]) : [] }))
+}
+
+export async function countSendDaysSoFar(): Promise<number> {
+  const [row] = await db
+    .select({ n: sql<number>`count(distinct ${newsletterDeliveries.dayKey})::int` })
+    .from(newsletterDeliveries)
+    .where(ne(newsletterDeliveries.status, "failed"))
+  return row?.n ?? 0
+}

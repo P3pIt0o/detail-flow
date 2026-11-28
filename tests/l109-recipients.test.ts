@@ -1,0 +1,141 @@
+import { describe, expect, it } from "vitest"
+import { buildAudience, firstNameOf, guessLeadCountry, prospectVerdict, type BlockReason } from "@/lib/newsletter/recipients"
+import { normalizeCountry, parseConsent, parseContactsCsv } from "@/lib/newsletter/csv"
+
+const acc = (email: string, extra: Partial<{ name: string; emailVerified: boolean; superAdmin: boolean }> = {}) => ({
+  email,
+  name: "Julie Martin",
+  emailVerified: true,
+  superAdmin: false,
+  ...extra,
+})
+const lead = (email: string, phone: string | null = null, status = "new") => ({ email, contactName: "Paul Durand", phone, status })
+const imp = (email: string, country: string | null, consent = false, source: string | null = "salon") => ({
+  email,
+  firstName: "Marc",
+  country,
+  consent,
+  source,
+})
+const none = new Map<string, BlockReason>()
+
+describe("L109 — destinataires", () => {
+  it("comptes : super-admins et e-mails non vérifiés exclus, prénom deviné", () => {
+    const { recipients, stats } = buildAudience({
+      accounts: [acc("a@garage.fr"), acc("boss@detailflow.fr", { superAdmin: true }), acc("new@garage.fr", { emailVerified: false })],
+      betaLeads: [],
+      imported: [],
+      blocked: none,
+    })
+    expect(recipients).toEqual([{ email: "a@garage.fr", firstName: "Julie", kind: "account", source: null }])
+    expect(stats.accounts).toBe(1)
+    expect(stats.unverified).toBe(1)
+  })
+
+  it("compte prioritaire sur un prospect de même adresse (casse ignorée)", () => {
+    const { recipients } = buildAudience({
+      accounts: [acc("Julie@Garage.fr")],
+      betaLeads: [lead("julie@garage.fr", "+41790000000")],
+      imported: [imp("JULIE@garage.fr", "CH")],
+      blocked: none,
+    })
+    expect(recipients).toHaveLength(1)
+    expect(recipients[0].kind).toBe("account")
+  })
+
+  it("désinscrit, rebond et plainte exclus, quelle que soit la source", () => {
+    const blocked = new Map<string, BlockReason>([
+      ["a@garage.fr", "unsubscribed"],
+      ["b@garage.fr", "bounced"],
+      ["c@garage.fr", "complained"],
+    ])
+    const { recipients, stats } = buildAudience({
+      accounts: [acc("a@garage.fr")],
+      betaLeads: [lead("b@garage.fr")],
+      imported: [imp("c@garage.fr", "FR")],
+      blocked,
+    })
+    expect(recipients).toEqual([])
+    expect(stats.unsubscribed).toBe(1)
+    expect(stats.inError).toBe(2)
+  })
+
+  it("Suisse sans accord et pays inconnu exclus ; Suisse avec accord et France envoyés", () => {
+    const { recipients, stats } = buildAudience({
+      accounts: [],
+      betaLeads: [lead("ch@garage.ch"), lead("inconnu@gmail.com"), lead("fr@gmail.com", "06 12 34 56 78"), lead("refus@garage.fr", null, "declined")],
+      imported: [imp("chok@gmail.com", "CH", true), imp("be@gmail.com", "BE", false), imp("x@gmail.com", null)],
+      blocked: none,
+    })
+    expect(recipients.map((r) => r.email).sort()).toEqual(["chok@gmail.com", "fr@gmail.com"])
+    expect(stats.swissWithoutConsent).toBe(1)
+    expect(stats.otherWithoutConsent).toBe(1)
+    expect(stats.unknownCountry).toBe(2)
+  })
+
+  it("le pays de l'import prime sur celui deviné du prospect bêta", () => {
+    const { recipients } = buildAudience({
+      accounts: [],
+      betaLeads: [lead("pro@gmail.com", "+41 79 000 00 00")],
+      imported: [imp("pro@gmail.com", "FR")],
+      blocked: none,
+    })
+    expect(recipients).toHaveLength(1)
+    expect(recipients[0].source).toBe("demande d'accès bêta")
+  })
+
+  it("devinette du pays des prospects bêta", () => {
+    expect(guessLeadCountry("a@b.ch", null)).toBe("CH")
+    expect(guessLeadCountry("a@gmail.com", "0041 79 000")).toBe("CH")
+    expect(guessLeadCountry("a@gmail.fr", "+41 79")).toBe("CH")
+    expect(guessLeadCountry("a@gmail.com", "+33 6 00")).toBe("FR")
+    expect(guessLeadCountry("a@gmail.com", "06.12.34.56.78")).toBe("FR")
+    expect(guessLeadCountry("a@orange.fr", null)).toBe("FR")
+    expect(guessLeadCountry("a@gmail.com", "07 12")).toBe(null)
+    expect(prospectVerdict(null, true)).toBe("unknown-country")
+  })
+
+  it("prénom : premier mot plausible, sinon « Bonjour, »", () => {
+    expect(firstNameOf("julie martin")).toBe("Julie")
+    expect(firstNameOf("")).toBe(null)
+    expect(firstNameOf("<script>")).toBe(null)
+    expect(firstNameOf("J")).toBe(null)
+  })
+})
+
+describe("L109 — import CSV", () => {
+  it("séparateur ; avec BOM, accents dans l'en-tête et guillemets", () => {
+    const csv = '﻿email;prénom;entreprise;pays;source;accord\r\n"Julie@Garage.fr";Julie;"Garage ""Le Brillant""; Lyon";France;salon;oui\r\nmauvais;X;;;;\r\n'
+    const r = parseContactsCsv(csv)
+    expect(r.rows).toEqual([
+      { email: "julie@garage.fr", firstName: "Julie", company: 'Garage "Le Brillant"; Lyon', country: "FR", consent: true, source: "salon" },
+    ])
+    expect(r.rejected).toEqual([{ line: 3, reason: "E-mail invalide" }])
+  })
+
+  it("séparateur , et colonnes facultatives absentes", () => {
+    const r = parseContactsCsv("email,pays,accord\npro@exemple.ch,Suisse,non\nautre@exemple.com,,\n")
+    expect(r.rows.map((x) => [x.email, x.country, x.consent])).toEqual([
+      ["pro@exemple.ch", "CH", false],
+      ["autre@exemple.com", null, false],
+    ])
+  })
+
+  it("colonne email absente → refus clair", () => {
+    expect(parseContactsCsv("nom;pays\nx;FR").rejected[0].reason).toMatch(/email/)
+  })
+
+  it("doublons fusionnés (dernière ligne gagne)", () => {
+    const r = parseContactsCsv("email;pays\na@b.fr;CH\nA@B.fr;FR\n")
+    expect(r.rows).toHaveLength(1)
+    expect(r.rows[0].country).toBe("FR")
+  })
+
+  it("pays et accord normalisés", () => {
+    expect(normalizeCountry("suisse")).toBe("CH")
+    expect(normalizeCountry("FR")).toBe("FR")
+    expect(normalizeCountry("Allemagne")).toBe(null)
+    expect(parseConsent("Oui")).toBe(true)
+    expect(parseConsent("")).toBe(false)
+  })
+})

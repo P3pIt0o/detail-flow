@@ -11,5 +11,8 @@ Risque : faible (affichage seulement). Juste après L74. Capture : `docs/lots/L1
 3. Rien d'autre ne change (mêmes adresses d'onglets, mêmes contenus).
 4. Test : rendu à 360 px et 390 px sans retour à la ligne (vérification visuelle dans le rapport) ; test de composant sur la classe sans retour à la ligne.
 
+## Pour les clients
+Rien à annoncer.
+
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.

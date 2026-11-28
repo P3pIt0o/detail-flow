@@ -3,6 +3,7 @@ import { db } from "@/lib/db"
 import { drainCustomerSubscriptionOutbox } from "@/lib/customer-subscriptions/notifications"
 import { sendEmail } from "@/lib/email/send"
 import { rejectUnauthorizedCron } from "@/lib/cron/auth"
+import { runScheduledNewsletter } from "@/lib/newsletter/campaign"
 
 export const dynamic = "force-dynamic"
 
@@ -13,11 +14,16 @@ export const dynamic = "force-dynamic"
  * Le claim/idempotence de l'outbox reste la seule source de vérité.
  * Sécurité : `Authorization: Bearer <CRON_SECRET>` exigé ; fail-closed (503)
  * si CRON_SECRET n'est pas configuré (lib/cron/auth.ts).
+ *
+ * L109 : le même passage appelle ensuite les nouveautés DetailFlow (aucun cron
+ * ajouté, L81). Hors mercredi/dimanche 10 h–18 h (Paris), elles ne touchent pas
+ * la base. Leur résultat ou leur échec ne change ni l'outbox ni la réponse.
  */
 export async function GET(request: Request) {
   const denied = rejectUnauthorizedCron(request)
   if (denied) return denied
 
+  let response: NextResponse
   try {
     const result = await drainCustomerSubscriptionOutbox(
       db,
@@ -25,9 +31,15 @@ export async function GET(request: Request) {
       new Date(),
       { limit: 100 },
     )
-    return NextResponse.json({ ok: true, sent: result.sent, failed: result.failed, skipped: result.skipped })
+    response = NextResponse.json({ ok: true, sent: result.sent, failed: result.failed, skipped: result.skipped })
   } catch (error) {
     console.error("[customer-subscriptions] email outbox drain failed", { code: (error as { code?: string })?.code ?? "unknown" })
-    return NextResponse.json({ ok: false }, { status: 500 })
+    response = NextResponse.json({ ok: false }, { status: 500 })
   }
+  try {
+    await runScheduledNewsletter(new Date())
+  } catch {
+    // runScheduledNewsletter ne lève pas ; filet de sécurité supplémentaire.
+  }
+  return response
 }

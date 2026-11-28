@@ -32,6 +32,12 @@ export default async function SuperAdminLayout({ children }: { children: React.R
             >
               Paiements
             </Link>
+            <Link
+              href="/super-admin/nouveautes"
+              className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+            >
+              Nouveautés
+            </Link>
             <span className="hidden text-sm text-muted-foreground sm:inline">{admin.email}</span>
           </div>
         </div>

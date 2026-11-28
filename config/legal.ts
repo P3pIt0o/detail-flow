@@ -174,7 +174,7 @@ export const DATA_PROCESSORS = [
   },
   {
     name: "Resend",
-    purpose: "Envoi des emails transactionnels (confirmations, liens, notifications)",
+    purpose: "Envoi des emails transactionnels (confirmations, liens, notifications) et des e-mails de nouveautés DetailFlow",
     location: "International",
     crossBorder: true,
   },

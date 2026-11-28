@@ -37,5 +37,8 @@ Migration additive (`scripts/l109-newsletter-migration.sql`), exécutée par Cl�
 Suisse sans accord exclu, en-têtes présents, double déclenchement sans doublon.
 Aperçu : l'e-mail (téléphone) + la page /nouveautes + l'écran super-admin.
 
+## Pour les clients
+Rien à annoncer.
+
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
