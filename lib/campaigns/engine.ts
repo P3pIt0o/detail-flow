@@ -1,0 +1,325 @@
+/**
+ * L90 — Orchestration des campagnes (création + passe d'envoi), SANS accès direct
+ * à la base : tout passe par des « ports » (lib/campaigns/store.ts en production,
+ * des faux en mémoire dans les tests). Le companyId est TOUJOURS fourni par
+ * l'appelant serveur (requireCompanyMember) ou lu en base par la passe cron.
+ */
+
+import { tenantLocalToInstant } from "@/lib/notifications/schedule"
+import {
+  CAMPAIGNS_DISABLED_MESSAGE,
+  CAMPAIGNS_LOCKED_MESSAGE,
+  CAMPAIGNS_MIGRATION_MESSAGE,
+  buildAudience,
+  buildCampaignEmailHtml,
+  buildSmsText,
+  campaignLinkUrl,
+  classifySmsFailure,
+  firstNameOf,
+  hourlyAllowance,
+  insufficientCreditsMessage,
+  localDate,
+  smsSegmentCount,
+  smsWindowOpen,
+  validateDraft,
+  type AudienceRecipient,
+  type CampaignChannel,
+  type DraftInput,
+  type HistoryRow,
+  type UnsubscribedSets,
+  type ValidDraft,
+} from "./core"
+
+export type CampaignFeature = "client_campaigns" | "sms"
+export type CompanyInfo = { name: string; timezone: string; slug: string }
+export type LinkContext = { base: string; secret: string }
+
+export type PreparedRecipient = AudienceRecipient & { ref: string; smsText: string | null; creditsHeld: number }
+
+export type PersistArgs = {
+  companyId: number
+  createdByUserId: string | null
+  draft: ValidDraft
+  serviceName: string | null
+  recipients: PreparedRecipient[]
+  creditsNeeded: number
+}
+
+export type CreatePorts = {
+  enabled(): boolean
+  canUse(companyId: number, key: CampaignFeature): Promise<boolean>
+  schemaReady(): Promise<boolean>
+  company(companyId: number): Promise<CompanyInfo | null>
+  /** Nom de la prestation SI elle appartient au tenant, sinon null. */
+  serviceName(companyId: number, serviceId: number): Promise<string | null>
+  history(companyId: number): Promise<HistoryRow[]>
+  unsubscribed(companyId: number): Promise<UnsubscribedSets>
+  balance(companyId: number): Promise<number>
+  linkContext(): LinkContext | null
+  newRef(): string
+  /** Insère campagne + destinataires ET réserve les crédits en UNE transaction (solde ≥ besoin). */
+  persist(args: PersistArgs): Promise<{ ok: true; campaignId: number } | { ok: false; reason: "insufficient_credits"; balance: number }>
+}
+
+type Fail = { ok: false; error: string; missingCredits?: number }
+
+async function prepare(
+  companyId: number,
+  input: DraftInput,
+  ports: CreatePorts,
+  now: Date,
+): Promise<
+  | Fail
+  | { ok: true; draft: ValidDraft; serviceName: string | null; recipients: PreparedRecipient[]; excludedUnsubscribed: number; creditsNeeded: number }
+> {
+  if (!ports.enabled()) return { ok: false, error: CAMPAIGNS_DISABLED_MESSAGE }
+  if (!(await ports.canUse(companyId, "client_campaigns"))) return { ok: false, error: CAMPAIGNS_LOCKED_MESSAGE }
+  if (!(await ports.schemaReady())) return { ok: false, error: CAMPAIGNS_MIGRATION_MESSAGE }
+  const company = await ports.company(companyId)
+  if (!company) return { ok: false, error: CAMPAIGNS_MIGRATION_MESSAGE }
+
+  const v = validateDraft(input, now, (d, t) => tenantLocalToInstant(d, t, company.timezone || "Europe/Paris"))
+  if (!v.ok) return v
+  const draft = v.draft
+  if (draft.channel === "sms" && !(await ports.canUse(companyId, "sms")))
+    return { ok: false, error: "Les SMS ne sont pas inclus dans votre offre." }
+
+  let serviceName: string | null = null
+  if (draft.segment === "service") {
+    serviceName = draft.serviceId != null ? await ports.serviceName(companyId, draft.serviceId) : null
+    if (!serviceName) return { ok: false, error: "Prestation introuvable." }
+  }
+
+  const links = ports.linkContext()
+  if (!links) return { ok: false, error: "Le lien de désinscription est indisponible : envoi impossible pour le moment." }
+
+  const [rows, unsubscribed] = await Promise.all([ports.history(companyId), ports.unsubscribed(companyId)])
+  const audience = buildAudience({
+    rows,
+    segment: draft.segment,
+    serviceId: draft.serviceId,
+    channel: draft.channel,
+    today: localDate(now, company.timezone),
+    unsubscribed,
+  })
+
+  const recipients: PreparedRecipient[] = audience.recipients.map((r) => {
+    const ref = ports.newRef()
+    if (draft.channel !== "sms") return { ...r, ref, smsText: null, creditsHeld: 0 }
+    const smsText = buildSmsText(draft.body, {
+      firstName: firstNameOf(r.name),
+      companyName: company.name,
+      unsubscribeUrl: campaignLinkUrl(links.base, "u", companyId, ref, links.secret),
+    })
+    return { ...r, ref, smsText, creditsHeld: smsSegmentCount(smsText) }
+  })
+  const creditsNeeded = recipients.reduce((s, r) => s + r.creditsHeld, 0)
+  return { ok: true, draft, serviceName, recipients, excludedUnsubscribed: audience.excludedUnsubscribed, creditsNeeded }
+}
+
+export type PreviewResult =
+  | Fail
+  | {
+      ok: true
+      recipients: number
+      excludedUnsubscribed: number
+      creditsNeeded: number
+      balance: number | null
+      channel: CampaignChannel
+      example: string | null
+    }
+
+/** Résumé avant validation (aucune écriture). */
+export async function previewCampaign(companyId: number, input: DraftInput, ports: CreatePorts, now: Date): Promise<PreviewResult> {
+  const p = await prepare(companyId, input, ports, now)
+  if (!p.ok) return p
+  const balance = p.draft.channel === "sms" ? await ports.balance(companyId) : null
+  return {
+    ok: true,
+    recipients: p.recipients.length,
+    excludedUnsubscribed: p.excludedUnsubscribed,
+    creditsNeeded: p.creditsNeeded,
+    balance,
+    channel: p.draft.channel,
+    example: p.recipients[0]?.smsText ?? null,
+  }
+}
+
+export type CreateResult = Fail | { ok: true; campaignId: number; recipients: number; scheduled: boolean }
+
+/** Validation finale : destinataires figés, crédits réservés en une seule opération. */
+export async function createCampaign(
+  companyId: number,
+  userId: string | null,
+  input: DraftInput,
+  ports: CreatePorts,
+  now: Date,
+): Promise<CreateResult> {
+  const p = await prepare(companyId, input, ports, now)
+  if (!p.ok) return p
+  if (p.recipients.length === 0) return { ok: false, error: "Aucun client ne correspond à ce choix." }
+  const res = await ports.persist({
+    companyId,
+    createdByUserId: userId,
+    draft: p.draft,
+    serviceName: p.serviceName,
+    recipients: p.recipients,
+    creditsNeeded: p.creditsNeeded,
+  })
+  if (!res.ok) {
+    return {
+      ok: false,
+      error: insufficientCreditsMessage(p.creditsNeeded, res.balance),
+      missingCredits: p.creditsNeeded - res.balance,
+    }
+  }
+  return { ok: true, campaignId: res.campaignId, recipients: p.recipients.length, scheduled: p.draft.scheduledAt.getTime() > now.getTime() }
+}
+
+/* --------------------------------- Passe --------------------------------- */
+
+export type DueCampaign = { id: number; companyId: number; channel: CampaignChannel; subject: string | null; body: string }
+export type ClaimedRecipient = {
+  id: number
+  ref: string
+  email: string | null
+  phone: string | null
+  name: string
+  smsText: string | null
+  creditsHeld: number
+}
+export type FinishOutcome = "sent" | "failed" | "uncertain" | "unsubscribed" | "retry"
+type SendResult = { ok: boolean; id?: string; error?: string }
+
+export type PassPorts = {
+  enabled(): boolean
+  schemaReady(): Promise<boolean>
+  /** Envois restés « en cours » trop longtemps → « à vérifier » (jamais renvoyés, crédit gardé). */
+  markStale(now: Date): Promise<number>
+  /** Campagnes programmées échues → « en cours ». */
+  activateDue(now: Date): Promise<number>
+  sendingCampaigns(): Promise<DueCampaign[]>
+  canUse(companyId: number, key: CampaignFeature): Promise<boolean>
+  company(companyId: number): Promise<CompanyInfo | null>
+  /** Annule la campagne et rend les crédits des destinataires encore en attente. */
+  cancelCampaign(companyId: number, campaignId: number, now: Date): Promise<void>
+  /**
+   * Réclame atomiquement (pending → sending) au plus `allowance(envoisDeLaDernièreHeure)`
+   * destinataires, sous verrou par entreprise (deux passes ne dépassent pas la limite).
+   */
+  claim(companyId: number, campaignId: number, now: Date, allowance: (sentLastHour: number) => number): Promise<ClaimedRecipient[]>
+  isUnsubscribed(companyId: number, email: string | null, phone: string | null): Promise<boolean>
+  linkContext(): LinkContext | null
+  sendEmail(args: { to: string; subject: string; html: string; fromName: string }): Promise<SendResult>
+  sendSms(args: { to: string; message: string; companyId: number }): Promise<SendResult>
+  /** Fige le résultat d'un destinataire « en cours » ; échec / désinscription rendent son crédit (une fois). */
+  finish(companyId: number, recipientId: number, outcome: FinishOutcome, now: Date, errorCode?: string | null): Promise<void>
+  completeIfDrained(companyId: number, campaignId: number, now: Date): Promise<void>
+}
+
+export type CampaignPassResult = {
+  ran: boolean
+  reason?: string
+  campaigns: number
+  sent: number
+  failed: number
+  uncertain: number
+  unsubscribed: number
+  deferred: number
+  stale: number
+}
+
+const EMPTY_PASS: Omit<CampaignPassResult, "ran"> = {
+  campaigns: 0,
+  sent: 0,
+  failed: 0,
+  uncertain: 0,
+  unsubscribed: 0,
+  deferred: 0,
+  stale: 0,
+}
+
+async function deliver(
+  c: DueCampaign,
+  company: CompanyInfo,
+  r: ClaimedRecipient,
+  links: LinkContext | null,
+  ports: PassPorts,
+): Promise<{ outcome: FinishOutcome; code: string | null }> {
+  try {
+    if (c.channel === "email") {
+      if (!r.email || !links) return { outcome: "failed", code: "no_email" }
+      const html = buildCampaignEmailHtml({
+        companyName: company.name,
+        body: c.body,
+        firstName: firstNameOf(r.name),
+        clickUrl: campaignLinkUrl(links.base, "c", c.companyId, r.ref, links.secret),
+        unsubscribeUrl: campaignLinkUrl(links.base, "u", c.companyId, r.ref, links.secret),
+      })
+      const res = await ports.sendEmail({ to: r.email, subject: c.subject ?? company.name, html, fromName: company.name })
+      return res.ok ? { outcome: "sent", code: null } : { outcome: "failed", code: "email_failed" }
+    }
+    if (!r.phone || !r.smsText) return { outcome: "failed", code: "no_phone" }
+    const res = await ports.sendSms({ to: r.phone, message: r.smsText, companyId: c.companyId })
+    if (res.ok) return { outcome: "sent", code: null }
+    const kind = classifySmsFailure(res.error)
+    return { outcome: kind, code: kind === "uncertain" ? "sms_uncertain" : "sms_failed" }
+  } catch {
+    // Exception pendant l'appel fournisseur : le message a pu partir. Jamais renvoyé.
+    return { outcome: "uncertain", code: "exception" }
+  }
+}
+
+/** Passe cron (toutes les 30 min, dans /api/cron/notifications). */
+export async function runCampaignPass(now: Date, ports: PassPorts): Promise<CampaignPassResult> {
+  if (!ports.enabled()) return { ran: false, reason: "disabled", ...EMPTY_PASS }
+  if (!(await ports.schemaReady())) return { ran: false, reason: "migration_pending", ...EMPTY_PASS }
+
+  const acc: CampaignPassResult = { ran: true, ...EMPTY_PASS }
+  acc.stale = await ports.markStale(now)
+  await ports.activateDue(now)
+  const due = await ports.sendingCampaigns()
+  acc.campaigns = due.length
+  const links = ports.linkContext()
+
+  for (const c of due) {
+    try {
+      const allowed =
+        (await ports.canUse(c.companyId, "client_campaigns")) && (c.channel !== "sms" || (await ports.canUse(c.companyId, "sms")))
+      if (!allowed) {
+        await ports.cancelCampaign(c.companyId, c.id, now)
+        continue
+      }
+      const company = await ports.company(c.companyId)
+      if (!company) continue
+      if (c.channel === "sms" && !smsWindowOpen(now, company.timezone)) continue
+      if (c.channel === "email" && !links) continue
+
+      const batch = await ports.claim(c.companyId, c.id, now, (sent) => hourlyAllowance(sent))
+      for (const r of batch) {
+        let unsub: boolean
+        try {
+          unsub = await ports.isUnsubscribed(c.companyId, r.email, r.phone)
+        } catch {
+          acc.deferred += 1
+          await ports.finish(c.companyId, r.id, "retry", now)
+          continue
+        }
+        if (unsub) {
+          acc.unsubscribed += 1
+          await ports.finish(c.companyId, r.id, "unsubscribed", now)
+          continue
+        }
+        const { outcome, code } = await deliver(c, company, r, links, ports)
+        if (outcome === "sent") acc.sent += 1
+        else if (outcome === "uncertain") acc.uncertain += 1
+        else acc.failed += 1
+        await ports.finish(c.companyId, r.id, outcome, now, code)
+      }
+      await ports.completeIfDrained(c.companyId, c.id, now)
+    } catch {
+      console.error("[campaigns] campaign_pass_error", { campaignId: c.id, companyId: c.companyId })
+    }
+  }
+  return acc
+}
