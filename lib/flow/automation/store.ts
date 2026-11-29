@@ -214,10 +214,12 @@ export async function listProposed(companyId: number, kinds: FlowKind[]): Promis
   return rowsOf<RawRow>(res).map(toRow)
 }
 
-export async function listQueued(companyId: number, limit: number): Promise<FlowMessageRow[]> {
+export async function listQueued(companyId: number, kinds: FlowKind[], limit: number): Promise<FlowMessageRow[]> {
+  if (kinds.length === 0) return []
   const res = await db.execute(sql`
     SELECT ${COLUMNS} FROM flow_messages
-    WHERE "companyId" = ${companyId} AND status = 'queued' ORDER BY id LIMIT ${limit}`)
+    WHERE "companyId" = ${companyId} AND status = 'queued' AND kind IN (${sql.join(kinds.map((k) => sql`${k}`), sql`, `)})
+    ORDER BY id LIMIT ${limit}`)
   return rowsOf<RawRow>(res).map(toRow)
 }
 

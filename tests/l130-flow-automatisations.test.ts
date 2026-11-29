@@ -34,7 +34,7 @@ vi.mock("@/lib/admin", () => ({
 
 import * as schema from "@/lib/db/schema"
 import { answerProposal, getFlowBrief, runFlowAutomations, sendSeasonOffer } from "@/lib/flow/automation/run"
-import { debitOneSms, getFlowSettings, saveServiceFollowup } from "@/lib/flow/automation/store"
+import { debitOneSms, getFlowSettings, getOfferedSmsLeft, saveServiceFollowup } from "@/lib/flow/automation/store"
 import { answerFlowProposalAction, saveFlowServiceFollowupAction, saveFlowSettingAction } from "@/app/admin/(dashboard)/flow/automatisations/actions"
 import { makeFlowOptOutToken } from "@/lib/flow/automation/unsubscribe"
 import { GET as unsubGET, POST as unsubPOST } from "@/app/api/flow/unsubscribe/route"
@@ -56,7 +56,7 @@ const BASE_TABLES = `
     "startTime" text NOT NULL, "endTime" text NOT NULL, status text NOT NULL, location_type text);
   CREATE TABLE booking_items (id serial PRIMARY KEY, "bookingId" int NOT NULL, "serviceId" int, "serviceName" text NOT NULL);
   CREATE TABLE sms_credits (id serial PRIMARY KEY, "companyId" int NOT NULL UNIQUE, balance int NOT NULL DEFAULT 0,
-    purchased int NOT NULL DEFAULT 0, "updatedAt" timestamp NOT NULL DEFAULT now());
+    granted int NOT NULL DEFAULT 0, purchased int NOT NULL DEFAULT 0, "updatedAt" timestamp NOT NULL DEFAULT now());
 `
 
 /** Météo simulée : géocodage puis prévisions horaires (GMT). */
@@ -287,6 +287,17 @@ describe("L130 — relances d'entretien", () => {
     expect((await messages(B, "followup")).map((m) => m.status)).toEqual(["proposed"])
   })
 
+  it("envoi automatique coupé alors que des relances sont en file : elles ne partent pas", async () => {
+    await pg.exec(`INSERT INTO flow_automation_settings ("companyId", followups_auto_send) VALUES (1, true)`)
+    await runFlowAutomations(new Date("2026-12-01T19:30:00Z"), { fetchImpl: weatherFetch() })
+    expect((await messages(A, "followup")).map((m) => m.status)).toEqual(["queued", "queued"])
+    await pg.exec(`UPDATE flow_automation_settings SET followups_auto_send = false WHERE "companyId" = 1`)
+    await runFlowAutomations(new Date("2026-12-02T09:00:00Z"), { fetchImpl: weatherFetch() })
+    expect(smsMock).not.toHaveBeenCalled()
+    expect(emailMock).not.toHaveBeenCalled()
+    expect((await messages(A, "followup")).map((m) => m.status)).toEqual(["queued", "queued"])
+  })
+
   it("solde SMS nul : e-mail à la place", async () => {
     await pg.exec(`UPDATE sms_credits SET balance = 0 WHERE "companyId" = 1`)
     await runFlowAutomations(NOW, { fetchImpl: weatherFetch() })
@@ -314,6 +325,22 @@ describe("L130 — relances d'entretien", () => {
     expect((await answerProposal(A, paul.id, true, NOW)).ok).toBe(true)
     expect(smsMock).toHaveBeenCalledTimes(1)
     expect(await balance(A)).toBe(3)
+  })
+
+  it("SMS offerts sur des cas réels : 50 offerts + 100 achetés, consommés par les rappels", async () => {
+    // balance = offerts + achetés - consommés ; les SMS consommés sont comptés sur les offerts d'abord
+    // (hypothèse prudente : Flow ne peut jamais entamer un SMS acheté).
+    // 60 consommés : plus aucun SMS offert (90 restants = achetés) → e-mail.
+    await pg.exec(`UPDATE sms_credits SET granted = 50, purchased = 100, balance = 90 WHERE "companyId" = 1`)
+    expect(await getOfferedSmsLeft(A)).toBe(0)
+    // 20 consommés : 30 SMS offerts restants.
+    await pg.exec(`UPDATE sms_credits SET balance = 130 WHERE "companyId" = 1`)
+    expect(await getOfferedSmsLeft(A)).toBe(30)
+    // Aucun achat : tout le solde est offert.
+    await pg.exec(`UPDATE sms_credits SET granted = 50, purchased = 0, balance = 12 WHERE "companyId" = 1`)
+    expect(await getOfferedSmsLeft(A)).toBe(12)
+    // Pas de ligne de crédits : 0.
+    expect(await getOfferedSmsLeft(999)).toBe(0)
   })
 
   it("débit Flow : refusé s'il ne reste que des SMS achetés", async () => {
@@ -513,6 +540,28 @@ describe("L130 — corrections de revue", () => {
     expect((await messages(A, "season")).map((m) => m.status)).toEqual(["queued", "queued"])
     await runFlowAutomations(new Date("2027-03-11T08:30:00Z"), { fetchImpl: weatherFetch() })
     expect((await messages(A, "season")).map((m) => m.status)).toEqual(["sent", "sent"])
+  })
+
+  it("offre « après l'hiver » périmée après le 30 avril : retirée du bloc, envoi refusé", async () => {
+    const MARCH = new Date("2027-03-10T09:00:00Z")
+    await runFlowAutomations(MARCH, { fetchImpl: weatherFetch() })
+    const [offer] = await messages(A, "season_offer")
+    expect((await getFlowBrief(A, new Date("2027-04-30T15:00:00Z")))?.season?.id).toBe(offer.id) // dernier jour : encore là
+    const JULY = new Date("2027-07-01T09:00:00Z")
+    const r = await sendSeasonOffer(A, offer.id, 11, "", JULY)
+    expect(r.ok).toBe(false)
+    expect(await messages(A, "season")).toHaveLength(0)
+    expect(smsMock).not.toHaveBeenCalled()
+    expect(emailMock).not.toHaveBeenCalled()
+    expect((await messages(A, "season_offer")).find((m) => m.id === offer.id)?.status).toBe("dismissed")
+  })
+
+  it("offre périmée : retirée du bloc à l'affichage", async () => {
+    await runFlowAutomations(new Date("2027-03-10T09:00:00Z"), { fetchImpl: weatherFetch() })
+    const [offer] = await messages(A, "season_offer")
+    const brief = await getFlowBrief(A, new Date("2027-05-02T09:00:00Z"))
+    expect(brief?.season).toBeNull()
+    expect((await messages(A, "season_offer")).find((m) => m.id === offer.id)).toMatchObject({ status: "dismissed", reason: "expired" })
   })
 
   it("envoi coupé en plein vol : libéré après 15 minutes", async () => {

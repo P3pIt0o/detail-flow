@@ -83,7 +83,10 @@ export async function runFlowAutomations(now: Date, deps: Deps = {}): Promise<Fl
         proposed += await prepareFollowups(c, now)
         proposed += await proposeSeasonOffer(c, now)
       }
-      if (withinSendHours(now, c.timezone)) sent += await sendQueued(c.id, now, AUTO_SEND_LIMIT)
+      // Relances en file : seulement si l'envoi automatique est TOUJOURS autorisé (relu à chaque passe).
+      // Les offres de saison en file ont été validées par le gérant : elles partent.
+      const kinds: Array<"followup" | "season"> = c.followupsEnabled && c.followupsAutoSend ? ["followup", "season"] : ["season"]
+      if (withinSendHours(now, c.timezone)) sent += await sendQueued(c.id, kinds, now, AUTO_SEND_LIMIT)
     } catch (e) {
       void e
       console.error("[flow] company_pass_error", { companyId: c.id })
@@ -179,17 +182,18 @@ async function proposeSeasonOffer(c: FlowCompany, now: Date): Promise<number> {
     eventKey: `season_offer:${current.season.key}:${current.year}`,
     kind: "season_offer",
     status: "proposed",
-    payload: { seasonKey: current.season.key, seasonLabel: current.season.label, year: current.year },
+    // dueBy : dernier jour de la saison ; au-delà, l'offre est périmée (jamais envoyée hors saison).
+    payload: { seasonKey: current.season.key, seasonLabel: current.season.label, year: current.year, dueBy: `${current.year}-${current.season.to}` },
   })
   return id ? 1 : 0
 }
 
 /* ------------------------------ File d'envoi ------------------------------ */
 
-async function sendQueued(companyId: number, now: Date, limit: number): Promise<number> {
+async function sendQueued(companyId: number, kinds: Array<"followup" | "season">, now: Date, limit: number): Promise<number> {
   let n = 0
-  for (const m of await listQueued(companyId, limit)) {
-    const r = await deliverFlowMessage(companyId, m.id, ["queued"], ["followup", "season"], now)
+  for (const m of await listQueued(companyId, kinds, limit)) {
+    const r = await deliverFlowMessage(companyId, m.id, ["queued"], kinds, now)
     if (r.ok) n++
   }
   return n
@@ -228,6 +232,10 @@ export async function sendSeasonOffer(companyId: number, id: number, serviceId: 
   if (!discount.ok) return { ok: false, message: "Remise invalide : un montant en euros, inférieur au prix." }
   const company = await getFlowCompany(companyId)
   if (!company) return invalid
+  if (isProposalExpired(proposal.kind, proposal.payload, now, company.timezone)) {
+    await expireProposal(companyId, id)
+    return { ok: false, message: deliverErrorLabel("expired") }
+  }
   const clients = await eligibleFormerClients(companyId, now, company.timezone)
   if (!(await acceptSeasonProposal(companyId, id, { serviceId: service.id, discountCents: discount.cents }))) {
     return { ok: false, message: deliverErrorLabel(undefined) }
@@ -258,7 +266,7 @@ export async function sendSeasonOffer(companyId: number, id: number, serviceId: 
   if (!withinSendHours(now, company.timezone)) {
     return { ok: true, count, message: "Offre prête : elle partira à partir de 9 h." }
   }
-  await sendQueued(companyId, now, AUTO_SEND_LIMIT)
+  await sendQueued(companyId, ["season"], now, AUTO_SEND_LIMIT)
   return { ok: true, count, message: count > 1 ? `Offre envoyée à ${count} clients` : "Offre envoyée" }
 }
 
@@ -321,7 +329,12 @@ export async function getFlowBrief(companyId: number, now: Date = new Date()): P
 
     let season: FlowSeasonView | null = null
     if (settings.followupsEnabled) {
-      const [offer] = await listProposed(companyId, ["season_offer"])
+      let [offer] = await listProposed(companyId, ["season_offer"])
+      // Saison terminée : l'offre est retirée, jamais affichée.
+      if (offer && isProposalExpired(offer.kind, offer.payload, now, tz)) {
+        await expireProposal(companyId, offer.id)
+        offer = undefined
+      }
       if (offer) {
         const clients = await eligibleFormerClients(companyId, now, tz)
         const count = clients.length

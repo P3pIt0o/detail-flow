@@ -170,7 +170,8 @@ export function pickChannel(input: {
 /**
  * Une proposition est-elle périmée ?
  *  - météo : le rendez-vous (date + heure du payload) a commencé ;
- *  - relance : la date limite (`dueBy`, échéance + 30 jours) est dépassée.
+ *  - relance : la date limite (`dueBy`, échéance + 30 jours) est dépassée ;
+ *  - offre de saison : la fenêtre de la saison (`dueBy`, dernier jour) est passée.
  * Payload illisible pour une alerte météo = périmée (jamais d'envoi douteux).
  */
 export function isProposalExpired(kind: string, payload: Record<string, unknown>, now: Date, timeZone: string): boolean {
@@ -178,7 +179,7 @@ export function isProposalExpired(kind: string, payload: Record<string, unknown>
     const start = tenantLocalToInstant(String(payload.date ?? ""), String(payload.time ?? ""), timeZone)
     return !start || start.getTime() <= now.getTime()
   }
-  if (kind === "followup" && typeof payload.dueBy === "string" && /^\d{4}-\d{2}-\d{2}$/.test(payload.dueBy)) {
+  if ((kind === "followup" || kind === "season_offer") && typeof payload.dueBy === "string" && /^\d{4}-\d{2}-\d{2}$/.test(payload.dueBy)) {
     return todayInTz(now, timeZone) > payload.dueBy
   }
   return false
