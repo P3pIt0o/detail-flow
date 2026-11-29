@@ -3,7 +3,7 @@ import { buildTodayModel, shouldShareReservation } from "@/lib/admin/today"
 import { loadTodayData } from "@/lib/admin/today-query"
 import { humanReservationUrl, humanSiteUrl } from "@/lib/admin/public-link"
 import { withTenant } from "@/lib/tenant-link"
-import { requireCompanyMember, getCompanyOwnerName } from "@/lib/admin"
+import { requireCompanyMember, getCompanyOwnerName, getCompanyMemberContext } from "@/lib/admin"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { resolveDashboardIntent } from "@/lib/onboarding/intent"
 import { flowSchemaReady, getFlowSettings } from "@/lib/flow/calls-store"
@@ -21,7 +21,7 @@ export default async function DashboardPage({
   // Contexte résolu CÔTÉ SERVEUR (jamais depuis le client). Sert à la fois à
   // l'isolation tenant et à l'évaluation des droits via le moteur central.
   // NB: `tenant` (ci-dessus) = slug d'URL ; `company` = entité résolue serveur.
-  const { tenant: company, user, isSuperAdmin, role } = await requireCompanyMember()
+  const { tenant: company, user, isSuperAdmin } = await requireCompanyMember()
   const companyId = company.id
 
   // Prénom pour l'accueil « Bonjour … ». Un super-admin en assistance voit le
@@ -70,14 +70,12 @@ export default async function DashboardPage({
   })
 
   // L128 : encart / lien Flow, propriétaire seulement ; sans migration ou en erreur : rien.
-  const flow =
-    role === "OWNER"
-      ? await (async () => {
-          if (!(await flowSchemaReady())) return null
-          const s = await getFlowSettings(companyId)
-          return { invite: !s.inviteAnswered && !s.enabled, callTime: s.callTime, href: href("/admin/flow") }
-        })().catch(() => null)
-      : null
+  const flow = await (async () => {
+    const member = await getCompanyMemberContext()
+    if (member?.role !== "OWNER" || member.tenant.id !== companyId || !(await flowSchemaReady())) return null
+    const s = await getFlowSettings(companyId)
+    return { invite: !s.inviteAnswered && !s.enabled, callTime: s.callTime, href: href("/admin/flow") }
+  })().catch(() => null)
 
   return <TodayScreen model={model} firstName={firstName} tenant={tenant ?? null} statsHref={href("/admin/analyse")} flow={flow} />
 }

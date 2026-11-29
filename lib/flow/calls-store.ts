@@ -12,6 +12,7 @@ import { tenantPathUrl } from "@/lib/tenant-shared"
 import { getSmsBalance, confirmSmsDebit } from "@/lib/sms/credits"
 import { sendSms } from "@/lib/sms/send"
 import { offerNextBookingNow, requestReviewNow } from "@/lib/notifications/outbox"
+import { notificationsRuntimeEnabled } from "@/lib/notifications/runtime"
 import { getFlowPack } from "./pack"
 import { getVoiceProvider } from "./voice"
 import {
@@ -281,9 +282,13 @@ const passDeps = (): FlowPassDeps => ({
   sendOwnerSms,
 })
 
-/** Passe cron Flow : sans migration, ne fait rien. */
-export async function processFlowCalls(now: Date = new Date()): Promise<{ ran: boolean } & Partial<FlowPassResult>> {
-  if (!(await flowSchemaReady())) return { ran: false }
+/**
+ * Passe cron Flow. Même interrupteur que les notifications du cron
+ * (NOTIFICATIONS_ENABLED ≠ "true" => aucun accès base) ; sans migration, rien.
+ */
+export async function processFlowCalls(now: Date = new Date()): Promise<{ ran: boolean; reason?: string } & Partial<FlowPassResult>> {
+  if (!notificationsRuntimeEnabled()) return { ran: false, reason: "disabled" }
+  if (!(await flowSchemaReady())) return { ran: false, reason: "migration_pending" }
   return { ran: true, ...(await runFlowCallPass(now, passDeps())) }
 }
 

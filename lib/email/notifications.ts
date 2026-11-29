@@ -523,7 +523,8 @@ export async function sendNextBookingOfferEmail(
     if (!loaded) return { state: "failed", reason: "booking_not_found" }
     const { data, customerEmail, proEmail } = loaded
     if (!isValidNotificationEmail(customerEmail)) return { state: "invalid", reason: "invalid_recipient" }
-    if (!isHttpsUrl(data.newBookingUrl)) return { state: "failed", reason: "no_booking_link" }
+    // Lien de réservation du tenant introuvable : code borné existant.
+    if (!isHttpsUrl(data.newBookingUrl)) return { state: "failed", reason: "booking_not_found" }
 
     const t = opts.texts
     const html = `<div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#0f172a;">

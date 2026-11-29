@@ -72,10 +72,17 @@ describe("L128 — requêtes filtrées par tenant", () => {
     expect(await flowAnswerDeps.visit(1, Number.NaN)).toBeNull()
     expect(h.queries).toHaveLength(0)
   })
+  it("interrupteur NOTIFICATIONS_ENABLED coupé : aucun accès base", async () => {
+    delete process.env.NOTIFICATIONS_ENABLED
+    expect(await processFlowCalls(new Date())).toEqual({ ran: false, reason: "disabled" })
+    expect(h.queries).toHaveLength(0)
+  })
   it("sans migration : la passe cron ne fait rien d'autre que vérifier les tables", async () => {
-    expect(await processFlowCalls(new Date())).toEqual({ ran: false })
+    process.env.NOTIFICATIONS_ENABLED = "true"
+    expect(await processFlowCalls(new Date())).toEqual({ ran: false, reason: "migration_pending" })
     expect(h.queries).toHaveLength(1)
     expect(h.queries[0].text).toContain("information_schema.tables")
+    delete process.env.NOTIFICATIONS_ENABLED
   })
 })
 
