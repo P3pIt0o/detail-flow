@@ -113,6 +113,20 @@ describe("L131 — suivi produits et tenants", () => {
     expect(list[0]).toMatchObject({ stockMl: 5000, serviceIds: [serviceA], remainingJobs: 50, costPerJobCents: 50 })
   })
 
+  it("date d'achat impossible refusée ; prix plafonné ; seuil conservé à la modification", async () => {
+    as(A)
+    const bad = await saveTrackedProductAction({ ...shampoo, name: "Cire", purchaseDate: "2026-13-45", serviceIds: [] })
+    expect(bad.ok).toBe(false)
+    expect((await rebuyProductAction({ productId: productA, priceCents: 1, purchaseDate: "2026-02-30", quantity: 1, finished: false })).ok).toBe(false)
+    await saveTrackedProductAction({ ...shampoo, name: "Cire", priceCents: 9e12, serviceIds: [] })
+    const [cire] = await rows(`SELECT id, "priceCents" FROM products WHERE name = 'Cire'`)
+    expect(cire.priceCents).toBe(10_000_000)
+    await saveTrackedProductAction({ ...shampoo, id: Number(cire.id), name: "Cire", alertJobs: 4, serviceIds: [] })
+    const [after] = await rows(`SELECT "alertJobs" FROM products WHERE id = ${cire.id}`)
+    expect(after.alertJobs).toBe(4)
+    await pg.exec(`DELETE FROM products WHERE id = ${cire.id}`)
+  })
+
   it("le tenant B ne voit ni ne modifie le produit de A", async () => {
     as(B)
     expect(await listTrackedProducts(B)).toEqual([])
@@ -248,6 +262,14 @@ describe("L131 — point du jour", () => {
     expect(changed.tour?.stops).toHaveLength(3)
     expect(google).toHaveBeenCalledTimes(1)
     vi.unstubAllEnvs()
+  })
+
+  it("réservations de démonstration exclues de la tournée", async () => {
+    const d2 = "2026-12-06"
+    await pg.exec(`INSERT INTO bookings ("companyId", status, date, "customerName", "startTime", "addressLat", "addressLng", "isDemoData") VALUES
+      (${A}, 'confirmed', '${d2}', 'Vrai', '09:00', 48.85, 2.4, false),
+      (${A}, 'confirmed', '${d2}', 'Démo', '10:00', 48.85, 2.35, true)`)
+    expect((await loadDayBrief(A, { day: d2, companyCreatedAt: null, canProducts: true })).tour).toBeNull()
   })
 
   it("le tenant B ne voit pas la tournée de A", async () => {

@@ -240,14 +240,17 @@ export async function consumeForCompletedBooking(companyId: number, bookingId: n
           .onConflictDoNothing()
           .returning({ id: flowProductUsages.id })
         if (!inserted.length) return
-        await tx
+        const updated = await tx
           .update(flowProducts)
           .set({
             stockMl: sql`GREATEST(0, COALESCE(${flowProducts.stockMl}, 0) - ${usedMl})`,
             jobsSincePurchase: sql`${flowProducts.jobsSincePurchase} + ${jobs}`,
           })
-          .where(and(eq(flowProducts.id, p.id), eq(flowProducts.companyId, companyId)))
-      })
+          .where(and(eq(flowProducts.id, p.id), eq(flowProducts.companyId, companyId), isNotNull(flowProducts.containerMl)))
+          .returning({ id: flowProducts.id })
+        // Ligne plus suivie (rachat simultané) : on annule l'entrée du registre plutôt que de perdre le décompte en silence.
+        if (!updated.length) tx.rollback()
+      }).catch(() => {})
     }
   } catch (err) {
     console.error("[flow] décompte produits ignoré", err)
@@ -314,6 +317,7 @@ async function dayStops(companyId: number, day: string, exec = db) {
         eq(bookings.companyId, companyId),
         eq(bookings.date, day),
         inArray(bookings.status, ROUTE_STATUSES),
+        eq(bookings.isDemoData, false),
         isNotNull(bookings.addressLat),
         isNotNull(bookings.addressLng),
       ),

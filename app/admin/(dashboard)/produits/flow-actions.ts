@@ -15,10 +15,18 @@ function revalidate() {
   revalidatePath("/admin")
 }
 
+const MAX_PRICE_CENTS = 10_000_000
+
+function validDate(s: unknown): s is string {
+  if (typeof s !== "string" || !DATE_RE.test(s)) return false
+  const d = new Date(`${s}T00:00:00Z`)
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s
+}
+
 function purchase(input: { priceCents: number; purchaseDate: string; quantity: number }) {
-  if (!DATE_RE.test(input.purchaseDate ?? "")) return null
+  if (!validDate(input.purchaseDate)) return null
   return {
-    priceCents: Math.max(0, Math.round(Number(input.priceCents) || 0)),
+    priceCents: Math.min(MAX_PRICE_CENTS, Math.max(0, Math.round(Number(input.priceCents) || 0))),
     purchaseDate: input.purchaseDate,
     quantity: Math.min(1000, Math.max(1, Math.round(Number(input.quantity) || 1))),
   }

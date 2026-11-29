@@ -19,6 +19,7 @@ type Draft = {
   isConcentrate: boolean
   dilutionParts: number
   usagePerJobMl: number
+  alertJobs: number
   serviceIds: number[]
   priceEuros: string
   purchaseDate: string
@@ -41,6 +42,7 @@ function emptyDraft(): Draft {
     isConcentrate: s.isConcentrate,
     dilutionParts: s.dilutionParts ?? 10,
     usagePerJobMl: s.usagePerJobMl,
+    alertJobs: DEFAULT_ALERT_JOBS,
     serviceIds: [],
     priceEuros: "",
     purchaseDate: today(),
@@ -48,27 +50,18 @@ function emptyDraft(): Draft {
   }
 }
 
-type Step = "name" | "container" | "concentrate" | "dilution" | "usage" | "services" | "purchase"
+// Fiche : 3 touches au plus. 3 écrans ; un produit proposé saute directement au dernier.
+const STEPS = ["name", "product", "usage"] as const
 
-function steps(d: Draft, hasServices: boolean): Step[] {
-  const list: Step[] = ["name", "container", "concentrate"]
-  if (d.isConcentrate) list.push("dilution")
-  list.push("usage")
-  if (hasServices) list.push("services")
-  if (d.id == null) list.push("purchase")
-  return list
-}
-
-/** Saisie guidée : une question par écran, valeurs préremplies, boutons en bas. */
+/** Saisie guidée : un sujet par écran, valeurs préremplies, boutons en bas. */
 function Wizard({ initial, services, onDone }: { initial: Draft; services: Service[]; onDone: () => void }) {
   const [d, setD] = useState(initial)
   const [i, setI] = useState(0)
   const [error, setError] = useState<string | null>(null)
   const [pending, start] = useTransition()
   const router = useRouter()
-  const list = steps(d, services.length > 0)
-  const step = list[Math.min(i, list.length - 1)]
-  const last = i >= list.length - 1
+  const step = STEPS[i]
+  const last = i >= STEPS.length - 1
   const set = (p: Partial<Draft>) => setD((x) => ({ ...x, ...p }))
   const what = d.name.trim().toLowerCase() || "ce produit"
 
@@ -90,7 +83,7 @@ function Wizard({ initial, services, onDone }: { initial: Draft; services: Servi
         isConcentrate: d.isConcentrate,
         dilutionParts: d.isConcentrate ? d.dilutionParts : null,
         usagePerJobMl: d.usagePerJobMl,
-        alertJobs: DEFAULT_ALERT_JOBS,
+        alertJobs: d.alertJobs,
         serviceIds: d.serviceIds,
       })
       if (!r.ok) return setError(r.error ?? "Enregistrement impossible.")
@@ -113,9 +106,12 @@ function Wizard({ initial, services, onDone }: { initial: Draft; services: Servi
                 key={s.name}
                 type="button"
                 className={chip(d.name === s.name)}
-                onClick={() =>
+                onClick={() => {
+                  // Produit proposé : tout est prérempli, on passe directement au dernier écran.
                   set({ name: s.name, containerMl: s.containerMl, isConcentrate: s.isConcentrate, dilutionParts: s.dilutionParts ?? d.dilutionParts, usagePerJobMl: s.usagePerJobMl })
-                }
+                  setError(null)
+                  setI(STEPS.length - 1)
+                }}
               >
                 {s.name}
               </button>
@@ -124,9 +120,12 @@ function Wizard({ initial, services, onDone }: { initial: Draft; services: Servi
         ) : null}
       </>
     )
-  } else if (step === "container") {
-    title = `Votre bidon de ${what} fait combien ?`
+  } else if (step === "product") {
+    title = `Votre ${what}`
     body = (
+      <div className="grid gap-4">
+      <div>
+      <p className="mb-2 text-sm text-muted-foreground">Le bidon fait combien ?</p>
       <div className="grid grid-cols-3 gap-2">
         {CONTAINER_CHOICES_ML.map((ml) => (
           <button key={ml} type="button" className={chip(d.containerMl === ml)} aria-pressed={d.containerMl === ml} onClick={() => set({ containerMl: ml })}>
@@ -145,10 +144,9 @@ function Wizard({ initial, services, onDone }: { initial: Draft; services: Servi
           }}
         />
       </div>
-    )
-  } else if (step === "concentrate") {
-    title = `Vous diluez votre ${what} ?`
-    body = (
+      </div>
+      <div>
+      <p className="mb-2 text-sm text-muted-foreground">Vous le diluez ?</p>
       <div className="grid grid-cols-2 gap-2">
         <button type="button" className={chip(d.isConcentrate)} aria-pressed={d.isConcentrate} onClick={() => set({ isConcentrate: true })}>
           Oui, concentré
@@ -157,21 +155,30 @@ function Wizard({ initial, services, onDone }: { initial: Draft; services: Servi
           Non, prêt à l&apos;emploi
         </button>
       </div>
-    )
-  } else if (step === "dilution") {
-    title = `Vous diluez votre ${what} à combien ?`
-    body = (
-      <div className="grid grid-cols-3 gap-2">
-        {DILUTION_CHOICES.map((n) => (
-          <button key={n} type="button" className={chip(d.dilutionParts === n)} aria-pressed={d.dilutionParts === n} onClick={() => set({ dilutionParts: n })}>
-            1:{n}
-          </button>
-        ))}
+      </div>
+      {d.isConcentrate ? (
+        <div>
+          <p className="mb-2 text-sm text-muted-foreground">Vous diluez votre {what} à combien ?</p>
+          <div className="grid grid-cols-3 gap-2">
+            {DILUTION_CHOICES.map((n) => (
+              <button key={n} type="button" className={chip(d.dilutionParts === n)} aria-pressed={d.dilutionParts === n} onClick={() => set({ dilutionParts: n })}>
+                1:{n}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
       </div>
     )
-  } else if (step === "usage") {
-    title = d.isConcentrate ? "Combien de produit dilué par prestation ?" : "Combien de produit par prestation ?"
+  } else {
+    const all = d.serviceIds.length === 0
+    title = d.id == null ? "Quantité et achat" : "Quantité par prestation"
     body = (
+      <div className="grid gap-4">
+      <div>
+      <p className="mb-2 text-sm text-muted-foreground">
+        {d.isConcentrate ? "Produit dilué utilisé par prestation" : "Produit utilisé par prestation"}
+      </p>
       <label className="flex items-center gap-2 text-base text-foreground">
         <input
           className={input}
@@ -182,11 +189,10 @@ function Wizard({ initial, services, onDone }: { initial: Draft; services: Servi
         />
         ml
       </label>
-    )
-  } else if (step === "services") {
-    title = "Pour quelles prestations ?"
-    const all = d.serviceIds.length === 0
-    body = (
+      </div>
+      {services.length > 0 ? (
+      <div>
+      <p className="mb-2 text-sm text-muted-foreground">Pour quelles prestations ?</p>
       <div className="flex flex-wrap gap-2">
         <button type="button" className={chip(all)} aria-pressed={all} onClick={() => set({ serviceIds: [] })}>
           Toutes
@@ -206,10 +212,9 @@ function Wizard({ initial, services, onDone }: { initial: Draft; services: Servi
           )
         })}
       </div>
-    )
-  } else {
-    title = "Votre dernier achat"
-    body = (
+      </div>
+      ) : null}
+      {d.id == null ? (
       <div className="grid gap-3">
         <label className="text-sm text-muted-foreground">
           Prix d&apos;un bidon (€)
@@ -224,13 +229,15 @@ function Wizard({ initial, services, onDone }: { initial: Draft; services: Servi
           <input className={input} type="date" value={d.purchaseDate} onChange={(e) => set({ purchaseDate: e.target.value })} />
         </label>
       </div>
+      ) : null}
+      </div>
     )
   }
 
   return (
     <div className="rounded-2xl border border-primary/40 bg-card p-4">
       <p className="text-xs text-muted-foreground">
-        {Math.min(i, list.length - 1) + 1} / {list.length}
+        {i + 1} / {STEPS.length}
       </p>
       <h3 className="mt-1 text-lg font-semibold text-foreground text-balance">{title}</h3>
       <div className="mt-3">{body}</div>
@@ -364,6 +371,7 @@ export function ProductTracking({ products, services }: { products: TrackedProdu
                         isConcentrate: p.isConcentrate,
                         dilutionParts: p.dilutionParts ?? 10,
                         usagePerJobMl: p.usagePerJobMl,
+                        alertJobs: p.alertJobs,
                         serviceIds: p.serviceIds ?? [],
                       })
                     }

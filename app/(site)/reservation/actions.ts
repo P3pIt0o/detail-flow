@@ -276,6 +276,9 @@ export async function findFirstAvailableDateAction(
  * rendez-vous déjà prévu à 5 km au plus. Le serveur géocode lui-même l'adresse et
  * recalcule les créneaux ; seules des heures déjà proposées sont renvoyées (ni
  * adresse, ni distance, ni nombre de rendez-vous). Limite anti-abus L84.
+ * Risque accepté (plan L131) : une liste non vide laisse deviner qu'un rendez-vous
+ * existe à 5 km ce jour-là, et l'ordre son heure approximative. La limite L84
+ * (par IP) freine le sondage d'adresses sans l'empêcher totalement.
  */
 export async function getAdvisedSlotsAction(
   address: string,
