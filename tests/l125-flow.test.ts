@@ -430,6 +430,17 @@ describe("L125 — migration leads.kind : déploiement sûr", () => {
     for (const i of steps) expect(i).toBeGreaterThan(0)
     expect([...steps].sort((a, b) => a - b)).toEqual(steps)
   })
+
+  it("l'aide ne promet pas une photo dans la fiche prestation (écran inexistant)", () => {
+    const src = readFileSync(join(process.cwd(), "lib/flow/packs/detailing/index.ts"), "utf8")
+    expect(src).not.toContain("depuis la fiche de la prestation")
+  })
+
+  it("le schéma Drizzle ne lit pas encore leads.kind (le CRM ne tombe pas si la fusion précède la migration)", async () => {
+    const { getTableColumns } = await import("drizzle-orm")
+    const { leads } = await import("@/lib/db/schema")
+    expect(Object.keys(getTableColumns(leads))).not.toContain("kind")
+  })
 })
 
 describe("L125 — droit flow et prospects pro", () => {

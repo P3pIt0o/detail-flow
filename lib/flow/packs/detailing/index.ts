@@ -198,7 +198,7 @@ export const detailingPack: FlowPack = {
       intro: "Ce que vous proposez, avec un prix et une durée. Vos clients choisissent ici.",
       faq: [
         { q: "Comment changer un prix ?", a: "Touchez la prestation, modifiez le prix, enregistrez." },
-        { q: "Puis-je ajouter une photo ?", a: "Oui, depuis la fiche de la prestation." },
+        { q: "Puis-je ajouter une photo ?", a: "Oui : ajoutez vos avant/après dans l'onglet « Galerie » de votre page de réservation." },
         { q: "Comment masquer une prestation ?", a: "Rendez-la invisible : elle n'est plus proposée." },
       ],
     },

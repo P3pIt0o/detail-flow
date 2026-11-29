@@ -1369,8 +1369,10 @@ export const leads = pgTable(
     adExternalId: text("adExternalId"),
     // Petites métadonnées d'attribution UNIQUEMENT (pas une poubelle).
     sourceMetadata: jsonb("sourceMetadata"),
-    // L125 : 'particulier' (défaut) | 'pro' (voir LEAD_KINDS). Migration flow-profiles.
-    kind: text("kind").notNull().default("particulier"),
+    // L125 : la colonne "kind" ('particulier' | 'pro', voir LEAD_KINDS) est ajoutée par
+    // scripts/flow-profiles-migration.sql mais VOLONTAIREMENT absente du schéma Drizzle :
+    // ainsi le CRM ne tombe pas si le code est déployé avant la migration. Elle sera
+    // déclarée ici par L126 (création de prospects pro), une fois la migration en prod.
     createdAt: timestamp("createdAt").notNull().defaultNow(),
     updatedAt: timestamp("updatedAt").notNull().defaultNow(),
   },
