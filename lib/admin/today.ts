@@ -11,6 +11,7 @@ import { computeMonthlyFinancials, type PaymentRow } from "@/lib/admin/financial
 import { isWorkshopAddressComplete } from "@/lib/booking/location-shared"
 import { buildMapsDirectionsUrl } from "@/lib/notifications/maps"
 import type { OnboardingIntentValue } from "@/lib/onboarding/intent"
+import type { FlowRaw } from "@/lib/flow/query"
 
 /** Absence (en jours) à partir de laquelle un client est proposé à la relance (seuil de la fiche client). */
 export const RELAUNCH_AFTER_DAYS = 60
@@ -79,6 +80,8 @@ export type TodayData = {
   leadsDue: number
   /** null sans le droit `business_stats`. */
   figures: TodayFigures | null
+  /** L125 : données de Flow (null sans le droit `flow` ou table absente). */
+  flow?: FlowRaw | null
 }
 
 export type TodayContext = {

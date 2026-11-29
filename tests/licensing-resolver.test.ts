@@ -20,7 +20,8 @@ function feature(view: ReturnType<typeof resolveEntitlements>, key: string) {
 
 describe("matrice des plans", () => {
   it("FREE : site/réservation/paiements/abonnements uniquement, aucune feature premium + limites strictes", () => {
-    const FREE_ON = ["website", "online_booking", "online_payments", "customer_subscriptions", "sms"]
+    // L125 : `flow` (assistant) ouvert à tous les plans.
+    const FREE_ON = ["website", "online_booking", "online_payments", "customer_subscriptions", "sms", "flow"]
     for (const k of FEATURE_KEYS) {
       expect(planFeature("FREE", k), k).toBe(FREE_ON.includes(k))
     }

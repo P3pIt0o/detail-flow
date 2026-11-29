@@ -36,7 +36,7 @@ const SCHEMA = `
   CREATE TABLE settings ("companyId" int, "businessName" text, "businessPhone" text, "businessAddress" text, "billingProfileConfirmedAt" timestamp);
   CREATE TABLE services (id serial, "companyId" int, visible boolean DEFAULT true);
   CREATE TABLE vehicle_types (id serial, "companyId" int, active boolean DEFAULT true);
-  CREATE TABLE business_hours (id serial, "companyId" int, "isOpen" boolean);
+  CREATE TABLE business_hours (id serial, "companyId" int, "isOpen" boolean, "dayOfWeek" int);
   CREATE TABLE public_page_config (id serial, "companyId" int, "publishedAt" timestamp);
   CREATE TABLE bookings (id int PRIMARY KEY, "companyId" int, "isDemoData" boolean DEFAULT false, "customerName" text, "customerEmail" text,
     "customerPhone" text, address text, date date, "startTime" text, status text, "totalCents" int DEFAULT 0, "depositCents" int DEFAULT 0);
@@ -172,6 +172,42 @@ describe("L96 — requête groupée de l'accueil", () => {
     expect((await loadTodayData(A, { ...opts, now: lateUtc })).figures?.monthStart).toBe("2026-12-01")
     expect((await loadTodayData(A, { ...opts, timezone: "America/Martinique", now: lateUtc })).today).toBe("2026-11-30")
     expect((await loadTodayData(A, { ...opts, timezone: "Pas/UnFuseau" })).today).toBe("2026-11-27")
+  })
+
+  it("L125 : table flow_profiles absente → accueil identique, autres compteurs justes", async () => {
+    for (const [c, k] of [[A, 1], [B, 2]]) {
+      holder.calls = 0
+      const d = await loadTodayData(c, { ...opts, canFlow: true })
+      expect(holder.calls).toBe(2)
+      expect(d.flow).toBeNull()
+      expect([d.subscriptionRequests, d.cancellationRequests, d.leadsDue]).toEqual([k, k, k])
+      expect(d.figures?.visits30).toBe(k * 10)
+      expect(d.publishedPage).toBe(c === A)
+    }
+  })
+
+  it("L125 : bloc Flow dans la même requête, profil et clients du seul tenant courant", async () => {
+    await pg.exec(`
+      CREATE TABLE flow_profiles (id serial, "companyId" int UNIQUE, stage text, blockers text[], channels text[],
+        permissions jsonb, actions jsonb, "helpEnabled" boolean DEFAULT true, "answeredAt" timestamp);
+      INSERT INTO flow_profiles ("companyId", stage, blockers, channels, permissions, actions)
+        VALUES (1, 'regular', '{reviews}', '{google}', '{"suggestions": true}', '{}');
+    `)
+    try {
+      const a = await loadTodayData(A, { ...opts, canFlow: true })
+      expect(holder.calls).toBe(1)
+      expect(a.flow?.profile).toMatchObject({ stage: "regular", blockers: ["reviews"] })
+      expect(a.flow?.profile).not.toHaveProperty("companyId")
+      expect(a.flow?.recentClients).toEqual(["Octobre 1", "Perdu 1"])
+      expect(JSON.stringify(a.flow)).not.toContain(" 2")
+      const b = await loadTodayData(B, { ...opts, canFlow: true })
+      expect(b.flow?.profile).toBeNull()
+      expect(b.flow?.recentClients).toEqual(["Octobre 2", "Perdu 2"])
+      // Sans le droit `flow` : rien n'est lu.
+      expect((await loadTodayData(A, opts)).flow).toBeNull()
+    } finally {
+      await pg.exec(`DROP TABLE flow_profiles`)
+    }
   })
 
   it("table optionnelle absente (42P01) : second essai sans ces blocs, pas d'erreur", async () => {

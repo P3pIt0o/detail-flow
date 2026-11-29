@@ -7,6 +7,12 @@ import { requireCompanyMember, getCompanyOwnerName } from "@/lib/admin"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { resolveDashboardIntent } from "@/lib/onboarding/intent"
 import { SpiritDashboardHome } from "./spirit-dashboard-home"
+import type React from "react"
+import { FlowToday } from "@/components/flow/flow-today"
+import { buildWeekPlan } from "@/lib/flow/plan"
+import { contextFromRaw, profileFromRaw } from "@/lib/flow/query"
+import { getFlowPack } from "@/lib/flow/packs"
+import { defaultProfile } from "@/lib/flow/types"
 
 export const dynamic = "force-dynamic"
 
@@ -39,13 +45,14 @@ export default async function DashboardPage({
 
   // Droits (moteur central) : les chiffres ne sont calculés qu'avec
   // `business_stats`, les prospects qu'avec `leads_crm`.
-  const [canStats, canLeads] = await Promise.all([
+  const [canStats, canLeads, canFlow] = await Promise.all([
     canUseFeature(companyId, "business_stats"),
     canUseFeature(companyId, "leads_crm"),
+    canUseFeature(companyId, "flow"),
   ])
 
   // UNE seule requête groupée pour tout l'écran, filtrée par `companyId`.
-  const data = await loadTodayData(companyId, { timezone: company.timezone, canStats, canLeads })
+  const data = await loadTodayData(companyId, { timezone: company.timezone, canStats, canLeads, canFlow })
 
   const intent = resolveDashboardIntent({
     persisted: company.onboardingIntent,
@@ -68,5 +75,36 @@ export default async function DashboardPage({
     shareUrl: shouldShareReservation({ publishedPage: data.publishedPage, intent, distributionMode: company.bookingDistributionMode, customSiteKey: company.customSiteKey }) ? reservationUrl : pageUrl,
   })
 
-  return <TodayScreen model={model} firstName={firstName} tenant={tenant ?? null} statsHref={href("/admin/analyse")} />
+  // L125 : bloc Flow (règles, aucune IA), à partir des données de la même requête.
+  let flow: React.ReactNode = null
+  if (canFlow && data.flow) {
+    const profile = profileFromRaw(data.flow)
+    const context = contextFromRaw(
+      data.flow,
+      {
+        businessName: data.settings.businessName,
+        city: data.settings.workshopCity || null,
+        serviceCount: data.serviceCount,
+        openDayCount: data.openDayCount,
+        unpaidCount: data.unpaid.count,
+      },
+      data.today,
+      company.name ?? "",
+    )
+    const plan = buildWeekPlan(profile ?? defaultProfile(), context, getFlowPack(), new Date())
+    flow = (
+      <FlowToday
+        profile={profile}
+        next={plan[0] ?? null}
+        count={plan.length}
+        tenant={tenant ?? null}
+        // Jamais d'ouverture automatique pour un super-admin en assistance.
+        autoOpen={!isSuperAdmin}
+      />
+    )
+  }
+
+  return (
+    <TodayScreen model={model} firstName={firstName} tenant={tenant ?? null} statsHref={href("/admin/analyse")} flow={flow} />
+  )
 }

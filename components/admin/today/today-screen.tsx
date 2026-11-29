@@ -1,4 +1,5 @@
 import Link from "next/link"
+import type { ReactNode } from "react"
 import { ChevronRight, Navigation, Phone } from "lucide-react"
 import type { Appointment, Suggestion, TodayModel } from "@/lib/admin/today"
 import { StatusBadge } from "@/components/admin/status-badge"
@@ -131,11 +132,14 @@ export function TodayScreen({
   firstName,
   tenant,
   statsHref,
+  flow = null,
 }: {
   model: TodayModel
   firstName: string | null
   tenant: string | null
   statsHref: string
+  /** L125 : bloc Flow, rendu côté serveur par la page (absent sans le droit ou sans la table). */
+  flow?: ReactNode
 }) {
   const { setup, day, headline, suggestion, todo, figures, visits, shareUrl } = model
   const setupList = setup ? <SetupList steps={setup.steps} doneCount={setup.doneCount} shareUrl={shareUrl} /> : null
@@ -158,6 +162,7 @@ export function TodayScreen({
 
         <div className={cn("mt-5 grid grid-cols-1 gap-7", hasAside && "lg:grid-cols-[1.4fr_1fr] lg:items-start lg:gap-9")}>
           <div className="flex min-w-0 flex-col gap-7">
+            {flow}
             {day?.next ? <NextAppointment a={day.next} /> : setupList}
             {headline ? (
               <p className="text-lg text-foreground">

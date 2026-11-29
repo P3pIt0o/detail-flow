@@ -224,7 +224,12 @@ export function buildAdminNavGroups(opts: {
 /*  Les liens métier viennent toujours de `buildAdminNav` (mêmes règles).     */
 /* ------------------------------------------------------------------------- */
 
-export type MainNavIcon = AdminNavIcon | "today" | "more" | "export" | "reviews"
+export type MainNavIcon = AdminNavIcon | "today" | "more" | "export" | "reviews" | "flow"
+
+/** L125 : assistant Flow — jamais pour Spirit ACS (écran d'accueil à part). */
+export function showFlow(opts: { customSiteKey: string | null; flow?: boolean }): boolean {
+  return opts.flow !== false && opts.customSiteKey !== "spirit-acs"
+}
 
 export type MainNavItem = { href: string; label: string; icon: MainNavIcon }
 
@@ -253,6 +258,8 @@ export function buildPlusGroups(opts: {
   bookingDistributionMode?: string | null
   /** Droit d'export lu côté serveur (OWNER/ADMIN/super-admin, comme la route `/admin/export`). Défaut : oui. */
   canExport?: boolean
+  /** L125 : droit `flow` lu côté serveur. Défaut : oui (la page /admin/flow revérifie le droit). */
+  flow?: boolean
 }): PlusGroup[] {
   const byHref = new Map(buildAdminNav(opts).map((i) => [i.href, i] as const))
   const fromNav = (href: string, label?: string, hint?: string): PlusItem[] => {
@@ -286,6 +293,9 @@ export function buildPlusGroups(opts: {
       id: "connaitre",
       label: "Me faire connaître",
       items: [
+        ...(showFlow(opts)
+          ? [{ href: "/admin/flow", label: "Flow", icon: "flow" as const, hint: "Votre plan de la semaine" }]
+          : []),
         ...fromNav(webNavItem(opts.intent).href),
         ...fromNav("/admin/offres"),
         ...settingsTab("reviews", "Avis clients", "reviews"),

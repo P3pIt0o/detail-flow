@@ -1369,6 +1369,8 @@ export const leads = pgTable(
     adExternalId: text("adExternalId"),
     // Petites métadonnées d'attribution UNIQUEMENT (pas une poubelle).
     sourceMetadata: jsonb("sourceMetadata"),
+    // L125 : 'particulier' (défaut) | 'pro' (voir LEAD_KINDS). Migration flow-profiles.
+    kind: text("kind").notNull().default("particulier"),
     createdAt: timestamp("createdAt").notNull().defaultNow(),
     updatedAt: timestamp("updatedAt").notNull().defaultNow(),
   },
@@ -1383,6 +1385,34 @@ export const leads = pgTable(
     bySourceExternal: uniqueIndex("leads_company_source_external_key")
       .on(t.companyId, t.source, t.sourceExternalId)
       .where(sql`${t.sourceExternalId} IS NOT NULL`),
+  }),
+)
+
+/* -------------------------------------------------------------------------- */
+/*  L125 — FLOW : assistant de l'espace pro. Une ligne par entreprise.        */
+/*  Lecture / écriture UNIQUEMENT via lib/flow/server.ts (companyId serveur). */
+/*  Valeurs validées par lib/flow/types.ts (jamais une valeur du navigateur). */
+/* -------------------------------------------------------------------------- */
+export const flowProfiles = pgTable(
+  "flow_profiles",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    stage: text("stage").notNull().default("starting"),
+    blockers: text("blockers").array().notNull().default(sql`'{}'::text[]`),
+    channels: text("channels").array().notNull().default(sql`'{}'::text[]`),
+    permissions: jsonb("permissions").notNull().default({}),
+    // Suivi des actions du plan : { [clé]: { state: done|later|dismissed, at: ISO } }.
+    actions: jsonb("actions").notNull().default({}),
+    helpEnabled: boolean("helpEnabled").notNull().default(true),
+    answeredAt: timestamp("answeredAt"),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompany: uniqueIndex("flow_profiles_companyId_key").on(t.companyId),
   }),
 )
 
