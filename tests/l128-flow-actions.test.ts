@@ -10,6 +10,7 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {} }))
 const h = vi.hoisted(() => ({
   role: "OWNER" as "OWNER" | "ADMIN" | "EMPLOYEE",
   ready: true,
+  each: true,
   saved: [] as Array<{ companyId: number; s: Record<string, unknown> }>,
   visits: [] as Array<{ companyId: number; bookingId: number }>,
   flowCalls: vi.fn(async () => ({ ran: true })),
@@ -26,6 +27,7 @@ vi.mock("@/lib/flow/calls-store", () => {
   const base = { enabled: false, mode: "daily", callTime: "18:30", inviteAnswered: false, retired: [], autoAnswers: {} }
   return {
     flowSchemaReady: async () => h.ready,
+    eachModeAvailable: async () => h.each,
     getFlowSettings: async () => ({ ...base }),
     saveFlowSettings: async (companyId: number, s: Record<string, unknown>) => void h.saved.push({ companyId, s }),
     processFlowCalls: h.flowCalls,
@@ -60,6 +62,7 @@ const form = (o: Record<string, string>) => {
 beforeEach(() => {
   h.role = "OWNER"
   h.ready = true
+  h.each = true
   h.saved.length = 0
   h.visits.length = 0
   h.flowCalls.mockReset().mockImplementation(async () => ({ ran: true }))
@@ -82,6 +85,12 @@ describe("L128 — actions réservées au propriétaire", () => {
     expect(h.saved[0]).toEqual({ companyId: 1, s: expect.objectContaining({ enabled: true, mode: "each", callTime: "19:00", inviteAnswered: true }) })
     await saveFlowSettingsAction(form({ callTime: "18:30" }))
     expect(h.saved[1].s).toMatchObject({ enabled: false, mode: "daily" })
+  })
+  it("« après chaque prestation » sans la colonne completed_at : refusé, rien d'écrit", async () => {
+    h.each = false
+    expect(await saveFlowSettingsAction(form({ enabled: "on", mode: "each", callTime: "18:30" }))).toMatchObject({ ok: false, error: expect.stringContaining("pas encore disponible") })
+    expect(h.saved).toHaveLength(0)
+    expect(await saveFlowSettingsAction(form({ enabled: "on", mode: "daily", callTime: "18:30" }))).toMatchObject({ ok: true })
   })
   it("heure invalide refusée", async () => {
     expect(await saveFlowSettingsAction(form({ enabled: "on", callTime: "7h" }))).toMatchObject({ ok: false })

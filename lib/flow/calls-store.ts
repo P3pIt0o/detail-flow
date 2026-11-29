@@ -213,6 +213,11 @@ export async function ownerSmsReady(companyId: number): Promise<boolean> {
   return allowed && (balance?.balance ?? 0) > 0
 }
 
+/** Mode « après chaque prestation » utilisable seulement si la colonne `bookings.completed_at` existe. */
+export async function eachModeAvailable(): Promise<boolean> {
+  return completedAtColumnExists().catch(() => false)
+}
+
 const tenantCols = {
   companyId: flowCallSettings.companyId,
   timezone: companies.timezone,

@@ -6,7 +6,7 @@ import { btnOutline, btnPrimary } from "@/components/admin/booking-hub/styles"
 import type { FlowQuestion, FlowSettings } from "@/lib/flow/calls"
 import { getFlowPack } from "@/lib/flow/pack"
 
-export function FlowCallSettings({ settings }: { settings: FlowSettings }) {
+export function FlowCallSettings({ settings, eachAvailable }: { settings: FlowSettings; eachAvailable: boolean }) {
   const pack = getFlowPack().calls
   const t = pack.settings
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null)
@@ -54,10 +54,23 @@ export function FlowCallSettings({ settings }: { settings: FlowSettings }) {
               className="min-h-11 rounded-lg border border-border bg-background px-3 font-semibold tabular-nums"
             />
           </label>
-          <label className="flex min-h-11 items-center gap-3 text-base text-foreground">
-            <input type="radio" name="mode" value="each" defaultChecked={settings.mode === "each"} className="size-5" />
+          <label className="flex min-h-11 items-center gap-3 text-base text-foreground has-[:disabled]:text-muted-foreground">
+            <input
+              type="radio"
+              name="mode"
+              value="each"
+              defaultChecked={settings.mode === "each"}
+              disabled={!eachAvailable}
+              aria-describedby={eachAvailable ? undefined : "flow-each-unavailable"}
+              className="size-5"
+            />
             {t.each}
           </label>
+          {eachAvailable ? null : (
+            <p id="flow-each-unavailable" className="text-sm text-muted-foreground">
+              {t.eachUnavailable}
+            </p>
+          )}
         </fieldset>
         <p className="text-sm text-muted-foreground">{t.phoneNote}</p>
         {status ? (

@@ -6,7 +6,8 @@ import { withTenant } from "@/lib/tenant-link"
 import { requireCompanyMember, getCompanyOwnerName, getCompanyMemberContext } from "@/lib/admin"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { resolveDashboardIntent } from "@/lib/onboarding/intent"
-import { flowSchemaReady, getFlowSettings } from "@/lib/flow/calls-store"
+import { flowSchemaReady, getFlowSettings, ownerSmsReady } from "@/lib/flow/calls-store"
+import { flowInviteVisible } from "@/lib/flow/calls"
 import { getVoiceProvider } from "@/lib/flow/voice"
 import { SpiritDashboardHome } from "./spirit-dashboard-home"
 
@@ -75,7 +76,13 @@ export default async function DashboardPage({
     const member = await getCompanyMemberContext()
     if (member?.role !== "OWNER" || member.tenant.id !== companyId || !(await flowSchemaReady())) return null
     const s = await getFlowSettings(companyId)
-    return { invite: !s.inviteAnswered && !s.enabled, callTime: s.callTime, voice: getVoiceProvider() != null, href: href("/admin/flow") }
+    const voice = getVoiceProvider() != null
+    return {
+      invite: await flowInviteVisible({ ...s, phone: company.phone, voice, smsReady: () => ownerSmsReady(companyId) }),
+      callTime: s.callTime,
+      voice,
+      href: href("/admin/flow"),
+    }
   })().catch(() => null)
 
   return <TodayScreen model={model} firstName={firstName} tenant={tenant ?? null} statsHref={href("/admin/analyse")} flow={flow} />

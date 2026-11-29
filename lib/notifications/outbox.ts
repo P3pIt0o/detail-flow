@@ -90,8 +90,13 @@ async function claim(
   type: NotificationType,
   recipient: string,
   sendAt: Date,
+  /** Envoi demandé explicitement (Flow) : reprend aussi une ligne sautée sans envoi, jamais une désinscription. */
+  reclaimSkipped = false,
 ): Promise<number | null> {
   try {
+    const reclaim = reclaimSkipped
+      ? sql` OR (notification_outbox.status IN ('skipped', 'invalid') AND notification_outbox.reason IS DISTINCT FROM 'opted_out')`
+      : sql``
     const res = await db.execute(sql`
       INSERT INTO notification_outbox
         ("companyId", "bookingId", type, recipient, status, send_at, attempts, created_at, updated_at)
@@ -99,7 +104,7 @@ async function claim(
       ON CONFLICT ("companyId", "bookingId", type) DO UPDATE
         SET status = 'sending', recipient = EXCLUDED.recipient, send_at = EXCLUDED.send_at,
             attempts = notification_outbox.attempts + 1, updated_at = NOW()
-        WHERE notification_outbox.status = 'failed'
+        WHERE notification_outbox.status = 'failed'${reclaim}
       RETURNING id`)
     const row = rowsOf<{ id: number }>(res)[0]
     return row ? Number(row.id) : null
@@ -382,8 +387,18 @@ async function sendNowToCustomer(
     await recordSkip(companyId, bookingId, type, recipient, "opted_out", null)
     return "opted_out"
   }
-  const id = await claim(companyId, bookingId, type, recipient, new Date())
-  if (id == null) return "already"
+  const id = await claim(companyId, bookingId, type, recipient, new Date(), true)
+  if (id == null) {
+    // Ligne existante non reprise : « déjà envoyée » seulement si un envoi a eu lieu ou est en cours.
+    const existing = rowsOf<{ status: string; reason: string | null }>(
+      await db.execute(sql`
+        SELECT status, reason FROM notification_outbox
+        WHERE "companyId" = ${companyId} AND "bookingId" = ${bookingId} AND type = ${type}`),
+    )[0]
+    if (!existing) return "failed"
+    if (existing.reason === "opted_out") return "opted_out"
+    return ["sent", "simulated", "sending"].includes(existing.status) ? "already" : "failed"
+  }
   const optOutUrl = buildReviewOptOutUrl(companyId, recipient)
   if (!isHttpsUrl(optOutUrl)) {
     await mark(id, { state: "failed", reason: "opt_out_url_unavailable" })

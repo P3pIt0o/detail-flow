@@ -32,7 +32,7 @@ export type FlowCallsTexts = {
   > & { followUpSaved: (days: number) => string }
   settings: Record<
     | "title" | "enabled" | "daily" | "each" | "phoneNote" | "save" | "saved" | "retiredTitle" | "restore"
-    | "autoYes" | "autoNo" | "invalidTime" | "migrationPending",
+    | "autoYes" | "autoNo" | "invalidTime" | "migrationPending" | "eachUnavailable",
     string
   >
   sms: {

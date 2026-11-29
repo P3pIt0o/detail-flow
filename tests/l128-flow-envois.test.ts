@@ -10,6 +10,7 @@ vi.mock("server-only", () => ({}))
 
 const h = vi.hoisted(() => ({
   claimed: new Set<string>(),
+  skipped: new Map<string, { status: "skipped" | "invalid"; reason: string }>(),
   bookings: [{ id: 10, companyId: 1, email: "marie@x.fr" }],
   optOut: "not_opted_out" as "opted_out" | "not_opted_out" | "unavailable",
   allowed: true,
@@ -29,8 +30,19 @@ vi.mock("@/lib/db", () => ({
         const b = h.bookings.find((x) => x.id === bookingId && x.companyId === companyId)
         return { rows: b ? [{ email: b.email }] : [] }
       }
+      if (sql.trim().startsWith("SELECT status") && sql.includes("notification_outbox")) {
+        const key = `${params[0]}:${params[1]}:${params[2]}`
+        const s = h.skipped.get(key)
+        return { rows: s ? [s] : h.claimed.has(key) ? [{ status: "sent", reason: null }] : [] }
+      }
       if (sql.includes("'sending'")) {
         const key = `${params[0]}:${params[1]}:${params[2]}`
+        const s = h.skipped.get(key)
+        if (s) {
+          // Ligne terminale sans envoi : reprise seulement si la requête l'autorise (hors désinscription).
+          if (!(sql.includes("IN ('skipped', 'invalid')") && s.reason !== "opted_out")) return { rows: [] }
+          h.skipped.delete(key)
+        }
         if (h.claimed.has(key)) return { rows: [] }
         h.claimed.add(key)
         return { rows: [{ id: h.claimed.size }] }
@@ -58,6 +70,7 @@ const texts = getFlowPack().calls.email
 beforeEach(() => {
   process.env.NOTIFICATIONS_ENABLED = "true"
   h.claimed.clear()
+  h.skipped.clear()
   h.optOut = "not_opted_out"
   h.allowed = true
   h.sql.length = 0
@@ -81,6 +94,29 @@ describe("L128 — demande d'avis immédiate", () => {
     h.optOut = "opted_out"
     expect(await requestReviewNow(1, 10)).toBe("opted_out")
     expect(h.review).not.toHaveBeenCalled()
+  })
+  it.each(["missed_window", "no_recipient"])("ligne sautée par la passe automatique (%s) : rien n'était parti, Flow envoie", async (reason) => {
+    h.skipped.set("1:10:review_request", { status: "skipped", reason })
+    expect(await requestReviewNow(1, 10)).toBe("sent")
+    expect(h.review).toHaveBeenCalledTimes(1)
+    expect(await requestReviewNow(1, 10)).toBe("already")
+    expect(h.review).toHaveBeenCalledTimes(1)
+  })
+  it("ligne « destinataire invalide » de la passe automatique, adresse désormais valide : Flow envoie", async () => {
+    h.skipped.set("1:10:review_request", { status: "invalid", reason: "invalid_recipient" })
+    expect(await requestReviewNow(1, 10)).toBe("sent")
+  })
+  it("désinscription notée dans l'outbox : jamais « déjà envoyée », jamais renvoyée", async () => {
+    h.skipped.set("1:10:review_request", { status: "skipped", reason: "opted_out" })
+    expect(await requestReviewNow(1, 10)).toBe("opted_out")
+    expect(h.review).not.toHaveBeenCalled()
+  })
+  it("relecture du statut filtrée par tenant", async () => {
+    h.skipped.set("1:10:review_request", { status: "skipped", reason: "opted_out" })
+    await requestReviewNow(1, 10)
+    const read = h.sql.find((q) => q.sql.trim().startsWith("SELECT status"))
+    expect(read?.sql).toMatch(/"companyId" = \$1 AND "bookingId" = \$2 AND type = \$3/)
+    expect(read?.params).toEqual([1, 10, "review_request"])
   })
   it("vérification de désinscription indisponible : aucun e-mail", async () => {
     h.optOut = "unavailable"

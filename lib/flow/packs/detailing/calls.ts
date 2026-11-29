@@ -91,6 +91,7 @@ export const detailingCalls: FlowCallsTexts = {
     autoNo: "Plus demandé",
     invalidTime: "Heure invalide (format HH:MM).",
     migrationPending: "Flow n'est pas encore disponible sur votre espace.",
+    eachUnavailable: "Le point après chaque prestation n'est pas encore disponible sur votre espace : choisissez la fin de journée.",
   },
   sms: {
     checkin: (count, url) =>

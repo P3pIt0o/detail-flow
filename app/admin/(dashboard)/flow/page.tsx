@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import { requireCompanyMember } from "@/lib/admin"
 import { FlowCallSettings } from "@/components/flow/call-settings"
 import { FlowCheckin } from "@/components/flow/checkin"
-import { flowSchemaReady, getFlowSettings, listPendingCheckins, ownerSmsReady } from "@/lib/flow/calls-store"
+import { eachModeAvailable, flowSchemaReady, getFlowSettings, listPendingCheckins, ownerSmsReady } from "@/lib/flow/calls-store"
 import { ownerMobile } from "@/lib/flow/calls"
 import { getFlowPack } from "@/lib/flow/pack"
 import { getVoiceProvider } from "@/lib/flow/voice"
@@ -26,10 +26,11 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
     )
   }
 
-  const [settings, items, smsReady] = await Promise.all([
+  const [settings, items, smsReady, eachAvailable] = await Promise.all([
     getFlowSettings(company.id),
     listPendingCheckins(company.id),
     ownerSmsReady(company.id),
+    eachModeAvailable(),
   ])
   const hasPhone = ownerMobile(company.phone) != null
   const smsOnly = getVoiceProvider() == null
@@ -51,7 +52,7 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
         ) : null}
       </header>
       <FlowCheckin items={items} photosHref={withTenant("/admin/parametres?tab=gallery", tenant ?? null)} />
-      <FlowCallSettings settings={settings} />
+      <FlowCallSettings settings={settings} eachAvailable={eachAvailable} />
     </div>
   )
 }

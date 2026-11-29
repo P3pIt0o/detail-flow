@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 import { requireCompanyMember } from "@/lib/admin"
-import { flowAnswerDeps, flowSchemaReady, getFlowSettings, saveFlowSettings } from "@/lib/flow/calls-store"
+import { eachModeAvailable, flowAnswerDeps, flowSchemaReady, getFlowSettings, saveFlowSettings } from "@/lib/flow/calls-store"
 import {
   answerAllYes,
   answerQuestion,
@@ -44,11 +44,13 @@ export async function saveFlowSettingsAction(formData: FormData): Promise<FlowAc
   return guarded(async (companyId) => {
     const callTime = String(formData.get("callTime") ?? "").trim()
     if (parseCallTime(callTime) == null) return { ok: false, error: t().settings.invalidTime }
+    const mode = formData.get("mode") === "each" ? "each" : "daily"
+    if (mode === "each" && !(await eachModeAvailable())) return { ok: false, error: t().settings.eachUnavailable }
     const s = await getFlowSettings(companyId)
     await saveFlowSettings(companyId, {
       ...s,
       enabled: formData.get("enabled") === "on",
-      mode: formData.get("mode") === "each" ? "each" : "daily",
+      mode,
       callTime,
       inviteAnswered: true,
     })

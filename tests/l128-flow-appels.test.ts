@@ -6,6 +6,7 @@ import {
   answerAllYes,
   answerQuestion,
   askedQuestions,
+  flowInviteVisible,
   localClock,
   normalizeFlowSettings,
   ownerMobile,
@@ -547,9 +548,27 @@ describe("L128 — pack métier", () => {
     expect(`${t.title} ${t.body}`).not.toMatch(/appel/i)
   })
 
+  it("encart proposé seulement si Flow peut joindre le propriétaire (mobile + SMS prêts, ou voix)", async () => {
+    const base = { enabled: false, inviteAnswered: false, phone: "06 12 34 56 78", voice: false }
+    const ready = async () => true
+    const notReady = async () => false
+    expect(await flowInviteVisible({ ...base, smsReady: ready })).toBe(true)
+    expect(await flowInviteVisible({ ...base, smsReady: notReady })).toBe(false) // pas de droit sms ou solde nul
+    expect(await flowInviteVisible({ ...base, phone: null, smsReady: ready })).toBe(false)
+    expect(await flowInviteVisible({ ...base, phone: "01 23 45 67 89", smsReady: ready })).toBe(false) // fixe : pas de SMS
+    expect(await flowInviteVisible({ ...base, voice: true, smsReady: notReady })).toBe(true)
+    expect(await flowInviteVisible({ ...base, inviteAnswered: true, smsReady: ready })).toBe(false)
+    expect(await flowInviteVisible({ ...base, enabled: true, smsReady: ready })).toBe(false)
+    let asked = 0
+    await flowInviteVisible({ ...base, inviteAnswered: true, smsReady: async () => (asked++, true) })
+    expect(asked).toBe(0) // aucune lecture de solde inutile
+  })
+
   it("accueil : la variante est choisie côté serveur selon le fournisseur vocal", async () => {
     const { readFileSync } = await import("node:fs")
-    expect(readFileSync("app/admin/(dashboard)/page.tsx", "utf8")).toMatch(/voice:\s*getVoiceProvider\(\)\s*!=\s*null/)
+    const page = readFileSync("app/admin/(dashboard)/page.tsx", "utf8")
+    expect(page).toMatch(/const voice = getVoiceProvider\(\) != null/)
+    expect(page).toContain("invite: await flowInviteVisible(")
     expect(readFileSync("components/flow/invite-card.tsx", "utf8")).toContain("flowInviteTexts(voice, callTime)")
     expect(getVoiceProvider(undefined)).toBeNull()
   })

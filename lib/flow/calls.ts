@@ -111,6 +111,21 @@ export function ownerMobile(raw: string | null | undefined): string | null {
   return /^33[67]\d{8}$/.test(d) ? d : null
 }
 
+/**
+ * Encart d'activation : proposé seulement si Flow peut réellement joindre le
+ * propriétaire (mobile valide, et voix branchée ou SMS prêts). Le solde n'est lu qu'en dernier.
+ */
+export async function flowInviteVisible(input: {
+  enabled: boolean
+  inviteAnswered: boolean
+  phone: string | null | undefined
+  voice: boolean
+  smsReady: () => Promise<boolean>
+}): Promise<boolean> {
+  if (input.enabled || input.inviteAnswered || ownerMobile(input.phone) == null) return false
+  return input.voice || (await input.smsReady())
+}
+
 export type CompletedVisit = { id: number; completedAt: Date | null }
 
 /** Passages dus maintenant pour un tenant (aucun le dimanche ni sans prestation terminée). */
