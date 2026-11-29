@@ -9,14 +9,29 @@ import { mediaCompanyId } from "./media-path"
 
 type Env = Record<string, string | undefined>
 
-export type OAuthState = { companyId: number; userId: string; nonce: string; exp: number }
+/** `tenant` : paramètre `?tenant=` du départ (assistance super-admin, plusieurs entreprises), rendu au retour. */
+export type OAuthState = { companyId: number; userId: string; nonce: string; exp: number; tenant: string | null }
+
+const TENANT_RE = /^[a-z0-9][a-z0-9-]{0,62}$/i
+
+/** Valeur `?tenant=` acceptée dans le `state` (forme simple), sinon null. */
+export function cleanTenantParam(value: unknown): string | null {
+  return typeof value === "string" && TENANT_RE.test(value) ? value : null
+}
 
 export function createOAuthState(
-  input: { companyId: number; userId: string; nonce: string; now: Date },
+  input: { companyId: number; userId: string; nonce: string; now: Date; tenant?: string | null },
   env: Env = process.env,
 ): string {
+  const tenant = cleanTenantParam(input.tenant)
   const payload = Buffer.from(
-    JSON.stringify({ c: input.companyId, u: input.userId, n: input.nonce, exp: input.now.getTime() + STATE_TTL_MS }),
+    JSON.stringify({
+      c: input.companyId,
+      u: input.userId,
+      n: input.nonce,
+      exp: input.now.getTime() + STATE_TTL_MS,
+      ...(tenant ? { t: tenant } : {}),
+    }),
   ).toString("base64url")
   return `${payload}.${hmac("state", payload, env)}`
 }
@@ -41,7 +56,7 @@ export function verifyOAuthState(token: string | null | undefined, now: Date, en
       return null
     }
     if (now.getTime() > d.exp) return null
-    return { companyId: d.c, userId: d.u, nonce: d.n, exp: d.exp }
+    return { companyId: d.c, userId: d.u, nonce: d.n, exp: d.exp, tenant: cleanTenantParam(d.t) }
   } catch {
     return null
   }

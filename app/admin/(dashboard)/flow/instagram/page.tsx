@@ -1,15 +1,24 @@
 import type { Metadata } from "next"
 import { requireCompanyMember } from "@/lib/admin"
 import { getMetaConfig } from "@/lib/flow/social/config"
-import { failureMessage, type PostStatus } from "@/lib/flow/social/messages"
+import { canRetry, failureMessage, type PostStatus } from "@/lib/flow/social/messages"
 import { getFlowSocialPack } from "@/lib/flow/social/pack"
 import { slotLabel } from "@/lib/flow/social/schedule"
+import { cleanTenantParam } from "@/lib/flow/social/signing"
 import { getAccount, listPosts } from "@/lib/flow/social/store"
 import { withTenant } from "@/lib/tenant-link"
 import { ConnectCard } from "@/components/flow/social/connect-card"
 import { SocialDashboard, type DashboardPost } from "@/components/flow/social/social-dashboard"
 
 export const metadata: Metadata = { title: "Instagram" }
+/** Le retry du suivi publie tout de suite (durée bornée côté publication) : marge de durée serveur. */
+export const maxDuration = 60
+
+/** Départ de la connexion : adresse absolue (cookie sur le domaine du retour) + `?tenant=` conservé. */
+function connectHref(siteUrl: string, tenant: string | null): string {
+  const t = cleanTenantParam(tenant)
+  return `${siteUrl}/api/flow/instagram/connect${t ? `?tenant=${encodeURIComponent(t)}` : ""}`
+}
 export const dynamic = "force-dynamic"
 
 /** L127 — connexion, suivi des publications et réglage. OWNER/ADMIN (contrôle serveur). */
@@ -30,7 +39,7 @@ export default async function FlowInstagramPage({
       <ConnectCard
         pack={pack}
         configured={Boolean(cfg)}
-        connectHref={cfg ? `${cfg.siteUrl}/api/flow/instagram/connect` : "#"}
+        connectHref={cfg ? connectHref(cfg.siteUrl, tenant ?? null) : "#"}
         error={typeof erreur === "string" ? erreur : null}
       />
     )
@@ -47,7 +56,14 @@ export default async function FlowInstagramPage({
         ? slotLabel(date, now, tz)
         : new Intl.DateTimeFormat("fr-FR", { timeZone: tz, day: "numeric", month: "short" }).format(date)
     const title = (r.caption.split("\n")[0] ?? "").slice(0, 70)
-    return { id: r.id, status, when, title, errorMessage: status === "failed" ? failureMessage(r.lastErrorCode) : null }
+    return {
+      id: r.id,
+      status,
+      when,
+      title,
+      errorMessage: status === "failed" ? failureMessage(r.lastErrorCode) : null,
+      canRetry: canRetry(status, r.lastErrorCode),
+    }
   })
 
   return (

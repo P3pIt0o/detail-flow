@@ -5,7 +5,7 @@ import { buildCaption, normalizeCaption } from "./caption"
 import { isCompanyMediaPath } from "./media-path"
 import { createProviderClient, type FetchLike, type ProviderClient } from "./meta-client"
 import { getFlowSocialPack } from "./pack"
-import { publishPost, refreshAccountToken, type PublisherDeps } from "./publisher"
+import { publishPost, PUBLISH_BUDGET_MS, refreshAccountToken, type PublisherDeps } from "./publisher"
 import { nextEveningSlot } from "./schedule"
 import { signedMediaUrl } from "./signing"
 import * as store from "./store"
@@ -21,8 +21,14 @@ export function getProviderClient(fetchImpl?: FetchLike): ProviderClient | null 
   return createProviderClient({ appId: cfg.appId, appSecret: cfg.appSecret, fetch: fetchImpl })
 }
 
-function publisherDeps(client: ProviderClient, siteUrl: string): PublisherDeps {
+/** Cron (maxDuration 60 s) : aucun nouvel envoi commencé après 20 s, aucun appel commencé après 35 s. */
+export const CRON_START_BUDGET_MS = 20_000
+export const CRON_CALL_BUDGET_MS = 35_000
+export const CRON_BATCH = 4
+
+function publisherDeps(client: ProviderClient, siteUrl: string, deadline?: number): PublisherDeps {
   return {
+    deadline,
     client,
     claim: store.claimPost,
     getAccount: store.getAccount,
@@ -102,10 +108,18 @@ export async function createSocialPost(
 
   const client = getProviderClient()
   if (!client) return { ok: true, postId, status: "scheduled", scheduledAt: scheduledAt.toISOString() }
-  const outcome = await publishPost(
-    { id: postId, companyId: ctx.companyId, caption, mediaPaths: paths, attempts: 0 },
-    publisherDeps(client, cfg.siteUrl),
-  )
+  // Durée bornée (report plutôt que coupure). La publication existe déjà : en cas d'erreur
+  // inattendue, on rend son identifiant (suivi), jamais une invitation à la recréer.
+  let outcome: Awaited<ReturnType<typeof publishPost>>
+  try {
+    outcome = await publishPost(
+      { id: postId, companyId: ctx.companyId, caption, mediaPaths: paths, attempts: 0 },
+      publisherDeps(client, cfg.siteUrl, Date.now() + PUBLISH_BUDGET_MS),
+    )
+  } catch (e) {
+    console.error("[flow-social] publish_now_failed", { kind: e instanceof Error ? e.name : "unknown" })
+    return { ok: true, postId, status: "failed", scheduledAt: scheduledAt.toISOString(), errorCode: "check_instagram" }
+  }
   if (outcome === "published") return { ok: true, postId, status: "published", scheduledAt: scheduledAt.toISOString() }
   const row = await store.getPost(ctx.companyId, postId)
   return {
@@ -125,16 +139,21 @@ export async function retrySocialPost(companyId: number, postId: number, now = n
   if (!(await store.retryPost(companyId, postId, now))) return false
   const post = await store.getPost(companyId, postId)
   if (post) {
-    await publishPost(
-      { id: post.id, companyId, caption: post.caption, mediaPaths: post.mediaPaths, attempts: 0 },
-      publisherDeps(client, cfg.siteUrl),
-    )
+    try {
+      await publishPost(
+        { id: post.id, companyId, caption: post.caption, mediaPaths: post.mediaPaths, attempts: 0 },
+        publisherDeps(client, cfg.siteUrl, Date.now() + PUBLISH_BUDGET_MS),
+      )
+    } catch (e) {
+      // Remise en file faite : l'état réel s'affiche dans le suivi (le cron reprend ou signale).
+      console.error("[flow-social] retry_publish_failed", { kind: e instanceof Error ? e.name : "unknown" })
+    }
   }
   return true
 }
 
 /** Cron : échecs « bloqués », publications dues, renouvellement des jetons. Sans configuration : rien. */
-export async function runSocialCron(now = new Date()): Promise<{
+export async function runSocialCron(now = new Date(), clock: () => number = Date.now): Promise<{
   skipped?: "not_configured"
   stuck: number
   published: number
@@ -148,10 +167,15 @@ export async function runSocialCron(now = new Date()): Promise<{
   if (!cfg || !client) return { skipped: "not_configured", ...empty }
 
   const result = { ...empty }
+  const startedAt = clock()
+  const elapsed = () => clock() - startedAt
   result.stuck = await store.failStuckPosts(now)
 
-  const deps = publisherDeps(client, cfg.siteUrl)
-  for (const post of await store.findDuePosts(now)) {
+  // Budget : la fonction (60 s) n'est jamais coupée en plein envoi ; le reste attend le passage suivant.
+  const deps = publisherDeps(client, cfg.siteUrl, now.getTime() + CRON_CALL_BUDGET_MS)
+  deps.now = () => new Date(now.getTime() + elapsed()) // même base de temps que la limite
+  for (const post of await store.findDuePosts(now, CRON_BATCH)) {
+    if (elapsed() >= CRON_START_BUDGET_MS) break
     const outcome = await publishPost(post, deps)
     if (outcome === "published") result.published++
     else if (outcome === "retry") result.retried++
@@ -159,6 +183,7 @@ export async function runSocialCron(now = new Date()): Promise<{
   }
 
   for (const account of await store.findAccountsExpiringBefore(now, new Date(now.getTime() + REFRESH_BEFORE_MS))) {
+    if (elapsed() >= CRON_CALL_BUDGET_MS) break
     const r = await refreshAccountToken(account, now, {
       client,
       decrypt: (c) => decryptSecret(c),

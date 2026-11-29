@@ -10,6 +10,8 @@ import { NewPostWizard } from "@/components/flow/social/new-post-wizard"
 
 export const metadata: Metadata = { title: "Nouvelle publication" }
 export const dynamic = "force-dynamic"
+/** « Publier maintenant » : publication bornée à 30 s avant report (+ 20 s max pour l'appel final). */
+export const maxDuration = 60
 
 /**
  * L127 — « Nouvelle publication ». OWNER/ADMIN. La visite (?visite=) est revérifiée comme

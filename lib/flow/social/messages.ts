@@ -19,10 +19,18 @@ export function failureMessage(code: string | null | undefined): string {
     case "rejected":
       return "Instagram a refusé les photos. Choisissez d'autres photos, puis réessayez."
     case "check_instagram":
-      return "La publication n'a pas pu être confirmée. Vérifiez sur Instagram avant de réessayer."
+      return "La publication n'a pas pu être confirmée. Vérifiez sur Instagram : si elle n'y est pas, créez une nouvelle publication."
     default:
       return "Instagram ne répond pas pour le moment. Réessayez un peu plus tard."
   }
+}
+
+/** Issue inconnue (peut-être déjà en ligne) : jamais renvoyée, ni seule ni par « Réessayer » (anti-doublon). */
+export const UNKNOWN_OUTCOME_CODE = "check_instagram"
+
+/** « Réessayer » proposé seulement si l'échec est sûr (rien n'a été publié). */
+export function canRetry(status: PostStatus, code: string | null | undefined): boolean {
+  return status === "failed" && code !== UNKNOWN_OUTCOME_CODE
 }
 
 /** Messages du retour de connexion (?erreur=…). */

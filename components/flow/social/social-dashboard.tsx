@@ -18,6 +18,8 @@ export type DashboardPost = {
   when: string
   title: string
   errorMessage: string | null
+  /** Faux pour une issue inconnue (« Vérifiez sur Instagram ») : pas de renvoi, anti-doublon. */
+  canRetry: boolean
 }
 
 const BADGE: Record<PostStatus, string> = {
@@ -86,7 +88,7 @@ export function SocialDashboard({
               Annuler
             </button>
           )}
-          {p.status === "failed" && (
+          {p.status === "failed" && p.canRetry && (
             <button
               type="button"
               disabled={pending}

@@ -1,9 +1,9 @@
 import "server-only"
-import { and, asc, desc, eq, gt, isNull, lte, or } from "drizzle-orm"
+import { and, asc, desc, eq, gt, isNull, lte, ne, or } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { bookingItems, bookings, flowSocialPosts, socialAccounts } from "@/lib/db/schema"
 import { SOCIAL_PROVIDER, STUCK_AFTER_MS, type SocialFormat } from "./config"
-import type { PostStatus } from "./messages"
+import { UNKNOWN_OUTCOME_CODE, type PostStatus } from "./messages"
 import type { ConnectedAccount, FailureCode, QueuedPost } from "./publisher"
 import type { SaveAccountInput } from "./oauth"
 
@@ -245,13 +245,21 @@ export async function cancelPost(companyId: number, postId: number): Promise<boo
   return rows.length > 0
 }
 
-/** « Réessayer » : une publication en échec de CETTE entreprise repart maintenant. */
+/**
+ * « Réessayer » : une publication en échec de CETTE entreprise repart maintenant.
+ * Jamais pour une issue inconnue (`check_instagram`, peut-être déjà en ligne) : anti-doublon.
+ */
 export async function retryPost(companyId: number, postId: number, now: Date): Promise<boolean> {
   const rows = await db
     .update(flowSocialPosts)
     .set({ status: "scheduled", attempts: 0, scheduledAt: now, nextAttemptAt: null, lastErrorCode: null, updatedAt: now })
     .where(
-      and(eq(flowSocialPosts.id, postId), eq(flowSocialPosts.companyId, companyId), eq(flowSocialPosts.status, "failed")),
+      and(
+        eq(flowSocialPosts.id, postId),
+        eq(flowSocialPosts.companyId, companyId),
+        eq(flowSocialPosts.status, "failed"),
+        or(isNull(flowSocialPosts.lastErrorCode), ne(flowSocialPosts.lastErrorCode, UNKNOWN_OUTCOME_CODE)),
+      ),
     )
     .returning({ id: flowSocialPosts.id })
   return rows.length > 0

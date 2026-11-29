@@ -4,7 +4,9 @@ import { callbackUrl, getMetaConfig, OAUTH_COOKIE } from "@/lib/flow/social/conf
 import { encryptSecret } from "@/lib/flow/social/crypto"
 import { createProviderClient } from "@/lib/flow/social/meta-client"
 import { completeOAuth } from "@/lib/flow/social/oauth"
+import { cleanTenantParam, verifyOAuthState } from "@/lib/flow/social/signing"
 import { saveAccount } from "@/lib/flow/social/store"
+import { withTenant } from "@/lib/tenant-link"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -15,9 +17,23 @@ export const dynamic = "force-dynamic"
  * jamais renvoyé au navigateur ni journalisé.
  */
 export async function GET(request: NextRequest) {
+  // L'adresse de retour enregistrée chez Meta est fixe (sans `?tenant=`) : l'entreprise choisie au départ
+  // est rendue par le `state` signé. On relance ce même retour avec `?tenant=` pour que la garde
+  // résolve CETTE entreprise ; elle revérifie ensuite l'appartenance, et l'entreprise du `state` reste comparée.
+  const sp = request.nextUrl.searchParams
+  const stateTenant = verifyOAuthState(sp.get("state"), new Date())?.tenant ?? null
+  if (stateTenant && !sp.get("tenant")) {
+    const again = new URL(request.url)
+    again.searchParams.set("tenant", stateTenant)
+    const res = NextResponse.redirect(again)
+    res.headers.set("Cache-Control", "no-store")
+    return res
+  }
+
   const ctx = await requireCompanyMember(["OWNER", "ADMIN"])
+  const tenant = cleanTenantParam(sp.get("tenant"))
   const back = (query: string) => {
-    const res = NextResponse.redirect(new URL(`/admin/flow/instagram?${query}`, request.url))
+    const res = NextResponse.redirect(new URL(withTenant(`/admin/flow/instagram?${query}`, tenant), request.url))
     res.cookies.set(OAUTH_COOKIE, "", { httpOnly: true, path: "/api/flow/instagram", maxAge: 0 })
     res.headers.set("Cache-Control", "no-store")
     return res
@@ -26,7 +42,6 @@ export async function GET(request: NextRequest) {
   const cfg = getMetaConfig()
   if (!cfg) return back("erreur=unavailable")
 
-  const sp = request.nextUrl.searchParams
   const result = await completeOAuth(
     {
       code: sp.get("code"),

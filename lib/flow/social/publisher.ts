@@ -45,6 +45,12 @@ export type PublisherDeps = {
   mediaUrl(pathname: string, now: Date): string
   now(): Date
   sleep(ms: number): Promise<void>
+  /**
+   * Heure limite (ms) pour COMMENCER un appel au réseau social. Passée, rien n'est encore publié :
+   * l'essai est reporté (nouvel essai dans 30 min) au lieu d'être coupé par la plateforme en plein
+   * envoi (ligne bloquée « en cours », risque de doublon). Absent : pas de limite.
+   */
+  deadline?: number
 }
 
 export type PublishOutcome = "published" | "retry" | "failed" | "skipped"
@@ -52,8 +58,18 @@ export type PublishOutcome = "published" | "retry" | "failed" | "skipped"
 const READY_CHECKS = 5
 const READY_WAIT_MS = 2000
 
+/** Durée max d'une publication « tout de suite » avant report (l'appel final peut encore durer 20 s). */
+export const PUBLISH_BUDGET_MS = 30_000
+
+function checkBudget(deps: PublisherDeps): void {
+  if (deps.deadline !== undefined && deps.now().getTime() >= deps.deadline) {
+    throw new ProviderError("transient", "time_budget")
+  }
+}
+
 async function waitReady(deps: PublisherDeps, token: string, containerId: string): Promise<void> {
   for (let i = 0; i < READY_CHECKS; i++) {
+    checkBudget(deps)
     const s = await deps.client.containerStatus(token, containerId)
     if (s === "FINISHED") return
     if (s === "ERROR" || s === "EXPIRED") throw new ProviderError("rejected", `container_${s.toLowerCase()}`)
@@ -86,6 +102,7 @@ export async function publishPost(post: QueuedPost, deps: PublisherDeps): Promis
 
   try {
     let containerId: string
+    checkBudget(deps)
     if (paths.length === 1) {
       containerId = await deps.client.createImage(token, account.providerUserId, {
         imageUrl: deps.mediaUrl(paths[0], now),
@@ -94,6 +111,7 @@ export async function publishPost(post: QueuedPost, deps: PublisherDeps): Promis
     } else {
       const children: string[] = []
       for (const p of paths) {
+        checkBudget(deps)
         const child = await deps.client.createImage(token, account.providerUserId, {
           imageUrl: deps.mediaUrl(p, now),
           carouselItem: true,
@@ -101,9 +119,11 @@ export async function publishPost(post: QueuedPost, deps: PublisherDeps): Promis
         await waitReady(deps, token, child)
         children.push(child)
       }
+      checkBudget(deps)
       containerId = await deps.client.createCarousel(token, account.providerUserId, { children, caption: post.caption })
     }
     await waitReady(deps, token, containerId)
+    checkBudget(deps) // dernier point sûr : après l'appel de publication, l'issue n'est plus reportable
     const mediaId = await deps.client.publish(token, account.providerUserId, containerId)
     await deps.markPublished(post.companyId, post.id, mediaId, deps.now())
     return "published"

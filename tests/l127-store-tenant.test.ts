@@ -31,6 +31,8 @@ vi.mock("drizzle-orm", () => {
   const cmp = (v: unknown) => (v instanceof Date ? v.getTime() : (v as number))
   return {
     eq: (c: string, v: unknown): Cond => (r) => r[c] === v,
+    // SQL : NULL <> v n'est pas vrai (d'où le `or(isNull, ne)` côté code)
+    ne: (c: string, v: unknown): Cond => (r) => r[c] != null && r[c] !== v,
     gt: (c: string, v: unknown): Cond => (r) => r[c] != null && cmp(r[c]) > cmp(v),
     lte: (c: string, v: unknown): Cond => (r) => r[c] != null && cmp(r[c]) <= cmp(v),
     isNull: (c: string): Cond => (r) => r[c] == null,
@@ -192,6 +194,15 @@ describe("L127 — store réel : isolation tenant A / B", () => {
     expect(postOf(12)).toMatchObject({ status: "scheduled", attempts: 0, lastErrorCode: null })
   })
 
+  it("« Réessayer » refusé pour une issue inconnue (check_instagram) : jamais renvoyée (anti-doublon)", async () => {
+    h.tables.posts.push(post(13, 1, "failed", { lastErrorCode: "check_instagram", attempts: 1 }))
+    h.tables.posts.push(post(14, 1, "failed", { lastErrorCode: "unavailable", attempts: 3 }))
+    expect(await retryPost(1, 13, NOW)).toBe(false)
+    expect(postOf(13)).toMatchObject({ status: "failed", lastErrorCode: "check_instagram", attempts: 1 })
+    expect(await retryPost(1, 14, NOW)).toBe(true)
+    expect(postOf(14)).toMatchObject({ status: "scheduled", attempts: 0 })
+  })
+
   it("réservation : une seule fois (pas de double publication)", async () => {
     expect(await claimPost(1, 11, NOW)).toBe(true)
     expect(await claimPost(1, 11, NOW)).toBe(false)
@@ -229,6 +240,11 @@ describe("L127 — cron", () => {
   it("publications dues : seules les « programmées » échues, nouvel essai respecté", async () => {
     postOf(21).nextAttemptAt = new Date(NOW.getTime() + 60000)
     expect((await findDuePosts(NOW)).map((p) => p.id)).toEqual([11])
+  })
+
+  it("lot limité : pas plus de publications que demandé par passage", async () => {
+    for (let i = 0; i < 6; i++) h.tables.posts.push(post(40 + i, 1, "scheduled"))
+    expect(await findDuePosts(NOW, 4)).toHaveLength(4)
   })
 
   it("« en cours » depuis plus de 15 min : échec « vérifiez », jamais remis en file", async () => {

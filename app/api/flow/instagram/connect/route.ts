@@ -3,7 +3,7 @@ import { requireCompanyMember } from "@/lib/admin"
 import { callbackUrl, getMetaConfig, OAUTH_COOKIE, STATE_TTL_MS } from "@/lib/flow/social/config"
 import { randomNonce } from "@/lib/flow/social/crypto"
 import { createProviderClient } from "@/lib/flow/social/meta-client"
-import { createOAuthState } from "@/lib/flow/social/signing"
+import { cleanTenantParam, createOAuthState } from "@/lib/flow/social/signing"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -18,7 +18,9 @@ export async function GET(request: Request) {
   if (!cfg) return NextResponse.redirect(new URL("/admin/flow/instagram?erreur=unavailable", request.url))
 
   const nonce = randomNonce()
-  const state = createOAuthState({ companyId: ctx.tenant.id, userId: ctx.user.id, nonce, now: new Date() })
+  // `?tenant=` (assistance super-admin, plusieurs entreprises) : porté par le `state` signé pour le retour.
+  const tenant = cleanTenantParam(new URL(request.url).searchParams.get("tenant"))
+  const state = createOAuthState({ companyId: ctx.tenant.id, userId: ctx.user.id, nonce, now: new Date(), tenant })
   const client = createProviderClient({ appId: cfg.appId, appSecret: cfg.appSecret })
   const res = NextResponse.redirect(client.authorizeUrl({ redirectUri: callbackUrl(cfg.siteUrl), state }))
   res.cookies.set(OAUTH_COOKIE, nonce, {
