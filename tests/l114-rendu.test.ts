@@ -49,7 +49,9 @@ const render = (el: Parameters<typeof renderToStaticMarkup>[0]) => renderToStati
 const TOO_SMALL = /\btext-xs\b|text-\[1[0-3]px\]|text-\[0\.\d+rem\]/
 const tagWith = (markup: string, tag: string, needle: string) =>
   markup.match(new RegExp(`<${tag}[^>]*${needle}[^>]*>`))?.[0] ?? ""
-const BOTTOM_BAR = "bottom-[calc(3.5rem+env(safe-area-inset-bottom))]"
+// Tableau réservé à l'ordinateur (caché au téléphone).
+const DESKTOP_ONLY = /class="hidden [^"]*\bmd:block\b[^"]*"><table/
+const BOTTOM_BAR ="bottom-[calc(3.5rem+env(safe-area-inset-bottom))]"
 
 const service = (id: number, name: string) => ({
   id,
@@ -89,7 +91,8 @@ describe("L114 — Prestations (4 onglets)", () => {
   it("options : 44 px, état vide, texte ≥ 14 px", () => {
     const opt = { id: 1, name: "Cire", description: null, priceCents: 1000, durationMin: 15, visible: false }
     const m = render(createElement(OptionsManager, { options: [opt] }))
-    expect(tagWith(m, "button", "h-11")).toContain("Nouvelle option")
+    expect(tagWith(m, "button", "h-11 w-full")).toBeTruthy()
+    expect(m).toContain("Nouvelle option")
     expect(m).toContain(BOTTOM_BAR)
     expect(tagWith(m, "button", 'aria-label="Modifier Cire"')).toContain("size-11")
     expect(tagWith(m, "button", 'aria-label="Supprimer Cire"')).toContain("size-11")
@@ -152,7 +155,7 @@ describe("L114 — Clients", () => {
   it("liste : cartes au téléphone, tableau sur ordinateur, « Réservations », liens avec ?tenant=", () => {
     const m = render(createElement(ClientsTable, { clients: [client()], newHref: "/admin/clients/new?tenant=atelier-a" }))
     expect(m).toContain("md:hidden")
-    expect(m).toContain("hidden md:block")
+    expect(m).toMatch(DESKTOP_ONLY)
     expect(m).toContain("Réservations")
     expect(m).not.toContain("Résas")
     expect(m).toContain('href="/admin/clients/7?tenant=atelier-a"')
@@ -216,7 +219,7 @@ describe("L114 — Factures", () => {
     h.invoices = [invoice(), invoice({ id: 6, number: null, documentType: "credit_note" })]
     const m = render(await InvoicesPage({ searchParams: Promise.resolve({ tenant: "atelier-a" }) }))
     expect(m).toContain("md:hidden")
-    expect(m).toContain("hidden md:block")
+    expect(m).toMatch(DESKTOP_ONLY)
     expect(m).toContain('href="/admin/factures/5?tenant=atelier-a"')
     expect(m).toContain('href="/admin/factures/6?tenant=atelier-a"')
     expect(m).toContain("Client Exemple")

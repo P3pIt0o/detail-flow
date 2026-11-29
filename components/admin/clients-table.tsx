@@ -3,10 +3,12 @@
 import { useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
-import { Pencil } from "lucide-react"
+import { Pencil, UserPlus } from "lucide-react"
 import { Input } from "@/components/ui/input"
+import { buttonVariants } from "@/components/ui/button"
 import { formatPrice, formatDateShort } from "@/lib/format"
 import { withTenant } from "@/lib/tenant-link"
+import { cn } from "@/lib/utils"
 
 type Client = {
   key: string
@@ -30,7 +32,17 @@ const SOURCE_LABEL: Record<Client["source"], string> = {
   both: "Fiche + réservations",
 }
 
-export function ClientsTable({ clients }: { clients: Client[] }) {
+export function ClientsTable({
+  clients,
+  newHref,
+  emptyText = "Aucun client pour le moment.",
+}: {
+  clients: Client[]
+  /** Lien « Ajouter un client » de l'état vide (déjà porteur de `?tenant=`). */
+  newHref?: string
+  /** Texte de la liste vide (ex. vue « Clients à relancer »). */
+  emptyText?: string
+}) {
   const router = useRouter()
   const searchParams = useSearchParams()
   // Conserve le tenant courant (slug) vers la fiche client. Jamais un companyId.
@@ -56,23 +68,93 @@ export function ClientsTable({ clients }: { clients: Client[] }) {
     return null
   }
 
+  const editHref = (c: Client) => withTenant(`/admin/clients/${c.clientId}/modifier`, tenantParam)
+  const editClass =
+    "inline-flex min-h-11 items-center gap-1.5 rounded-lg border border-border px-3 text-sm text-muted-foreground transition-colors hover:text-foreground"
+
+  // Liste vide (aucun client du tout) : message + action suivante.
+  if (clients.length === 0) {
+    return (
+      <div className="flex flex-col items-center gap-4 rounded-xl border border-dashed border-border bg-card/50 px-4 py-12 text-center">
+        <p className="text-sm text-muted-foreground">{emptyText}</p>
+        {newHref ? (
+          <Link href={newHref} className={cn(buttonVariants(), "h-11")}>
+            <UserPlus className="size-4" aria-hidden="true" />
+            Ajouter un client
+          </Link>
+        ) : null}
+      </div>
+    )
+  }
+
+  const noMatch = (
+    <p className="px-4 py-10 text-center text-sm text-muted-foreground">
+      Aucun client ne correspond. Vérifiez l&apos;orthographe ou effacez la recherche.
+    </p>
+  )
+
   return (
     <div className="space-y-4">
       <Input
         placeholder="Rechercher un client…"
+        aria-label="Rechercher un client"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        className="sm:max-w-xs"
+        className="h-11 sm:max-w-xs"
       />
 
-      <div className="overflow-hidden rounded-xl border border-border">
+      {/* Téléphone : une carte par client ; toucher la carte ouvre la fiche. */}
+      <div className="space-y-2 md:hidden">
+        {filtered.length === 0
+          ? noMatch
+          : filtered.map((c) => {
+              const href = detailHref(c)
+              return (
+                <div
+                  key={c.key}
+                  className="relative flex items-center justify-between gap-3 rounded-xl border border-border bg-card p-3 transition-colors hover:bg-muted/40"
+                >
+                  <div className="min-w-0">
+                    {href ? (
+                      <Link
+                        href={href}
+                        aria-label={`Ouvrir la fiche de ${c.name}`}
+                        className="font-medium text-foreground after:absolute after:inset-0 after:rounded-xl"
+                      >
+                        {c.name}
+                      </Link>
+                    ) : (
+                      <span className="font-medium text-foreground">{c.name}</span>
+                    )}
+                    <span className="block truncate text-sm text-muted-foreground">{c.email ?? c.phone ?? "—"}</span>
+                    <span className="block text-sm text-muted-foreground">
+                      {SOURCE_LABEL[c.source]} · Réservations : {c.bookingsCount} · {formatPrice(c.reservedCents)}
+                    </span>
+                  </div>
+                  {c.clientId != null ? (
+                    <Link
+                      href={editHref(c)}
+                      className={cn(editClass, "relative z-10 shrink-0")}
+                      aria-label={`Modifier ${c.name}`}
+                    >
+                      <Pencil className="size-4" aria-hidden="true" />
+                      Modifier
+                    </Link>
+                  ) : null}
+                </div>
+              )
+            })}
+      </div>
+
+      {/* Ordinateur : le tableau, mêmes colonnes qu'avant. */}
+      <div className="hidden overflow-hidden rounded-xl border border-border md:block">
         <table className="w-full text-sm">
-          <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
+          <thead className="bg-muted/50 text-left text-sm text-muted-foreground">
             <tr>
               <th className="px-4 py-3 font-medium">Client</th>
-              <th className="hidden px-4 py-3 font-medium sm:table-cell">Téléphone</th>
-              <th className="px-4 py-3 text-center font-medium">Résas</th>
-              <th className="hidden px-4 py-3 font-medium md:table-cell">Dernière</th>
+              <th className="px-4 py-3 font-medium">Téléphone</th>
+              <th className="px-4 py-3 text-center font-medium">Réservations</th>
+              <th className="px-4 py-3 font-medium">Dernière</th>
               <th className="px-4 py-3 text-right font-medium">Montant réservé</th>
               <th className="px-4 py-3 text-right font-medium">
                 <span className="sr-only">Modifier</span>
@@ -82,9 +164,7 @@ export function ClientsTable({ clients }: { clients: Client[] }) {
           <tbody className="divide-y divide-border">
             {filtered.length === 0 ? (
               <tr>
-                <td colSpan={6} className="px-4 py-10 text-center text-muted-foreground">
-                  Aucun client.
-                </td>
+                <td colSpan={6}>{noMatch}</td>
               </tr>
             ) : (
               filtered.map((c) => {
@@ -114,13 +194,13 @@ export function ClientsTable({ clients }: { clients: Client[] }) {
                     <td className="px-4 py-3">
                       <span className="flex flex-wrap items-center gap-2">
                         <span className="font-medium text-foreground">{c.name}</span>
-                        <span className="rounded-md bg-muted px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+                        <span className="rounded-md bg-muted px-1.5 py-0.5 text-sm text-muted-foreground">
                           {SOURCE_LABEL[c.source]}
                         </span>
                       </span>
-                      <span className="block text-xs text-muted-foreground">{c.email ?? "—"}</span>
+                      <span className="block text-sm text-muted-foreground">{c.email ?? "—"}</span>
                     </td>
-                    <td className="hidden px-4 py-3 text-muted-foreground sm:table-cell">
+                    <td className="px-4 py-3 text-muted-foreground">
                       {c.phone ? (
                         <a
                           href={`tel:${c.phone}`}
@@ -134,7 +214,7 @@ export function ClientsTable({ clients }: { clients: Client[] }) {
                       )}
                     </td>
                     <td className="px-4 py-3 text-center text-foreground">{c.bookingsCount}</td>
-                    <td className="hidden px-4 py-3 text-muted-foreground md:table-cell">
+                    <td className="px-4 py-3 text-muted-foreground">
                       {c.lastDate ? formatDateShort(c.lastDate) : "—"}
                     </td>
                     <td className="px-4 py-3 text-right font-medium text-foreground">
@@ -143,16 +223,16 @@ export function ClientsTable({ clients }: { clients: Client[] }) {
                     <td className="px-4 py-3 text-right">
                       {c.clientId != null ? (
                         <Link
-                          href={withTenant(`/admin/clients/${c.clientId}/modifier`, tenantParam)}
+                          href={editHref(c)}
                           onClick={(e) => e.stopPropagation()}
-                          className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
+                          className={editClass}
                           aria-label={`Modifier ${c.name}`}
                         >
-                          <Pencil className="size-3.5" aria-hidden="true" />
+                          <Pencil className="size-4" aria-hidden="true" />
                           Modifier
                         </Link>
                       ) : (
-                        <span className="text-xs text-muted-foreground/60">—</span>
+                        <span className="text-sm text-muted-foreground/60">—</span>
                       )}
                     </td>
                   </tr>
@@ -162,7 +242,7 @@ export function ClientsTable({ clients }: { clients: Client[] }) {
           </tbody>
         </table>
       </div>
-      <p className="text-xs text-muted-foreground">
+      <p className="text-sm text-muted-foreground">
         {filtered.length} client{filtered.length > 1 ? "s" : ""}
       </p>
     </div>

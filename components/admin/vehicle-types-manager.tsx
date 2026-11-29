@@ -29,10 +29,11 @@ export function VehicleTypesManager({ vehicleTypes }: { vehicleTypes: VehicleTyp
   const [open, setOpen] = useState(false)
 
   return (
-    <div className="space-y-4">
-      <div className="flex justify-end">
+    <div className="space-y-4 pb-20 lg:pb-0">
+      {/* Au téléphone : action principale fixée en bas, au-dessus de la barre d'onglets. */}
+      <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 border-t border-border bg-background/95 px-4 py-3 backdrop-blur lg:static lg:z-auto lg:flex lg:justify-end lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
         <Button
-          size="sm"
+          className="h-11 w-full lg:w-auto"
           onClick={() => {
             setEditing(null)
             setOpen(true)
@@ -43,6 +44,11 @@ export function VehicleTypesManager({ vehicleTypes }: { vehicleTypes: VehicleTyp
       </div>
 
       <div className="space-y-2">
+        {vehicleTypes.length === 0 && (
+          <p className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
+            Aucun type de véhicule pour le moment. Touchez « Nouveau type » pour ajouter le premier.
+          </p>
+        )}
         {vehicleTypes.map((v) => (
           <div
             key={v.id}
@@ -51,17 +57,18 @@ export function VehicleTypesManager({ vehicleTypes }: { vehicleTypes: VehicleTyp
             <div className="min-w-0">
               <p className="truncate font-medium text-foreground">
                 {v.name}
-                {!v.active && <span className="ml-2 text-xs text-muted-foreground">(inactif)</span>}
+                {!v.active && <span className="ml-2 text-sm text-muted-foreground">(inactif)</span>}
               </p>
               {v.description && (
-                <p className="truncate text-xs text-muted-foreground">{v.description}</p>
+                <p className="truncate text-sm text-muted-foreground">{v.description}</p>
               )}
             </div>
             <div className="flex shrink-0 gap-1">
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label="Modifier"
+                className="size-11"
+                aria-label={`Modifier ${v.name}`}
                 onClick={() => {
                   setEditing(v)
                   setOpen(true)
@@ -86,7 +93,8 @@ function DeleteBtn({ id, name }: { id: number; name: string }) {
     <Button
       variant="ghost"
       size="icon"
-      aria-label="Supprimer"
+      className="size-11"
+      aria-label={`Supprimer ${name}`}
       disabled={pending}
       onClick={() => {
         if (!confirm(`Supprimer le type « ${name} » ? Les tarifs associés seront supprimés.`)) return
@@ -121,7 +129,7 @@ function VehicleDialog({
         active: formData.get("active") === "on",
       })
       if (res.ok) onOpenChange(false)
-      else setError(res.error ?? "Erreur")
+      else setError(res.error ?? "Le type de véhicule n'a pas été enregistré. Vérifiez les champs puis réessayez.")
     })
   }
 
@@ -134,7 +142,14 @@ function VehicleDialog({
         <form action={onSubmit} className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="v-name">Nom</Label>
-            <Input id="v-name" name="name" defaultValue={vehicle?.name ?? ""} required />
+            <Input
+              id="v-name"
+              name="name"
+              defaultValue={vehicle?.name ?? ""}
+              placeholder="Ex : SUV"
+              className="h-11"
+              required
+            />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="v-desc">Description <span className="text-muted-foreground">(facultatif)</span></Label>
@@ -143,7 +158,7 @@ function VehicleDialog({
               name="description"
               defaultValue={vehicle?.description ?? ""}
               rows={2}
-              placeholder="Véhicules surélevés de taille moyenne"
+              placeholder="Ex : Véhicules surélevés de taille moyenne"
             />
           </div>
           <div className="space-y-1.5">
@@ -154,9 +169,10 @@ function VehicleDialog({
               id="v-examples"
               name="examples"
               defaultValue={vehicle?.examples ?? ""}
-              placeholder="3008, Tiguan, Model Y, Q3"
+              placeholder="Ex : 3008, Tiguan, Model Y, Q3"
+              className="h-11"
             />
-            <p className="text-xs text-muted-foreground">Aide le client à choisir la bonne catégorie.</p>
+            <p className="text-sm text-muted-foreground">Aide le client à choisir la bonne catégorie.</p>
           </div>
           <div className="flex items-center gap-2">
             <Switch id="v-active" name="active" defaultChecked={vehicle?.active ?? true} />
@@ -164,7 +180,7 @@ function VehicleDialog({
           </div>
           {error && <p className="text-sm text-destructive">{error}</p>}
           <DialogFooter>
-            <Button type="submit" disabled={pending}>
+            <Button type="submit" className="h-11" disabled={pending}>
               {pending ? "Enregistrement…" : "Enregistrer"}
             </Button>
           </DialogFooter>

@@ -31,10 +31,11 @@ export function OptionsManager({ options }: { options: Option[] }) {
   const [open, setOpen] = useState(false)
 
   return (
-    <div className="space-y-4">
-      <div className="flex justify-end">
+    <div className="space-y-4 pb-20 lg:pb-0">
+      {/* Au téléphone : action principale fixée en bas, au-dessus de la barre d'onglets. */}
+      <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 border-t border-border bg-background/95 px-4 py-3 backdrop-blur lg:static lg:z-auto lg:flex lg:justify-end lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
         <Button
-          size="sm"
+          className="h-11 w-full lg:w-auto"
           onClick={() => {
             setEditing(null)
             setOpen(true)
@@ -45,6 +46,11 @@ export function OptionsManager({ options }: { options: Option[] }) {
       </div>
 
       <div className="space-y-2">
+        {options.length === 0 && (
+          <p className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
+            Aucune option pour le moment. Touchez « Nouvelle option » pour en proposer une avec vos prestations.
+          </p>
+        )}
         {options.map((o) => (
           <div
             key={o.id}
@@ -54,12 +60,12 @@ export function OptionsManager({ options }: { options: Option[] }) {
               <div className="flex items-center gap-2">
                 <p className="truncate font-medium text-foreground">{o.name}</p>
                 {!o.visible && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
-                    <EyeOff className="h-3 w-3" /> Masquée
+                  <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-sm text-muted-foreground">
+                    <EyeOff className="h-3.5 w-3.5" /> Masquée
                   </span>
                 )}
               </div>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-sm text-muted-foreground">
                 {formatPrice(o.priceCents)}
                 {o.durationMin > 0 && ` · +${formatDuration(o.durationMin)}`}
               </p>
@@ -68,7 +74,8 @@ export function OptionsManager({ options }: { options: Option[] }) {
               <Button
                 variant="ghost"
                 size="icon"
-                aria-label="Modifier"
+                className="size-11"
+                aria-label={`Modifier ${o.name}`}
                 onClick={() => {
                   setEditing(o)
                   setOpen(true)
@@ -93,7 +100,8 @@ function DeleteBtn({ id, name }: { id: number; name: string }) {
     <Button
       variant="ghost"
       size="icon"
-      aria-label="Supprimer"
+      className="size-11"
+      aria-label={`Supprimer ${name}`}
       disabled={pending}
       onClick={() => {
         if (!confirm(`Supprimer l'option « ${name} » ?`)) return
@@ -131,7 +139,7 @@ function OptionDialog({
         visible: formData.get("visible") === "on",
       })
       if (res.ok) onOpenChange(false)
-      else setError(res.error ?? "Erreur")
+      else setError(res.error ?? "L'option n'a pas été enregistrée. Vérifiez les champs puis réessayez.")
     })
   }
 
@@ -144,11 +152,24 @@ function OptionDialog({
         <form action={onSubmit} className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="o-name">Nom</Label>
-            <Input id="o-name" name="name" defaultValue={option?.name ?? ""} required />
+            <Input
+              id="o-name"
+              name="name"
+              defaultValue={option?.name ?? ""}
+              placeholder="Ex : Traitement des sièges cuir"
+              className="h-11"
+              required
+            />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="o-desc">Description</Label>
-            <Textarea id="o-desc" name="description" defaultValue={option?.description ?? ""} rows={2} />
+            <Textarea
+              id="o-desc"
+              name="description"
+              defaultValue={option?.description ?? ""}
+              rows={2}
+              placeholder="Ex : Nettoyage et nourrissage du cuir"
+            />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
@@ -180,7 +201,7 @@ function OptionDialog({
           </div>
           {error && <p className="text-sm text-destructive">{error}</p>}
           <DialogFooter>
-            <Button type="submit" disabled={pending}>
+            <Button type="submit" className="h-11" disabled={pending}>
               {pending ? "Enregistrement…" : "Enregistrer"}
             </Button>
           </DialogFooter>
