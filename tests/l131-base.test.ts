@@ -24,7 +24,7 @@ vi.mock("@/lib/licensing/enforce", () => ({
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }))
 
 import { rebuyProductAction, saveTrackedProductAction } from "@/app/admin/(dashboard)/produits/flow-actions"
-import { consumeForCompletedBooking, listTrackedProducts, reserveRouteCall } from "@/lib/flow/store"
+import { consumeForCompletedBooking, listTrackedProducts, loadDayBrief, reserveRouteCall } from "@/lib/flow/store"
 
 const migration = readFileSync(join(process.cwd(), "scripts/flow-produits-migration.sql"), "utf8")
 let pg: PGlite
@@ -47,7 +47,10 @@ beforeAll(async () => {
       quantity integer NOT NULL DEFAULT 1, note text, "createdAt" timestamp NOT NULL DEFAULT now());
     CREATE TABLE services (id serial PRIMARY KEY, "companyId" integer NOT NULL, name text NOT NULL DEFAULT 's');
     CREATE TABLE bookings (id serial PRIMARY KEY, "companyId" integer NOT NULL, status text NOT NULL,
-      "isDemoData" boolean NOT NULL DEFAULT false, date date NOT NULL DEFAULT '2026-12-01');
+      "isDemoData" boolean NOT NULL DEFAULT false, date date NOT NULL DEFAULT '2026-12-01',
+      "customerName" text NOT NULL DEFAULT 'Client', "startTime" text NOT NULL DEFAULT '09:00', "addressLat" numeric, "addressLng" numeric);
+    CREATE TABLE settings (id serial PRIMARY KEY, "companyId" integer NOT NULL, "businessLat" numeric, "businessLng" numeric);
+    INSERT INTO settings ("companyId", "businessLat", "businessLng") VALUES (1, 48.85, 2.3);
     CREATE TABLE booking_items (id serial PRIMARY KEY, "bookingId" integer NOT NULL, "serviceId" integer);
     INSERT INTO companies (name) VALUES ('A'), ('B');
     INSERT INTO services ("companyId") VALUES (1), (2);
@@ -202,5 +205,64 @@ describe("L131 — quota d'itinéraire", () => {
     expect(await reserveRouteCall(A, "2026-12-03", 0)).toBe(false)
     const [r] = await rows(`SELECT calls FROM flow_route_days WHERE "companyId" = ${A} AND day = '2026-12-01'`)
     expect(r.calls).toBe(1)
+  })
+})
+
+describe("L131 — point du jour", () => {
+  const day = "2026-12-05"
+  const google = vi.fn(async (url: string) => {
+    const n = (new URL(url).searchParams.get("waypoints") ?? "").split("|").length - 1
+    return new Response(
+      JSON.stringify({
+        status: "OK",
+        routes: [
+          {
+            waypoint_order: Array.from({ length: n }, (_, i) => n - 1 - i),
+            legs: Array.from({ length: n + 1 }, () => ({ duration: { value: 600 } })),
+          },
+        ],
+      }),
+    )
+  })
+  const insert = (rows: string) =>
+    pg.exec(`INSERT INTO bookings ("companyId", status, date, "customerName", "startTime", "addressLat", "addressLng") VALUES ${rows}`)
+
+  it("tournée Google une fois, gardée pour la journée ; rendez-vous modifiés → repli local", async () => {
+    vi.stubEnv("GOOGLE_MAPS_API_KEY", "test")
+    vi.stubEnv("FLOW_ROUTES_MAX_PER_DAY", "1")
+    await insert(`(${A}, 'confirmed', '${day}', 'Karim', '09:00', 48.85, 2.4),
+      (${A}, 'pending_deposit', '${day}', 'Julie', '14:00', 48.85, 2.35),
+      (${A}, 'cancelled', '${day}', 'Annulé', '10:00', 48.85, 2.5),
+      (${B}, 'confirmed', '${day}', 'Autre', '11:00', 48.85, 2.45)`)
+    const o = { day, companyCreatedAt: null, canProducts: true, fetchImpl: google }
+    const first = await loadDayBrief(A, o)
+    expect(first.tour).toMatchObject({ approximate: false, minutes: 30, differsFromSchedule: true })
+    expect(first.tour?.stops.map((s) => s.name)).toEqual(["Julie", "Karim"])
+    expect(first.tour?.url).toContain("waypoints=48.85%2C2.35%7C48.85%2C2.4")
+    expect(await loadDayBrief(A, o)).toEqual(first)
+    expect(google).toHaveBeenCalledTimes(1)
+
+    await insert(`(${A}, 'confirmed', '${day}', 'Léa', '16:00', 48.85, 2.32)`)
+    const changed = await loadDayBrief(A, o)
+    expect(changed.tour?.approximate).toBe(true)
+    expect(changed.tour?.stops).toHaveLength(3)
+    expect(google).toHaveBeenCalledTimes(1)
+    vi.unstubAllEnvs()
+  })
+
+  it("le tenant B ne voit pas la tournée de A", async () => {
+    expect((await loadDayBrief(B, { day, companyCreatedAt: null, canProducts: true })).tour).toBeNull()
+  })
+
+  it("alerte produits sous le seuil ; invitation la première semaine sans produit suivi", async () => {
+    const now = new Date("2026-12-05T08:00:00Z")
+    await pg.exec(`UPDATE products SET "stockMl" = 500 WHERE "companyId" = ${A} AND "containerMl" IS NOT NULL`)
+    const a = await loadDayBrief(A, { day, companyCreatedAt: new Date("2026-12-01"), canProducts: true, now })
+    expect(a.lowProducts).toEqual([{ name: "Shampooing", remainingJobs: 3 }])
+    expect(a.invite).toBe(false)
+    const b = await loadDayBrief(B, { day, companyCreatedAt: new Date("2026-12-01"), canProducts: true, now })
+    expect(b).toMatchObject({ lowProducts: [], invite: true })
+    expect((await loadDayBrief(B, { day, companyCreatedAt: new Date("2026-11-20"), canProducts: true, now })).invite).toBe(false)
+    expect((await loadDayBrief(A, { day, companyCreatedAt: null, canProducts: false, now })).lowProducts).toEqual([])
   })
 })

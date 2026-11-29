@@ -81,7 +81,7 @@ describe("L131 — créneaux conseillés", () => {
 describe("L131 — calcul d'itinéraire (Google simulé)", () => {
   const stops = [at(1, 0.3, "09:00"), at(2, 0.1, "11:00"), at(3, 0.2, "14:00")]
   const google = (order: number[], seconds: number[]) =>
-    vi.fn(async () =>
+    vi.fn(async (_url: string) =>
       new Response(JSON.stringify({ status: "OK", routes: [{ waypoint_order: order, legs: seconds.map((s) => ({ duration: { value: s } })) }] })),
     )
 

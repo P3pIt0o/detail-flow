@@ -5,9 +5,10 @@
  */
 import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
-import { bookingItems, bookings, flowProductUsages, flowProducts, flowRouteDays, services } from "@/lib/db/schema"
+import { bookingItems, bookings, flowProductUsages, flowProducts, flowRouteDays, services, settings } from "@/lib/db/schema"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { costPerJobCents, isLow, learnUsagePerJob, pureMlPerJob, remainingJobs, type ParsedTracking } from "./products"
+import { directionsUrl, orderStops, planDayRoute, stopsKey, type DayRoute, type FetchLike, type Point } from "./tour"
 
 /** Feature de formule qui porte le suivi des consommables (existante). */
 export const PRODUCTS_FEATURE = "expense_management" as const
@@ -271,6 +272,111 @@ export async function saveRoute(companyId: number, day: string, key: string, res
   } catch {
     // Non bloquant : le prochain affichage repliera en local.
   }
+}
+
+const ROUTE_STATUSES = ["confirmed", "pending_deposit"]
+
+const num = (v: string | null) => (v == null ? Number.NaN : Number.parseFloat(v))
+
+/** Rendez-vous géolocalisés du jour (confirmés ou en attente d'acompte), tenant uniquement. */
+async function dayStops(companyId: number, day: string, exec = db) {
+  const rows = await exec
+    .select({ id: bookings.id, name: bookings.customerName, time: bookings.startTime, lat: bookings.addressLat, lng: bookings.addressLng })
+    .from(bookings)
+    .where(
+      and(
+        eq(bookings.companyId, companyId),
+        eq(bookings.date, day),
+        inArray(bookings.status, ROUTE_STATUSES),
+        isNotNull(bookings.addressLat),
+        isNotNull(bookings.addressLng),
+      ),
+    )
+  return rows
+    .map((r) => ({ id: r.id, name: r.name, time: r.time, lat: num(r.lat), lng: num(r.lng) }))
+    .filter((r) => Number.isFinite(r.lat) && Number.isFinite(r.lng))
+}
+
+/** Heures et positions des rendez-vous du jour (lecture publique : rien de tout ça n'est renvoyé au navigateur). */
+export async function sameDayPoints(companyId: number, day: string, exec = db): Promise<(Point & { time: string })[]> {
+  try {
+    return (await dayStops(companyId, day, exec)).map(({ lat, lng, time }) => ({ lat, lng, time }))
+  } catch {
+    return []
+  }
+}
+
+export type DayBrief = {
+  tour: {
+    stops: { id: number; name: string; time: string }[]
+    minutes: number
+    approximate: boolean
+    differsFromSchedule: boolean
+    url: string
+  } | null
+  lowProducts: { name: string; remainingJobs: number }[]
+  invite: boolean
+}
+
+const INVITE_DAYS = 7
+
+/**
+ * Point du jour Flow : tournée (dès 2 arrêts géolocalisés), produits sous le seuil,
+ * invitation à saisir ses produits la première semaine. Ne lève jamais.
+ */
+export async function loadDayBrief(
+  companyId: number,
+  o: { day: string; companyCreatedAt: Date | null; canProducts: boolean; now?: Date; fetchImpl?: FetchLike },
+  exec = db,
+): Promise<DayBrief> {
+  const products = o.canProducts ? await listTrackedProducts(companyId, exec) : []
+  const ageDays = o.companyCreatedAt ? ((o.now ?? new Date()).getTime() - o.companyCreatedAt.getTime()) / 86_400_000 : Infinity
+  const brief: DayBrief = {
+    tour: null,
+    lowProducts: products.filter((p) => p.low).map((p) => ({ name: p.name, remainingJobs: p.remainingJobs })),
+    invite: o.canProducts && products.length === 0 && ageDays <= INVITE_DAYS,
+  }
+  try {
+    const stops = await dayStops(companyId, o.day, exec)
+    if (stops.length < 2) return brief
+    const [s] = await exec
+      .select({ lat: settings.businessLat, lng: settings.businessLng })
+      .from(settings)
+      .where(eq(settings.companyId, companyId))
+      .limit(1)
+    const lat = num(s?.lat ?? null)
+    const lng = num(s?.lng ?? null)
+    const origin = Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null
+    const key = stopsKey(stops)
+    const saved = await getSavedRoute(companyId, o.day, exec)
+    const cached = saved?.stopsKey === key ? (saved.result as DayRoute | null) : null
+    let route: DayRoute
+    if (cached && Array.isArray(cached.orderIds) && cached.orderIds.length === stops.length) {
+      route = cached
+    } else {
+      route = await planDayRoute({
+        origin,
+        stops,
+        key: process.env.GOOGLE_MAPS_API_KEY,
+        reserve: () => reserveRouteCall(companyId, o.day, routesMaxPerDay(), exec),
+        fetchImpl: o.fetchImpl,
+      })
+      if (route.source === "google") await saveRoute(companyId, o.day, key, route, exec)
+    }
+    const byId = new Map(stops.map((x) => [x.id, x]))
+    const ordered = route.orderIds.map((id) => byId.get(id)).filter((x): x is (typeof stops)[number] => Boolean(x))
+    const schedule = orderStops(origin, stops, { keepOrder: true }).order.map((x) => x.id)
+    brief.tour = {
+      stops: ordered.map(({ id, name, time }) => ({ id, name, time })),
+      minutes: route.minutes,
+      approximate: route.source !== "google",
+      differsFromSchedule: ordered.some((x, i) => x.id !== schedule[i]),
+      url: directionsUrl(origin, ordered),
+    }
+  } catch (err) {
+    console.error("[flow] tournée ignorée", err)
+  }
+  return brief
 }
 
 /** Plafond quotidien d'appels d'itinéraire (FLOW_ROUTES_MAX_PER_DAY, défaut 1, 0 = aucun appel). */
