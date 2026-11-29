@@ -14,6 +14,13 @@ Fait en parallèle de L125 (ne l'attend pas) : réglages propres dans une table 
 - Voix française (accent de France), prénom « Flow » ; fournisseur de téléphonie et de voix configurable par variables d'env
   (`FLOW_VOICE_PROVIDER`, clés documentées dans `.env.example`, aucune valeur en dur) ; sans configuration, seul le SMS est envoyé.
 
+## Points de la revue tranchés (29/11, 11 h 30 ; Clément peut les changer)
+- Proposition du prochain rendez-vous : ouverte à tous, sans droit par plan (offre unique à 39 € tout compris, décision de Clément).
+- Relance à 90 jours : on garde `FOLLOW_UP_DAYS = 90`.
+- Texte de l'encart : « Voulez-vous que Flow vous appelle après vos prestations pour faire le point ? » seulement si la voix est configurée ;
+  sinon (SMS seul) : « Voulez-vous que Flow vous envoie un SMS après vos prestations pour faire le point ? ». Ne jamais promettre un appel qui ne part pas.
+- Relance quand le solde SMS est à 0 : 3 essais maximum, puis abandon noté dans le journal de Flow. Rien ne part quand Flow est désactivé.
+
 ## Déroulé de l'appel (une minute)
 1. « Bonjour, c'est Flow. Vous avez fini [prestation] chez [client] : comment ça s'est passé ? » (réponse libre, notée sur la réservation).
 2. « J'envoie la demande d'avis Google au client ? » oui → envoi (même mécanisme que l'avis existant).
