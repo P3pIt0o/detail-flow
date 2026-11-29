@@ -35,6 +35,7 @@ const MOVES: [tab: string, categoryId: string, categoryLabel: string][] = [
   ["promo", "billing", "Paiements et factures"],
   ["sms", "communications", "Messages aux clients"],
   ["notifications", "communications", "Messages aux clients"],
+  ["conseils", "communications", "Messages aux clients"],
   ["security", "account", "Mon compte"],
   ["data", "account", "Mon compte"],
   ["support", "account", "Mon compte"],
