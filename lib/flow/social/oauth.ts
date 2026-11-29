@@ -1,14 +1,25 @@
+import { MAX_PICK_ACCOUNTS } from "./config"
 import { safeEqual } from "./crypto"
-import type { ProviderClient } from "./meta-client"
+import type { InstagramAccountRef, ProviderClient } from "./meta-client"
 import { verifyOAuthState } from "./signing"
 
 /**
  * L127 — retour de la connexion OAuth (dépendances injectées).
  * Refus si : `state` absent/falsifié/expiré, cookie anti-CSRF différent, utilisateur ou
  * entreprise du `state` différents du membre connecté (companyId issu de la garde serveur).
+ * L133 — connexion unifiée : mêmes contrôles, puis comptes reliés (un → enregistré ;
+ * plusieurs → « choisir », rien d'enregistré ; aucun → `no_account`).
  */
 
-export type OAuthFailure = "denied" | "state" | "company" | "provider"
+export type OAuthFailure = "denied" | "state" | "company" | "provider" | "no_account"
+
+/** L133 — plusieurs comptes : à présenter au pro (le jeton reste côté serveur, scellé dans un cookie chiffré). */
+export type PickChoice = { accounts: InstagramAccountRef[]; accessToken: string; expiresAt: Date | null }
+
+export type OAuthResult =
+  | { ok: true; username: string }
+  | { ok: true; choose: PickChoice }
+  | { ok: false; reason: OAuthFailure }
 
 export type OAuthResultInput = {
   code: string | null
@@ -26,7 +37,8 @@ export type SaveAccountInput = {
   providerUserId: string
   username: string
   tokenCiphertext: string
-  expiresAt: Date
+  /** null : jeton sans expiration annoncée (connexion unifiée, L133). */
+  expiresAt: Date | null
   connectedByUserId: string
   now: Date
 }
@@ -40,13 +52,15 @@ export type OAuthDeps = {
 export async function completeOAuth(
   input: OAuthResultInput,
   deps: OAuthDeps,
-): Promise<{ ok: true; username: string } | { ok: false; reason: OAuthFailure }> {
+): Promise<OAuthResult> {
   const state = verifyOAuthState(input.state, input.now)
   if (!state || !input.cookieNonce || !safeEqual(state.nonce, input.cookieNonce)) return { ok: false, reason: "state" }
   if (state.companyId !== input.member.companyId || state.userId !== input.member.userId) {
     return { ok: false, reason: "company" }
   }
   if (input.error || !input.code || input.code.length > 2048) return { ok: false, reason: "denied" }
+
+  if (deps.client.mode === "unified") return completeUnified({ ...input, code: input.code }, deps)
 
   try {
     const short = await deps.client.exchangeCode({ code: input.code.replace(/#_$/, ""), redirectUri: input.redirectUri })
@@ -66,4 +80,35 @@ export async function completeOAuth(
   } catch {
     return { ok: false, reason: "provider" }
   }
+}
+
+/** L133 — suite de la connexion unifiée (state, cookie et entreprise déjà vérifiés). */
+async function completeUnified(input: OAuthResultInput & { code: string }, deps: OAuthDeps): Promise<OAuthResult> {
+  let token: { accessToken: string; expiresIn: number | null }
+  let accounts: InstagramAccountRef[]
+  try {
+    token = await deps.client.exchangeCodeUnified({ code: input.code.replace(/#_$/, ""), redirectUri: input.redirectUri })
+    accounts = (await deps.client.assignedAccounts(token.accessToken)).slice(0, MAX_PICK_ACCOUNTS)
+  } catch {
+    return { ok: false, reason: "provider" }
+  }
+  const expiresAt = token.expiresIn ? new Date(input.now.getTime() + token.expiresIn * 1000) : null
+  if (accounts.length === 0) return { ok: false, reason: "no_account" }
+  if (accounts.length > 1) return { ok: true, choose: { accounts, accessToken: token.accessToken, expiresAt } }
+
+  const [account] = accounts
+  try {
+    await deps.saveAccount({
+      companyId: input.member.companyId,
+      providerUserId: account.id,
+      username: account.username.slice(0, 64),
+      tokenCiphertext: deps.encrypt(token.accessToken),
+      expiresAt,
+      connectedByUserId: input.member.userId,
+      now: input.now,
+    })
+  } catch {
+    return { ok: false, reason: "provider" }
+  }
+  return { ok: true, username: account.username }
 }

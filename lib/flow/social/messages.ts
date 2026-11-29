@@ -45,7 +45,15 @@ export const CONNECT_ERRORS: Record<string, string> = {
   company: "Ouvrez Flow depuis l'espace de cette entreprise, puis reconnectez Instagram.",
   provider: "Instagram n'a pas répondu. Vérifiez que votre compte est professionnel, puis réessayez.",
   unavailable: "La publication Instagram arrive bientôt.",
+  // L133 — connexion unifiée (fenêtre Facebook).
+  no_account:
+    "Aucun compte Instagram professionnel n'est relié. Dans la fenêtre Facebook, cochez votre compte Instagram, puis réessayez.",
+  pick: "Le choix du compte a expiré. Reconnectez Instagram.",
 }
+
+/** L133 — écran « Quel compte relier ? » (plusieurs comptes reliés à la connexion Facebook). */
+export const PICK_TITLE = "Quel compte Instagram relier ?"
+export const PICK_TEXT = "Choisissez le compte où publier vos avant/après."
 
 export const COMING_SOON = "La publication Instagram arrive bientôt."
 export const PRO_ACCOUNT_HINT =

@@ -1,6 +1,9 @@
 import type { Metadata } from "next"
+import { cookies } from "next/headers"
 import { requireCompanyMember } from "@/lib/admin"
-import { getMetaConfig } from "@/lib/flow/social/config"
+import { getMetaConfig, PICK_COOKIE } from "@/lib/flow/social/config"
+import { openPickFor } from "@/lib/flow/social/pick"
+import { AccountPicker } from "@/components/flow/social/account-picker"
 import { canRetry, failureMessage, needsReconnect, type PostStatus } from "@/lib/flow/social/messages"
 import { getFlowSocialPack } from "@/lib/flow/social/pack"
 import { slotLabel } from "@/lib/flow/social/schedule"
@@ -25,13 +28,31 @@ export const dynamic = "force-dynamic"
 export default async function FlowInstagramPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tenant?: string; erreur?: string; connecte?: string }>
+  searchParams: Promise<{ tenant?: string; erreur?: string; connecte?: string; choisir?: string }>
 }) {
   const ctx = await requireCompanyMember(["OWNER", "ADMIN"])
   const companyId = ctx.tenant.id
-  const { tenant, erreur, connecte } = await searchParams
+  const { tenant, erreur, connecte, choisir } = await searchParams
   const cfg = getMetaConfig()
   const pack = getFlowSocialPack()
+
+  // L133 — plusieurs comptes reliés : choix en attente (cookie chiffré lié à CE membre : entreprise + utilisateur).
+  let pickError: string | null = null
+  if (cfg && choisir) {
+    const jar = await cookies()
+    const pending = openPickFor(jar.get(PICK_COOKIE)?.value, { companyId, userId: ctx.user.id }, new Date())
+    if (pending) {
+      return (
+        <AccountPicker
+          accounts={pending.accounts.map((a) => ({ id: a.id, username: a.username }))}
+          doneHref={withTenant("/admin/flow/instagram?connecte=1", tenant ?? null)}
+          cancelHref={withTenant("/admin/flow/instagram", tenant ?? null)}
+        />
+      )
+    }
+    pickError = "pick"
+  }
+
   const account = cfg ? await getAccount(companyId) : null
 
   if (!cfg || !account) {
@@ -40,7 +61,7 @@ export default async function FlowInstagramPage({
         pack={pack}
         configured={Boolean(cfg)}
         connectHref={cfg ? connectHref(cfg.siteUrl, tenant ?? null) : "#"}
-        error={typeof erreur === "string" ? erreur : null}
+        error={pickError ?? (typeof erreur === "string" ? erreur : null)}
       />
     )
   }

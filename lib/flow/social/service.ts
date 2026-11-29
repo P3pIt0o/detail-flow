@@ -1,5 +1,5 @@
 import "server-only"
-import { getMetaConfig, MAX_PHOTOS, REFRESH_BEFORE_MS, SOCIAL_FORMATS, type SocialFormat } from "./config"
+import { getLoginMode, getMetaConfig, MAX_PHOTOS, REFRESH_BEFORE_MS, SOCIAL_FORMATS, type SocialFormat } from "./config"
 import { decryptSecret, encryptSecret } from "./crypto"
 import { buildCaption, normalizeCaption } from "./caption"
 import { isCompanyMediaPath } from "./media-path"
@@ -18,7 +18,7 @@ import * as store from "./store"
 export function getProviderClient(fetchImpl?: FetchLike): ProviderClient | null {
   const cfg = getMetaConfig()
   if (!cfg) return null
-  return createProviderClient({ appId: cfg.appId, appSecret: cfg.appSecret, fetch: fetchImpl })
+  return createProviderClient({ appId: cfg.appId, appSecret: cfg.appSecret, loginConfigId: cfg.loginConfigId, fetch: fetchImpl })
 }
 
 /** Cron (maxDuration 60 s) : aucun nouvel envoi commencé après 20 s, aucun appel commencé après 35 s. */
@@ -187,7 +187,12 @@ export async function runSocialCron(now = new Date(), clock: () => number = Date
     else if (outcome === "failed") result.failed++
   }
 
-  for (const account of await store.findAccountsExpiringBefore(now, new Date(now.getTime() + REFRESH_BEFORE_MS))) {
+  // L133 : connexion unifiée → aucun renouvellement (le jeton daté expiré mène à « Reconnectez »).
+  const toRefresh =
+    getLoginMode(cfg) !== "unified"
+      ? await store.findAccountsExpiringBefore(now, new Date(now.getTime() + REFRESH_BEFORE_MS))
+      : []
+  for (const account of toRefresh) {
     if (elapsed() >= CRON_CALL_BUDGET_MS) break
     const r = await refreshAccountToken(account, now, {
       client,

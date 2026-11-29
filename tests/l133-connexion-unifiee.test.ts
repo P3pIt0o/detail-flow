@@ -3,6 +3,7 @@ import { join } from "node:path"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import {
   FB_GRAPH_API_BASE,
+  getLoginMode,
   getMetaConfig,
   META_GRAPH_VERSION,
   MAX_PICK_ACCOUNTS,
@@ -59,10 +60,14 @@ function fakeMeta(script: (c: Call) => { status?: number; body: unknown } | null
 describe("L133 — configuration", () => {
   const base = { META_APP_ID: "app", META_APP_SECRET: "s", NEXT_PUBLIC_SITE_URL: "https://site.test" }
   it("META_LOGIN_CONFIG_ID défini → mode unifié", () => {
-    expect(getMetaConfig({ ...base, META_LOGIN_CONFIG_ID: " cfg-1 " })).toMatchObject({ mode: "unified", loginConfigId: "cfg-1" })
+    const cfg = getMetaConfig({ ...base, META_LOGIN_CONFIG_ID: " cfg-1 " })
+    expect(cfg).toMatchObject({ loginConfigId: "cfg-1" })
+    expect(getLoginMode(cfg)).toBe("unified")
   })
   it.each([["absent", undefined], ["vide", ""], ["espaces", "   "]])("%s → connexion Instagram (L127)", (_l, v) => {
-    expect(getMetaConfig({ ...base, META_LOGIN_CONFIG_ID: v })).toMatchObject({ mode: "instagram", loginConfigId: null })
+    const cfg = getMetaConfig({ ...base, META_LOGIN_CONFIG_ID: v })
+    expect(cfg).toEqual({ appId: "app", appSecret: "s", siteUrl: "https://site.test" })
+    expect(getLoginMode(cfg)).toBe("instagram")
   })
   it("version d'API dans une constante unique", () => {
     expect(META_GRAPH_VERSION).toBe("v21.0")
@@ -344,7 +349,7 @@ describe("L133 — renouvellement", () => {
   })
 
   it("cron : boucle de renouvellement sautée en mode unifié", () => {
-    expect(read("lib/flow/social/service.ts")).toMatch(/cfg\.mode !== "unified"/)
+    expect(read("lib/flow/social/service.ts")).toMatch(/getLoginMode\(cfg\) !== "unified"/)
   })
 })
 
