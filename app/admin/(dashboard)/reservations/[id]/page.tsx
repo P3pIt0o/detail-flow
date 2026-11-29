@@ -16,6 +16,7 @@ import { BookingNotes } from "@/components/admin/booking-notes"
 import { BookingEditDialog } from "@/components/admin/booking-edit-dialog"
 import { BookingDeleteButton } from "@/components/admin/booking-delete-button"
 import { RefundPaymentDialog } from "@/components/admin/refund-payment-dialog"
+import { PublishVisitCard } from "@/components/flow/social/publish-visit-card"
 import { formatPrice, formatDuration, formatDateLong } from "@/lib/format"
 import { withTenant } from "@/lib/tenant-link"
 import type { BookingStatus } from "@/lib/booking/status"
@@ -190,6 +191,13 @@ export default async function ReservationDetailPage({
 
         {/* Colonne latérale */}
         <div className="space-y-6">
+          {/* L127 — visite terminée : publier l'avant/après (OWNER/ADMIN, Instagram connecté). */}
+          <PublishVisitCard
+            companyId={currentTenant.id}
+            bookingId={booking.id}
+            canPublish={canRefund}
+            tenant={tenant ?? null}
+          />
           {/* Contact */}
           <section className="rounded-xl border border-border bg-card p-5">
             <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
