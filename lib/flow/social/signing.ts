@@ -1,0 +1,78 @@
+import { MEDIA_URL_TTL_MS, STATE_TTL_MS } from "./config"
+import { hmac, safeEqual } from "./crypto"
+import { mediaCompanyId } from "./media-path"
+
+/**
+ * L127 — `state` OAuth signé (entreprise, utilisateur, nonce du cookie, expiration)
+ * et adresses d'image signées et temporaires (lues par le réseau social).
+ */
+
+type Env = Record<string, string | undefined>
+
+export type OAuthState = { companyId: number; userId: string; nonce: string; exp: number }
+
+export function createOAuthState(
+  input: { companyId: number; userId: string; nonce: string; now: Date },
+  env: Env = process.env,
+): string {
+  const payload = Buffer.from(
+    JSON.stringify({ c: input.companyId, u: input.userId, n: input.nonce, exp: input.now.getTime() + STATE_TTL_MS }),
+  ).toString("base64url")
+  return `${payload}.${hmac("state", payload, env)}`
+}
+
+/** null si absent, malformé, falsifié ou expiré (ne lève jamais). */
+export function verifyOAuthState(token: string | null | undefined, now: Date, env: Env = process.env): OAuthState | null {
+  if (!token || typeof token !== "string" || token.length > 1024) return null
+  const dot = token.indexOf(".")
+  if (dot <= 0) return null
+  const payload = token.slice(0, dot)
+  const sig = token.slice(dot + 1)
+  let expected: string
+  try {
+    expected = hmac("state", payload, env)
+  } catch {
+    return null
+  }
+  if (!safeEqual(sig, expected)) return null
+  try {
+    const d = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as Record<string, unknown>
+    if (typeof d.c !== "number" || !Number.isInteger(d.c) || typeof d.u !== "string" || typeof d.n !== "string" || typeof d.exp !== "number") {
+      return null
+    }
+    if (now.getTime() > d.exp) return null
+    return { companyId: d.c, userId: d.u, nonce: d.n, exp: d.exp }
+  } catch {
+    return null
+  }
+}
+
+function mediaPayload(pathname: string, exp: number): string {
+  return `${pathname}|${exp}`
+}
+
+/** Adresse publique signée d'une photo (valable 1 h). */
+export function signedMediaUrl(siteUrl: string, pathname: string, now: Date, env: Env = process.env): string {
+  const exp = now.getTime() + MEDIA_URL_TTL_MS
+  const s = hmac("media", mediaPayload(pathname, exp), env)
+  const q = new URLSearchParams({ p: pathname, e: String(exp), s })
+  return `${siteUrl}/api/flow/social/media?${q.toString()}`
+}
+
+/** Signature, expiration et forme du chemin ; false sinon. */
+export function verifyMediaRequest(
+  input: { p: string | null; e: string | null; s: string | null },
+  now: Date,
+  env: Env = process.env,
+): boolean {
+  const { p, e, s } = input
+  if (!p || !e || !s || !/^\d{1,15}$/.test(e)) return false
+  if (mediaCompanyId(p) === null) return false
+  const exp = Number(e)
+  if (now.getTime() > exp) return false
+  try {
+    return safeEqual(s, hmac("media", mediaPayload(p, exp), env))
+  } catch {
+    return false
+  }
+}

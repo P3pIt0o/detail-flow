@@ -1,0 +1,62 @@
+import type { Metadata } from "next"
+import { requireCompanyMember } from "@/lib/admin"
+import { getMetaConfig } from "@/lib/flow/social/config"
+import { failureMessage, type PostStatus } from "@/lib/flow/social/messages"
+import { getFlowSocialPack } from "@/lib/flow/social/pack"
+import { slotLabel } from "@/lib/flow/social/schedule"
+import { getAccount, listPosts } from "@/lib/flow/social/store"
+import { withTenant } from "@/lib/tenant-link"
+import { ConnectCard } from "@/components/flow/social/connect-card"
+import { SocialDashboard, type DashboardPost } from "@/components/flow/social/social-dashboard"
+
+export const metadata: Metadata = { title: "Instagram" }
+export const dynamic = "force-dynamic"
+
+/** L127 — connexion, suivi des publications et réglage. OWNER/ADMIN (contrôle serveur). */
+export default async function FlowInstagramPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ tenant?: string; erreur?: string; connecte?: string }>
+}) {
+  const ctx = await requireCompanyMember(["OWNER", "ADMIN"])
+  const companyId = ctx.tenant.id
+  const { tenant, erreur, connecte } = await searchParams
+  const cfg = getMetaConfig()
+  const pack = getFlowSocialPack()
+  const account = cfg ? await getAccount(companyId) : null
+
+  if (!cfg || !account) {
+    return (
+      <ConnectCard
+        pack={pack}
+        configured={Boolean(cfg)}
+        connectHref={cfg ? `${cfg.siteUrl}/api/flow/instagram/connect` : "#"}
+        error={typeof erreur === "string" ? erreur : null}
+      />
+    )
+  }
+
+  const now = new Date()
+  const tz = ctx.tenant.timezone
+  const rows = await listPosts(companyId, 10)
+  const posts: DashboardPost[] = rows.map((r) => {
+    const status = r.status as PostStatus
+    const date = status === "published" && r.publishedAt ? r.publishedAt : r.scheduledAt
+    const when =
+      status === "scheduled" && date.getTime() > now.getTime()
+        ? slotLabel(date, now, tz)
+        : new Intl.DateTimeFormat("fr-FR", { timeZone: tz, day: "numeric", month: "short" }).format(date)
+    const title = (r.caption.split("\n")[0] ?? "").slice(0, 70)
+    return { id: r.id, status, when, title, errorMessage: status === "failed" ? failureMessage(r.lastErrorCode) : null }
+  })
+
+  return (
+    <SocialDashboard
+      username={account.username}
+      autoPublish={account.autoPublish}
+      posts={posts}
+      newHref={withTenant("/admin/flow/instagram/nouvelle", tenant ?? null)}
+      notice={connecte ? "Instagram est connecté." : null}
+    />
+  )
+}
