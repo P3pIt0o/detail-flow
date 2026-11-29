@@ -6,6 +6,7 @@ import { db } from "@/lib/db"
 import { businessHours, services } from "@/lib/db/schema"
 import { requireCompanyMember } from "@/lib/admin"
 import { canUseFeature } from "@/lib/licensing/enforce"
+import { showFlow } from "@/lib/admin/nav"
 import { parseFlowAnswers, isFlowActionState, type FlowAnswersInput } from "@/lib/flow/types"
 import { isFlowActionKey, saveFlowAction, saveFlowAnswers, saveFlowHelpEnabled } from "@/lib/flow/server"
 import { saveBusinessHours } from "@/app/admin/(dashboard)/parametres/actions"
@@ -23,6 +24,8 @@ const DENIED: FlowActionResult = { ok: false, error: "Flow n'est pas disponible 
 
 async function flowTenant(): Promise<number | null> {
   const { tenant } = await requireCompanyMember()
+  // Même règle que la page : Flow est masqué pour les sites à accueil dédié (Spirit ACS).
+  if (!showFlow({ customSiteKey: tenant.customSiteKey ?? null })) return null
   return (await canUseFeature(tenant.id, "flow")) ? tenant.id : null
 }
 

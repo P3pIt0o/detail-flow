@@ -365,6 +365,13 @@ describe("L125 — pack métier et réutilisation", () => {
     }
   })
 
+  it("les actions serveur Flow refusent aussi les sites où Flow est masqué (showFlow)", () => {
+    const src = readFileSync(join(process.cwd(), "app/admin/(dashboard)/flow/actions.ts"), "utf8")
+    const body = src.slice(src.indexOf("async function flowTenant"), src.indexOf("function refresh"))
+    expect(body).toContain("showFlow(")
+    expect(body).toContain('canUseFeature(tenant.id, "flow")')
+  })
+
   it("aucun mot métier ni nom de marque dans lib/flow hors packs/", () => {
     const files: string[] = []
     const walk = (dir: string) => {
