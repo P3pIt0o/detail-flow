@@ -14,6 +14,7 @@ import {
   uniqueIndex,
   check,
   foreignKey,
+  doublePrecision,
 } from "drizzle-orm/pg-core"
 
 /* -------------------------------------------------------------------------- */
@@ -1197,6 +1198,46 @@ export const productPurchases = pgTable(
   },
   (t) => ({
     byCompany: index("products_companyId_idx").on(t.companyId),
+  }),
+)
+
+/**
+ * L131 — colonnes de suivi Flow sur "products" : déclarées dans `lib/flow/store.ts`
+ * (vue `flowProducts`), pas ici, pour que `productPurchases` reste inchangée et
+ * qu'aucune table ne soit déclarée deux fois dans ce schéma.
+ */
+
+/** L131 — registre des décomptes : un produit n'est décompté qu'une fois par réservation. */
+export const flowProductUsages = pgTable(
+  "flow_product_usages",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId").notNull(),
+    productId: integer("productId").notNull(),
+    bookingId: integer("bookingId").notNull(),
+    jobs: integer("jobs").notNull().default(1),
+    usedMl: doublePrecision("usedMl").notNull().default(0),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    byProductBooking: uniqueIndex("flow_product_usages_product_booking_idx").on(t.productId, t.bookingId),
+  }),
+)
+
+/** L131 — itinéraire du jour : quota d'appels payants et résultat gardé pour la journée. */
+export const flowRouteDays = pgTable(
+  "flow_route_days",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId").notNull(),
+    day: date("day").notNull(),
+    calls: integer("calls").notNull().default(0),
+    stopsKey: text("stopsKey"),
+    result: jsonb("result"),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompanyDay: uniqueIndex("flow_route_days_company_day_idx").on(t.companyId, t.day),
   }),
 )
 
@@ -2463,5 +2504,277 @@ export const calendarExternalBlocks = pgTable(
   },
   (t) => ({
     byCompany: index("calendar_external_blocks_companyId_idx").on(t.companyId),
+  }),
+)
+
+/* ------------------------------------------------------------------ */
+/*  L123 — notifications sur le téléphone (Web Push)                  */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Appareil abonné aux notifications : lié à l'utilisateur ET à l'entreprise.
+ * `disabledTypes` : types refusés sur cet appareil (vide = tous activés).
+ * Migration : scripts/l123-notifications-migration.sql.
+ */
+export const pushSubscriptions = pgTable(
+  "push_subscriptions",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    userId: text("userId")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    disabledTypes: jsonb("disabledTypes").$type<string[]>().notNull().default([]),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompanyEndpoint: uniqueIndex("push_subscriptions_companyId_endpoint_idx").on(t.companyId, t.endpoint),
+    byUser: index("push_subscriptions_userId_idx").on(t.userId),
+  }),
+)
+
+/** Événement déjà notifié (envoi au plus une fois par entreprise et par événement). */
+export const pushDeliveries = pgTable(
+  "push_deliveries",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    eventKey: text("eventKey").notNull(),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompanyEvent: uniqueIndex("push_deliveries_companyId_eventKey_idx").on(t.companyId, t.eventKey),
+  }),
+)
+
+/* ------------------------------------------------------------------ */
+/*  L127 — Flow : publication des avant/après sur un réseau social     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Compte social connecté : 1 par entreprise et par réseau. Le jeton d'accès est
+ * CHIFFRÉ (AES-256-GCM, lib/flow/social/crypto.ts) ; jamais envoyé au navigateur.
+ * Migration : scripts/flow-social-migration.sql.
+ */
+export const socialAccounts = pgTable(
+  "social_accounts",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull(),
+    providerUserId: text("providerUserId").notNull(),
+    username: text("username").notNull(),
+    tokenCiphertext: text("tokenCiphertext").notNull(),
+    expiresAt: timestamp("expiresAt", { withTimezone: true }),
+    lastRefreshAt: timestamp("lastRefreshAt", { withTimezone: true }),
+    // « Publier sans me demander » (désactivé par défaut : le pro valide).
+    autoPublish: boolean("autoPublish").notNull().default(false),
+    connectedByUserId: text("connectedByUserId"),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompanyProvider: uniqueIndex("social_accounts_companyId_provider_idx").on(t.companyId, t.provider),
+  }),
+)
+
+/**
+ * File de publication. Statuts : scheduled · publishing · published · failed · cancelled.
+ * `mediaPaths` : chemins Blob privés `flow-social/company-<id>-…` (1 ou 2 photos).
+ */
+export const flowSocialPosts = pgTable(
+  "flow_social_posts",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull(),
+    bookingId: integer("bookingId").references(() => bookings.id, { onDelete: "set null" }),
+    status: text("status").notNull().default("scheduled"),
+    caption: text("caption").notNull(),
+    format: text("format").notNull().default("portrait"),
+    mediaPaths: jsonb("mediaPaths").$type<string[]>().notNull().default([]),
+    scheduledAt: timestamp("scheduledAt", { withTimezone: true }).notNull(),
+    attempts: integer("attempts").notNull().default(0),
+    nextAttemptAt: timestamp("nextAttemptAt", { withTimezone: true }),
+    lockedAt: timestamp("lockedAt", { withTimezone: true }),
+    publishedAt: timestamp("publishedAt", { withTimezone: true }),
+    providerMediaId: text("providerMediaId"),
+    lastErrorCode: text("lastErrorCode"),
+    createdByUserId: text("createdByUserId"),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompany: index("flow_social_posts_companyId_idx").on(t.companyId, t.createdAt),
+    byDue: index("flow_social_posts_status_scheduledAt_idx").on(t.status, t.scheduledAt),
+  }),
+)
+
+/* -------------------------------------------------------------------------- */
+/*  L128 — Flow fait le point (scripts/flow-appels-migration.sql)             */
+/* -------------------------------------------------------------------------- */
+
+export const flowCallSettings = pgTable(
+  "flow_call_settings",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    enabled: boolean("enabled").notNull().default(false),
+    mode: text("mode").notNull().default("daily"),
+    callTime: text("call_time").notNull().default("18:30"),
+    inviteAnswered: boolean("invite_answered").notNull().default(false),
+    retiredQuestions: jsonb("retired_questions").$type<string[]>().notNull().default([]),
+    autoAnswers: jsonb("auto_answers").$type<Record<string, string>>().notNull().default({}),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompany: uniqueIndex("flow_call_settings_companyId_idx").on(t.companyId),
+  }),
+)
+
+export const flowCallRuns = pgTable(
+  "flow_call_runs",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    runKey: text("run_key").notNull(),
+    bookingIds: jsonb("booking_ids").$type<number[]>().notNull().default([]),
+    status: text("status").notNull().default("calling"),
+    attempts: integer("attempts").notNull().default(1),
+    retryAt: timestamp("retry_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompanyKey: uniqueIndex("flow_call_runs_companyId_run_key_idx").on(t.companyId, t.runKey),
+  }),
+)
+
+export const flowJournal = pgTable(
+  "flow_journal",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    bookingId: integer("bookingId")
+      .notNull()
+      .references(() => bookings.id, { onDelete: "cascade" }),
+    question: text("question").notNull(),
+    answer: text("answer").notNull(),
+    note: text("note"),
+    auto: boolean("auto").notNull().default(false),
+    outcome: text("outcome"),
+    followUpAt: timestamp("follow_up_at"),
+    followUpSentAt: timestamp("follow_up_sent_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompanyBookingQuestion: uniqueIndex("flow_journal_companyId_bookingId_question_idx").on(t.companyId, t.bookingId, t.question),
+    byCompanyQuestion: index("flow_journal_companyId_question_idx").on(t.companyId, t.question, t.createdAt),
+  }),
+)
+
+/* ---------------------------------------------------------------------------
+ * L130 — Flow : météo et relances (scripts/flow-automatisations-migration.sql).
+ * Lues et écrites par lib/flow/automation/store.ts (SQL paramétré, tolérant à
+ * l'absence de la migration). Décrites ici pour la documentation du schéma.
+ * ------------------------------------------------------------------------- */
+
+/** Réglages Flow par entreprise (absence de ligne = valeurs par défaut). */
+export const flowAutomationSettings = pgTable("flow_automation_settings", {
+  companyId: integer("companyId")
+    .primaryKey()
+    .references(() => companies.id, { onDelete: "cascade" }),
+  weatherEnabled: boolean("weather_enabled").notNull().default(true),
+  followupsEnabled: boolean("followups_enabled").notNull().default(true),
+  followupsAutoSend: boolean("followups_auto_send").notNull().default(false),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+})
+
+/** Délai de relance choisi par prestation (delayMonths null = jamais). */
+export const flowServiceFollowups = pgTable(
+  "flow_service_followups",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    serviceId: integer("serviceId")
+      .notNull()
+      .references(() => services.id, { onDelete: "cascade" }),
+    delayMonths: integer("delay_months"),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompanyService: uniqueIndex("flow_service_followups_company_service_idx").on(t.companyId, t.serviceId),
+  }),
+)
+
+/** Propositions et messages Flow aux clients : une ligne par entreprise et par événement. */
+export const flowMessages = pgTable(
+  "flow_messages",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    eventKey: text("event_key").notNull(),
+    // weather | followup | season_offer | season
+    kind: text("kind").notNull(),
+    // proposed | queued | sending | sent | failed | dismissed
+    status: text("status").notNull().default("proposed"),
+    bookingId: integer("bookingId"),
+    serviceId: integer("serviceId"),
+    contact: text("contact"),
+    recipientName: text("recipient_name"),
+    recipientEmail: text("recipient_email"),
+    recipientPhone: text("recipient_phone"),
+    channel: text("channel"),
+    payload: jsonb("payload").notNull().default({}),
+    reason: text("reason"),
+    providerMessageId: text("provider_message_id"),
+    sentAt: timestamp("sent_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompanyEvent: uniqueIndex("flow_messages_company_event_idx").on(t.companyId, t.eventKey),
+    byCompanyStatus: index("flow_messages_company_status_idx").on(t.companyId, t.status),
+    byCompanyContact: index("flow_messages_company_contact_idx").on(t.companyId, t.contact),
+  }),
+)
+
+/** Clients désinscrits des relances et offres Flow (clé : e-mail ou « tel:<mobile> »). */
+export const flowOptOuts = pgTable(
+  "flow_opt_outs",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    contact: text("contact").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompanyContact: uniqueIndex("flow_opt_outs_company_contact_idx").on(t.companyId, t.contact),
   }),
 )

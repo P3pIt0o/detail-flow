@@ -1,0 +1,99 @@
+/**
+ * Textes des messages Flow au client (L130). Fichier PUR.
+ * Phrases courtes, vouvoiement, signées du nom de l'entreprise du pro.
+ * Relances et offres portent toujours le lien de désinscription.
+ */
+import { firstNameOf, formatEuros } from "./rules"
+
+export type FlowMessage = { text: string; subject: string; html: string }
+
+function escapeHtml(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;")
+}
+
+function hello(name: string): string {
+  const first = firstNameOf(name)
+  return first ? `Bonjour ${first}` : "Bonjour"
+}
+
+type Line = string | { link: string; label: string }
+
+/** Construit le SMS (texte) et l'e-mail (HTML simple) à partir des mêmes lignes. */
+function build(subject: string, lines: Line[], signature: string, unsubscribeUrl?: string): FlowMessage {
+  const textParts = lines.map((l) => (typeof l === "string" ? l : `${l.label} : ${l.link}`))
+  let text = `${textParts.join(" ")} — ${signature}`
+  if (unsubscribeUrl) text += `. Ne plus recevoir : ${unsubscribeUrl}`
+
+  const p = (inner: string) => `<p style="font-size:15px;line-height:1.6;margin:0 0 12px;">${inner}</p>`
+  const htmlLines = lines.map((l) =>
+    typeof l === "string"
+      ? p(escapeHtml(l))
+      : p(`<a href="${escapeHtml(l.link)}" style="color:#1473f5;font-weight:600;">${escapeHtml(l.label)}</a>`),
+  )
+  const footer = unsubscribeUrl
+    ? `<p style="font-size:12px;color:#64748b;margin:24px 0 0;"><a href="${escapeHtml(unsubscribeUrl)}" style="color:#64748b;">Ne plus recevoir ces messages</a></p>`
+    : ""
+  const html = `<div style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#0f172a;max-width:520px;">${htmlLines.join("")}${p(
+    escapeHtml(signature),
+  )}${footer}</div>`
+  return { text, subject, html }
+}
+
+export function weatherMessage(input: {
+  name: string
+  companyName: string
+  kind: "rain" | "frost"
+  whenLabel: string
+  manageUrl: string | null
+  bookingUrl: string
+}): FlowMessage {
+  const what = input.kind === "rain" ? "de la pluie forte est prévue" : "du gel est prévu"
+  return build(
+    `Votre rendez-vous du ${input.whenLabel}`,
+    [
+      `${hello(input.name)}, ${what} pour votre rendez-vous du ${input.whenLabel}.`,
+      input.manageUrl
+        ? { label: "Pour annuler et choisir un autre créneau", link: input.manageUrl }
+        : { label: "Pour choisir un autre créneau", link: input.bookingUrl },
+    ],
+    input.companyName,
+  )
+}
+
+export function followupMessage(input: {
+  name: string
+  companyName: string
+  serviceName: string
+  bookingUrl: string
+  unsubscribeUrl: string
+}): FlowMessage {
+  return build(
+    `L'entretien de votre ${input.serviceName}`,
+    [`${hello(input.name)}, c'est le bon moment pour l'entretien de votre ${input.serviceName}.`, { label: "Réservez", link: input.bookingUrl }],
+    input.companyName,
+    input.unsubscribeUrl,
+  )
+}
+
+export function seasonMessage(input: {
+  name: string
+  companyName: string
+  seasonLabel: string
+  serviceName: string
+  priceCents: number
+  discountCents: number | null
+  bookingUrl: string
+  unsubscribeUrl: string
+}): FlowMessage {
+  // « à partir de » : le prix du catalogue peut varier selon la catégorie choisie à la réservation.
+  const offer = input.discountCents
+    ? `${input.serviceName} à partir de ${formatEuros(input.priceCents)} (${formatEuros(input.discountCents)} de remise le jour du rendez-vous).`
+    : `${input.serviceName} à partir de ${formatEuros(input.priceCents)}.`
+  const label = input.seasonLabel.charAt(0).toUpperCase() + input.seasonLabel.slice(1)
+  return build(
+    `${label} : ${input.serviceName}`,
+    [`${hello(input.name)}, ${input.seasonLabel} : ${offer}`, { label: "Réservez", link: input.bookingUrl }],
+    input.companyName,
+    input.unsubscribeUrl,
+  )
+}

@@ -52,14 +52,17 @@ function isSameDay(a: Date, b: Date) {
 export function AdminCalendar({
   bookings,
   phoneSync = false,
+  initialDate = null,
 }: {
   bookings: CalendarBooking[]
   /** Bouton vers « Mon agenda » (absent des captures marketing). */
   phoneSync?: boolean
+  /** Jour demandé (AAAA-MM-JJ, déjà validé) : ouvre la vue « jour ». */
+  initialDate?: string | null
 }) {
-  const [view, setView] = useState<ViewMode>("week")
+  const [view, setView] = useState<ViewMode>(initialDate ? "day" : "week")
   const [anchor, setAnchor] = useState(() => {
-    const d = new Date()
+    const d = initialDate ? new Date(`${initialDate}T00:00:00`) : new Date()
     d.setHours(0, 0, 0, 0)
     return d
   })

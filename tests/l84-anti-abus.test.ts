@@ -46,7 +46,9 @@ vi.mock("swr", () => ({
 vi.mock("@vercel/firewall", () => ({ checkRateLimit: firewall }))
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ "x-real-ip": st.ip }) }))
 vi.mock("next/navigation", () => ({ notFound: () => { throw new Error("NEXT_NOT_FOUND") } }))
-vi.mock("@/lib/tenant", () => ({ resolvePublicRequestTenant: async () => st.tenant, resolveRequestTenant: async () => st.tenant, tenantAcceptsBookings: () => true }))
+vi.mock("@/lib/tenant", () => ({ resolvePublicRequestTenant: async () => st.tenant, resolveRequestTenant: async () => st.tenant, tenantAcceptsBookings: () => true, requireCompanyId: async () => st.tenant?.id ?? 0 }))
+// L102 : la disponibilité lit aussi les blocages de l'agenda du téléphone (base) → aucun blocage dans ces tests
+vi.mock("@/lib/calendar-sync/store", () => ({ getExternalBusyForDate: async () => ({ fullDay: false, ranges: [] }) }))
 vi.mock("@/lib/booking/queries", () => ({ ...q, getServices: async () => [], getOptions: async () => [], getServicePrices: async () => [], getBookingByReference: async () => null }))
 vi.mock("@/lib/db", () => ({ db: {} }))
 vi.mock("@/lib/booking/pricing", () => ({ buildQuote: async () => ({}), computeDeposit: () => 0 }))
