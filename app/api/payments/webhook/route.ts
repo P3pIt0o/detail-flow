@@ -23,6 +23,7 @@ import {
 } from "@/lib/customer-subscriptions/payments"
 import { createCustomerSubscriptionStripePort } from "@/lib/customer-subscriptions/stripe"
 import { CustomerSubscriptionError } from "@/lib/customer-subscriptions/errors"
+import { notifyPushEvent } from "@/lib/push/notify"
 
 /**
  * ============================================================================
@@ -180,6 +181,11 @@ export async function POST(req: NextRequest) {
           // jamais renvoyé, "failed" est retenté au rejeu, deux webhooks
           // concurrents ne dupliquent pas (claim atomique). Non bloquant.
           await sendPaymentReceivedEmails(bookingId, companyId)
+
+          // L123 : notification sur le téléphone du pro, au plus une fois par
+          // réservation (rejeu ignoré). Ne lève jamais ; le .catch garantit
+          // qu'un échec n'empêche pas de marquer l'événement traité.
+          await notifyPushEvent({ kind: "booking_paid", companyId, bookingId }).catch(() => {})
         }
         break
       }

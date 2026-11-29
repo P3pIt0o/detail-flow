@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import { processDueNotifications } from "@/lib/notifications/outbox"
 import { rejectUnauthorizedCron } from "@/lib/cron/auth"
+import { processFlowCalls } from "@/lib/flow/calls-store"
 
 // Toujours dynamique : ne jamais mettre en cache l'exécution du cron.
 export const dynamic = "force-dynamic"
@@ -21,9 +22,19 @@ export async function GET(request: Request) {
   const denied = rejectUnauthorizedCron(request)
   if (denied) return denied
 
+  const now = new Date()
+  // L128 : passe Flow isolée — son échec ne bloque jamais les notifications (et inversement).
+  let flow: unknown = { ran: false }
   try {
-    const result = await processDueNotifications(new Date())
-    return NextResponse.json({ ok: true, ...result })
+    flow = await processFlowCalls(now)
+  } catch (e) {
+    console.error("[cron/notifications] flow_error", { kind: e instanceof Error ? e.name : "unknown" })
+    flow = { ran: false, error: "flow_error" }
+  }
+
+  try {
+    const result = await processDueNotifications(now)
+    return NextResponse.json({ ok: true, ...result, flow })
   } catch (e) {
     console.error("[cron/notifications] unexpected_error", { kind: e instanceof Error ? e.name : "unknown" })
     return NextResponse.json({ ok: false, error: "internal_error" }, { status: 500 })
