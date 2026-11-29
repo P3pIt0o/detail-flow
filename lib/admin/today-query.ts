@@ -2,7 +2,7 @@ import "server-only"
 import { sql, type SQL } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { invoices } from "@/lib/db/schema"
-import { todayInTimezone, TODAY_BOOKINGS_MAX } from "@/lib/admin/queries"
+import { todayInTimezone, TODAY_BOOKINGS_MAX, type MergedClient } from "@/lib/admin/queries"
 import { COLLECTED_STATUSES } from "@/lib/admin/financials"
 import { RELAUNCH_AFTER_DAYS, samePeriod, type TodayData } from "@/lib/admin/today"
 import {
@@ -39,6 +39,41 @@ function safeTimezone(timezone: string | null | undefined): string {
   } catch {
     return "Europe/Paris"
   }
+}
+
+/**
+ * Clients à relancer : UNE seule règle pour le compte de l'accueil et la liste `?relance=1`.
+ * Une ligne par client (e-mail, sinon téléphone), hors réservations de démonstration.
+ */
+function lapsedClients(cid: number, today: string): SQL {
+  return sql`select * from (
+    select
+      coalesce(nullif(lower(btrim("customerEmail")), ''), regexp_replace(coalesce("customerPhone", ''), '[^0-9]', '', 'g')) as client_key,
+      max(date) filter (where status = 'completed') as last_done,
+      bool_or(date >= ${today}::date and status in ('confirmed', 'pending_deposit')) as has_upcoming,
+      (array_agg("customerName" order by date desc, id desc))[1] as name,
+      max("customerEmail") as email,
+      max("customerPhone") as phone,
+      count(*)::int as bookings_count,
+      coalesce(sum("totalCents") filter (where status <> 'cancelled'), 0)::int as reserved_cents,
+      max(id) as anchor_id
+    from bookings
+    where "companyId" = ${cid} and "isDemoData" = false
+    group by 1
+  ) c
+  where c.client_key <> '' and c.last_done <= ${addDaysYmd(today, -RELAUNCH_AFTER_DAYS)}::date and not c.has_upcoming`
+}
+
+/** Les clients comptés par l'accueil, au format du tableau Clients. `companyId` résolu côté serveur par l'appelant. */
+export async function loadLapsedClients(companyId: number, o: Pick<Options, "timezone" | "now">) {
+  const today = todayInTimezone(safeTimezone(o.timezone), o.now)
+  const result = await db.execute(sql`
+    select client_key as key, null::int as "clientId", anchor_id as "anchorBookingId", name,
+      nullif(btrim(email), '') as email, nullif(btrim(phone), '') as phone, bookings_count as "bookingsCount",
+      reserved_cents as "reservedCents", last_done::text as "lastDate", 'booking' as source
+    from (${lapsedClients(companyId, today)}) l
+    order by last_done desc, client_key`)
+  return (result as unknown as { rows: (Omit<MergedClient, "address" | "notes">)[] }).rows
 }
 
 function buildQuery(cid: number, today: string, tz: string, o: Options, withOptional: boolean): SQL {
@@ -160,16 +195,7 @@ function buildQuery(cid: number, today: string, tz: string, o: Options, withOpti
       ) w
     ),
     'lapsed', (
-      select case when count(*) > 0 then jsonb_build_object('count', count(*)) end from (
-        select
-          coalesce(nullif(lower(btrim("customerEmail")), ''), regexp_replace(coalesce("customerPhone", ''), '[^0-9]', '', 'g')) as client_key,
-          max(date) filter (where status = 'completed') as last_done,
-          bool_or(date >= ${today}::date and status in ('confirmed', 'pending_deposit')) as has_upcoming
-        from bookings
-        where "companyId" = ${cid} and "isDemoData" = false
-        group by 1
-      ) c
-      where c.client_key <> '' and c.last_done <= ${addDaysYmd(today, -RELAUNCH_AFTER_DAYS)}::date and not c.has_upcoming
+      select case when count(*) > 0 then jsonb_build_object('count', count(*)) end from (${lapsedClients(cid, today)}) l
     ),
     'pendingDeposit', (
       select count(*)::int from bookings

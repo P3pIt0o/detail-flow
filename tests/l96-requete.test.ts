@@ -24,7 +24,7 @@ vi.mock("@/lib/db", () => {
   }
 })
 
-import { loadTodayData } from "@/lib/admin/today-query"
+import { loadLapsedClients, loadTodayData } from "@/lib/admin/today-query"
 
 const A = 1
 const B = 2
@@ -194,6 +194,21 @@ describe("L96 — requête groupée de l'accueil", () => {
     expect((await loadTodayData(A, opts)).lapsed).toBeNull()
     expect((await loadTodayData(B, opts)).lapsed).toEqual({ count: 1 })
     await pg.exec(`DELETE FROM bookings WHERE id = 9001`)
+  })
+
+  it("L117 : la liste « à relancer » contient exactement les clients comptés, jamais ceux du tenant B", async () => {
+    for (const [c, k] of [[A, 1], [B, 2]]) {
+      const list = await loadLapsedClients(c, opts)
+      expect(list).toHaveLength((await loadTodayData(c, opts)).lapsed!.count)
+      // « perdu@x.fr » existe chez les deux entreprises : chacune ne voit que son nom et ses montants.
+      expect(list).toEqual([
+        {
+          key: "perdu@x.fr", clientId: null, anchorBookingId: k * 1000 + 4, name: `Perdu ${c}`, email: "perdu@x.fr",
+          phone: "1", bookingsCount: 1, reservedCents: 100, lastDate: `2026-09-0${k}`, source: "booking",
+        },
+      ])
+    }
+    expect(await loadLapsedClients(99, opts)).toEqual([])
   })
 
   it("facture soldée par un avoir : plus à encaisser", async () => {

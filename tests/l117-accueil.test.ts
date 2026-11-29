@@ -2,7 +2,8 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { readFileSync } from "node:fs"
 import { describe, expect, it, vi } from "vitest"
-import { TodayScreen } from "@/components/admin/today/today-screen"
+import { DayBrief } from "@/components/admin/flow/day-brief"
+import { TodayScreen }from "@/components/admin/today/today-screen"
 import { buildTodayModel, samePeriod, type TodayBooking, type TodayContext, type TodayData } from "@/lib/admin/today"
 import { displayPersonName, firstNameOf } from "@/lib/admin/person-name"
 import { parseCalendarDate } from "@/lib/admin/today"
@@ -167,7 +168,7 @@ describe("carte principale : l'action qui rapporte le plus", () => {
       title: "3 clients à relancer",
       detail: "Sans visite depuis plus de 60 jours",
       action: "Voir les clients",
-      href: "/admin/clients",
+      href: "/admin/clients?relance=1",
     })
     expect(buildTodayModel(data({ lapsed: { count: 1 } }), ctx()).main?.title).toBe("1 client à relancer")
   })
@@ -331,6 +332,24 @@ describe("prénom avant nom", () => {
     expect(firstNameOf("")).toBeNull()
     expect(firstNameOf(null)).toBeNull()
     expect(firstNameOf("yann@x.fr")).toBeNull()
+  })
+})
+
+describe("après revues", () => {
+  it("la page Clients filtre « relance » avec le tenant du membre, et le dit", () => {
+    const page = readFileSync("app/admin/(dashboard)/clients/page.tsx", "utf8")
+    expect(page).toContain("requireCompanyMember()")
+    expect(page).toContain("loadLapsedClients(company.id, { timezone: company.timezone })")
+    expect(page).toContain("Voir tous les clients")
+  })
+
+  it("tournée Flow : prénom d'abord, nom enregistré inchangé", () => {
+    const stops = [{ id: 1, name: "DUPONT Marie", time: "09:00" }]
+    const tour = { stops, minutes: 20, approximate: false, differsFromSchedule: false, url: "https://x.fr" }
+    const page = renderToStaticMarkup(createElement(DayBrief, { brief: { tour, lowProducts: [], invite: false }, productsHref: "/p" }))
+    expect(page).toContain("Marie DUPONT")
+    expect(page).not.toContain("DUPONT Marie")
+    expect(stops[0].name).toBe("DUPONT Marie")
   })
 })
 

@@ -412,7 +412,7 @@ function tasks(data: TodayData, ctx: TodayContext, steps: SetupStep[]): Task[] {
   const lapsed = data.lapsed?.count ?? 0
   const lapsedLabel = `${plural(lapsed, "client", "clients")} à relancer`
   const lapsedDetail = `Sans visite depuis plus de ${RELAUNCH_AFTER_DAYS} jours`
-  add(lapsed, "/admin/clients", {
+  add(lapsed, "/admin/clients?relance=1", {
     key: "relaunch",
     label: lapsedLabel,
     detail: lapsedDetail,
