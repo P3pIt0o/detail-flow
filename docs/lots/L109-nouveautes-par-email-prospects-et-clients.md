@@ -37,8 +37,19 @@ Migration additive (`scripts/l109-newsletter-migration.sql`), exécutée par Cl�
 Suisse sans accord exclu, en-têtes présents, double déclenchement sans doublon.
 Aperçu : l'e-mail (téléphone) + la page /nouveautes + l'écran super-admin.
 
-## Pour les clients
-Rien à annoncer.
+## Précision (28/11/2026, 09 h 05 — délégation de Clément : « prends les décisions nécessaires »)
+Seuil de plaintes : **0,1 %**, le taux que Gmail recommande de ne pas dépasser (0,3 % est la limite à partir de laquelle Gmail sanctionne).
+L'envoi s'arrête automatiquement au-delà de 0,1 %. C'est un réglage technique de délivrabilité, pas une décision commerciale : ne pas redemander.
+Les 12 fichiers de tests qui « ne se chargent plus » (l20-pglite-store, l27-*, l36, l96-requete…) : vérifier d'abord s'ils se chargent sur `main`
+(`git stash; pnpm exec vitest run <fichier>`) ; s'ils échouent aussi sur main, c'est préexistant (le noter, ne pas corriger) ; sinon c'est une
+régression du lot (schéma ou import modifié) à corriger.
+
+## Décisions (28/11/2026, 15 h 35 — délégation de Clément) : les 3 points de la relecture métier
+1. **Premier envoi** (aucun envoi précédent) : il reprend les 4 nouveautés fusionnées sur main les plus utiles des 30 derniers jours (sections
+   « Pour les clients »), avec le même gabarit que les suivants, et renvoie vers /nouveautes. Pas d'e-mail de bienvenue ni de texte commercial à part.
+2. **Seuil de plaintes : 0,1 %** (décidé le 28/11 à 9 h 05, voir plus haut) : arrêt automatique au-delà. Ne pas redemander.
+3. **Lots pas encore fusionnés** : seuls les lots fusionnés sur main apparaissent dans l'e-mail et sur /nouveautes. La section « Pour les clients »
+   ajoutée aux fiches non fusionnées sert seulement le jour de leur fusion ; aucune nouveauté n'est annoncée avant d'être en ligne.
 
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
