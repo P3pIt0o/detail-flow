@@ -7,7 +7,7 @@ import { DEFAULT_LOCATION_LABELS, type LocationType, type PublicLocation } from 
 import { cn } from "@/lib/utils"
 import { formatKm } from "@/lib/format"
 import { dateWindow, formatNextAvailability, formatPriceCompact, formatSlotLabel, groupSlots, nextOffset, prevOffset, windowOffsetFor } from "@/lib/booking/v2"
-import { computeTravelAction, findFirstAvailableDateAction, getAvailabilityRangeAction } from "@/app/(site)/reservation/actions"
+import { computeTravelAction, findFirstAvailableDateAction, getAdvisedSlotsAction, getAvailabilityRangeAction } from "@/app/(site)/reservation/actions"
 import { SEARCH_RATE_LIMITED_MESSAGE } from "@/lib/booking/first-available"
 import { TRAVEL_ERRORS } from "@/components/booking/step-contact"
 import type { TravelResult } from "@/lib/booking/types"
@@ -160,6 +160,15 @@ export function StepDateTime({
   const activeDate = pickedDate && byDate.has(pickedDate) ? pickedDate : firstAvailable
   const activeDay = activeDate ? byDate.get(activeDate) : undefined
   const { morning, afternoon } = groupSlots(activeDay?.slots ?? [])
+
+  // L131 : créneaux conseillés (rendez-vous déjà prévu dans le secteur), chez le client avec adresse validée.
+  const adviceOn = locationType === "client" && Boolean(travel?.ok) && Boolean(activeDate) && Boolean(activeDay?.slots.length)
+  const { data: advisedRaw } = useSWR(
+    adviceOn ? ["bv2-advised", travel?.address ?? address, activeDate, durationMin, vehicleCount] : null,
+    () => getAdvisedSlotsAction(travel?.address ?? address, activeDate as string, durationMin, vehicleCount),
+    { revalidateOnFocus: false },
+  )
+  const advised = adviceOn ? (advisedRaw ?? []).filter((s) => activeDay?.slots.includes(s)) : []
 
   async function checkAddress() {
     if (address.trim().length < 5 || calculating) return
@@ -408,6 +417,7 @@ export function StepDateTime({
           </p>
         ) : (
           <>
+            {renderSlots("CONSEILLÉS · NOUS SERONS DANS VOTRE SECTEUR", advised)}
             {renderSlots("MATIN", morning)}
             {renderSlots("APRÈS-MIDI", afternoon)}
           </>

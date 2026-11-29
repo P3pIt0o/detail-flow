@@ -7,6 +7,7 @@ import { requireCompanyMember } from "@/lib/admin"
 import { TabsContent } from "@/components/ui/tabs"
 import { AdminTabsList, AdminTabsTrigger } from "@/components/admin/admin-tabs"
 import { SettingsTabs } from "@/components/admin/settings/settings-tabs"
+import { HideOnTab } from "@/components/admin/settings/hide-on-tab"
 import { getSettings, getBusinessHours, getTimeOff, getServices } from "@/lib/booking/queries"
 import { getFullSettings } from "@/lib/invoice/queries"
 import { BusinessContact } from "@/components/admin/settings/business-contact"
@@ -84,6 +85,11 @@ import { OnlineBookingSettings } from "@/components/admin/settings/online-bookin
 import { buildWidgetPrimaryAction, resolveDashboardPrimaryMode } from "@/lib/admin/primary-action"
 import { getBookingDistributionMode } from "@/lib/company/booking-distribution"
 import { buildEmbedScriptSnippet } from "@/lib/embed/snippet"
+import { DigitalCardSettings } from "@/components/admin/settings/digital-card-settings"
+import { cardLine, resolveDigitalCard } from "@/lib/digital-card"
+import { DeviceNotifications } from "@/components/admin/settings/device-notifications"
+import { getVapidPublicKey } from "@/lib/push/web-push"
+import { isCompanyMember } from "@/lib/push/store"
 
 export const metadata: Metadata = { title: "Paramètres" }
 
@@ -92,7 +98,9 @@ export default async function ParametresPage({
 }: {
   searchParams: Promise<{ tab?: string; tenant?: string; sms_session?: string; bloc?: string }>
 }) {
-  const { tenant, role, isSuperAdmin } = await requireCompanyMember()
+  const { tenant, role, isSuperAdmin, user: currentUser } = await requireCompanyMember()
+  // L123 : un super-admin en assistance (non membre) ne s'abonne pas aux notifications.
+  const canSubscribePush = !isSuperAdmin || (await isCompanyMember(tenant.id, currentUser.id))
   // `tab` (historique) => sous-section ; `tenant` (URL) => isolation en aperçu.
   // `bloc` (recherche) est lu côté navigateur par SettingsHighlight.
   const { tab, tenant: tenantParam, sms_session, bloc } = await searchParams
@@ -338,15 +346,18 @@ export default async function ParametresPage({
             <h1 className="text-2xl font-bold tracking-tight text-balance text-foreground">{activeCategory.label}</h1>
           </div>
 
+          {/* L124 : absent de l'onglet carte digitale, qui a son propre lien et son QR code. */}
           {activeCategory.id === "site" && reservationUrl ? (
-            <section id="reglage-lien" aria-label="Lien et QR code" className="max-w-2xl space-y-3 border-b border-border pb-6">
-              <h3 className="text-base font-semibold text-foreground">Votre lien de réservation</h3>
-              <p className="text-sm text-muted-foreground text-pretty">
-                Vos clients réservent depuis ce lien ou en scannant le QR code.
-              </p>
-              <LinkDisplay url={reservationUrl} />
-              <LinkActions url={reservationUrl} />
-            </section>
+            <HideOnTab tab="digital-card" defaultTab={activeTab}>
+              <section id="reglage-lien" aria-label="Lien et QR code" className="max-w-2xl space-y-3 border-b border-border pb-6">
+                <h3 className="text-base font-semibold text-foreground">Votre lien de réservation</h3>
+                <p className="text-sm text-muted-foreground text-pretty">
+                  Vos clients réservent depuis ce lien ou en scannant le QR code.
+                </p>
+                <LinkDisplay url={reservationUrl} />
+                <LinkActions url={reservationUrl} />
+              </section>
+            </HideOnTab>
           ) : null}
 
           {/* Onglet piloté par l'adresse : un résultat de recherche cliqué depuis
@@ -561,6 +572,18 @@ export default async function ParametresPage({
                     </div>
                   </TabsContent>
                 )}
+                <TabsContent value="digital-card" className="mt-6">
+                  <div id="reglage-digital-card">
+                    <DigitalCardSettings
+                      initial={resolveDigitalCard((tenant.siteContent as { digitalCard?: unknown } | null)?.digitalCard, tenant.brandPrimary)}
+                      name={settings.businessName?.trim() || tenant.name}
+                      line={cardLine(resolveSiteContent(tenant.siteContent).footer.tagline, tenant.city)}
+                      logoSrc={tenant.logoUrl ? `/api/company-logo?company=${encodeURIComponent(tenant.slug)}` : null}
+                      cardUrl={tenantPublicPathUrl("/carte", tenant.slug, rootDomain)}
+                      slug={tenant.slug}
+                    />
+                  </div>
+                </TabsContent>
               </>
             )}
 
@@ -663,7 +686,8 @@ export default async function ParametresPage({
             )}
             {activeCategory.id === "communications" && (
               <TabsContent value="notifications" className="mt-6">
-                <div id="reglage-notifications">
+                <div id="reglage-notifications" className="space-y-4">
+                <DeviceNotifications publicKey={getVapidPublicKey()} canSubscribe={canSubscribePush} />
                 <NotificationsSettings
                   canReminders={canEmailReminders}
                   canReviews={canReviewRequests}

@@ -16,6 +16,8 @@ import { getPublicationFlags } from "@/lib/company/publication"
 import { getBookingDistributionMode } from "@/lib/company/booking-distribution"
 import { isBookingLinkAccessible } from "@/lib/company/publication-shared"
 import { buildEmbedScriptSnippet } from "@/lib/embed/snippet"
+import { getVapidPublicKey } from "@/lib/push/web-push"
+import { isCompanyMember } from "@/lib/push/store"
 
 export const metadata = {
   title: "Espace pro",
@@ -75,6 +77,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
     })
   }
 
+  // L123 : un super-admin en assistance (non membre) ne s'abonne pas aux notifications.
+  const canSubscribePush = !ctx.isSuperAdmin || (await isCompanyMember(ctx.tenant.id, ctx.user.id))
+
   return (
     <AdminShell
       widgetAction={widgetAction}
@@ -85,6 +90,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
       mainNav={mainNav}
       groups={groups}
       hideShareActions={hideShareActions}
+      pushPublicKey={getVapidPublicKey()}
+      canSubscribePush={canSubscribePush}
       publicUrl={
         hideShareActions
           ? (publicLink?.url ?? null)

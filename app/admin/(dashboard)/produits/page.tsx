@@ -4,6 +4,9 @@ import { getProductPurchases } from "@/lib/admin/queries"
 import { ProductPurchasesTable } from "@/components/admin/product-purchases-table"
 import { requireAdminCompanyId } from "@/lib/admin/admin-company"
 import { canUseFeature } from "@/lib/licensing/enforce"
+import { listTrackedProducts } from "@/lib/flow/store"
+import { getServices } from "@/lib/booking/queries"
+import { ProductTracking } from "@/components/admin/flow/product-tracking"
 
 export const metadata: Metadata = { title: "Produits" }
 export const dynamic = "force-dynamic"
@@ -27,7 +30,14 @@ export default async function ProduitsPage() {
       {canExpenses ? (
         // Ne charge les dépenses QUE si la feature est incluse (aucun calcul
         // premium inutile). La sécurité d'écriture reste dans les Server Actions.
-        <ProductPurchasesTable purchases={await getProductPurchases(companyId)} />
+        <>
+          {/* L131 : suivi Flow au-dessus ; le tableau des achats reste inchangé. */}
+          <ProductTracking
+            products={await listTrackedProducts(companyId)}
+            services={(await getServices(companyId)).map((s) => ({ id: s.id, name: s.name }))}
+          />
+          <ProductPurchasesTable purchases={await getProductPurchases(companyId)} />
+        </>
       ) : (
         // Page verrouillée proprement (préférée à un 404 dans l'admin). Aucune
         // donnée supprimée : les dépenses historiques réapparaissent à la

@@ -232,12 +232,13 @@ describe("Encaissé — câblage serveur (isolation & source)", () => {
   })
 
   it("le dashboard distingue clairement « CA facturé » et « Encaissé »", () => {
-    for (const src of [spirit, today]) {
-      expect(src).toContain("CA facturé ce mois")
-      expect(src).toContain("Encaissé ce mois")
-      // L'ancien libellé ambigu « CA du mois » a disparu du dashboard produit.
-      expect(src).not.toContain('label: "CA du mois"')
-    }
+    expect(spirit).toContain("CA facturé ce mois")
+    expect(spirit).toContain("Encaissé ce mois")
+    // L117 : libellés courts sur l'accueil standard.
+    expect(today).toContain('label: "Facturé"')
+    expect(today).toContain('label: "Encaissé"')
+    // L'ancien libellé ambigu « CA du mois » a disparu du dashboard produit.
+    for (const src of [spirit, today]) expect(src).not.toContain('label: "CA du mois"')
     expect(spirit).toContain("stats.collectedNetCents")
     // Accueil standard : mêmes définitions partagées (CA net des avoirs, encaissé par le helper PUR).
     expect(today).toContain("computeMonthlyFinancials({")

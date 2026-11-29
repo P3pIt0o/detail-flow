@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs"
 import { describe, expect, it, vi } from "vitest"
 import {
   buildTodayModel,
@@ -113,8 +112,9 @@ describe("compte qui démarre", () => {
   it("compte établi : jamais la liste de démarrage, ce qui manque passe en « À traiter »", () => {
     const m = buildTodayModel(data({ openDayCount: 0, publishedPage: false }), ctx({ intent: "public_page" }))
     expect(m.setup).toBeNull()
+    // L117 : la première devient la carte principale, sans être répétée.
+    expect(m.main).toMatchObject({ title: "Définir mes horaires", action: "Régler", href: "/admin/parametres?tab=hours" })
     expect(m.todo.map((t) => [t.label, t.action, t.href])).toEqual([
-      ["Définir mes horaires", "Régler", "/admin/parametres?tab=hours"],
       ["Mettre ma page en ligne", "Ouvrir", "/admin/page-publique"],
     ])
   })
@@ -149,8 +149,10 @@ describe("compte qui démarre", () => {
 
   it("facturation non confirmée : une ligne « À traiter » seulement dès qu'il y a une réservation", () => {
     const unconfirmed = { ...data().settings, billingConfirmed: false }
-    expect(buildTodayModel(data({ settings: unconfirmed }), ctx()).todo.map((t) => t.href)).toEqual(["/admin/parametres?tab=invoicing"])
-    expect(buildTodayModel(data({ settings: unconfirmed, hasBooking: false }), ctx()).todo).toEqual([])
+    expect(buildTodayModel(data({ settings: unconfirmed }), ctx()).main?.href).toBe("/admin/parametres?tab=invoicing")
+    const fresh = buildTodayModel(data({ settings: unconfirmed, hasBooking: false }), ctx())
+    expect(fresh.todo).toEqual([])
+    expect(fresh.main).toBeNull()
   })
 })
 
@@ -169,7 +171,7 @@ describe("journée avec rendez-vous", () => {
     expect(m.day?.list.map((a) => a.id)).toEqual([1, 2, 3])
     expect(m.dateLabel).toBe("Vendredi 27 novembre")
     expect(m.suggestion).toBeNull()
-    expect(m.headline).toBeNull()
+    expect(m.upcoming).toBeNull()
   })
 
   it("domicile : itinéraire et adresse ; atelier : ni l'un ni l'autre", () => {
@@ -236,48 +238,19 @@ describe("journée avec rendez-vous", () => {
     expect(buildTodayModel(data({ todayBookings: [booking({ isDemo: true })] }), ctx()).day?.next?.canFinish).toBe(false)
   })
 
-  it("journée terminée avec un rendez-vous à venir et personne à relancer : partager le lien, jamais « Bloquer la journée »", () => {
-    const m = buildTodayModel(
-      data({ todayBookings: [booking({ status: "completed" })], nextBooking: { date: "2026-12-03", startTime: "09:00" } }),
-      ctx(),
-    )
-    expect(m.headline?.title).toBe("Journée terminée")
-    expect(m.suggestion).toEqual({ kind: "share" })
+  it("journée terminée avec un rendez-vous à venir : il est annoncé, aucune autre action", () => {
+    const next = { id: 4, date: "2026-12-03", startTime: "09:00", customerName: "Paul Martin", services: [] }
+    const m = buildTodayModel(data({ todayBookings: [booking({ status: "completed" })], nextBooking: next }), ctx())
+    expect(m.day?.next).toBeNull()
+    expect(m.upcoming).toMatchObject({ when: "Jeudi 3 déc. à 9 h", detail: "Paul Martin" })
+    expect(m.suggestion).toBeNull()
   })
 
-  it("relance : formule de la maquette (« depuis N jours »), sans accord genré", () => {
-    const screen = readFileSync("components/admin/today/today-screen.tsx", "utf8")
-    expect(screen).toContain("Aucune visite de {s.name} depuis {s.days} jours")
-  })
-
-  it("journée terminée : titre dédié et une action", () => {
+  it("journée terminée sans rendez-vous à venir : une action", () => {
     const m = buildTodayModel(data({ todayBookings: [booking({ status: "completed" })] }), ctx())
     expect(m.day?.next).toBeNull()
-    expect(m.headline?.title).toBe("Journée terminée")
+    expect(m.upcoming).toBeNull()
     expect(m.suggestion?.kind).toBe("share")
-  })
-})
-
-describe("journée vide", () => {
-  const next = { date: "2026-12-03", startTime: "09:00" }
-
-  it("annonce le prochain rendez-vous (jour de la semaine, demain, date lointaine)", () => {
-    expect(buildTodayModel(data({ nextBooking: next }), ctx()).headline).toEqual({ title: "Rien aujourd'hui", next: "jeudi à 09:00" })
-    expect(buildTodayModel(data({ nextBooking: { date: "2026-11-28", startTime: "10:00" } }), ctx()).headline?.next).toBe("demain à 10:00")
-    expect(buildTodayModel(data({ nextBooking: { date: "2026-12-10", startTime: "10:00" } }), ctx()).headline?.next).toBe("jeudi 10 décembre à 10:00")
-    expect(buildTodayModel(data(), ctx()).headline?.next).toBeNull()
-  })
-
-  it("une seule action, dans l'ordre : relancer, partager, bloquer", () => {
-    const lapsed = { name: "Julien Roux", bookingId: 42, lastDate: "2026-09-04" }
-    expect(buildTodayModel(data({ lapsed, nextBooking: next }), ctx()).suggestion).toEqual({
-      kind: "relaunch",
-      name: "Julien Roux",
-      days: 84,
-      href: "/admin/clients/reservation/42",
-    })
-    expect(buildTodayModel(data(), ctx()).suggestion?.kind).toBe("share")
-    expect(buildTodayModel(data({ nextBooking: next }), ctx()).suggestion).toEqual({ kind: "block", href: "/admin/parametres?tab=timeoff" })
   })
 })
 
@@ -298,66 +271,66 @@ describe("à traiter", () => {
       }),
       ctx(),
     )
-    expect(m.todo.map((t) => [t.label, t.href])).toEqual([
-      ["2 réservations en attente d'acompte", "/admin/reservations"],
-      ["1 demande spéciale à traiter", "/admin/demandes/7"],
-      ["3 devis en attente de réponse", "/admin/demandes"],
-      ["2 factures à encaisser", "/admin/factures"],
-      ["1 demande d'abonnement", "/admin/abonnements-clients"],
-      ["1 demande de résiliation", "/admin/abonnements-clients"],
+    expect(m.main?.href).toBe("/admin/demandes/7")
+    expect(m.todo.map((t) => [t.label.replace(/\s/g, " "), t.href])).toEqual([
+      ["1 demande d'abonnement à traiter", "/admin/abonnements-clients"],
+      ["1 demande de résiliation à traiter", "/admin/abonnements-clients"],
+      ["2 factures à encaisser · 180,00 €", "/admin/factures"],
+      ["2 réservations à confirmer", "/admin/reservations"],
       ["4 prospects à relancer", "/admin/leads?due=1"],
+      ["3 devis en attente de réponse", "/admin/demandes"],
     ])
-    expect(m.todo[3].detail?.replace(/\s/g, " ")).toBe("180,00 €")
   })
 
   it("plusieurs devises : aucun total inventé", () => {
     const m = buildTodayModel(data({ unpaid: { count: 2, cents: 18000, currencies: ["EUR", "CHF"], firstId: 5 } }), ctx())
-    expect(m.todo[0].detail).toBeNull()
+    expect(m.main).toMatchObject({ title: "2 factures à encaisser", detail: null })
   })
 })
 
 describe("chiffres", () => {
   const figures = {
     monthStart: "2026-11-01",
-    monthEnd: "2026-11-30",
+    monthEnd: "2026-11-27",
     prevStart: "2026-10-01",
-    prevEnd: "2026-10-31",
+    prevEnd: "2026-10-27",
     revenueCents: 124000,
     prevRevenueCents: 109000,
     bookings: 18,
     prevBookings: 15,
     payments: [],
     visits30: 42,
+    onlineBookings30: 2,
   }
 
   it("sans business_stats : aucun bloc", () => {
     const m = buildTodayModel(data({ figures: null }), ctx())
     expect(m.figures).toBeNull()
-    expect(m.visits).toBeNull()
+    expect(m.traffic).toBeNull()
   })
 
   it("sans paiements en ligne : pas d'« Encaissé »", () => {
     const m = buildTodayModel(data({ figures }), ctx())
-    expect(m.figures?.map((f) => f.label)).toEqual(["CA facturé ce mois", "Rendez-vous ce mois"])
-    expect(m.figures?.[0].previous.replace(/\s/g, " ")).toBe("oct. : 1 090 €")
-    expect(m.visits).toBe(42)
+    expect(m.figures?.map((f) => f.label)).toEqual(["Facturé", "RDV"])
+    expect(m.figures?.[0].previous.replace(/\s/g, " ")).toBe("1–27 oct. : 1 090 €")
+    expect(m.traffic).toBe("42 visites · 2 réservations sur 30 jours")
   })
 
-  it("paiements en ligne : « Encaissé » (reçu moins remboursé), jamais 0,00 €", () => {
+  it("paiements en ligne : « Encaissé » (reçu moins remboursé), « 0 € » quand il est nul", () => {
     const payments = [
       { status: "partially_refunded", grossAmountCents: 40000, refundedAmountCents: 9000, paidAt: "2026-11-05T10:00:00", refundedAt: "2026-11-06T10:00:00" },
     ]
     const m = buildTodayModel(data({ figures: { ...figures, payments } }), ctx({ paymentsEnabled: true }))
-    const paid = m.figures?.find((f) => f.label === "Encaissé ce mois")
+    const paid = m.figures?.find((f) => f.label === "Encaissé")
     expect(paid?.value.replace(/\s/g, " ")).toBe("310 €")
-    expect(paid?.previous).toBe("oct. : —")
+    expect(paid?.previous.replace(/\s/g, " ")).toBe("1–27 oct. : 0 €")
   })
 
   it("tout est nul : bloc absent", () => {
-    const zero = { ...figures, revenueCents: 0, prevRevenueCents: 0, bookings: 0, prevBookings: 0, visits30: 0 }
+    const zero = { ...figures, revenueCents: 0, prevRevenueCents: 0, bookings: 0, prevBookings: 0, visits30: 0, onlineBookings30: 0 }
     const m = buildTodayModel(data({ figures: zero }), ctx({ paymentsEnabled: true }))
     expect(m.figures).toBeNull()
-    expect(m.visits).toBeNull()
+    expect(m.traffic).toBeNull()
   })
 })
 
