@@ -166,7 +166,14 @@ const defaultDeps: CoachSendDeps = {
   sendEmail: (args) => sendEmail(args),
 }
 
-export type CoachPassResult = { ran: boolean; reason?: string; due?: number; sent?: number }
+export type CoachPassResult = { ran: boolean; reason?: string; due?: number; sent?: number; capped?: boolean }
+
+/**
+ * Envois tentés au plus par passage du cron (toutes les 30 min, fenêtre de 3 h :
+ * 6 passages par personne). Les personnes au-delà, non réservées, sont servies
+ * au passage suivant ; le cron reste court.
+ */
+export const COACH_MAX_SENDS_PER_PASS = 200
 
 /** Dans la fenêtre [heure choisie, heure choisie + 3 h) de l'entreprise. */
 export function isSendTime(now: Date, timezone: string, hour: number): boolean {
@@ -174,12 +181,19 @@ export function isSendTime(now: Date, timezone: string, hour: number): boolean {
   return h >= hour && h < hour + SEND_WINDOW_HOURS
 }
 
-export async function runCoachPass(now: Date, deps: CoachSendDeps = defaultDeps): Promise<CoachPassResult> {
+export async function runCoachPass(
+  now: Date,
+  deps: CoachSendDeps = defaultDeps,
+  opts: { maxSends?: number } = {},
+): Promise<CoachPassResult> {
   if (!notificationsRuntimeEnabled()) return { ran: false, reason: "disabled" }
   if (!(await coachSchemaReady())) return { ran: false, reason: "migration_pending" }
+  const maxSends = opts.maxSends ?? COACH_MAX_SENDS_PER_PASS
   const recipients = await listSendRecipients()
   let due = 0
   let sent = 0
+  let attempts = 0
+  let capped = false
   for (const r of recipients) {
     try {
       if (!isSendTime(now, r.timezone, r.hour)) continue
@@ -188,6 +202,11 @@ export async function runCoachPass(now: Date, deps: CoachSendDeps = defaultDeps)
       const daily = await ensureDailyTip({ companyId: r.companyId, userId: r.userId, role: r.role, prefs, timezone: r.timezone, now, write: true })
       if (!daily?.entry || daily.entry.sentAt || daily.entry.feedback) continue
       const entry = daily.entry
+      if (attempts >= maxSends) {
+        capped = true
+        break
+      }
+      attempts++
       if (!(await claimSend(r.companyId, r.userId, entry.id, r.channel === "email" ? "email" : "push"))) continue
 
       let via: "push" | "email" | null = null
@@ -230,5 +249,5 @@ export async function runCoachPass(now: Date, deps: CoachSendDeps = defaultDeps)
       console.error("[coach] send_error", { companyId: r.companyId })
     }
   }
-  return { ran: true, due, sent }
+  return capped ? { ran: true, due, sent, capped } : { ran: true, due, sent }
 }

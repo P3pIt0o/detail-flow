@@ -230,9 +230,16 @@ export async function listSendRecipients(): Promise<CoachRecipient[]> {
   })
 }
 
-/** Désinscription des envois du matin (lien de l'e-mail) : la carte reste. */
+/**
+ * Désinscription des envois du matin (lien de l'e-mail) : la carte reste.
+ * Personne ou entreprise supprimée depuis l'envoi : rien à enregistrer (plus
+ * aucun envoi possible), la désinscription est simplement confirmée.
+ */
 export async function stopMorningSend(companyId: number, userId: string): Promise<void> {
   await db.execute(sql`
-    INSERT INTO coach_preferences ("companyId", "userId", channel) VALUES (${companyId}, ${userId}, 'none')
+    INSERT INTO coach_preferences ("companyId", "userId", channel)
+    SELECT ${companyId}::int, ${userId}::text, 'none'
+    WHERE EXISTS (SELECT 1 FROM "user" WHERE id = ${userId}::text)
+      AND EXISTS (SELECT 1 FROM companies WHERE id = ${companyId}::int)
     ON CONFLICT ("companyId", "userId") DO UPDATE SET channel = 'none', updated_at = now()`)
 }

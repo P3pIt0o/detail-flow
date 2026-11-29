@@ -357,6 +357,17 @@ describe("L110 — envoi du matin", () => {
     expect((await history(B, "u-b"))[0].sent_channel).toBe("failed")
   })
 
+  it("plafond par passage : les personnes au-delà sont servies au passage suivant", async () => {
+    await choose(A, "u-a")
+    await choose(B, "u-b")
+    expect(await runCoachPass(NOW, deps(), { maxSends: 1 })).toMatchObject({ sent: 1, capped: true })
+    expect(emailMock).toHaveBeenCalledTimes(1)
+    expect(await runCoachPass(NOW, deps(), { maxSends: 1 })).toMatchObject({ sent: 1 })
+    expect(emailMock.mock.calls.map((c) => c[0].to).sort()).toEqual(["a@exemple.fr", "b@exemple.fr"])
+    expect(await runCoachPass(NOW, deps(), { maxSends: 1 })).toMatchObject({ sent: 0 })
+    expect(emailMock).toHaveBeenCalledTimes(2)
+  })
+
   it("NOTIFICATIONS_ENABLED absent : rien", async () => {
     await choose(A, "u-a")
     process.env.NOTIFICATIONS_ENABLED = "false"
@@ -392,6 +403,14 @@ describe("L110 — désinscription en un clic", () => {
     expect((await unsubPOST(new Request(link, { method: "POST" }))).status).toBe(200)
     expect(await getPreferences(A, "u-a")).toMatchObject({ channel: "none", enabled: true })
     expect((await getPreferences(B, "u-b")).channel).toBe("email")
+  })
+
+  it("personne supprimée depuis l'envoi : désinscription confirmée, aucune ligne créée", async () => {
+    const link = buildCoachUnsubscribeUrl(A, "u-disparu")!
+    const res = await unsubPOST(new Request(link, { method: "POST" }))
+    expect(res.status).toBe(200)
+    expect(await res.text()).toContain("ni notification ni e-mail")
+    expect(await prefsCount()).toBe(0)
   })
 
   it("en-têtes List-Unsubscribe conformes", () => {

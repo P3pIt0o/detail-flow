@@ -16,6 +16,14 @@ describe("L110 — branchements", () => {
     expect(read("vercel.json")).not.toContain("coach")
   })
 
+  it("le conseil du jour passe APRÈS les notifications dues (rappels jamais retardés)", () => {
+    const route = read("app/api/cron/notifications/route.ts")
+    const due = route.indexOf("await processDueNotifications(now)")
+    const coach = route.indexOf("await runCoachPass(now)")
+    expect(due).toBeGreaterThan(0)
+    expect(coach).toBeGreaterThan(due)
+  })
+
   it("onglet « Conseil du jour » dans « Messages aux clients », trouvable par la recherche, absent pour Spirit", () => {
     expect(findCategoryByTab("conseils")).toMatchObject({ id: "communications", label: "Messages aux clients" })
     expect(findCategoryByTab("conseils", "spirit-acs")).toBeNull()

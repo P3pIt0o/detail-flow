@@ -68,7 +68,9 @@ export async function POST(request: Request) {
   }
   return page(
     "Préférence enregistrée",
-    paragraph("Vous ne recevrez plus le conseil du jour. Vous pouvez le réactiver dans les paramètres de DetailFlow."),
+    paragraph(
+      "Vous ne recevrez plus le conseil du jour chaque matin, ni notification ni e-mail. Il reste visible dans DetailFlow et vous pouvez réactiver l’envoi dans les paramètres.",
+    ),
     200,
   )
 }

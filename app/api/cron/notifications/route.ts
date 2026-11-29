@@ -44,8 +44,17 @@ export async function GET(request: Request) {
     automations = { ran: false, reason: "error" }
   }
 
+  let result: Awaited<ReturnType<typeof processDueNotifications>> | null = null
+  try {
+    result = await processDueNotifications(now)
+  } catch (e) {
+    console.error("[cron/notifications] unexpected_error", { kind: e instanceof Error ? e.name : "unknown" })
+  }
+
   // L110 — conseil du jour (notification ou e-mail choisis par la personne).
-  // Même garde NOTIFICATIONS_ENABLED ; isolée : son échec ne touche rien d'autre.
+  // Passe APRÈS les notifications dues (les rappels ne sont jamais retardés),
+  // plafonnée par passage ; même garde NOTIFICATIONS_ENABLED ; isolée : son
+  // échec ne touche rien d'autre.
   let coach: unknown = { ran: false }
   try {
     coach = await runCoachPass(now)
@@ -54,11 +63,6 @@ export async function GET(request: Request) {
     coach = { ran: false, reason: "error" }
   }
 
-  try {
-    const result = await processDueNotifications(now)
-    return NextResponse.json({ ok: true, ...result, flow, automations, coach })
-  } catch (e) {
-    console.error("[cron/notifications] unexpected_error", { kind: e instanceof Error ? e.name : "unknown" })
-    return NextResponse.json({ ok: false, error: "internal_error" }, { status: 500 })
-  }
+  if (!result) return NextResponse.json({ ok: false, error: "internal_error" }, { status: 500 })
+  return NextResponse.json({ ok: true, ...result, flow, automations, coach })
 }
