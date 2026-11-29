@@ -58,9 +58,16 @@ import { resolveTenantReviewLink } from "./review-resolver"
 import { checkReviewOptOut } from "./opt-out-store"
 import { buildReviewOptOutUrl } from "./opt-out-url"
 import { notificationsRuntimeEnabled, isValidNotificationEmail, isHttpsUrl } from "./runtime"
-import { sendProReminderEmail, sendReviewRequestEmail, type NotificationOutcome } from "@/lib/email/notifications"
+import {
+  sendNextBookingOfferEmail,
+  sendProReminderEmail,
+  sendReviewRequestEmail,
+  type NextBookingOfferTexts,
+  type NotificationOutcome,
+} from "@/lib/email/notifications"
 
-type NotificationType = "pro_reminder" | "review_request"
+// next_booking_offer : proposition de prochain rendez-vous envoyée par Flow (L128).
+type NotificationType = "pro_reminder" | "review_request" | "next_booking_offer"
 
 function rowsOf<T = Record<string, unknown>>(result: unknown): T[] {
   return ((result as { rows?: T[] }).rows ?? []) as T[]
@@ -344,6 +351,76 @@ async function processReviewRequests(now: Date): Promise<PassResult> {
     tally(acc, outcome)
   }
   return acc
+}
+
+/* ---------------------- Envois immédiats demandés par Flow ---------------------- */
+
+export type ImmediateSendResult = "sent" | "already" | "opted_out" | "not_allowed" | "unavailable" | "no_email" | "failed"
+
+/**
+ * Envoi immédiat au client d'une réservation TERMINÉE du tenant, avec les mêmes
+ * garanties que la passe cron : même outbox (anti-doublon avec l'envoi
+ * automatique), même désinscription, même lien de désinscription obligatoire.
+ */
+async function sendNowToCustomer(
+  companyId: number,
+  bookingId: number,
+  type: "review_request" | "next_booking_offer",
+  send: (optOutUrl: string) => Promise<NotificationOutcome>,
+): Promise<ImmediateSendResult> {
+  const row = rowsOf<{ email: string | null }>(
+    await db.execute(sql`
+      SELECT "customerEmail" AS email FROM bookings
+      WHERE id = ${bookingId} AND "companyId" = ${companyId} AND status = 'completed'`),
+  )[0]
+  if (!row) return "failed"
+  const recipient = (row.email ?? "").trim()
+  if (!isValidNotificationEmail(recipient)) return "no_email"
+  const optOut = await checkReviewOptOut(companyId, recipient)
+  if (optOut === "unavailable") return "unavailable"
+  if (optOut === "opted_out") {
+    await recordSkip(companyId, bookingId, type, recipient, "opted_out", null)
+    return "opted_out"
+  }
+  const id = await claim(companyId, bookingId, type, recipient, new Date())
+  if (id == null) return "already"
+  const optOutUrl = buildReviewOptOutUrl(companyId, recipient)
+  if (!isHttpsUrl(optOutUrl)) {
+    await mark(id, { state: "failed", reason: "opt_out_url_unavailable" })
+    return "unavailable"
+  }
+  const outcome = await send(optOutUrl)
+  await mark(id, outcome)
+  return outcome.state === "sent" ? "sent" : outcome.state === "invalid" ? "no_email" : "failed"
+}
+
+/** Demande d'avis immédiate (droit `review_requests`, lien d'avis du tenant). Ne lève jamais. */
+export async function requestReviewNow(companyId: number, bookingId: number): Promise<ImmediateSendResult> {
+  try {
+    if (!notificationsRuntimeEnabled() || !(await notificationsSchemaReady())) return "unavailable"
+    if (!(await canUseFeature(companyId, "review_requests").catch(() => false))) return "not_allowed"
+    const reviewUrl = await resolveTenantReviewLink(companyId).catch(() => null)
+    if (!reviewUrl) return "unavailable"
+    return await sendNowToCustomer(companyId, bookingId, "review_request", (optOutUrl) =>
+      sendReviewRequestEmail(bookingId, { reviewUrl, optOutUrl }),
+    )
+  } catch {
+    console.error("[notifications] review_now_error", { companyId, bookingId })
+    return "failed"
+  }
+}
+
+/** Proposition immédiate du prochain rendez-vous (e-mail, lien de réservation du tenant). Ne lève jamais. */
+export async function offerNextBookingNow(companyId: number, bookingId: number, texts: NextBookingOfferTexts): Promise<ImmediateSendResult> {
+  try {
+    if (!notificationsRuntimeEnabled() || !(await notificationsSchemaReady())) return "unavailable"
+    return await sendNowToCustomer(companyId, bookingId, "next_booking_offer", (optOutUrl) =>
+      sendNextBookingOfferEmail(bookingId, { optOutUrl, texts }),
+    )
+  } catch {
+    console.error("[notifications] next_booking_now_error", { companyId, bookingId })
+    return "failed"
+  }
 }
 
 export type ProcessResult = {

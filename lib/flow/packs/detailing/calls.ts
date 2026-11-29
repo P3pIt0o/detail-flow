@@ -72,7 +72,6 @@ export const detailingCalls: FlowCallsTexts = {
     followUpNotNeeded: "Ce client a déjà un rendez-vous à venir.",
     followUpSaved: "C'est noté : Flow vous enverra un SMS dans 90 jours pour relancer ce client.",
     followUpAlready: "Rappel déjà programmé.",
-    autoNotice: "Flow s'en charge sans vous le demander.",
   },
   settings: {
     title: "Réglages Flow",

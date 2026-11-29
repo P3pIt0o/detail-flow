@@ -2513,3 +2513,73 @@ export const pushDeliveries = pgTable(
     byCompanyEvent: uniqueIndex("push_deliveries_companyId_eventKey_idx").on(t.companyId, t.eventKey),
   }),
 )
+
+/* -------------------------------------------------------------------------- */
+/*  L128 — Flow fait le point (scripts/flow-appels-migration.sql)             */
+/* -------------------------------------------------------------------------- */
+
+export const flowCallSettings = pgTable(
+  "flow_call_settings",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    enabled: boolean("enabled").notNull().default(false),
+    mode: text("mode").notNull().default("daily"),
+    callTime: text("call_time").notNull().default("18:30"),
+    inviteAnswered: boolean("invite_answered").notNull().default(false),
+    retiredQuestions: jsonb("retired_questions").$type<string[]>().notNull().default([]),
+    autoAnswers: jsonb("auto_answers").$type<Record<string, string>>().notNull().default({}),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompany: uniqueIndex("flow_call_settings_companyId_idx").on(t.companyId),
+  }),
+)
+
+export const flowCallRuns = pgTable(
+  "flow_call_runs",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    runKey: text("run_key").notNull(),
+    bookingIds: jsonb("booking_ids").$type<number[]>().notNull().default([]),
+    status: text("status").notNull().default("calling"),
+    attempts: integer("attempts").notNull().default(1),
+    retryAt: timestamp("retry_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompanyKey: uniqueIndex("flow_call_runs_companyId_run_key_idx").on(t.companyId, t.runKey),
+  }),
+)
+
+export const flowJournal = pgTable(
+  "flow_journal",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    bookingId: integer("bookingId")
+      .notNull()
+      .references(() => bookings.id, { onDelete: "cascade" }),
+    question: text("question").notNull(),
+    answer: text("answer").notNull(),
+    note: text("note"),
+    auto: boolean("auto").notNull().default(false),
+    outcome: text("outcome"),
+    followUpAt: timestamp("follow_up_at"),
+    followUpSentAt: timestamp("follow_up_sent_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompanyBookingQuestion: uniqueIndex("flow_journal_companyId_bookingId_question_idx").on(t.companyId, t.bookingId, t.question),
+    byCompanyQuestion: index("flow_journal_companyId_question_idx").on(t.companyId, t.question, t.createdAt),
+  }),
+)

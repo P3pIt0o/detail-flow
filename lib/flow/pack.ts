@@ -18,7 +18,7 @@ export type FlowCallsTexts = {
   announce: Record<"yes" | "no", (label: string) => string>
   checkin: Record<
     | "title" | "empty" | "done" | "already" | "notFound" | "invalid" | "error" | "noPhone" | "smsOnly"
-    | "followUpNotNeeded" | "followUpSaved" | "followUpAlready" | "autoNotice",
+    | "followUpNotNeeded" | "followUpSaved" | "followUpAlready",
     string
   >
   settings: Record<
