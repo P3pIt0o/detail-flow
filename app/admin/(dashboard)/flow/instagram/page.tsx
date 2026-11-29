@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import { requireCompanyMember } from "@/lib/admin"
 import { getMetaConfig } from "@/lib/flow/social/config"
-import { canRetry, failureMessage, type PostStatus } from "@/lib/flow/social/messages"
+import { canRetry, failureMessage, needsReconnect, type PostStatus } from "@/lib/flow/social/messages"
 import { getFlowSocialPack } from "@/lib/flow/social/pack"
 import { slotLabel } from "@/lib/flow/social/schedule"
 import { cleanTenantParam } from "@/lib/flow/social/signing"
@@ -63,6 +63,7 @@ export default async function FlowInstagramPage({
       title,
       errorMessage: status === "failed" ? failureMessage(r.lastErrorCode) : null,
       canRetry: canRetry(status, r.lastErrorCode),
+      needsReconnect: needsReconnect(status, r.lastErrorCode),
     }
   })
 
@@ -72,6 +73,7 @@ export default async function FlowInstagramPage({
       autoPublish={account.autoPublish}
       posts={posts}
       newHref={withTenant("/admin/flow/instagram/nouvelle", tenant ?? null)}
+      reconnectHref={connectHref(cfg.siteUrl, tenant ?? null)}
       notice={connecte ? "Instagram est connecté." : null}
     />
   )

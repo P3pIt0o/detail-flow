@@ -197,6 +197,8 @@ export function NewPostWizard({
                 <span className="absolute left-2 top-2 rounded-md bg-black/60 px-2 py-0.5 text-xs text-white">
                   {LABELS[slot]}
                   {chosen.length > 1 ? ` · ${i + 1}/${chosen.length}` : ""}
+                  {/* Indice de la maquette, sur mobile seulement (sur ordinateur les deux photos sont côte à côte). */}
+                  {chosen.length > 1 && i === 0 ? <span className="md:hidden"> — glisser pour voir l&apos;après</span> : null}
                 </span>
               </div>
             ))}

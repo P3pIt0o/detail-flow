@@ -28,6 +28,11 @@ export function failureMessage(code: string | null | undefined): string {
 /** Issue inconnue (peut-être déjà en ligne) : jamais renvoyée, ni seule ni par « Réessayer » (anti-doublon). */
 export const UNKNOWN_OUTCOME_CODE = "check_instagram"
 
+/** Échec dû à la connexion : le suivi propose « Reconnecter » (le message le demande). */
+export function needsReconnect(status: PostStatus, code: string | null | undefined): boolean {
+  return status === "failed" && (code === "reconnect" || code === "not_connected")
+}
+
 /** « Réessayer » proposé seulement si l'échec est sûr (rien n'a été publié). */
 export function canRetry(status: PostStatus, code: string | null | undefined): boolean {
   return status === "failed" && code !== UNKNOWN_OUTCOME_CODE

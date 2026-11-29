@@ -38,6 +38,7 @@ function resetStore() {
     ),
     getCompletedVisit: vi.fn(async (companyId: number, id: number) => (companyId === 1 && id === 501 ? { id: 501, serviceName: "Formule A" } : null)),
     insertPost: vi.fn(async () => 77),
+    findActivePostWithMedia: vi.fn(async () => null),
     getPost: vi.fn(async () => null),
     claimPost: vi.fn(async () => true),
     cancelPost: vi.fn(async () => true),

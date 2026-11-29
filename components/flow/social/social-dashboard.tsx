@@ -20,6 +20,8 @@ export type DashboardPost = {
   errorMessage: string | null
   /** Faux pour une issue inconnue (« Vérifiez sur Instagram ») : pas de renvoi, anti-doublon. */
   canRetry: boolean
+  /** Échec dû à la connexion (« Reconnectez votre compte ») : bouton « Reconnecter ». */
+  needsReconnect: boolean
 }
 
 const BADGE: Record<PostStatus, string> = {
@@ -36,12 +38,14 @@ export function SocialDashboard({
   autoPublish,
   posts,
   newHref,
+  reconnectHref,
   notice,
 }: {
   username: string
   autoPublish: boolean
   posts: DashboardPost[]
   newHref: string
+  reconnectHref: string
   notice: string | null
 }) {
   const router = useRouter()
@@ -88,6 +92,14 @@ export function SocialDashboard({
               Annuler
             </button>
           )}
+          {p.status === "failed" && p.needsReconnect && (
+            <a
+              href={reconnectHref}
+              className="flex min-h-[48px] items-center justify-center rounded-xl bg-primary font-semibold text-primary-foreground"
+            >
+              Reconnecter
+            </a>
+          )}
           {p.status === "failed" && p.canRetry && (
             <button
               type="button"
@@ -116,18 +128,24 @@ export function SocialDashboard({
         />
       </label>
 
-      <button
-        type="button"
-        disabled={pending}
-        onClick={() => {
-          if (window.confirm("Déconnecter Instagram ? Les publications programmées seront annulées.")) {
-            run(() => disconnectSocialAction())
-          }
-        }}
-        className="self-start text-sm text-muted-foreground underline"
-      >
-        Déconnecter Instagram
-      </button>
+      <div className="flex flex-wrap gap-x-4 gap-y-1">
+        {/* Reconnexion : refait la connexion et remplace le jeton du compte de CETTE entreprise. */}
+        <a href={reconnectHref} className="text-sm text-muted-foreground underline">
+          Reconnecter Instagram
+        </a>
+        <button
+          type="button"
+          disabled={pending}
+          onClick={() => {
+            if (window.confirm("Déconnecter Instagram ? Les publications programmées seront annulées.")) {
+              run(() => disconnectSocialAction())
+            }
+          }}
+          className="text-sm text-muted-foreground underline"
+        >
+          Déconnecter Instagram
+        </button>
+      </div>
 
       <div className="fixed inset-x-0 bottom-16 z-20 px-4 pb-3 md:static md:p-0">
         <Link

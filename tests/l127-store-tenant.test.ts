@@ -124,6 +124,7 @@ import {
   disconnectAccount,
   failStuckPosts,
   findAccountsExpiringBefore,
+  findActivePostWithMedia,
   findDuePosts,
   getAccount,
   getCompletedVisit,
@@ -201,6 +202,17 @@ describe("L127 — store réel : isolation tenant A / B", () => {
     expect(postOf(13)).toMatchObject({ status: "failed", lastErrorCode: "check_instagram", attempts: 1 })
     expect(await retryPost(1, 14, NOW)).toBe(true)
     expect(postOf(14)).toMatchObject({ status: "scheduled", attempts: 0 })
+  })
+
+  it("anti-doublon à la création : mêmes photos en attente ou en cours chez CETTE entreprise seulement", async () => {
+    expect(await findActivePostWithMedia(1, ["flow-social/company-1-11.jpg"])).toBe(11)
+    postOf(11).status = "publishing"
+    expect(await findActivePostWithMedia(1, ["flow-social/company-1-11.jpg"])).toBe(11)
+    postOf(11).status = "published"
+    expect(await findActivePostWithMedia(1, ["flow-social/company-1-11.jpg"])).toBeNull()
+    // photos de A cherchées depuis B : rien (pas de fuite d'information)
+    expect(await findActivePostWithMedia(2, ["flow-social/company-1-11.jpg"])).toBeNull()
+    expect(await findActivePostWithMedia(1, ["flow-social/company-1-11.jpg", "flow-social/company-1-x.jpg"])).toBeNull()
   })
 
   it("réservation : une seule fois (pas de double publication)", async () => {

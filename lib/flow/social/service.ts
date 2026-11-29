@@ -93,6 +93,11 @@ export async function createSocialPost(
   const publishNow = input.when === "now"
   const scheduledAt = publishNow ? now : nextEveningSlot(now, ctx.timezone)
 
+  // Anti-doublon : mêmes photos déjà en attente ou en cours pour cette entreprise → aucune 2e publication.
+  if ((await store.findActivePostWithMedia(ctx.companyId, paths)) !== null) {
+    return { ok: false, error: "Ces photos sont déjà en cours de publication. Retrouvez-les dans le suivi." }
+  }
+
   const postId = await store.insertPost({
     companyId: ctx.companyId,
     bookingId,

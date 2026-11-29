@@ -165,6 +165,25 @@ export async function getPost(companyId: number, postId: number): Promise<PostRo
   }, null)
 }
 
+/**
+ * Anti-doublon à la création : publication « programmée » ou « en cours » de CETTE entreprise
+ * avec exactement les mêmes photos (double appui, nouvel essai réseau, deux onglets) → son id.
+ */
+export async function findActivePostWithMedia(companyId: number, mediaPaths: string[]): Promise<number | null> {
+  const rows = await db
+    .select({ id: flowSocialPosts.id, mediaPaths: flowSocialPosts.mediaPaths })
+    .from(flowSocialPosts)
+    .where(
+      and(
+        eq(flowSocialPosts.companyId, companyId),
+        or(eq(flowSocialPosts.status, "scheduled"), eq(flowSocialPosts.status, "publishing")),
+      ),
+    )
+    .limit(50)
+  const key = JSON.stringify(mediaPaths)
+  return rows.find((r) => JSON.stringify(r.mediaPaths) === key)?.id ?? null
+}
+
 export async function insertPost(input: {
   companyId: number
   bookingId: number | null

@@ -61,6 +61,7 @@ beforeEach(() => {
       companyId === 1 ? { id: 1, companyId: 1, providerUserId: "ig", username: "a", tokenCiphertext: "x", expiresAt: null, lastRefreshAt: null, autoPublish: false } : null,
     ),
     insertPost: vi.fn(async () => 77),
+    findActivePostWithMedia: vi.fn(async () => null),
     getPost: vi.fn(async () => null),
     failStuckPosts: vi.fn(async () => 0),
     findDuePosts: vi.fn(async () => []),
@@ -173,6 +174,41 @@ describe("L127 corrections — publication à durée bornée", () => {
       NOW,
     )
     expect(r).toMatchObject({ ok: true, postId: 77, status: "failed", errorCode: "check_instagram" })
+  })
+})
+
+/* ---------------- boucle 2 : doublon, reconnexion, indice de glissement ---------------- */
+
+describe("L127 corrections (boucle 2)", () => {
+  const ctx = { companyId: 1, userId: "u1", timezone: "Europe/Paris", city: null }
+  const input = { mediaPaths: ["flow-social/company-1-a.jpg"], format: "square", caption: "L", when: "evening", bookingId: null }
+
+  it("mêmes photos déjà en attente : refus, aucune 2e publication", async () => {
+    h.store.findActivePostWithMedia.mockResolvedValue(77)
+    const r = await createSocialPost(ctx, input, NOW)
+    expect(r).toMatchObject({ ok: false })
+    expect(h.store.findActivePostWithMedia).toHaveBeenCalledWith(1, ["flow-social/company-1-a.jpg"])
+    expect(h.store.insertPost).not.toHaveBeenCalled()
+  })
+
+  it("photos nouvelles : publication créée", async () => {
+    expect(await createSocialPost(ctx, input, NOW)).toMatchObject({ ok: true, postId: 77, status: "scheduled" })
+  })
+
+  it("échec de connexion : « Reconnecter » proposé (et pas pour les autres échecs)", async () => {
+    const { needsReconnect } = await import("@/lib/flow/social/messages")
+    expect(needsReconnect("failed", "reconnect")).toBe(true)
+    expect(needsReconnect("failed", "not_connected")).toBe(true)
+    expect(needsReconnect("failed", "rejected")).toBe(false)
+    expect(needsReconnect("scheduled", "reconnect")).toBe(false)
+    const dash = read("components/flow/social/social-dashboard.tsx")
+    expect(dash).toMatch(/p\.needsReconnect &&/)
+    expect(dash).toMatch(/href=\{reconnectHref\}/)
+    expect(read("app/admin/(dashboard)/flow/instagram/page.tsx")).toMatch(/reconnectHref=\{connectHref\(cfg\.siteUrl, tenant \?\? null\)\}/)
+  })
+
+  it("aperçu : indice « glisser pour voir l'après » sur mobile, comme la maquette", () => {
+    expect(read("components/flow/social/new-post-wizard.tsx")).toMatch(/md:hidden"> — glisser pour voir l&apos;après/)
   })
 })
 
