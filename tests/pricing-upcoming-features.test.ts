@@ -35,7 +35,8 @@ describe("L13 — A1 : fonctions futures séparées des droits", () => {
 
   it("PLAN_MATRIX strictement identique à main @ 0fe7302", () => {
     const hash = createHash("sha256").update(JSON.stringify(PLAN_MATRIX)).digest("hex")
-    expect(hash).toBe("87ddd660258a01af2e05849e89224acfb58d556556136b1773595d17e4972e17")
+    // L125 : droit flow
+    expect(hash).toBe("3952acaf9897c2244cc4befb2f669aa3782b2edce449d157405bac9928a68781")
   })
 })
 
