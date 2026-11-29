@@ -35,7 +35,7 @@ export const detailingPack: FlowPack = {
     google: "Ma fiche Google et les avis",
     instagram: "Instagram local",
     linkedin: "LinkedIn",
-    word_of_mouth: "Bouche-à-oreille (parrainage, cartes cadeaux)",
+    word_of_mouth: "Bouche-à-oreille et clients fidèles",
   },
 
   permissions: {

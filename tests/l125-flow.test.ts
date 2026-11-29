@@ -342,6 +342,15 @@ describe("L125 — pack métier et réutilisation", () => {
     expect(pack.firstService.durationMin).toBeGreaterThan(0)
   })
 
+  it("le pack ne promet ni parrainage ni cartes cadeaux (libellés compris)", () => {
+    const dir = join(process.cwd(), "lib/flow/packs/detailing")
+    for (const f of readdirSync(dir)) {
+      const src = readFileSync(join(dir, f), "utf8").toLowerCase()
+      expect(src.includes("parrain"), f).toBe(false)
+      expect(/cartes? cadeaux?/.test(src), f).toBe(false)
+    }
+  })
+
   it("aucune action ne promet une fonction absente (parrainage) ; chaque lien ouvre un écran existant", () => {
     const c = ctx()
     const words = { ...c, emptyDayLabel: c.emptyDay?.label ?? null }
