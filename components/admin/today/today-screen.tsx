@@ -131,11 +131,14 @@ export function TodayScreen({
   firstName,
   tenant,
   statsHref,
+  dayBrief,
 }: {
   model: TodayModel
   firstName: string | null
   tenant: string | null
   statsHref: string
+  /** L131 : point du jour Flow (tournée, produits), rendu sous « Votre journée ». */
+  dayBrief?: React.ReactNode
 }) {
   const { setup, day, headline, suggestion, todo, figures, visits, shareUrl } = model
   const setupList = setup ? <SetupList steps={setup.steps} doneCount={setup.doneCount} shareUrl={shareUrl} /> : null
@@ -172,6 +175,7 @@ export function TodayScreen({
             ) : null}
             {suggestion ? <IdleAction s={suggestion} shareUrl={shareUrl} /> : null}
             {day ? <Timeline list={day.list} /> : null}
+            {dayBrief}
             {day?.next ? setupList : null}
           </div>
 
