@@ -296,9 +296,10 @@ describe("L125 — pack métier et réutilisation", () => {
 
   it("aucune action ne promet une fonction absente (parrainage) ; chaque lien ouvre un écran existant", () => {
     const c = ctx()
+    const words = { ...c, emptyDayLabel: c.emptyDay?.label ?? null }
     for (const k of FLOW_ACTION_KEYS) {
       const a = pack.actions[k]
-      const text = `${a.title(c)} ${a.why(c)} ${a.cta}`.toLowerCase()
+      const text = `${a.title(words)} ${a.why(words)} ${a.cta}`.toLowerCase()
       expect(text.includes("parrain"), k).toBe(false)
     }
     const plans = FLOW_STAGES.flatMap((stage) =>
