@@ -1,7 +1,6 @@
 import "server-only"
 import { createHash } from "node:crypto"
 import { get, put } from "@vercel/blob"
-import sharp from "sharp"
 import type { PostLayout } from "./library"
 import { isCompanyMediaPath, mediaPrefix } from "./media-path"
 
@@ -48,7 +47,17 @@ function textOn(color: string | null): string {
   return lum > 0.65 ? "#0f172a" : "#ffffff"
 }
 
+/**
+ * `sharp` chargé à la demande (incident L33 : un import statique fait tomber toute la page si le
+ * module natif manque). S'il est indisponible, le rendu échoue et la publication part avec les
+ * photos brutes (repli géré par le service).
+ */
+async function loadSharp() {
+  return (await import("sharp")).default
+}
+
 async function cover(input: Buffer, width: number, height: number): Promise<Buffer> {
+  const sharp = await loadSharp()
   return sharp(input).rotate().resize(width, height, { fit: "cover", position: "centre" }).toBuffer()
 }
 
@@ -62,6 +71,7 @@ export async function renderSideBySide(
   const labelLeft = await o.drawLabel({ text: o.before, color: o.color, width: HALF, height: LABEL_HEIGHT, align: "start" })
   const labelRight = await o.drawLabel({ text: o.after, color: o.color, width: HALF, height: LABEL_HEIGHT, align: "start" })
   const x2 = HALF + GAP
+  const sharp = await loadSharp()
   return sharp({ create: { width: POST_SIZE.width, height: POST_SIZE.height, channels: 3, background: "#ffffff" } })
     .composite([
       { input: left, left: 0, top: 0 },
@@ -79,6 +89,7 @@ export async function renderSwipeCover(
 ): Promise<Buffer> {
   const base = await cover(first, POST_SIZE.width, POST_SIZE.height)
   const band = await o.drawLabel({ text: o.hint, color: o.color, width: POST_SIZE.width, height: HINT_HEIGHT, align: "center" })
+  const sharp = await loadSharp()
   return sharp(base)
     .composite([{ input: band, left: 0, top: POST_SIZE.height - HINT_HEIGHT }])
     .jpeg({ quality: JPEG_QUALITY })
