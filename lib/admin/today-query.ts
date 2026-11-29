@@ -145,9 +145,11 @@ function buildQuery(cid: number, today: string, tz: string, o: Options, withOpti
         'id', nb.id, 'date', nb.date, 'startTime', nb."startTime", 'customerName', nb."customerName",
         'services', (select coalesce(jsonb_agg(i."serviceName" order by i.id) filter (where i."serviceName" is not null), '[]'::jsonb)
                      from booking_items i where i."bookingId" = nb.id))
-      from bookings nb
-      where nb."companyId" = ${cid} and nb.date > ${today}::date and nb.status in ('confirmed', 'pending_deposit')
-      order by nb.date, nb."startTime", nb.id limit 1
+      from (
+        select id, date, "startTime", "customerName" from bookings
+      where "companyId" = ${cid} and date > ${today}::date and status in ('confirmed', 'pending_deposit')
+        order by date, "startTime", id limit 1
+      ) nb
     ),
     'week', (
       select coalesce(jsonb_agg(jsonb_build_object('date', w.date, 'count', w.n) order by w.date), '[]'::jsonb) from (
