@@ -19,7 +19,7 @@ import {
   type SendResult,
 } from "@/lib/flow/calls"
 import { getVoiceProvider, type VoiceCallResult, type VoiceProvider } from "@/lib/flow/voice"
-import { getFlowPack } from "@/lib/flow/pack"
+import { flowInviteTexts, getFlowPack } from "@/lib/flow/pack"
 
 /**
  * L128 — Flow fait le point. Monde simulé : base, SMS, e-mails et fournisseur
@@ -532,6 +532,25 @@ describe("L128 — pack métier", () => {
     }
     expect(getFlowPack().calls.questions.review).toContain("avis")
     // Encart identique à l'aperçu validé.
-    expect(getFlowPack().calls.invite.body("18:30")).toBe("Une minute, en fin de journée à 18 h 30. Sans service d'appel actif, vous recevez un SMS.")
+    expect(flowInviteTexts(true, "18:30")).toEqual({
+      title: "Voulez-vous que Flow vous appelle après vos prestations pour faire le point ?",
+      body: "Une minute, en fin de journée à 18 h 30. Sans service d'appel actif, vous recevez un SMS.",
+    })
+  })
+
+  it("encart sans service d'appel : aucune promesse d'appel (texte de l'aperçu validé)", () => {
+    const t = flowInviteTexts(false, "18:30")
+    expect(t).toEqual({
+      title: "Voulez-vous que Flow vous envoie un SMS après vos prestations pour faire le point ?",
+      body: "En fin de journée à 18 h 30, avec un lien pour répondre en quelques touches.",
+    })
+    expect(`${t.title} ${t.body}`).not.toMatch(/appel/i)
+  })
+
+  it("accueil : la variante est choisie côté serveur selon le fournisseur vocal", async () => {
+    const { readFileSync } = await import("node:fs")
+    expect(readFileSync("app/admin/(dashboard)/page.tsx", "utf8")).toMatch(/voice:\s*getVoiceProvider\(\)\s*!=\s*null/)
+    expect(readFileSync("components/flow/invite-card.tsx", "utf8")).toContain("flowInviteTexts(voice, callTime)")
+    expect(getVoiceProvider(undefined)).toBeNull()
   })
 })

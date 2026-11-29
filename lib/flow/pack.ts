@@ -9,7 +9,16 @@ type Q = "feeling" | "review" | "next_booking"
 type SendKey = "sent" | "already" | "opted_out" | "not_allowed" | "unavailable" | "no_email" | "failed" | "none"
 
 export type FlowCallsTexts = {
-  invite: { title: string; body: (time: string) => string; yes: string; no: string; settingsLink: string }
+  invite: {
+    title: string
+    body: (time: string) => string
+    /** Sans fournisseur vocal : jamais de promesse d'appel. */
+    titleSms: string
+    bodySms: (time: string) => string
+    yes: string
+    no: string
+    settingsLink: string
+  }
   questions: Record<Q, string>
   shortLabels: Record<Q, string>
   voiceIntro: (service: string, client: string) => string
@@ -42,4 +51,10 @@ export const FLOW_PACK: keyof typeof PACKS = "detailing"
 
 export function getFlowPack(): FlowPack {
   return PACKS[FLOW_PACK]
+}
+
+/** Titre et texte de l'encart ; `voice` = fournisseur vocal configuré (lu côté serveur). */
+export function flowInviteTexts(voice: boolean, time: string): { title: string; body: string } {
+  const t = getFlowPack().calls.invite
+  return voice ? { title: t.title, body: t.body(time) } : { title: t.titleSms, body: t.bodySms(time) }
 }

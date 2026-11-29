@@ -6,6 +6,8 @@ export const detailingCalls: FlowCallsTexts = {
     title: "Voulez-vous que Flow vous appelle après vos prestations pour faire le point ?",
     body: (time) =>
       `Une minute, en fin de journée à ${time.replace(":", " h ")}. Sans service d'appel actif, vous recevez un SMS.`,
+    titleSms: "Voulez-vous que Flow vous envoie un SMS après vos prestations pour faire le point ?",
+    bodySms: (time) => `En fin de journée à ${time.replace(":", " h ")}, avec un lien pour répondre en quelques touches.`,
     yes: "Oui, activer",
     no: "Non merci",
     settingsLink: "Réglages Flow",

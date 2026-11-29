@@ -140,7 +140,7 @@ export function TodayScreen({
   tenant: string | null
   statsHref: string
   /** L128 : encart d'activation de Flow, ou lien discret vers ses réglages. */
-  flow?: { invite: boolean; callTime: string; href: string } | null
+  flow?: { invite: boolean; callTime: string; voice: boolean; href: string } | null
 }) {
   const { setup, day, headline, suggestion, todo, figures, visits, shareUrl } = model
   const setupList = setup ? <SetupList steps={setup.steps} doneCount={setup.doneCount} shareUrl={shareUrl} /> : null
@@ -176,7 +176,7 @@ export function TodayScreen({
               </p>
             ) : null}
             {suggestion ? <IdleAction s={suggestion} shareUrl={shareUrl} /> : null}
-            {flow?.invite ? <FlowInviteCard callTime={flow.callTime} /> : null}
+            {flow?.invite ? <FlowInviteCard callTime={flow.callTime} voice={flow.voice} /> : null}
             {day ? <Timeline list={day.list} /> : null}
             {flow && !flow.invite ? (
               <Link href={flow.href} className="-mt-4 flex min-h-11 items-center gap-1 text-sm font-semibold text-primary">

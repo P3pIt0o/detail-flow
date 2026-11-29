@@ -7,6 +7,7 @@ import { requireCompanyMember, getCompanyOwnerName, getCompanyMemberContext } fr
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { resolveDashboardIntent } from "@/lib/onboarding/intent"
 import { flowSchemaReady, getFlowSettings } from "@/lib/flow/calls-store"
+import { getVoiceProvider } from "@/lib/flow/voice"
 import { SpiritDashboardHome } from "./spirit-dashboard-home"
 
 export const dynamic = "force-dynamic"
@@ -74,7 +75,7 @@ export default async function DashboardPage({
     const member = await getCompanyMemberContext()
     if (member?.role !== "OWNER" || member.tenant.id !== companyId || !(await flowSchemaReady())) return null
     const s = await getFlowSettings(companyId)
-    return { invite: !s.inviteAnswered && !s.enabled, callTime: s.callTime, href: href("/admin/flow") }
+    return { invite: !s.inviteAnswered && !s.enabled, callTime: s.callTime, voice: getVoiceProvider() != null, href: href("/admin/flow") }
   })().catch(() => null)
 
   return <TodayScreen model={model} firstName={firstName} tenant={tenant ?? null} statsHref={href("/admin/analyse")} flow={flow} />
