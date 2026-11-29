@@ -346,6 +346,17 @@ function appointment(b: TodayData["todayBookings"][number], data: TodayData, ctx
   }
 }
 
+/**
+ * Montant prévu et véhicules du jour. La liste est bornée à TODAY_BOOKINGS_MAX (100)
+ * rendez-vous par jour : au-delà (cas irréaliste), la somme ne compte que ces 100.
+ */
+function dayFigures(real: TodayBooking[]): Pick<TodayModel, "dayTotalCents" | "vehicleCount"> {
+  return {
+    dayTotalCents: real.length ? real.reduce((sum, b) => sum + Math.max(0, b.totalCents || 0), 0) : null,
+    vehicleCount: real.reduce((n, b) => n + Math.max(1, b.items.length), 0),
+  }
+}
+
 function toFinish(data: TodayData, ctx: TodayContext): TodayModel["toFinish"] {
   const f = data.toFinish
   if (!f || f.total <= 0 || f.items.length === 0) return null
@@ -576,11 +587,8 @@ export function buildTodayModel(data: TodayData, ctx: TodayContext): TodayModel 
     figures: stats.figures,
     traffic: stats.traffic,
     shareUrl: ctx.shareUrl,
-    // La liste du jour ne contient jamais d'annulé (filtré par la requête).
-    dayTotalCents: data.todayBookings.length
-      ? data.todayBookings.reduce((sum, b) => sum + (b.status === "cancelled" ? 0 : Math.max(0, b.totalCents || 0)), 0)
-      : null,
-    vehicleCount: data.todayBookings.reduce((n, b) => n + (b.status === "cancelled" ? 0 : Math.max(1, b.items.length)), 0),
+    // Vrais rendez-vous du jour seulement : ni annulés, ni démonstration (comme la tournée).
+    ...dayFigures(data.todayBookings.filter((b) => b.status !== "cancelled" && !b.isDemo)),
     toFinish: toFinish(data, ctx),
   }
 }

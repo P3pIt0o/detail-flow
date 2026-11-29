@@ -19,9 +19,13 @@ CREATE TABLE IF NOT EXISTS "visit_reports" (
   "note" text NOT NULL DEFAULT '',
   -- Liste de { "kind": "before" | "after", "pathname": "visit-photos/…" }.
   "photos" jsonb NOT NULL DEFAULT '[]'::jsonb,
+  -- Encaissement en cours (verrou de 2 minutes) : empêche deux encaissements simultanés.
+  "paying_at" timestamp,
   "created_at" timestamp NOT NULL DEFAULT now(),
   "updated_at" timestamp NOT NULL DEFAULT now()
 );
+
+ALTER TABLE "visit_reports" ADD COLUMN IF NOT EXISTS "paying_at" timestamp;
 
 CREATE UNIQUE INDEX IF NOT EXISTS "visit_reports_company_booking_idx"
   ON "visit_reports" ("companyId", "bookingId");

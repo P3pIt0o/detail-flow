@@ -18,7 +18,8 @@ import { requireCompanyMember } from "@/lib/admin"
 import { updateBookingStatus } from "@/app/admin/(dashboard)/actions"
 import { addInvoicePayment, createInvoiceFromBooking, issueInvoice } from "@/lib/invoice/actions"
 import { capToBalance, cleanNote, isPaymentMethod, isVisitPhotoKind, parseVisitPhotoPath } from "@/lib/visits/rules"
-import { addVisitPhoto, ownedBooking, removeVisitPhoto, saveVisitNote } from "@/lib/visits/store"
+import { addVisitPhoto, claimPayment, ownedBooking, releasePayment, removeVisitPhoto, saveVisitNote } from "@/lib/visits/store"
+import { todayInTimezone } from "@/lib/admin/queries"
 
 type Result = { ok: true } | { ok: false; error: string }
 
@@ -35,7 +36,7 @@ function refresh(bookingId: number) {
 async function visitOf(bookingId: number) {
   const { tenant } = await requireCompanyMember()
   const booking = await ownedBooking(tenant.id, bookingId)
-  return { companyId: tenant.id, booking: booking && !booking.isDemo ? booking : null }
+  return { companyId: tenant.id, timezone: tenant.timezone, booking: booking && !booking.isDemo ? booking : null }
 }
 
 export async function saveVisitNoteAction(bookingId: number, note: string): Promise<Result> {
@@ -91,7 +92,7 @@ export async function finishVisitAction(input: FinishVisitInput): Promise<Finish
     return { ok: false, error: "Montant invalide." }
   }
 
-  const { companyId, booking } = await visitOf(input.bookingId)
+  const { companyId, timezone, booking } = await visitOf(input.bookingId)
   if (!booking) return { ok: false, error: NOT_FOUND }
   if (booking.status !== "confirmed" && booking.status !== "completed") {
     return { ok: false, error: "Cette réservation ne peut pas être terminée." }
@@ -104,6 +105,27 @@ export async function finishVisitAction(input: FinishVisitInput): Promise<Finish
   refresh(booking.id)
   if (!collect) return { ok: true, invoiceId: null, collectedCents: 0 }
 
+  // Un seul encaissement à la fois par visite (deux appareils, double envoi réseau) :
+  // verrou pris AVANT de lire le solde, relâché après l'enregistrement du paiement.
+  const lock = await claimPayment(companyId, booking.id)
+  if (lock === "unavailable") {
+    return { ok: false, completed: true, error: "Visite terminée. Encaissez depuis la facture de la réservation." }
+  }
+  if (lock === "busy") return { ok: false, completed: true, error: "Un encaissement est déjà en cours pour cette visite." }
+  try {
+    return await collectPayment(companyId, booking.id, collect, timezone)
+  } finally {
+    await releasePayment(companyId, booking.id)
+  }
+}
+
+async function collectPayment(
+  companyId: number,
+  bookingId: number,
+  collect: { method: string; amountCents: number },
+  timezone: string | null | undefined,
+): Promise<FinishVisitResult> {
+  const booking = { id: bookingId }
   const created = await createInvoiceFromBooking(booking.id)
   if (!created.ok) return { ok: false, completed: true, error: created.error }
   if (!created.data) return { ok: false, completed: true, error: "La facture n'a pas pu être créée." }
@@ -133,7 +155,8 @@ export async function finishVisitAction(input: FinishVisitInput): Promise<Finish
       invoiceId,
       amountCents: amount,
       method: collect.method,
-      paidAt: new Date().toISOString().slice(0, 10),
+      // Date du jour dans le fuseau de l'entreprise (pas en UTC).
+      paidAt: todayInTimezone(timezone),
       note: null,
     })
     if (!paid.ok) return { ok: false, completed: true, invoiceId, error: paid.error ?? "Le paiement n'a pas pu être enregistré." }

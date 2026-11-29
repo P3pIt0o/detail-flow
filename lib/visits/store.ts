@@ -130,6 +130,38 @@ export async function hasVisitPhoto(companyId: number, pathname: string): Promis
   })
 }
 
+/** Durée du verrou d'encaissement (au-delà, un verrou abandonné est repris). */
+export const PAYMENT_LOCK_SECONDS = 120
+
+/**
+ * Prend le verrou d'encaissement de la visite en UNE requête atomique (insertion ou mise
+ * à jour conditionnelle). "busy" : un autre encaissement est en cours ; "unavailable" :
+ * migration absente (l'encaissement passe alors par la facture).
+ */
+export async function claimPayment(companyId: number, bookingId: number): Promise<"ok" | "busy" | "unavailable"> {
+  return tolerant("unavailable" as const, async () => {
+    const rows = await db
+      .insert(visitReports)
+      .values({ companyId, bookingId, payingAt: sql`now()` })
+      .onConflictDoUpdate({
+        target: [visitReports.companyId, visitReports.bookingId],
+        set: { payingAt: sql`now()` },
+        setWhere: sql`${visitReports.payingAt} is null or ${visitReports.payingAt} < now() - make_interval(secs => ${PAYMENT_LOCK_SECONDS})`,
+      })
+      .returning({ id: visitReports.id })
+    return rows.length > 0 ? ("ok" as const) : ("busy" as const)
+  })
+}
+
+export async function releasePayment(companyId: number, bookingId: number): Promise<void> {
+  await tolerant(undefined, async () => {
+    await db
+      .update(visitReports)
+      .set({ payingAt: null })
+      .where(and(eq(visitReports.companyId, companyId), eq(visitReports.bookingId, bookingId)))
+  })
+}
+
 /** Première photo « avant » de chaque visite (marqueurs de la tournée). */
 export async function beforePhotosFor(companyId: number, bookingIds: number[]): Promise<Map<number, string>> {
   const out = new Map<number, string>()

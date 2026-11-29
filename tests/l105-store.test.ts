@@ -33,6 +33,7 @@ vi.mock("@vercel/blob", () => ({
   del: async (p: string) => {
     h.deleted.push(p)
   },
+  get: async () => ({ statusCode: 200, stream: new Blob(["img"]).stream(), blob: { contentType: "image/jpeg" } }),
 }))
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }))
 
@@ -69,10 +70,14 @@ vi.mock("@/lib/invoice/actions", () => ({
 
 import {
   beforePhotosFor,
+  claimPayment,
   collectVisitPhotoPathnames,
   getVisitReport,
   hasVisitPhoto,
+  releasePayment,
 } from "@/lib/visits/store"
+import { NextRequest } from "next/server"
+import { GET as readPhoto } from "@/app/api/admin/visit-photo/media/route"
 import {
   deleteVisitPhotoAction,
   finishVisitAction,
@@ -99,7 +104,7 @@ beforeAll(async () => {
     INSERT INTO companies (name) VALUES ('A'), ('B');
     CREATE TABLE bookings (id int PRIMARY KEY, "companyId" int NOT NULL, status text NOT NULL, "isDemoData" boolean NOT NULL DEFAULT false);
     INSERT INTO bookings VALUES (${BOOKING_A}, ${A}, 'confirmed', false), (${BOOKING_B}, ${B}, 'confirmed', false),
-      (33, ${A}, 'confirmed', true), (44, ${A}, 'cancelled', false);
+      (33, ${A}, 'confirmed', true), (44, ${A}, 'cancelled', false), (55, ${A}, 'confirmed', false), (66, ${A}, 'confirmed', false);
     CREATE TABLE invoices (id serial PRIMARY KEY, "companyId" int NOT NULL, "bookingId" int, status text NOT NULL, "balanceCents" int NOT NULL DEFAULT 0,
       "documentType" text NOT NULL DEFAULT 'invoice');
   `)
@@ -120,6 +125,12 @@ describe("L105 — sans migration appliquée", () => {
     expect(await collectVisitPhotoPathnames(A)).toEqual([])
     const r = await saveVisitNoteAction(BOOKING_A, "RAS")
     expect(r.ok).toBe(false)
+  })
+
+  it("encaissement refusé sans le verrou (la visite est terminée, l'encaissement passe par la facture)", async () => {
+    const r = await finishVisitAction({ bookingId: 55, collect: { method: "cash", amountCents: 1000 } })
+    expect(r).toMatchObject({ ok: false, completed: true })
+    expect(h.calls).toEqual(["status:55:completed"])
   })
 })
 
@@ -167,6 +178,19 @@ describe("L105 — compte rendu et photos, tenants", () => {
     expect(await collectVisitPhotoPathnames(B)).toEqual([])
   })
 
+  it("lecture de la photo : 404 pour le tenant B, servie au tenant A en privé", async () => {
+    const req = () => new NextRequest(`http://x.test/api/admin/visit-photo/media?p=${encodeURIComponent(pathA)}`)
+    as(B)
+    expect((await readPhoto(req())).status).toBe(404)
+    as(A)
+    const ok = await readPhoto(req())
+    expect(ok.status).toBe(200)
+    expect(ok.headers.get("Cache-Control")).toBe("private, no-store")
+    // Chemin de A non enregistré sur une visite : 404 même pour A.
+    const other = new NextRequest(`http://x.test/api/admin/visit-photo/media?p=${encodeURIComponent(`visit-photos/company-${A}/booking-${BOOKING_A}/inconnu.jpg`)}`)
+    expect((await readPhoto(other)).status).toBe(404)
+  })
+
   it("B ne supprime pas la photo de A ; A la supprime (base et fichier)", async () => {
     as(B)
     expect((await deleteVisitPhotoAction(BOOKING_A, pathA)).ok).toBe(false)
@@ -209,6 +233,34 @@ describe("L105 — terminer et encaisser", () => {
     expect(again).toMatchObject({ ok: true, collectedCents: 0 })
     expect(h.calls.some((c) => c.startsWith("pay:"))).toBe(false)
     expect(h.calls.some((c) => c.startsWith("status:"))).toBe(false)
+  })
+
+  it("un encaissement déjà en cours bloque le second ; verrou relâché ensuite", async () => {
+    expect(await claimPayment(A, 66)).toBe("ok")
+    const blocked = await finishVisitAction({ bookingId: 66, collect: { method: "cash", amountCents: 5000 } })
+    expect(blocked).toMatchObject({ ok: false, completed: true })
+    expect(h.calls.some((c) => c.startsWith("pay:") || c.startsWith("invoice:"))).toBe(false)
+    // Le tenant B ne prend ni ne relâche le verrou de A.
+    expect(await claimPayment(B, 66)).toBe("ok")
+    await releasePayment(A, 66)
+    h.calls = []
+    const r = await finishVisitAction({ bookingId: 66, collect: { method: "cash", amountCents: 5000 } })
+    expect(r).toMatchObject({ ok: true, collectedCents: 5000 })
+    // Verrou relâché après l'encaissement.
+    expect(await claimPayment(A, 66)).toBe("ok")
+    await releasePayment(A, 66)
+  })
+
+  it("deux appuis simultanés : jamais plus que le solde au total", async () => {
+    await pg.exec(`UPDATE invoices SET "balanceCents" = 12000 WHERE "bookingId" = 66`)
+    h.calls = []
+    const both = await Promise.all([
+      finishVisitAction({ bookingId: 66, collect: { method: "card", amountCents: 12000 } }),
+      finishVisitAction({ bookingId: 66, collect: { method: "card", amountCents: 12000 } }),
+    ])
+    const paid = h.calls.filter((c) => c.startsWith("pay:")).map((c) => Number(c.split(":")[2]))
+    expect(paid.reduce((s, n) => s + n, 0)).toBe(12000)
+    expect(both.filter((x) => x.ok && x.collectedCents > 0)).toHaveLength(1)
   })
 
   it("terminer sans encaisser : statut seulement, aucune facture", async () => {

@@ -269,6 +269,13 @@ describe("journée", () => {
     expect(m.vehicleCount).toBe(3)
   })
 
+  it("rendez-vous de démonstration : ni dans le montant ni dans les véhicules", () => {
+    const m = buildTodayModel(data({ todayBookings: [booking({ id: 1, totalCents: 9000 }), booking({ id: 2, isDemo: true, totalCents: 50000 })] }), ctx)
+    expect(m.dayTotalCents).toBe(9000)
+    expect(m.vehicleCount).toBe(1)
+    expect(buildTodayModel(data({ todayBookings: [booking({ isDemo: true })] }), ctx).dayTotalCents).toBeNull()
+  })
+
   it("aucun rendez-vous : pas de montant du jour", () => {
     expect(buildTodayModel(data(), ctx).dayTotalCents).toBeNull()
   })

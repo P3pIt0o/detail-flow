@@ -76,6 +76,9 @@ export async function loadLapsedClients(companyId: number, o: Pick<Options, "tim
   return (result as unknown as { rows: (Omit<MergedClient, "address" | "notes">)[] }).rows
 }
 
+/** L105 : texte → nombre, NULL si la valeur n'est pas un nombre (jamais d'erreur SQL). */
+const num = (text: SQL) => sql`(case when ${text} ~ '^-?[0-9]+(\\.[0-9]+)?$' then (${text})::numeric end)`
+
 function buildQuery(cid: number, today: string, tz: string, o: Options, withOptional: boolean): SQL {
   const b = samePeriod(today)
   const since30 = addDaysYmd(today, -29)
@@ -149,10 +152,10 @@ function buildQuery(cid: number, today: string, tz: string, o: Options, withOpti
         'workshopPostalCode', coalesce(to_jsonb(s)->>'workshop_postal_code', ''),
         'workshopCity', coalesce(to_jsonb(s)->>'workshop_city', ''),
         'hasBaseLocation', coalesce(to_jsonb(s)->>'businessLat', '') <> '' and coalesce(to_jsonb(s)->>'businessLng', '') <> '',
-        'pricePerKmCents', coalesce(nullif(to_jsonb(s)->>'pricePerKmCents', '')::numeric, 0),
-        'freeDistanceKm', coalesce(nullif(to_jsonb(s)->>'freeDistanceKm', '')::numeric, 0),
-        'baseLat', nullif(to_jsonb(s)->>'businessLat', '')::numeric,
-        'baseLng', nullif(to_jsonb(s)->>'businessLng', '')::numeric)
+        'pricePerKmCents', coalesce(${num(sql`to_jsonb(s)->>'pricePerKmCents'`)}, 0),
+        'freeDistanceKm', coalesce(${num(sql`to_jsonb(s)->>'freeDistanceKm'`)}, 0),
+        'baseLat', ${num(sql`to_jsonb(s)->>'businessLat'`)},
+        'baseLng', ${num(sql`to_jsonb(s)->>'businessLng'`)})
       from settings s where s."companyId" = ${cid} limit 1
     ),
     'serviceCount', (select count(*)::int from services where "companyId" = ${cid} and visible = true),
@@ -168,8 +171,8 @@ function buildQuery(cid: number, today: string, tz: string, o: Options, withOpti
         select bk.id, bk."customerName", bk."customerPhone", bk.address, bk."startTime", bk.status,
                bk."totalCents", bk."depositCents", bk."isDemoData" as "isDemo",
                to_jsonb(bk)->>'location_type' as "locationType",
-               nullif(to_jsonb(bk)->>'addressLat', '')::numeric as lat,
-               nullif(to_jsonb(bk)->>'addressLng', '')::numeric as lng,
+               ${num(sql`to_jsonb(bk)->>'addressLat'`)} as lat,
+               ${num(sql`to_jsonb(bk)->>'addressLng'`)} as lng,
                (select coalesce(sum(p."grossAmountCents" - coalesce(p."refundedAmountCents", 0)), 0)::int
                 from payments p
                 where p."companyId" = ${cid} and p."bookingId" = bk.id and p.status in (${collected})) as "paidOnlineCents",

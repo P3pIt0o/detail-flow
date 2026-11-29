@@ -2794,6 +2794,8 @@ export const visitReports = pgTable(
     bookingId: integer("bookingId").notNull(),
     note: text("note").notNull().default(""),
     photos: jsonb("photos").$type<{ kind: "before" | "after"; pathname: string }[]>().notNull().default([]),
+    /** Encaissement en cours (verrou court) : un seul encaissement à la fois par visite. */
+    payingAt: timestamp("paying_at"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
