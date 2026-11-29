@@ -2,6 +2,7 @@ import { TodayScreen } from "@/components/admin/today/today-screen"
 import { buildTodayModel, shouldShareReservation } from "@/lib/admin/today"
 import { loadTodayData } from "@/lib/admin/today-query"
 import { humanReservationUrl, humanSiteUrl } from "@/lib/admin/public-link"
+import { firstNameOf } from "@/lib/admin/person-name"
 import { withTenant } from "@/lib/tenant-link"
 import { requireCompanyMember, getCompanyOwnerName, getCompanyMemberContext } from "@/lib/admin"
 import { canUseFeature } from "@/lib/licensing/enforce"
@@ -32,8 +33,7 @@ export default async function DashboardPage({
   // prénom du PROPRIÉTAIRE du tenant consulté, jamais le sien. On n'invente
   // jamais un prénom (email ou vide → accueil neutre).
   const greetingSourceName = isSuperAdmin ? await getCompanyOwnerName(companyId) : user.name
-  const rawName = (greetingSourceName ?? "").trim()
-  const firstName = rawName && !rawName.includes("@") ? rawName.split(/\s+/)[0] : null
+  const firstName = firstNameOf(greetingSourceName)
 
   // Spirit ACS (site sur mesure, sans réservation) garde son écran, strictement
   // gaté par `customSiteKey`.
@@ -72,6 +72,7 @@ export default async function DashboardPage({
     distributionMode: company.bookingDistributionMode,
     siteTextComplete: Boolean(company.heroTitle?.trim() || company.heroSubtitle?.trim()),
     paymentsEnabled: company.paymentsEnabled,
+    siteUrl: pageUrl,
     // Page non publiée, « réservation seule », widget ou site sur mesure : le lien de réservation.
     shareUrl: shouldShareReservation({ publishedPage: data.publishedPage, intent, distributionMode: company.bookingDistributionMode, customSiteKey: company.customSiteKey }) ? reservationUrl : pageUrl,
   })
