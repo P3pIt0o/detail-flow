@@ -5,7 +5,8 @@ import { StatusBadge } from "@/components/admin/status-badge"
 import { btnOutline, btnPrimary } from "@/components/admin/booking-hub/styles"
 import { formatPrice } from "@/lib/format"
 import { cn } from "@/lib/utils"
-import { FinishVisitButton, FinishVisitProvider } from "./finish-visit"
+import { DaySummary, compactMoney, type DayRoute } from "./day-summary"
+import { ToFinish } from "./to-finish"
 import { SetupList } from "./setup-list"
 import { ShareLink } from "./share-link"
 import { FlowInviteCard } from "@/components/flow/invite-card"
@@ -18,7 +19,7 @@ function NextAppointment({ a, others }: { a: Appointment; others: Appointment[] 
   return (
     <section aria-labelledby="next-title" className={heroClass}>
       <h2 id="next-title" className="text-sm font-semibold text-primary">
-        Aujourd&apos;hui
+        Journée en cours · prochain
       </h2>
       <p className="mt-1 text-5xl font-bold tracking-tight text-foreground">{a.time}</p>
       <p className="mt-1 text-xl font-semibold text-foreground">{a.name}</p>
@@ -50,15 +51,10 @@ function NextAppointment({ a, others }: { a: Appointment; others: Appointment[] 
             Appeler
           </a>
         ) : null}
-        {a.canFinish ? (
-          <FinishVisitButton
-            id={a.id}
-            name={a.name}
-            amountCents={a.amountCents}
-            paidInFull={a.paidInFull}
-            paymentNotes={a.paymentNotes}
-            className="col-span-2 sm:flex-[2]"
-          />
+        {a.finishHref ? (
+          <Link href={a.finishHref} className={cn(btnPrimary, "col-span-2 sm:flex-[2]")}>
+            Fin de visite
+          </Link>
         ) : (
           <Link href={a.href} className={cn(btnPrimary, "col-span-2 sm:flex-[2]")}>
             Voir la réservation
@@ -182,16 +178,21 @@ function MainAction({ card, quiet }: { card: MainCard; quiet: boolean }) {
 export function TodayScreen({
   model,
   firstName,
-  tenant,
   statsHref,
   flow = null,
   dayBrief,
   automationBrief = null,
+  route = null,
+  tour = null,
 }: {
   model: TodayModel
   firstName: string | null
   tenant: string | null
   statsHref: string
+  /** L105 : km et temps de la tournée du jour (detailers qui se déplacent) ; null = masqué. */
+  route?: DayRoute | null
+  /** L105 : carte et partage de la tournée, rendus côté serveur ; null = masqués. */
+  tour?: React.ReactNode
   /** L128 : encart d'activation de Flow, ou lien discret vers ses réglages. */
   flow?: { invite: boolean; callTime: string; voice: boolean; href: string } | null
   /** L131 : point du jour Flow (tournée, produits), rendu après la carte principale. */
@@ -201,20 +202,23 @@ export function TodayScreen({
 }) {
   const { setup, day, week, main, todo, figures, traffic, shareUrl } = model
   const hasAside = todo.length > 0 || figures !== null || traffic !== null
-  const count = day?.list.length ?? 0
-
   return (
-    <FinishVisitProvider tenant={tenant}>
+    <>
       {/* `data-today-home` : le shell masque « Copier mon lien » sur mobile pour cet écran. */}
       <div data-today-home className={cn("mx-auto", hasAside ? "max-w-5xl" : "max-w-2xl")}>
-        <header>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground text-balance">
-            {firstName ? `Bonjour ${firstName}` : "Bonjour 👋"}
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {model.dateLabel}
-            {count > 0 ? ` · ${count} rendez-vous` : ""}
-          </p>
+        <header className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="text-2xl font-bold tracking-tight text-foreground text-balance">
+              {firstName ? `Bonjour ${firstName}` : "Bonjour 👋"}
+            </h1>
+            <p className="mt-1 text-sm text-muted-foreground">{model.dateLabel}</p>
+          </div>
+          {model.dayTotalCents !== null ? (
+            <div className="shrink-0 text-right">
+              <p className="text-2xl font-bold tabular-nums text-foreground">{compactMoney(model.dayTotalCents)}</p>
+              <p className="text-sm text-muted-foreground">prévus aujourd&apos;hui</p>
+            </div>
+          ) : null}
         </header>
 
         <div className={cn("mt-5 grid grid-cols-1 gap-7", hasAside && "lg:grid-cols-[1.4fr_1fr] lg:items-start lg:gap-9")}>
@@ -232,6 +236,11 @@ export function TodayScreen({
                 <Timeline list={day.list} />
               </section>
             ) : null}
+            {day && model.dayTotalCents !== null ? (
+              <DaySummary vehicleCount={model.vehicleCount} dayTotalCents={model.dayTotalCents} route={route} />
+            ) : null}
+            {tour}
+            {model.toFinish ? <ToFinish data={model.toFinish} /> : null}
             {week ? <Week days={week} /> : null}
             {setup ? <SetupList steps={setup.steps} doneCount={setup.doneCount} shareUrl={shareUrl} /> : null}
             {main ? <MainAction card={main} quiet={Boolean(day?.next) || main.key === "relaunch"} /> : null}
@@ -296,6 +305,6 @@ export function TodayScreen({
           ) : null}
         </div>
       </div>
-    </FinishVisitProvider>
+    </>
   )
 }

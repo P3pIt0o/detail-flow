@@ -15,6 +15,10 @@ import { loadDayBrief, PRODUCTS_FEATURE } from "@/lib/flow/store"
 import { DayBrief } from "@/components/admin/flow/day-brief"
 import { getFlowBrief } from "@/lib/flow/automation/run"
 import { AutomationBrief } from "@/components/flow/automation-brief"
+import { TourMap } from "@/components/admin/today/tour-map"
+import { ShareTour } from "@/components/admin/today/share-tour"
+import { planTour, shareText, shouldShowTour, tourStops, travelFeesLabel } from "@/lib/admin/day-tour"
+import { beforePhotosFor } from "@/lib/visits/store"
 
 export const dynamic = "force-dynamic"
 
@@ -100,6 +104,67 @@ export default async function DashboardPage({
     }
   })().catch(() => null)
 
+  // L105 : tournée du jour, seulement pour les detailers qui se déplacent et avec au moins
+  // un rendez-vous à domicile déjà géolocalisé (aucun géocodage ici). Ne lève jamais.
+  const dayTour = await (async () => {
+    const stops = tourStops(
+      data.todayBookings
+        .filter((b) => !b.isDemo)
+        .map((b) => ({
+          id: b.id,
+          time: b.startTime,
+          customerName: b.customerName,
+          vehicle: vehicleOf(b.items),
+          address: b.address,
+          lat: b.lat ?? null,
+          lng: b.lng ?? null,
+          atWorkshop: b.locationType ? b.locationType === "workshop" : !data.settings.mobileEnabled,
+        })),
+    )
+    if (!shouldShowTour(data.settings.mobileEnabled, stops)) return null
+    const { baseLat, baseLng } = data.settings
+    const origin = baseLat != null && baseLng != null && Number.isFinite(baseLat) && Number.isFinite(baseLng) ? { lat: baseLat, lng: baseLng } : null
+    const [plan, photos] = await Promise.all([planTour({ origin, stops }), beforePhotosFor(companyId, stops.map((s) => s.id))])
+    const number = new Map(stops.map((s, i) => [s.id, i + 1]))
+    const travelHref = href("/admin/parametres?tab=travel")
+    const orderNote =
+      stops.length < 2
+        ? null
+        : plan.differsFromSchedule
+          ? `Ordre proposé : ${plan.orderIds.map((id) => number.get(id)).join(" puis ")}. Vos horaires ne changent pas.`
+          : "L'ordre de vos horaires est déjà le plus court."
+    return {
+      route: { km: plan.km, minutes: plan.minutes, approximate: plan.approximate },
+      node: (
+        <>
+          <TourMap
+            origin={origin}
+            stops={stops.map((s) => ({
+              id: s.id,
+              n: number.get(s.id) ?? 0,
+              initial: (firstNameOf(s.customerName) ?? "?").charAt(0).toUpperCase(),
+              photoUrl: photos.has(s.id) ? `/api/admin/visit-photo/media?p=${encodeURIComponent(photos.get(s.id) as string)}` : null,
+              lat: s.lat,
+              lng: s.lng,
+              time: s.time,
+            }))}
+            orderNote={orderNote}
+            originHref={origin ? null : travelHref}
+            feesLabel={travelFeesLabel({ pricePerKmCents: data.settings.pricePerKmCents ?? 0, freeDistanceKm: data.settings.freeDistanceKm ?? 0 })}
+            feesHref={travelHref}
+          />
+          <ShareTour
+            text={shareText({ dateLabel: model.dateLabel, stops, withAddresses: false })}
+            fullText={shareText({ dateLabel: model.dateLabel, stops, withAddresses: true })}
+          />
+        </>
+      ),
+    }
+  })().catch((err) => {
+    console.error("[today] tournée ignorée", err)
+    return null
+  })
+
   return (
     <TodayScreen
       model={model}
@@ -109,6 +174,14 @@ export default async function DashboardPage({
       flow={flow}
       dayBrief={<DayBrief brief={brief} productsHref={href("/admin/produits")} />}
       automationBrief={automationBrief}
+      route={dayTour?.route ?? null}
+      tour={dayTour?.node ?? null}
     />
   )
+}
+
+/** Véhicule affiché dans le partage : marque et modèle, sinon gabarit. */
+function vehicleOf(items: { brand: string | null; model: string | null; type: string | null }[]): string | null {
+  const names = items.map((i) => [i.brand, i.model].filter(Boolean).join(" ").trim() || i.type || "").filter(Boolean)
+  return Array.from(new Set(names)).join(", ") || null
 }

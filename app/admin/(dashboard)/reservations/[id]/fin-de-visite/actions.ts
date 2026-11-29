@@ -105,9 +105,8 @@ export async function finishVisitAction(input: FinishVisitInput): Promise<Finish
   if (!collect) return { ok: true, invoiceId: null, collectedCents: 0 }
 
   const created = await createInvoiceFromBooking(booking.id)
-  if (!created.ok || !created.data) {
-    return { ok: false, completed: true, error: created.error ?? "La facture n'a pas pu être créée." }
-  }
+  if (!created.ok) return { ok: false, completed: true, error: created.error }
+  if (!created.data) return { ok: false, completed: true, error: "La facture n'a pas pu être créée." }
   const invoiceId = created.data.invoiceId
 
   const readInvoice = async () => {

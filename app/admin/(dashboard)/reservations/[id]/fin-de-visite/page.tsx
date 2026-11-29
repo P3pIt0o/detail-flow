@@ -1,0 +1,115 @@
+import type { Metadata } from "next"
+import { notFound, redirect } from "next/navigation"
+import { and, eq, inArray, sql } from "drizzle-orm"
+import { db } from "@/lib/db"
+import { invoices, payments, settings } from "@/lib/db/schema"
+import { requireCompanyMember } from "@/lib/admin"
+import { getBookingDetail } from "@/lib/admin/queries"
+import { COLLECTED_STATUSES } from "@/lib/admin/financials"
+import { displayPersonName, firstNameOf } from "@/lib/admin/person-name"
+import { humanReservationUrl } from "@/lib/admin/public-link"
+import { withTenant } from "@/lib/tenant-link"
+import { formatPrice } from "@/lib/format"
+import { nextVisitMessage } from "@/lib/visits/rules"
+import { getVisitReport, visitReportsReady } from "@/lib/visits/store"
+import { VisitFlow } from "@/components/admin/visit/visit-flow"
+
+export const metadata: Metadata = { title: "Fin de visite" }
+export const dynamic = "force-dynamic"
+
+/**
+ * L105 — écran « Fin de visite ». Entreprise résolue côté serveur ; réservation lue
+ * filtrée par `companyId`. Démonstration ou statut non terminable → fiche réservation.
+ */
+export default async function FinishVisitPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>
+  searchParams: Promise<{ tenant?: string }>
+}) {
+  const { tenant: company } = await requireCompanyMember()
+  const companyId = company.id
+  const { id } = await params
+  const { tenant } = await searchParams
+  const numId = Number(id)
+  if (!Number.isInteger(numId)) notFound()
+
+  const detail = await getBookingDetail(numId, companyId)
+  if (!detail) notFound()
+  const { booking, items } = detail
+  const backHref = withTenant(`/admin/reservations/${booking.id}`, tenant ?? null)
+  if (booking.isDemoData || (booking.status !== "confirmed" && booking.status !== "completed")) redirect(backHref)
+
+  const [report, ready, [invoice], [paid], [s]] = await Promise.all([
+    getVisitReport(companyId, booking.id),
+    visitReportsReady(),
+    db
+      .select({ status: invoices.status, balanceCents: invoices.balanceCents })
+      .from(invoices)
+      .where(and(eq(invoices.bookingId, booking.id), eq(invoices.companyId, companyId), eq(invoices.documentType, "invoice")))
+      .limit(1),
+    db
+      .select({ cents: sql<number>`coalesce(sum(${payments.grossAmountCents} - coalesce(${payments.refundedAmountCents}, 0)), 0)::int` })
+      .from(payments)
+      .where(and(eq(payments.companyId, companyId), eq(payments.bookingId, booking.id), inArray(payments.status, [...COLLECTED_STATUSES]))),
+    db.select({ vatEnabled: settings.vatEnabled, businessName: settings.businessName }).from(settings).where(eq(settings.companyId, companyId)).limit(1),
+  ])
+
+  // Reste à payer : solde de la facture émise ; sans facture, total moins l'acompte prévu
+  // (ce que la facture déduira), inconnu si la TVA s'ajoute.
+  const paidOnline = Number(paid?.cents ?? 0)
+  const vat = Boolean(s?.vatEnabled)
+  let remainingCents: number | null
+  let remainingKnown: boolean
+  if (invoice && invoice.status !== "draft") {
+    remainingCents = invoice.status === "issued" ? Math.max(0, invoice.balanceCents) : 0
+    remainingKnown = true
+  } else if (vat) {
+    remainingCents = null
+    remainingKnown = false
+  } else {
+    remainingCents = Math.max(0, booking.totalCents - Math.max(booking.depositCents, paidOnline))
+    remainingKnown = true
+  }
+  const paidInFull = !invoice && !vat && booking.totalCents > 0 && paidOnline >= booking.totalCents
+
+  const notes: string[] = []
+  if (!invoice && paidOnline > booking.depositCents) {
+    notes.push(`${formatPrice(paidOnline)} déjà payés en ligne : ne les encaissez pas une seconde fois.`)
+  }
+
+  const vehicles = Array.from(
+    new Set(items.map((i) => [i.vehicleBrand, i.vehicleModel].filter(Boolean).join(" ").trim() || i.vehicleTypeName).filter(Boolean)),
+  )
+  const services = Array.from(new Set(items.map((i) => i.serviceName).filter(Boolean)))
+  const rootDomain = process.env.NEXT_PUBLIC_ROOT_DOMAIN
+
+  return (
+    <VisitFlow
+      bookingId={booking.id}
+      companyId={companyId}
+      tenant={tenant ?? null}
+      title={[displayPersonName(booking.customerName), vehicles.join(", "), services.join(" · ")].filter(Boolean).join(" · ")}
+      status={booking.status}
+      backHref={backHref}
+      photos={(report?.photos ?? []).map((ph) => ({
+        ...ph,
+        url: `/api/admin/visit-photo/media?p=${encodeURIComponent(ph.pathname)}`,
+      }))}
+      note={report?.note ?? ""}
+      reportReady={ready}
+      remainingCents={remainingCents}
+      remainingKnown={remainingKnown}
+      paidInFull={paidInFull}
+      notes={notes}
+      message={nextVisitMessage({
+        firstName: firstNameOf(booking.customerName),
+        services,
+        bookingUrl: humanReservationUrl(company.slug, rootDomain),
+        businessName: s?.businessName ?? company.name ?? null,
+      })}
+      sameServices={services.join(", ")}
+    />
+  )
+}
