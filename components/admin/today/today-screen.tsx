@@ -117,7 +117,7 @@ function Upcoming({ model }: { model: TodayModel }) {
           <p className="mt-1 text-xl font-semibold text-foreground">Aucun rendez-vous à venir</p>
           {s?.kind === "share" ? (
             <div className="mt-3">
-              <p className="mb-1 text-base font-semibold text-foreground">Partagez votre lien de réservation</p>
+              <p className="mb-1 text-base font-semibold text-foreground">Partager mon lien de réservation</p>
               <ShareLink url={shareUrl} />
             </div>
           ) : s?.kind === "site" ? (

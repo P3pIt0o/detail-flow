@@ -8,6 +8,7 @@ import { loadLapsedClients } from "@/lib/admin/today-query"
 import { withTenant } from "@/lib/tenant-link"
 import { ClientsTable } from "@/components/admin/clients-table"
 import { buttonVariants } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
 
 export const metadata: Metadata = { title: "Clients" }
 export const dynamic = "force-dynamic"
@@ -29,9 +30,11 @@ export default async function ClientsPage({
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold text-foreground">Clients</h1>
+          <h1 className="text-2xl font-semibold text-foreground">{lapsedOnly ? "Clients à relancer" : "Clients"}</h1>
           <p className="text-sm text-muted-foreground">
-            Vos fiches clients et les clients issus des réservations, dédoublonnés.
+            {lapsedOnly
+              ? `Sans visite depuis plus de ${RELAUNCH_AFTER_DAYS} jours et sans rendez-vous à venir.`
+              : "Vos fiches clients et les clients issus des réservations, dédoublonnés."}
           </p>
         </div>
         <Link href={newHref} className={buttonVariants()}>
@@ -40,15 +43,12 @@ export default async function ClientsPage({
         </Link>
       </div>
       {lapsedOnly ? (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-border bg-muted/40 px-4 py-3">
-          <p className="text-sm text-foreground">
-            Liste filtrée : clients à relancer, sans visite depuis plus de {RELAUNCH_AFTER_DAYS} jours et sans rendez-vous à
-            venir.
-          </p>
-          <Link href={withTenant("/admin/clients", tenant ?? null)} className={buttonVariants({ variant: "outline" })}>
-            Voir tous les clients
-          </Link>
-        </div>
+        <Link
+          href={withTenant("/admin/clients", tenant ?? null)}
+          className={cn(buttonVariants({ variant: "outline" }), "min-h-11")}
+        >
+          Voir tous les clients
+        </Link>
       ) : null}
       <ClientsTable clients={clients} />
     </div>

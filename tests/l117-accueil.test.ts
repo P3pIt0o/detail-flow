@@ -341,13 +341,21 @@ describe("après revues", () => {
     expect(page).toContain("requireCompanyMember()")
     expect(page).toContain("loadLapsedClients(company.id, { timezone: company.timezone })")
     expect(page).toContain("Voir tous les clients")
+    // Comme l'aperçu validé : titre et sous-titre propres à la liste filtrée, bouton d'au moins 44 px.
+    expect(page).toContain('lapsedOnly ? "Clients à relancer" : "Clients"')
+    expect(page).toContain("et sans rendez-vous à venir.")
+    expect(page).toContain('"min-h-11"')
+  })
+
+  it("aucun rendez-vous à venir : « Partager mon lien de réservation », comme l'aperçu", () => {
+    expect(html(data())).toContain("Partager mon lien de réservation")
   })
 
   it("tournée Flow : prénom d'abord, nom enregistré inchangé", () => {
     const stops = [{ id: 1, name: "DUPONT Marie", time: "09:00" }]
     const tour = { stops, minutes: 20, approximate: false, differsFromSchedule: false, url: "https://x.fr" }
     const page = renderToStaticMarkup(createElement(DayBrief, { brief: { tour, lowProducts: [], invite: false }, productsHref: "/p" }))
-    expect(page).toContain("Marie DUPONT")
+    expect(page).toContain("Marie DUPONT <span")
     expect(page).not.toContain("DUPONT Marie")
     expect(stops[0].name).toBe("DUPONT Marie")
   })

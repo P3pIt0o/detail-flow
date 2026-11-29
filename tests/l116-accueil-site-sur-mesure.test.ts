@@ -80,7 +80,7 @@ const screen = (d: TodayData, customSiteKey: string | null) =>
     }),
   ).replace(/&#x27;/g, "'")
 
-const SHARE = ["Partagez votre lien", "Partager votre lien", "Copier mon lien", "QR code", "WhatsApp"]
+const SHARE = ["Partagez votre lien", "Partager votre lien", "Partager mon lien", "Copier mon lien", "QR code", "WhatsApp"]
 
 const CASES: [string, TodayData][] = [
   ["journée vide sans rendez-vous à venir", data()],
@@ -102,7 +102,7 @@ describe("L116 — accueil « Aujourd'hui »", () => {
 
   it.each(CASES)("%s : tenant B (autre detailer) garde le partage", (_name, d) => {
     for (const key of [null, "rozan", "justclean"]) {
-      expect(screen(d, key), String(key)).toMatch(/Partage(z|r) votre lien/)
+      expect(screen(d, key), String(key)).toMatch(/Partage(z votre|r votre|r mon) lien/)
     }
   })
 

@@ -30,7 +30,8 @@ export function DayBrief({ brief, productsHref }: { brief: Brief; productsHref: 
           <ol className="mt-2 flex flex-col gap-1 text-base text-foreground">
             {tour.stops.map((s, i) => (
               <li key={s.id}>
-                {i + 1}. {displayPersonName(s.name)}<span className="text-muted-foreground">({s.time})</span>
+                {i + 1}. {displayPersonName(s.name)}{" "}
+                <span className="text-muted-foreground">({s.time})</span>
               </li>
             ))}
           </ol>
