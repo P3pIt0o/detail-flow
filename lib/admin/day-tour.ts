@@ -30,6 +30,8 @@ export type TourPlan = {
   approximate: boolean
   /** L'ordre proposé diffère de l'ordre des horaires. */
   differsFromSchedule: boolean
+  /** Km de route estimés en moins par rapport à l'ordre des horaires (0 si aucun gain). */
+  savedKm: number
 }
 
 const OSRM_URL = "https://router.project-osrm.org/route/v1/driving/"
@@ -74,7 +76,8 @@ export async function fetchOsrm(o: {
 /** Ordre proposé (local) puis km et minutes de la route (OSRM), sinon estimation. */
 export async function planTour(o: { origin: Point | null; stops: TourStop[]; fetchImpl?: FetchLike }): Promise<TourPlan> {
   const local = orderStops(o.origin, o.stops)
-  const schedule = orderStops(o.origin, o.stops, { keepOrder: true }).order.map((s) => s.id)
+  const byTime = orderStops(o.origin, o.stops, { keepOrder: true })
+  const schedule = byTime.order.map((s) => s.id)
   const orderIds = local.order.map((s) => s.id)
   const points: Point[] = [...(o.origin ? [o.origin] : []), ...local.order, ...(o.origin ? [o.origin] : [])]
   const road = await fetchOsrm({ points, fetchImpl: o.fetchImpl })
@@ -85,6 +88,8 @@ export async function planTour(o: { origin: Point | null; stops: TourStop[]; fet
     minutes: road?.minutes ?? estimateMinutes(local.km),
     approximate: road === null,
     differsFromSchedule: orderIds.some((id, i) => id !== schedule[i]),
+    // Même estimation que le repli (vol d'oiseau × 1,3), arrondie au km.
+    savedKm: Math.max(0, Math.round((byTime.km - local.km) * 1.3)),
   }
 }
 

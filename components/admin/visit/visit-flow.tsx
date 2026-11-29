@@ -160,7 +160,8 @@ export function VisitFlow(p: {
   }
 
   const amountCents = Math.round(Number(amount.replace(/\s/g, "").replace(",", ".")) * 100)
-  const canCollect = !p.paidInFull && (p.remainingKnown ? (p.remainingCents ?? 0) > 0 : true)
+  // Sans la migration, le verrou d'encaissement n'existe pas : on encaisse depuis la facture.
+  const canCollect = p.reportReady && !p.paidInFull && (p.remainingKnown ? (p.remainingCents ?? 0) > 0 : true)
   const validAmount = Number.isFinite(amountCents) && amountCents > 0
   const shownAmount = validAmount ? Math.min(amountCents, p.remainingKnown && p.remainingCents ? p.remainingCents : amountCents) : null
 
@@ -304,7 +305,13 @@ export function VisitFlow(p: {
           </div>
         ) : !canCollect ? (
           <div className="mt-2 flex flex-col gap-2">
-            <p className="text-sm text-muted-foreground">{p.paidInFull ? "Déjà payé en ligne. Rien à encaisser." : "Rien à encaisser."}</p>
+            <p className="text-sm text-muted-foreground">
+              {!p.reportReady
+                ? "Encaissez depuis la facture de la réservation."
+                : p.paidInFull
+                  ? "Déjà payé en ligne. Rien à encaisser."
+                  : "Rien à encaisser."}
+            </p>
             {!finished ? (
               <button type="button" onClick={() => finish(false)} disabled={pending} className={btnPrimary}>
                 {pending ? <Loader2 className="size-5 animate-spin" aria-hidden="true" /> : null}

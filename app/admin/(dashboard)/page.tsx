@@ -15,7 +15,7 @@ import { loadDayBrief, PRODUCTS_FEATURE } from "@/lib/flow/store"
 import { DayBrief } from "@/components/admin/flow/day-brief"
 import { getFlowBrief } from "@/lib/flow/automation/run"
 import { AutomationBrief } from "@/components/flow/automation-brief"
-import { TourMap } from "@/components/admin/today/tour-map"
+import { TourMap, TravelFees } from "@/components/admin/today/tour-map"
 import { ShareTour } from "@/components/admin/today/share-tour"
 import { planTour, shareText, shouldShowTour, tourStops, travelFeesLabel } from "@/lib/admin/day-tour"
 import { beforePhotosFor } from "@/lib/visits/store"
@@ -131,12 +131,25 @@ export default async function DashboardPage({
       stops.length < 2
         ? null
         : plan.differsFromSchedule
-          ? `Ordre proposé : ${plan.orderIds.map((id) => number.get(id)).join(" puis ")}. Vos horaires ne changent pas.`
+          ? `Ordre proposé : ${plan.orderIds.map((id) => number.get(id)).join(" puis ")}${
+              plan.savedKm >= 1 ? ` (environ ${plan.savedKm} km de moins)` : ""
+            }. Vos horaires ne changent pas.`
           : "L'ordre de vos horaires est déjà le plus court."
     return {
       route: { km: plan.km, minutes: plan.minutes, approximate: plan.approximate },
-      node: (
-        <>
+      fees: (
+        <TravelFees
+          label={travelFeesLabel({ pricePerKmCents: data.settings.pricePerKmCents ?? 0, freeDistanceKm: data.settings.freeDistanceKm ?? 0 })}
+          href={travelHref}
+        />
+      ),
+      share: (
+        <ShareTour
+          text={shareText({ dateLabel: model.dateLabel, stops, withAddresses: false })}
+          fullText={shareText({ dateLabel: model.dateLabel, stops, withAddresses: true })}
+        />
+      ),
+      map: (
           <TourMap
             origin={origin}
             stops={stops.map((s) => ({
@@ -150,14 +163,7 @@ export default async function DashboardPage({
             }))}
             orderNote={orderNote}
             originHref={origin ? null : travelHref}
-            feesLabel={travelFeesLabel({ pricePerKmCents: data.settings.pricePerKmCents ?? 0, freeDistanceKm: data.settings.freeDistanceKm ?? 0 })}
-            feesHref={travelHref}
           />
-          <ShareTour
-            text={shareText({ dateLabel: model.dateLabel, stops, withAddresses: false })}
-            fullText={shareText({ dateLabel: model.dateLabel, stops, withAddresses: true })}
-          />
-        </>
       ),
     }
   })().catch((err) => {
@@ -175,7 +181,9 @@ export default async function DashboardPage({
       dayBrief={<DayBrief brief={brief} productsHref={href("/admin/produits")} />}
       automationBrief={automationBrief}
       route={dayTour?.route ?? null}
-      tour={dayTour?.node ?? null}
+      tourMap={dayTour?.map ?? null}
+      tourShare={dayTour?.share ?? null}
+      tourFees={dayTour?.fees ?? null}
     />
   )
 }

@@ -39,16 +39,12 @@ export function TourMap({
   stops,
   orderNote,
   originHref,
-  feesLabel,
-  feesHref,
 }: {
   origin: { lat: number; lng: number } | null
   stops: TourMapStop[]
   orderNote: string | null
   /** Point de départ absent : lien pour le renseigner. */
   originHref: string | null
-  feesLabel: string | null
-  feesHref: string
 }) {
   const box = useRef<HTMLDivElement>(null)
   const map = useRef<{ invalidateSize: () => void; remove: () => void } | null>(null)
@@ -134,16 +130,22 @@ export function TourMap({
           <ChevronRight className="size-4" aria-hidden="true" />
         </Link>
       ) : null}
-      {feesLabel ? (
-        <div className="mt-3 border-t border-border pt-3">
-          <p className="text-base font-semibold text-foreground">Vos déplacements</p>
-          <p className="text-sm text-muted-foreground">{feesLabel}</p>
-          <Link href={feesHref} className="flex min-h-11 items-center gap-1 text-sm font-semibold text-primary">
-            Modifier mes frais
-            <ChevronRight className="size-4" aria-hidden="true" />
-          </Link>
-        </div>
-      ) : null}
+    </section>
+  )
+}
+
+/** L105 — frais de déplacement déjà réglés (lecture seule), lien vers les réglages. */
+export function TravelFees({ label, href }: { label: string; href: string }) {
+  return (
+    <section aria-labelledby="travel-fees-title" className="rounded-2xl border border-border bg-card p-4 sm:p-5">
+      <h2 id="travel-fees-title" className="text-base font-semibold text-foreground">
+        Vos déplacements
+      </h2>
+      <p className="text-sm text-muted-foreground">Prix au km et km offerts de vos réglages : {label}</p>
+      <Link href={href} className="flex min-h-11 items-center gap-1 text-sm font-semibold text-primary">
+        Modifier mes frais
+        <ChevronRight className="size-4" aria-hidden="true" />
+      </Link>
     </section>
   )
 }

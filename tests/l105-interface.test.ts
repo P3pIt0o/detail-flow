@@ -19,7 +19,7 @@ import { TodayScreen } from "@/components/admin/today/today-screen"
 import { DaySummary } from "@/components/admin/today/day-summary"
 import { ToFinish } from "@/components/admin/today/to-finish"
 import { ShareTour } from "@/components/admin/today/share-tour"
-import { TourMap } from "@/components/admin/today/tour-map"
+import { TourMap, TravelFees } from "@/components/admin/today/tour-map"
 import { VisitFlow } from "@/components/admin/visit/visit-flow"
 import { buildTodayModel, type TodayData } from "@/lib/admin/today"
 
@@ -80,7 +80,7 @@ describe("L105 — écran Aujourd'hui", () => {
   it("en-tête : « 210 € prévus aujourd'hui » ; bouton « Fin de visite » vers le nouvel écran", () => {
     const html = render(createElement(TodayScreen, { model: buildTodayModel(data(), ctx), firstName: "Alex", tenant: null, statsHref: "/s" }))
     expect(html).toContain("Bonjour Alex")
-    expect(html).toContain("210 €")
+    expect(html).toContain("210,00 €")
     expect(html).toContain("prévus aujourd'hui")
     expect(html).toContain('href="/admin/reservations/5/fin-de-visite"')
     expect(html).toContain("Fin de visite")
@@ -127,16 +127,55 @@ describe("L105 — écran Aujourd'hui", () => {
         ],
         orderNote: "Ordre proposé : 2 puis 1. Vos horaires ne changent pas.",
         originHref: "/admin/parametres?tab=travel",
-        feesLabel: "0,50 € par km · 10 km offerts",
-        feesHref: "/admin/parametres?tab=travel",
       }),
     )
     expect(html).toContain("Voir la carte complète")
     expect(html).toContain("Renseigner mon point de départ")
     expect(html).toContain("Vos horaires ne changent pas.")
-    expect(html).toContain("Vos déplacements")
-    expect(html).toContain("0,50 € par km · 10 km offerts")
-    expect(html).toContain("Modifier mes frais")
+    expect(html).not.toContain("Vos déplacements")
+    const fees = render(createElement(TravelFees, { label: "0,50 € par km · 10 km offerts", href: "/admin/parametres?tab=travel" }))
+    expect(fees).toContain("Vos déplacements")
+    expect(fees).toContain("0,50 € par km · 10 km offerts")
+    expect(fees).toContain("Modifier mes frais")
+  })
+
+  it("ordinateur : partage, visites à terminer et frais dans la colonne de droite ; téléphone : ordre de l'aperçu", () => {
+    const d = data({ toFinish: { total: 1, items: [{ id: 9, date: "2026-11-26", customerName: "LEROY Julien", vehicle: "SUV" }] } })
+    const html = render(
+      createElement(TodayScreen, {
+        model: buildTodayModel(d, ctx),
+        firstName: "Alex",
+        tenant: null,
+        statsHref: "/s",
+        tourMap: createElement("p", null, "CARTE"),
+        tourShare: createElement("p", null, "PARTAGE"),
+        tourFees: createElement("p", null, "FRAIS"),
+      }),
+    )
+    // Deux colonnes : la carte reste à gauche (avant la semaine), le reste à droite (après).
+    const at = (s: string) => html.indexOf(s)
+    expect(at("CARTE")).toBeLessThan(at("Votre semaine"))
+    expect(at("Votre semaine")).toBeLessThan(at("PARTAGE"))
+    expect(at("PARTAGE")).toBeLessThan(at("Visites à terminer"))
+    expect(at("Visites à terminer")).toBeLessThan(at("FRAIS"))
+    expect(html).toContain("lg:grid-cols-[1.4fr_1fr]")
+    // Téléphone : carte 3, partage 4, visites 5, frais 6, semaine 7.
+    expect(html).toMatch(/max-lg:order-3[^>]*><p>CARTE/)
+    expect(html).toMatch(/max-lg:order-4[^>]*><p>PARTAGE/)
+    expect(html).toMatch(/max-lg:order-6[^>]*><p>FRAIS/)
+  })
+
+  it("ordre proposé : économie en km annoncée", async () => {
+    const { planTour, tourStops } = await import("@/lib/admin/day-tour")
+    const stops = tourStops([
+      { id: 1, time: "09:00", customerName: "A", vehicle: null, address: null, lat: 43.9, lng: 1.44, atWorkshop: false },
+      { id: 2, time: "10:00", customerName: "B", vehicle: null, address: null, lat: 43.61, lng: 1.44, atWorkshop: false },
+      { id: 3, time: "11:00", customerName: "C", vehicle: null, address: null, lat: 43.95, lng: 1.44, atWorkshop: false },
+    ])
+    const plan = await planTour({ origin: { lat: 43.6, lng: 1.44 }, stops, fetchImpl: async () => new Response("{}", { status: 500 }) })
+    expect(plan.differsFromSchedule).toBe(true)
+    expect(plan.savedKm).toBeGreaterThan(0)
+    expect(src("app/admin/(dashboard)/page.tsx")).toContain("km de moins)")
   })
 
   it("la page passe la tournée seulement pour les detailers qui se déplacent ; Spirit inchangé", () => {
@@ -183,10 +222,12 @@ describe("L105 — fin de visite", () => {
     expect(html).not.toMatch(/client reçoit le compte rendu|publier/i)
   })
 
-  it("sans migration : photos et compte rendu indisponibles, encaissement possible", () => {
+  it("sans migration : photos et compte rendu indisponibles, terminer possible, encaisser depuis la facture", () => {
     const html = render(createElement(VisitFlow, { ...props, reportReady: false }))
     expect(html).toContain("Photos et compte rendu bientôt disponibles.")
-    expect(html).toContain("Terminer et encaisser")
+    expect(html).toContain("Terminer la visite")
+    expect(html).toContain("Encaissez depuis la facture de la réservation.")
+    expect(html).not.toContain("Terminer et encaisser")
   })
 
   it("visite déjà terminée et soldée : plus de bouton d'encaissement", () => {

@@ -16,19 +16,21 @@ export const dynamic = "force-dynamic"
  * Le chemin est ensuite enregistré par `recordVisitPhotoAction` (mêmes vérifications).
  */
 export async function POST(request: NextRequest): Promise<NextResponse> {
-  const ctx = await requireCompanyMember()
-  const companyId = ctx.tenant.id
   let body: HandleUploadBody
   try {
     body = (await request.json()) as HandleUploadBody
   } catch {
     return NextResponse.json({ error: "Requête invalide." }, { status: 400 })
   }
+  // Rappel « envoi terminé » de Vercel : sans session, signature vérifiée par handleUpload,
+  // et sans effet (rien n'est fait à la fin de l'envoi). Toute demande de jeton exige un membre.
+  const companyId = body.type === "blob.generate-client-token" ? (await requireCompanyMember()).tenant.id : null
   try {
     const json = await handleUpload({
       body,
       request,
       onBeforeGenerateToken: async (pathname) => {
+        if (companyId === null) throw new Error("Non autorisé.")
         const parsed = parseVisitPhotoPath(companyId, pathname)
         if (!parsed) throw new Error("Chemin de photo non autorisé.")
         const [owned] = await db
