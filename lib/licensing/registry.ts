@@ -80,6 +80,8 @@ export const FEATURE_REGISTRY: Record<FeatureKey, FeatureDefinition> = {
     label: "Abonnements clients",
     generation: "LIFETIME_V1",
   },
+  // L121 — prospection de clients pros.
+  pro_prospecting: { key: "pro_prospecting", label: "Prospection pro", generation: "LIFETIME_V1" },
 }
 
 /* -------------------------- Registre des limites ------------------------- */
@@ -178,6 +180,8 @@ export const BUSINESS_FEATURES: readonly FeatureKey[] = [
   "leads_crm",
   // Fonctionnalité de base (tous plans) — capacité illimitée pour BUSINESS.
   "customer_subscriptions",
+  // L121 — prospection pro : offres payantes (hérité par ENTERPRISE).
+  "pro_prospecting",
 ]
 
 /**
@@ -269,6 +273,8 @@ export const PLAN_MATRIX: Record<LicensePlan, PlanEntitlements> = {
       customer_subscriptions: true,
       // Module SMS : 20 SMS crédités/mois (SMS_MONTHLY_INCLUDED_BY_PLAN) + packs.
       sms: true,
+      // L121 — prospection pro (offre payante). FREE et ESSENTIAL : non.
+      pro_prospecting: true,
     },
     limits: {
       maxCustomers: null,

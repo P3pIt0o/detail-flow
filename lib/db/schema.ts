@@ -2780,6 +2780,81 @@ export const flowOptOuts = pgTable(
 )
 
 /**
+ * L121 — prospects pros suivis par une entreprise (étapes, relance unique après devis).
+ * Migration : scripts/l121-prospection-migration.sql. Accès en SQL paramétré
+ * (lib/prospection/store.ts), toujours filtré par companyId.
+ */
+export const prospects = pgTable(
+  "prospects",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    target: text("target"),
+    siret: text("siret"),
+    address: text("address"),
+    contactName: text("contact_name"),
+    phone: text("phone"),
+    email: text("email"),
+    // to_contact | contacted | interested | quote_sent | client
+    stage: text("stage").notNull().default("to_contact"),
+    note: text("note"),
+    nextAction: text("next_action"),
+    nextActionDate: date("next_action_date"),
+    followupEnabled: boolean("followup_enabled").notNull().default(false),
+    followupDelayDays: integer("followup_delay_days").notNull().default(7),
+    followupMessage: text("followup_message"),
+    quoteSentAt: timestamp("quote_sent_at"),
+    followupDueAt: timestamp("followup_due_at"),
+    // null | pending | sending | sent | failed | cancelled
+    followupStatus: text("followup_status"),
+    followupReason: text("followup_reason"),
+    followupSentAt: timestamp("followup_sent_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompanyStage: index("prospects_company_stage_idx").on(t.companyId, t.stage),
+    byFollowupDue: index("prospects_followup_due_idx").on(t.followupStatus, t.followupDueAt),
+  }),
+)
+
+/** L121 — adresses qui ne veulent plus de relance (gardées même si la fiche est supprimée). */
+export const prospectOptOuts = pgTable(
+  "prospect_opt_outs",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompanyEmail: uniqueIndex("prospect_opt_outs_company_email_idx").on(t.companyId, t.email),
+  }),
+)
+
+/** L121 — recherches de pros : compteur (limite par heure) et résultats gardés 24 h. */
+export const prospectSearches = pgTable(
+  "prospect_searches",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    queryKey: text("query_key").notNull(),
+    results: jsonb("results"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompanyCreated: index("prospect_searches_company_created_idx").on(t.companyId, t.createdAt),
+  }),
+)
+
+/**
  * L105 — compte rendu de fin de visite (interne, jamais envoyé au client ni publié).
  * Un par réservation ; `photos` = chemins Blob PRIVÉS `visit-photos/company-<id>/booking-<id>/…`.
  * Migration : scripts/l105-visit-reports-migration.sql.

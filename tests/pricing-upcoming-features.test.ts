@@ -33,9 +33,9 @@ describe("L13 — A1 : fonctions futures séparées des droits", () => {
     expect(byId.ultime.includedFeatures).not.toContain("marketing")
   })
 
-  it("PLAN_MATRIX strictement identique à main @ 0fe7302", () => {
+  it("PLAN_MATRIX strictement identique à main @ 0fe7302 + L121 (pro_prospecting : PRO, BUSINESS, ENTERPRISE, FOUNDER)", () => {
     const hash = createHash("sha256").update(JSON.stringify(PLAN_MATRIX)).digest("hex")
-    expect(hash).toBe("87ddd660258a01af2e05849e89224acfb58d556556136b1773595d17e4972e17")
+    expect(hash).toBe("e89897c26f1035e90cc4b40e5e638e5ee338ca065dd02c2202493d87146c032e")
   })
 })
 
@@ -149,8 +149,10 @@ describe("L13 — N1 : points forts, valeurs issues des règles existantes", () 
   it("Indépendant : point fort dépenses/rentabilité, adossé aux droits PRO", () => {
     expect(byId.pro.highlights[2]).toBe("Suivi des dépenses et analyse de rentabilité")
     expect(byId.pro.includedFeatures).toEqual(expect.arrayContaining(["expense_management", "profitability_analysis"]))
-    // L13 : +1 point fort ; L29 : les 2 lignes de commission fusionnées en une.
-    expect(byId.pro.highlights).toHaveLength(8)
+    // L13 : +1 point fort ; L29 : les 2 lignes de commission fusionnées en une ; L121 : + « Prospection pro ».
+    expect(byId.pro.highlights).toHaveLength(9)
+    expect(byId.pro.highlights[8]).toBe("Prospection pro")
+    expect(byId.pro.includedFeatures).toContain("pro_prospecting")
   })
 
   it("aucune note « 50 SMS » (réservée à L15)", () => {

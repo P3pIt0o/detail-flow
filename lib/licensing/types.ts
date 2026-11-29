@@ -41,6 +41,9 @@ export const FEATURE_KEYS = [
   // Fonctionnalité de BASE (tous les plans) : capacité différenciée par
   // `maxActiveCustomerSubscriptions` + commission (lib/customer-subscriptions).
   "customer_subscriptions",
+  // L121 — prospection de clients pros (recherche, suivi, relance après devis).
+  // Offres payantes : PRO, BUSINESS, ENTERPRISE (FOUNDER dérivé).
+  "pro_prospecting",
 ] as const
 export type FeatureKey = (typeof FEATURE_KEYS)[number]
 
