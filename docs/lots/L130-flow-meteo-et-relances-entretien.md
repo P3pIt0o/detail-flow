@@ -28,5 +28,9 @@ métier `lib/flow/packs/detailing/*` ; tables `flow_*` additives ; marque via le
 Service météo simulé : alerte pluie/gel → proposition au detailer, rien d'envoyé sans accord ; offre de saison avec le prix du catalogue ;
 relance au bon délai, pas deux relances en 30 jours, désinscription respectée ; tenant B ne voit ni n'envoie rien pour A.
 
+## Décisions de Clément (29/11, 14 h 23)
+- SMS de Flow : seulement les SMS offerts, aucune réserve pour les rappels, pas de plafond mensuel en plus ; quand il n'y en a plus, Flow passe par e-mail.
+- Aperçu : Clément valide les textes modifiés après les relectures (titre météo « … demain pour le rendez-vous de 10:00 », « Pour annuler et choisir un autre créneau », « à partir de », « Remise à appliquer vous-même à l'encaissement »). Pas de nouvel aperçu à faire valider.
+
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
