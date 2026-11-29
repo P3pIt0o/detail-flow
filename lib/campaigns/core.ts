@@ -34,6 +34,18 @@ export const SMS_BODY_MAX = 480
 /** Un envoi resté « en cours » plus longtemps est marqué « à vérifier » (jamais renvoyé). */
 export const STALE_SENDING_MINUTES = 15
 
+/**
+ * Budget de temps de la passe cron (la route a `maxDuration = 300` s et lance d'abord
+ * les notifications) : 180 s au plus pour la passe, et jamais au-delà de 280 s depuis
+ * le début de la route. Après l'échéance, plus rien n'est réclamé.
+ */
+export const CAMPAIGN_PASS_BUDGET_MS = 180_000
+export const CAMPAIGN_ROUTE_BUDGET_MS = 280_000
+
+export function campaignPassDeadline(routeStartMs: number, nowMs: number): number {
+  return Math.min(routeStartMs + CAMPAIGN_ROUTE_BUDGET_MS, nowMs + CAMPAIGN_PASS_BUDGET_MS)
+}
+
 /** Statuts de réservation qui prouvent une relation client réelle. */
 const VISIT_STATUSES = new Set(["confirmed", "completed"])
 

@@ -23,6 +23,7 @@ import {
   CAMPAIGNS_REQUIRED_UNIQUE_INDEXES,
   CLICK_ATTRIBUTION_DAYS,
   STALE_SENDING_MINUTES,
+  campaignPassDeadline,
   campaignsEnabled,
   evaluateCampaignsSchema,
   type CampaignChannel,
@@ -420,16 +421,14 @@ export function passPorts(): PassPorts {
   }
 }
 
-/** Point d'entrée cron (ajouté à /api/cron/notifications). */
 /**
- * Budget de temps de la passe (le cron a `maxDuration = 300` s et lance d'abord les
- * notifications) : au-delà, plus rien n'est réclamé et les destinataires réclamés
- * non traités repassent « en attente » pour la passe suivante.
+ * Point d'entrée cron (ajouté à /api/cron/notifications). Échéance : voir
+ * `campaignPassDeadline` ; au-delà, plus rien n'est réclamé et les destinataires
+ * réclamés non traités repassent « en attente » pour la passe suivante.
+ * `routeStartMs` = début de la route cron (avant les notifications).
  */
-export const CAMPAIGN_PASS_BUDGET_MS = 180_000
-
-export function processDueCampaigns(now: Date = new Date()): Promise<CampaignPassResult> {
-  const deadline = Date.now() + CAMPAIGN_PASS_BUDGET_MS
+export function processDueCampaigns(now: Date = new Date(), routeStartMs: number = Date.now()): Promise<CampaignPassResult> {
+  const deadline = campaignPassDeadline(routeStartMs, Date.now())
   return runCampaignPass(now, passPorts(), { timeLeftMs: () => deadline - Date.now() })
 }
 

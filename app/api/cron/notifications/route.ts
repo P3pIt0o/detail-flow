@@ -5,8 +5,8 @@ import { processDueCampaigns } from "@/lib/campaigns/store"
 
 // Toujours dynamique : ne jamais mettre en cache l'exécution du cron.
 export const dynamic = "force-dynamic"
-// L90 — la passe des campagnes a un budget de 180 s (CAMPAIGN_PASS_BUDGET_MS) après
-// les notifications : la fonction doit vivre au-delà pour ne jamais couper un envoi.
+// L90 — la passe des campagnes a un budget de 180 s, borné à 280 s depuis le début de
+// la route (campaignPassDeadline) : la fonction vit au-delà pour ne jamais couper un envoi.
 export const maxDuration = 300
 
 /**
@@ -25,6 +25,7 @@ export async function GET(request: Request) {
   const denied = rejectUnauthorizedCron(request)
   if (denied) return denied
 
+  const routeStartMs = Date.now()
   try {
     const now = new Date()
     const result = await processDueNotifications(now)
@@ -32,7 +33,7 @@ export async function GET(request: Request) {
     // absente => ran:false). Isolée : son échec n'annule pas le résultat des notifications.
     let campaigns: Awaited<ReturnType<typeof processDueCampaigns>> | { ran: false; reason: "error" }
     try {
-      campaigns = await processDueCampaigns(now)
+      campaigns = await processDueCampaigns(now, routeStartMs)
     } catch (e) {
       console.error("[cron/notifications] campaigns_error", { kind: e instanceof Error ? e.name : "unknown" })
       campaigns = { ran: false, reason: "error" }
