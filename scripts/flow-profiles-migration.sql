@@ -6,8 +6,16 @@
 --  (Preview d'abord, branche de sauvegarde Neon avant la prod).
 --
 --  À APPLIQUER AVANT LA FUSION : le CRM lit la nouvelle colonne `leads.kind`.
+--  Sans elle, le nouveau code fait échouer la liste et la création des
+--  prospects ainsi que l'export (« column kind does not exist »).
 --  L'ancien code fonctionne avec la colonne, l'ordre est donc sans risque.
 --  Sans la table `flow_profiles`, l'accueil reste identique (bloc Flow absent).
+--
+--  ORDRE DE DÉPLOIEMENT OBLIGATOIRE :
+--    1. Appliquer ce fichier sur la base Preview, ouvrir Prospects et Accueil.
+--    2. Créer une branche de sauvegarde Neon de la prod.
+--    3. Appliquer ce fichier sur la prod (rejouable sans risque).
+--    4. Seulement ensuite : fusionner la PR et déployer.
 --
 --  - flow_profiles : réponses au questionnaire, autorisations, suivi des actions
 --                    (une ligne par entreprise)

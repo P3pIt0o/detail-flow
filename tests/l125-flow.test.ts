@@ -294,6 +294,28 @@ describe("L125 — pack métier et réutilisation", () => {
     expect(pack.firstService.durationMin).toBeGreaterThan(0)
   })
 
+  it("aucune action ne promet une fonction absente (parrainage) ; chaque lien ouvre un écran existant", () => {
+    const c = ctx()
+    for (const k of FLOW_ACTION_KEYS) {
+      const a = pack.actions[k]
+      const text = `${a.title(c)} ${a.why(c)} ${a.cta}`.toLowerCase()
+      expect(text.includes("parrain"), k).toBe(false)
+    }
+    const plans = FLOW_STAGES.flatMap((stage) =>
+      FLOW_BLOCKERS.map((b) =>
+        buildWeekPlan(profile({ stage, blockers: [b] }), ctx({ openDayCount: 0, serviceCount: 0 }), pack, NOW),
+      ),
+    ).flat()
+    const settings = readFileSync(join(process.cwd(), "app/admin/(dashboard)/parametres/page.tsx"), "utf8")
+    for (const href of new Set(plans.map((a) => a.href).filter((h): h is string => !!h))) {
+      const [path, query] = href.split("?")
+      const page = join(process.cwd(), "app/admin/(dashboard)", path.replace(/^\/admin/, ""), "page.tsx")
+      expect(statSync(page, { throwIfNoEntry: false })?.isFile(), href).toBe(true)
+      const tab = new URLSearchParams(query ?? "").get("tab")
+      if (tab) expect(settings.includes(`TabsContent value="${tab}"`), href).toBe(true)
+    }
+  })
+
   it("aucun mot métier ni nom de marque dans lib/flow hors packs/", () => {
     const files: string[] = []
     const walk = (dir: string) => {
@@ -313,6 +335,24 @@ describe("L125 — pack métier et réutilisation", () => {
         expect(src.includes(word), `${f} contient « ${word} »`).toBe(false)
       }
     }
+  })
+})
+
+describe("L125 — migration leads.kind : déploiement sûr", () => {
+  const sql = readFileSync(join(process.cwd(), "scripts/flow-profiles-migration.sql"), "utf8")
+
+  it("colonne additive, rejouable, avec défaut pour les prospects existants", () => {
+    expect(sql).toMatch(/ALTER TABLE "leads" ADD COLUMN IF NOT EXISTS "kind" text NOT NULL DEFAULT 'particulier';/)
+    const code = sql.replace(/^\s*--.*$/gm, "")
+    expect(code).not.toMatch(/\b(DROP|RENAME)\b/i)
+  })
+
+  it("l'en-tête impose l'ordre : Preview, sauvegarde Neon, prod, puis fusion", () => {
+    const head = sql.split("CREATE TABLE")[0]
+    expect(head).toContain("ORDRE DE DÉPLOIEMENT OBLIGATOIRE")
+    const steps = ["Preview", "sauvegarde Neon", "prod", "fusionner"].map((w) => head.indexOf(w, head.indexOf("ORDRE")))
+    for (const i of steps) expect(i).toBeGreaterThan(0)
+    expect([...steps].sort((a, b) => a - b)).toEqual(steps)
   })
 })
 
