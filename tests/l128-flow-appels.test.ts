@@ -501,5 +501,7 @@ describe("L128 — pack métier", () => {
       expect(src, f).not.toMatch(/voiture|véhicule|detailing|jante|DetailFlow|toilett/i)
     }
     expect(getFlowPack().calls.questions.review).toContain("avis")
+    // Encart identique à l'aperçu validé.
+    expect(getFlowPack().calls.invite.body("18:30")).toBe("Une minute, en fin de journée à 18 h 30. Sans service d'appel actif, vous recevez un SMS.")
   })
 })

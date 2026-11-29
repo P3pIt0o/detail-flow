@@ -410,10 +410,15 @@ export async function requestReviewNow(companyId: number, bookingId: number): Pr
   }
 }
 
-/** Proposition immédiate du prochain rendez-vous (e-mail, lien de réservation du tenant). Ne lève jamais. */
+/**
+ * Proposition immédiate du prochain rendez-vous (e-mail, lien de réservation du tenant). Ne lève jamais.
+ * Droit : le même que la demande d'avis (`review_requests`, e-mail au client après prestation) —
+ * option la plus restrictive, à confirmer par Clément (aucun droit dédié dans PLAN_MATRIX).
+ */
 export async function offerNextBookingNow(companyId: number, bookingId: number, texts: NextBookingOfferTexts): Promise<ImmediateSendResult> {
   try {
     if (!notificationsRuntimeEnabled() || !(await notificationsSchemaReady())) return "unavailable"
+    if (!(await canUseFeature(companyId, "review_requests").catch(() => false))) return "not_allowed"
     return await sendNowToCustomer(companyId, bookingId, "next_booking_offer", (optOutUrl) =>
       sendNextBookingOfferEmail(bookingId, { optOutUrl, texts }),
     )
