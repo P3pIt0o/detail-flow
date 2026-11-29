@@ -14,17 +14,22 @@ import "server-only"
  * Migration absente → rien n'est fait.
  */
 import { notificationsRuntimeEnabled } from "@/lib/notifications/runtime"
+import { canUseFeature } from "@/lib/licensing/enforce"
 import { tenantLocalToInstant, formatInTenantTimeZone } from "@/lib/notifications/schedule"
 import { getAutomationPack } from "./pack"
 import {
   AUTO_SEND_LIMIT,
   FORMER_CLIENT_IDLE_DAYS,
   MIN_DAYS_BETWEEN_FOLLOWUPS,
+  FOLLOWUP_CATCHUP_DAYS,
   WEATHER_HORIZON_HOURS,
   addDaysYmd,
+  addMonthsYmd,
   contactKey,
   detectWeatherAlert,
   followupState,
+  isProposalExpired,
+  normalizeFrenchMobilePhone,
   parseDiscountCents,
   seasonFor,
   todayInTz,
@@ -36,7 +41,10 @@ import {
   acceptSeasonProposal,
   countQueued,
   dismissProposal,
+  expireProposal,
   flowSchemaReady,
+  getSmsBalanceValue,
+  releaseStaleSending,
   getFlowCompany,
   getFlowMessage,
   getFlowSettings,
@@ -63,6 +71,7 @@ type Deps = { fetchImpl?: FetchLike }
 export async function runFlowAutomations(now: Date, deps: Deps = {}): Promise<FlowRunResult> {
   if (!notificationsRuntimeEnabled()) return { ran: false, reason: "disabled" }
   if (!(await flowSchemaReady())) return { ran: false, reason: "migration_pending" }
+  await releaseStaleSending().catch(() => console.error("[flow] release_stale_error"))
   const hasLocation = await locationTypeColumnExists()
   const companies = await listActiveCompanies()
   let proposed = 0
@@ -141,7 +150,8 @@ async function prepareFollowups(c: FlowCompany & FlowSettings, now: Date): Promi
       recipientName: d.name,
       recipientEmail: d.email,
       recipientPhone: d.phone,
-      payload: { serviceName: d.serviceName, months },
+      // dueBy : au-delà, la proposition est périmée (jamais rattrapée).
+      payload: { serviceName: d.serviceName, months, dueBy: addDaysYmd(addMonthsYmd(d.date, months), FOLLOWUP_CATCHUP_DAYS) },
     })
     if (id) n++
   }
@@ -190,13 +200,13 @@ async function sendQueued(companyId: number, now: Date, limit: number): Promise<
 export type ActionResult = { ok: boolean; message?: string; count?: number }
 
 /** « Oui » / « Non » sur une proposition météo ou relance. */
-export async function answerProposal(companyId: number, id: number, accept: boolean): Promise<ActionResult> {
+export async function answerProposal(companyId: number, id: number, accept: boolean, now: Date = new Date()): Promise<ActionResult> {
   if (!Number.isInteger(id) || id <= 0) return { ok: false, message: deliverErrorLabel(undefined) }
   if (!accept) {
     const ok = await dismissProposal(companyId, id)
     return ok ? { ok: true } : { ok: false, message: deliverErrorLabel(undefined) }
   }
-  const r = await deliverFlowMessage(companyId, id, ["proposed"], ["weather", "followup"])
+  const r = await deliverFlowMessage(companyId, id, ["proposed"], ["weather", "followup"], now)
   return r.ok ? { ok: true, message: "Message envoyé" } : { ok: false, message: deliverErrorLabel(r.reason) }
 }
 
@@ -205,7 +215,7 @@ export async function answerProposal(companyId: number, id: number, accept: bool
  * remise facultative saisie par le pro. Acceptation atomique (une seule fois),
  * puis un message par client mis en file ; les 20 premiers partent aussitôt.
  */
-export async function sendSeasonOffer(companyId: number, id: number, serviceId: number, discountRaw: string): Promise<ActionResult> {
+export async function sendSeasonOffer(companyId: number, id: number, serviceId: number, discountRaw: string, now: Date = new Date()): Promise<ActionResult> {
   const invalid = { ok: false, message: "Choix invalide." }
   if (!Number.isInteger(id) || id <= 0) return invalid
   const proposal = await getFlowMessage(companyId, id)
@@ -218,7 +228,6 @@ export async function sendSeasonOffer(companyId: number, id: number, serviceId: 
   if (!discount.ok) return { ok: false, message: "Remise invalide : un montant en euros, inférieur au prix." }
   const company = await getFlowCompany(companyId)
   if (!company) return invalid
-  const now = new Date()
   const clients = await eligibleFormerClients(companyId, now, company.timezone)
   if (!(await acceptSeasonProposal(companyId, id, { serviceId: service.id, discountCents: discount.cents }))) {
     return { ok: false, message: deliverErrorLabel(undefined) }
@@ -245,6 +254,10 @@ export async function sendSeasonOffer(companyId: number, id: number, serviceId: 
     })
     if (inserted) count++
   }
+  // Jamais de message aux clients la nuit : hors 9 h - 19 h, la passe suivante enverra.
+  if (!withinSendHours(now, company.timezone)) {
+    return { ok: true, count, message: "Offre prête : elle partira à partir de 9 h." }
+  }
   await sendQueued(companyId, now, AUTO_SEND_LIMIT)
   return { ok: true, count, message: count > 1 ? `Offre envoyée à ${count} clients` : "Offre envoyée" }
 }
@@ -257,6 +270,8 @@ export type FlowSeasonView = {
   label: string
   count: number
   services: Array<{ id: number; name: string; priceCents: number }>
+  /** Nombre maximal de SMS débités du solde par cet envoi. */
+  smsCount: number
 }
 export type FlowBrief = { proposal: FlowProposalView | null; season: FlowSeasonView | null; sending: number }
 
@@ -278,16 +293,20 @@ export async function getFlowBrief(companyId: number, now: Date = new Date()): P
     const kinds: Array<"weather" | "followup"> = []
     if (settings.weatherEnabled) kinds.push("weather")
     if (settings.followupsEnabled) kinds.push("followup")
-    const proposals = kinds.length ? await listProposed(companyId, kinds) : []
+    const proposals = []
+    for (const p of kinds.length ? await listProposed(companyId, kinds) : []) {
+      // Périmée (RDV commencé, relance hors délai) : retirée, jamais affichée.
+      if (isProposalExpired(p.kind, p.payload, now, tz)) await expireProposal(companyId, p.id)
+      else proposals.push(p)
+    }
     const first = proposals.find((p) => p.kind === "weather") ?? proposals.find((p) => p.kind === "followup") ?? null
     let proposal: FlowProposalView | null = null
     if (first?.kind === "weather") {
-      const at = new Date(String(first.payload.at))
-      const time = formatInTenantTimeZone(at, tz, { hour: "2-digit", minute: "2-digit", timeZone: tz })
+      const start = tenantLocalToInstant(String(first.payload.date), String(first.payload.time), tz)!
       proposal = {
         id: first.id,
         kind: "weather",
-        title: `${first.payload.weather === "frost" ? "Gel prévu" : "Pluie forte prévue"} ${relativeDay(at, now, tz)} à ${time}`,
+        title: `${first.payload.weather === "frost" ? "Gel prévu" : "Pluie forte prévue"} ${relativeDay(start, now, tz)} pour le rendez-vous de ${String(first.payload.time)}`,
         detail: `${first.recipientName ?? "Votre client"}, chez le client. Proposer un autre créneau au client ?`,
       }
     } else if (first?.kind === "followup") {
@@ -304,10 +323,15 @@ export async function getFlowBrief(companyId: number, now: Date = new Date()): P
     if (settings.followupsEnabled) {
       const [offer] = await listProposed(companyId, ["season_offer"])
       if (offer) {
-        const count = (await eligibleFormerClients(companyId, now, tz)).length
+        const clients = await eligibleFormerClients(companyId, now, tz)
+        const count = clients.length
         const services = (await listServiceFollowups(companyId)).map((s) => ({ id: s.id, name: s.name, priceCents: s.priceCents }))
         if (count > 0 && services.length > 0) {
-          season = { id: offer.id, label: String(offer.payload.seasonLabel ?? ""), count, services }
+          // SMS qui pourront être débités du solde (mobiles français, dans la limite du solde).
+          const smsAllowed = await canUseFeature(companyId, "sms")
+          const balance = smsAllowed ? await getSmsBalanceValue(companyId) : 0
+          const mobiles = clients.filter((c) => normalizeFrenchMobilePhone(c.phone)).length
+          season = { id: offer.id, label: String(offer.payload.seasonLabel ?? ""), count, services, smsCount: Math.min(balance, mobiles) }
         }
       }
     }

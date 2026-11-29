@@ -397,12 +397,29 @@ export async function listClientLocationVisits(companyId: number, fromYmd: strin
 }
 
 /** RDV encore confirmé (relu avant l'envoi d'un message météo), avec son jeton de gestion. */
-export async function getConfirmedVisit(companyId: number, bookingId: number): Promise<{ manageToken: string | null } | null> {
+export async function getConfirmedVisit(
+  companyId: number,
+  bookingId: number,
+): Promise<{ manageToken: string | null; date: string; startTime: string } | null> {
   const res = await db.execute(sql`
-    SELECT "manageToken" AS manage_token FROM bookings
+    SELECT "manageToken" AS manage_token, date::text AS date, "startTime" AS start_time FROM bookings
     WHERE id = ${bookingId} AND "companyId" = ${companyId} AND status = 'confirmed'`)
-  const r = rowsOf<{ manage_token: string | null }>(res)[0]
-  return r ? { manageToken: r.manage_token } : null
+  const r = rowsOf<{ manage_token: string | null; date: string; start_time: string }>(res)[0]
+  return r ? { manageToken: r.manage_token, date: r.date, startTime: r.start_time } : null
+}
+
+/** Proposition périmée (RDV passé ou déplacé, relance hors délai) : retirée sans envoi. */
+export async function expireProposal(companyId: number, id: number): Promise<void> {
+  await db.execute(sql`
+    UPDATE flow_messages SET status = 'dismissed', reason = 'expired', updated_at = now()
+    WHERE id = ${id} AND "companyId" = ${companyId} AND status = 'proposed'`)
+}
+
+/** Envois coupés en plein vol (délai de la fonction dépassé) : « failed » après 15 minutes. */
+export async function releaseStaleSending(): Promise<void> {
+  await db.execute(sql`
+    UPDATE flow_messages SET status = 'failed', reason = 'interrupted', updated_at = now()
+    WHERE status = 'sending' AND updated_at < now() - interval '15 minutes'`)
 }
 
 export type DoneService = {
@@ -469,7 +486,7 @@ export async function listFormerClients(companyId: number, idleSinceYmd: string)
   const res = await db.execute(sql`
     SELECT max("customerName") AS name, lower(trim("customerEmail")) AS email, max("customerPhone") AS phone
     FROM bookings
-    WHERE "companyId" = ${companyId} AND status <> 'cancelled' AND "isDemoData" = false
+    WHERE "companyId" = ${companyId} AND status <> 'cancelled' AND "isDemoData" = false AND trim("customerEmail") <> ''
     GROUP BY lower(trim("customerEmail"))
     HAVING bool_or(status = 'completed') AND max(date) < ${idleSinceYmd}
     ORDER BY 2`)

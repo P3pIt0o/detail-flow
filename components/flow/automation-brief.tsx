@@ -68,6 +68,11 @@ export function AutomationBrief({ brief, settingsHref }: { brief: FlowBrief; set
           <h2 id="flow-season" className="mt-1 text-lg font-semibold text-foreground text-balance">
             {s.count > 1 ? `Proposer une offre à ${s.count} anciens clients ?` : "Proposer une offre à 1 ancien client ?"}
           </h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {s.smsCount > 0
+              ? `Par SMS quand c'est possible : jusqu'à ${s.smsCount} SMS débité${s.smsCount > 1 ? "s" : ""} de votre solde. Sinon par e-mail.`
+              : "Envoyée par e-mail, aucun SMS débité."}
+          </p>
           <label className="mt-3 block text-sm text-muted-foreground" htmlFor="flow-season-service">
             Prestation
           </label>

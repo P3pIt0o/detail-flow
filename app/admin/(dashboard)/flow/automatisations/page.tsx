@@ -1,13 +1,16 @@
-import { requireCompanyMember } from "@/lib/admin"
+import { requireCompanyMember, type Role } from "@/lib/admin"
 import { getAutomationPack } from "@/lib/flow/automation/pack"
 import { flowSchemaReady, getFlowSettings, listServiceFollowups } from "@/lib/flow/automation/store"
 import { AutomationSettings } from "@/components/flow/automation-settings"
 
 export const dynamic = "force-dynamic"
 
+/** Réglages réservés au gérant (un employé est refusé). */
+const FLOW_MANAGERS: Role[] = ["OWNER", "ADMIN"]
+
 /** Réglages de Flow (L130) : météo, relances d'entretien, délai par prestation. */
 export default async function FlowAutomationsPage() {
-  const { tenant } = await requireCompanyMember()
+  const { tenant } = await requireCompanyMember(FLOW_MANAGERS)
   const companyId = tenant.id
   const ready = await flowSchemaReady()
 

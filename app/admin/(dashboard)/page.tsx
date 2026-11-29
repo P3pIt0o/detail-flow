@@ -22,7 +22,7 @@ export default async function DashboardPage({
   // Contexte résolu CÔTÉ SERVEUR (jamais depuis le client). Sert à la fois à
   // l'isolation tenant et à l'évaluation des droits via le moteur central.
   // NB: `tenant` (ci-dessus) = slug d'URL ; `company` = entité résolue serveur.
-  const { tenant: company, user, isSuperAdmin } = await requireCompanyMember()
+  const { tenant: company, user, isSuperAdmin, role } = await requireCompanyMember()
   const companyId = company.id
 
   // Prénom pour l'accueil « Bonjour … ». Un super-admin en assistance voit le
@@ -71,7 +71,8 @@ export default async function DashboardPage({
   })
 
   // L130 — bloc Flow (météo, relances, offre de saison). Masqué sans la migration.
-  const flowBrief = await getFlowBrief(companyId)
+  // Réservé au gérant : les actions refusent un employé, on ne lui montre pas de boutons morts.
+  const flowBrief = role !== "EMPLOYEE" || isSuperAdmin ? await getFlowBrief(companyId) : null
   const flow = flowBrief ? <AutomationBrief brief={flowBrief} settingsHref={href("/admin/flow/automatisations")} /> : null
 
   return <TodayScreen model={model} firstName={firstName} tenant={tenant ?? null} statsHref={href("/admin/analyse")} flow={flow} />

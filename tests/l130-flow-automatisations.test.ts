@@ -8,7 +8,7 @@ import { drizzle } from "drizzle-orm/pglite"
  * avec la vraie migration. Météo, SMS et e-mails simulés.
  */
 const { holder, smsMock, emailMock } = vi.hoisted(() => ({
-  holder: { db: null as unknown, companyId: 1, smsAllowed: true },
+  holder: { db: null as unknown, companyId: 1, smsAllowed: true, role: "OWNER" as string, rolesAsked: [] as unknown[] },
   smsMock: vi.fn(),
   emailMock: vi.fn(),
 }))
@@ -24,7 +24,12 @@ vi.mock("@/lib/sms/send", () => ({ sendSms: smsMock }))
 vi.mock("@/lib/email/send", () => ({ sendEmail: emailMock }))
 vi.mock("@/lib/licensing/enforce", () => ({ canUseFeature: async () => holder.smsAllowed }))
 vi.mock("@/lib/admin", () => ({
-  requireCompanyMember: async () => ({ tenant: { id: holder.companyId } }),
+  // Comme le vrai : rôle hors liste => notFound() (exception).
+  requireCompanyMember: async (roles?: string[]) => {
+    holder.rolesAsked.push(roles)
+    if (roles && !roles.includes(holder.role)) throw new Error("NEXT_NOT_FOUND")
+    return { tenant: { id: holder.companyId }, role: holder.role }
+  },
 }))
 
 import * as schema from "@/lib/db/schema"
@@ -99,6 +104,8 @@ afterAll(() => {
 beforeEach(async () => {
   holder.companyId = A
   holder.smsAllowed = true
+  holder.role = "OWNER"
+  holder.rolesAsked = []
   smsMock.mockReset()
   smsMock.mockResolvedValue({ ok: true, id: "sms-1" })
   emailMock.mockReset()
@@ -132,20 +139,20 @@ describe("L130 — alertes météo", () => {
     expect(w[0].status).toBe("proposed")
     expect(smsMock).not.toHaveBeenCalled()
     expect(emailMock).not.toHaveBeenCalled()
-    const brief = await getFlowBrief(A)
+    const brief = await getFlowBrief(A, NOW)
     expect(brief?.proposal?.kind).toBe("weather")
     expect(brief?.proposal?.title).toMatch(/Pluie forte/)
   })
 
   it("gel prévu : proposition « gel »", async () => {
     await runFlowAutomations(NOW, { fetchImpl: weatherFetch({ frostAt: "2026-12-02T10:00" }) })
-    expect((await getFlowBrief(A))?.proposal?.title).toMatch(/Gel/)
+    expect((await getFlowBrief(A, NOW))?.proposal?.title).toMatch(/Gel/)
   })
 
   it("accord : un seul message, même en double clic ; SMS débité après succès ; lien de gestion", async () => {
     await runFlowAutomations(NOW, { fetchImpl: weatherFetch({ rainAt: "2026-12-02T09:00" }) })
     const [w] = await messages(A, "weather")
-    const [r1, r2] = await Promise.all([answerProposal(A, w.id, true), answerProposal(A, w.id, true)])
+    const [r1, r2] = await Promise.all([answerProposal(A, w.id, true, NOW), answerProposal(A, w.id, true, NOW)])
     expect([r1.ok, r2.ok].filter(Boolean)).toHaveLength(1)
     expect(smsMock).toHaveBeenCalledTimes(1)
     expect(smsMock.mock.calls[0][0].message).toContain("/reservation/gerer/tok100")
@@ -159,7 +166,7 @@ describe("L130 — alertes météo", () => {
   it("refus : rien d'envoyé, la proposition disparaît", async () => {
     await runFlowAutomations(NOW, { fetchImpl: weatherFetch({ rainAt: "2026-12-02T09:00" }) })
     const [w] = await messages(A, "weather")
-    expect((await answerProposal(A, w.id, false)).ok).toBe(true)
+    expect((await answerProposal(A, w.id, false, NOW)).ok).toBe(true)
     expect(smsMock).not.toHaveBeenCalled()
     expect((await messages(A, "weather"))[0].status).toBe("dismissed")
   })
@@ -182,7 +189,7 @@ describe("L130 — alertes météo", () => {
     smsMock.mockResolvedValue({ ok: false, error: "x" })
     await runFlowAutomations(NOW, { fetchImpl: weatherFetch({ rainAt: "2026-12-02T09:00" }) })
     const [w] = await messages(A, "weather")
-    const r = await answerProposal(A, w.id, true)
+    const r = await answerProposal(A, w.id, true, NOW)
     expect(r.ok).toBe(false)
     expect(await balance(A)).toBe(5)
     expect((await messages(A, "weather"))[0].status).toBe("failed")
@@ -221,7 +228,7 @@ describe("L130 — relances d'entretien", () => {
   it("accord : numéro étranger → e-mail avec lien de désinscription", async () => {
     await runFlowAutomations(NOW, { fetchImpl: weatherFetch() })
     const lea = (await messages(A, "followup")).find((m) => m.contact === "lea@mail.fr")!
-    expect((await answerProposal(A, lea.id, true)).ok).toBe(true)
+    expect((await answerProposal(A, lea.id, true, NOW)).ok).toBe(true)
     expect(smsMock).not.toHaveBeenCalled()
     expect(emailMock).toHaveBeenCalledTimes(1)
     const mail = emailMock.mock.calls[0][0]
@@ -252,8 +259,8 @@ describe("L130 — relances d'entretien", () => {
              (1, 'followup:x2', 'followup', 'proposed', 'paul@mail.fr', 'Paul', 'paul@mail.fr', '0622222222', '{"serviceName":"Nettoyage"}');
     `)
     const [m1, m2] = await messages(A, "followup")
-    expect((await answerProposal(A, m1.id, true)).ok).toBe(true)
-    expect((await answerProposal(A, m2.id, true)).ok).toBe(false)
+    expect((await answerProposal(A, m1.id, true, NOW)).ok).toBe(true)
+    expect((await answerProposal(A, m2.id, true, NOW)).ok).toBe(false)
     expect(smsMock).toHaveBeenCalledTimes(1)
   })
 
@@ -284,7 +291,7 @@ describe("L130 — relances d'entretien", () => {
     await pg.exec(`UPDATE sms_credits SET balance = 0 WHERE "companyId" = 1`)
     await runFlowAutomations(NOW, { fetchImpl: weatherFetch() })
     const paul = (await messages(A, "followup")).find((m) => m.contact === "paul@mail.fr")!
-    expect((await answerProposal(A, paul.id, true)).ok).toBe(true)
+    expect((await answerProposal(A, paul.id, true, NOW)).ok).toBe(true)
     expect(smsMock).not.toHaveBeenCalled()
     expect(emailMock).toHaveBeenCalledTimes(1)
     expect(await balance(A)).toBe(0)
@@ -310,7 +317,7 @@ describe("L130 — désinscription", () => {
     await runFlowAutomations(NOW, { fetchImpl: weatherFetch() })
     const paul = (await messages(A, "followup")).find((m) => m.contact === "paul@mail.fr")!
     await pg.exec(`INSERT INTO flow_opt_outs ("companyId", contact) VALUES (1, 'paul@mail.fr')`)
-    expect((await answerProposal(A, paul.id, true)).ok).toBe(false)
+    expect((await answerProposal(A, paul.id, true, NOW)).ok).toBe(false)
     expect(smsMock).not.toHaveBeenCalled()
     await pg.exec(`DELETE FROM flow_messages`)
     await runFlowAutomations(NOW, { fetchImpl: weatherFetch() })
@@ -332,10 +339,10 @@ describe("L130 — offre de saison", () => {
     await runFlowAutomations(MARCH, { fetchImpl: weatherFetch() })
     const offers = await messages(A, "season_offer")
     expect(offers).toHaveLength(1)
-    const brief = await getFlowBrief(A)
+    const brief = await getFlowBrief(A, MARCH)
     expect(brief?.season?.count).toBe(2) // Paul et Léa ; Sophie et Marc n'ont rien de terminé
     expect(brief?.season?.services.map((s) => s.id)).toEqual([10, 11, 12])
-    const r = await sendSeasonOffer(A, offers[0].id, 11, "")
+    const r = await sendSeasonOffer(A, offers[0].id, 11, "", MARCH)
     expect(r).toMatchObject({ ok: true, count: 2 })
     const texts = [...smsMock.mock.calls.map((c) => c[0].message), ...emailMock.mock.calls.map((c) => c[0].html)]
     expect(texts).toHaveLength(2)
@@ -345,22 +352,22 @@ describe("L130 — offre de saison", () => {
       expect(t).toContain("/api/flow/unsubscribe")
     }
     // Double clic : rien de plus.
-    expect((await sendSeasonOffer(A, offers[0].id, 11, "")).ok).toBe(false)
+    expect((await sendSeasonOffer(A, offers[0].id, 11, "", MARCH)).ok).toBe(false)
     expect(smsMock.mock.calls.length + emailMock.mock.calls.length).toBe(2)
   })
 
   it("remise saisie : annoncée en euros", async () => {
     await runFlowAutomations(MARCH, { fetchImpl: weatherFetch() })
     const [offer] = await messages(A, "season_offer")
-    expect((await sendSeasonOffer(A, offer.id, 11, "10")).ok).toBe(true)
+    expect((await sendSeasonOffer(A, offer.id, 11, "10", MARCH)).ok).toBe(true)
     expect(smsMock.mock.calls[0][0].message).toContain("10 € de remise")
   })
 
   it("remise invalide ou prestation d'un autre tenant : refusé, rien d'envoyé", async () => {
     await runFlowAutomations(MARCH, { fetchImpl: weatherFetch() })
     const [offer] = await messages(A, "season_offer")
-    expect((await sendSeasonOffer(A, offer.id, 11, "500")).ok).toBe(false)
-    expect((await sendSeasonOffer(A, offer.id, 20, "")).ok).toBe(false)
+    expect((await sendSeasonOffer(A, offer.id, 11, "500", MARCH)).ok).toBe(false)
+    expect((await sendSeasonOffer(A, offer.id, 20, "", MARCH)).ok).toBe(false)
     expect(smsMock).not.toHaveBeenCalled()
     expect((await messages(A, "season_offer"))[0].status).toBe("proposed")
   })
@@ -375,9 +382,9 @@ describe("L130 — isolation des tenants", () => {
   it("B ne voit, ne modifie et n'envoie rien pour A", async () => {
     await runFlowAutomations(NOW, { fetchImpl: weatherFetch({ rainAt: "2026-12-02T09:00" }) })
     const [wa] = await messages(A, "weather")
-    expect((await getFlowBrief(B))?.proposal?.id).not.toBe(wa.id)
-    expect((await answerProposal(B, wa.id, true)).ok).toBe(false)
-    expect((await answerProposal(B, wa.id, false)).ok).toBe(false)
+    expect((await getFlowBrief(B, NOW))?.proposal?.id).not.toBe(wa.id)
+    expect((await answerProposal(B, wa.id, true, NOW)).ok).toBe(false)
+    expect((await answerProposal(B, wa.id, false, NOW)).ok).toBe(false)
     expect((await messages(A, "weather"))[0].status).toBe("proposed")
     expect((await saveServiceFollowup(B, 10, 2)).ok).toBe(false)
     expect(await rows(`SELECT 1 FROM flow_service_followups`)).toHaveLength(0)
@@ -403,6 +410,98 @@ describe("L130 — isolation des tenants", () => {
   })
 })
 
+describe("L130 — corrections de revue", () => {
+  const rain = () => weatherFetch({ rainAt: "2026-12-02T09:00" })
+
+  it("employé : toutes les actions Flow sont refusées, rien n'est envoyé ni modifié", async () => {
+    await runFlowAutomations(NOW, { fetchImpl: rain() })
+    const [wa] = await messages(A, "weather")
+    holder.role = "EMPLOYEE"
+    await expect(answerFlowProposalAction(wa.id, true)).rejects.toThrow()
+    await expect(saveFlowSettingAction("autoSend", true)).rejects.toThrow()
+    await expect(saveFlowServiceFollowupAction(10, 3)).rejects.toThrow()
+    const { sendFlowSeasonOfferAction } = await import("@/app/admin/(dashboard)/flow/automatisations/actions")
+    await expect(sendFlowSeasonOfferAction(wa.id, 11, "")).rejects.toThrow()
+    expect(holder.rolesAsked.every((r) => JSON.stringify(r) === '["OWNER","ADMIN"]')).toBe(true)
+    expect(smsMock).not.toHaveBeenCalled()
+    expect((await getFlowSettings(A)).followupsAutoSend).toBe(false)
+    expect((await messages(A, "weather"))[0].status).toBe("proposed")
+  })
+
+  it("alerte météo périmée (RDV commencé) : retirée de l'écran, « Oui » n'envoie rien", async () => {
+    await runFlowAutomations(NOW, { fetchImpl: rain() })
+    const [w] = await messages(A, "weather")
+    const later = new Date("2026-12-02T09:30:00Z") // RDV de 10:00 à Paris déjà commencé
+    expect((await answerProposal(A, w.id, true, later)).ok).toBe(false)
+    expect(smsMock).not.toHaveBeenCalled()
+    expect((await messages(A, "weather"))[0]).toMatchObject({ status: "dismissed", reason: "expired" })
+  })
+
+  it("alerte météo périmée : le point du jour la retire et montre la suivante", async () => {
+    await runFlowAutomations(NOW, { fetchImpl: rain() })
+    const brief = await getFlowBrief(A, new Date("2026-12-02T09:30:00Z"))
+    expect(brief?.proposal?.kind).toBe("followup")
+    expect((await messages(A, "weather"))[0].reason).toBe("expired")
+  })
+
+  it("RDV déplacé après l'alerte : rien n'est envoyé", async () => {
+    await runFlowAutomations(NOW, { fetchImpl: rain() })
+    const [w] = await messages(A, "weather")
+    await pg.exec(`UPDATE bookings SET "startTime" = '15:00' WHERE id = 100`)
+    expect((await answerProposal(A, w.id, true, NOW)).ok).toBe(false)
+    expect(smsMock).not.toHaveBeenCalled()
+    expect((await messages(A, "weather"))[0].reason).toBe("booking_changed")
+  })
+
+  it("relance proposée puis hors délai (échéance + 30 jours) : périmée, rien n'est envoyé", async () => {
+    await runFlowAutomations(NOW, { fetchImpl: weatherFetch() })
+    const paul = (await messages(A, "followup")).find((m) => m.contact === "paul@mail.fr")!
+    expect((await answerProposal(A, paul.id, true, new Date("2027-01-05T09:00:00Z"))).ok).toBe(false)
+    expect(smsMock).not.toHaveBeenCalled()
+    const brief = await getFlowBrief(A, new Date("2027-01-05T09:00:00Z"))
+    expect(brief?.proposal).toBeNull()
+  })
+
+  it("message météo : heure du rendez-vous, lien « annuler et choisir un autre créneau »", async () => {
+    await runFlowAutomations(NOW, { fetchImpl: weatherFetch({ rainAt: "2026-12-02T10:00" }) })
+    const [w] = await messages(A, "weather")
+    expect((await getFlowBrief(A, NOW))?.proposal?.title).toBe("Pluie forte prévue demain pour le rendez-vous de 10:00")
+    await answerProposal(A, w.id, true, NOW)
+    const text = smsMock.mock.calls[0][0].message as string
+    expect(text).toContain("2 décembre à 10:00")
+    expect(text).toContain("Pour annuler et choisir un autre créneau")
+  })
+
+  it("offre de saison : nombre de SMS débités affiché ; la nuit, rien ne part avant 9 h", async () => {
+    const MARCH = new Date("2027-03-10T09:00:00Z")
+    await runFlowAutomations(MARCH, { fetchImpl: weatherFetch() })
+    expect((await getFlowBrief(A, MARCH))?.season?.smsCount).toBe(1) // seul Paul a un mobile français
+    const [offer] = await messages(A, "season_offer")
+    const night = new Date("2027-03-10T22:00:00Z")
+    const r = await sendSeasonOffer(A, offer.id, 11, "", night)
+    expect(r).toMatchObject({ ok: true, count: 2 })
+    expect(smsMock).not.toHaveBeenCalled()
+    expect(emailMock).not.toHaveBeenCalled()
+    expect((await messages(A, "season")).map((m) => m.status)).toEqual(["queued", "queued"])
+    await runFlowAutomations(new Date("2027-03-11T08:30:00Z"), { fetchImpl: weatherFetch() })
+    expect((await messages(A, "season")).map((m) => m.status)).toEqual(["sent", "sent"])
+  })
+
+  it("envoi coupé en plein vol : libéré après 15 minutes", async () => {
+    await pg.exec(`
+      INSERT INTO flow_messages ("companyId", event_key, kind, status, contact, updated_at)
+      VALUES (1, 'followup:stale', 'followup', 'sending', 'x@mail.fr', now() - interval '20 minutes'),
+             (1, 'followup:fresh', 'followup', 'sending', 'y@mail.fr', now());
+    `)
+    await runFlowAutomations(NOW, { fetchImpl: weatherFetch() })
+    const r = await rows<{ event_key: string; status: string }>(`SELECT event_key, status FROM flow_messages WHERE event_key LIKE 'followup:%' AND event_key IN ('followup:stale','followup:fresh') ORDER BY event_key`)
+    expect(r).toEqual([
+      { event_key: "followup:fresh", status: "sending" },
+      { event_key: "followup:stale", status: "failed" },
+    ])
+  })
+})
+
 describe("L130 — garde-fous", () => {
   it("NOTIFICATIONS_ENABLED absent : aucune passe", async () => {
     process.env.NOTIFICATIONS_ENABLED = "false"
@@ -421,7 +520,7 @@ describe("L130 — garde-fous", () => {
     holder.db = drizzle(bare, { schema })
     try {
       expect(await runFlowAutomations(NOW, { fetchImpl: weatherFetch() })).toMatchObject({ ran: false, reason: "migration_pending" })
-      expect(await getFlowBrief(A)).toBeNull()
+      expect(await getFlowBrief(A, NOW)).toBeNull()
     } finally {
       holder.db = saved
       await bare.close()

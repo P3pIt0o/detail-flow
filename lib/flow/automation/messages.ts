@@ -51,9 +51,9 @@ export function weatherMessage(input: {
   return build(
     `Votre rendez-vous du ${input.whenLabel}`,
     [
-      `${hello(input.name)}, ${what} le ${input.whenLabel}.`,
+      `${hello(input.name)}, ${what} pour votre rendez-vous du ${input.whenLabel}.`,
       input.manageUrl
-        ? { label: "Pour changer de créneau", link: input.manageUrl }
+        ? { label: "Pour annuler et choisir un autre créneau", link: input.manageUrl }
         : { label: "Pour choisir un autre créneau", link: input.bookingUrl },
     ],
     input.companyName,
@@ -85,9 +85,10 @@ export function seasonMessage(input: {
   bookingUrl: string
   unsubscribeUrl: string
 }): FlowMessage {
+  // « à partir de » : le prix du catalogue peut varier selon la catégorie choisie à la réservation.
   const offer = input.discountCents
-    ? `${input.serviceName} à ${formatEuros(input.priceCents)} (${formatEuros(input.discountCents)} de remise le jour du rendez-vous).`
-    : `${input.serviceName} à ${formatEuros(input.priceCents)}.`
+    ? `${input.serviceName} à partir de ${formatEuros(input.priceCents)} (${formatEuros(input.discountCents)} de remise le jour du rendez-vous).`
+    : `${input.serviceName} à partir de ${formatEuros(input.priceCents)}.`
   const label = input.seasonLabel.charAt(0).toUpperCase() + input.seasonLabel.slice(1)
   return build(
     `${label} : ${input.serviceName}`,

@@ -3,6 +3,7 @@
  * remise, choix du canal. Aucun accès base, aucun mot du métier.
  */
 import type { FlowSeason } from "./pack"
+import { tenantLocalToInstant } from "@/lib/notifications/schedule"
 
 /** Un client ne reçoit pas deux relances en moins de 30 jours. */
 export const MIN_DAYS_BETWEEN_FOLLOWUPS = 30
@@ -164,6 +165,23 @@ export function pickChannel(input: {
   if (input.smsAllowed && input.smsBalance > 0 && normalizeFrenchMobilePhone(input.phone)) return "sms"
   if (normalizeEmailContact(input.email)) return "email"
   return null
+}
+
+/**
+ * Une proposition est-elle périmée ?
+ *  - météo : le rendez-vous (date + heure du payload) a commencé ;
+ *  - relance : la date limite (`dueBy`, échéance + 30 jours) est dépassée.
+ * Payload illisible pour une alerte météo = périmée (jamais d'envoi douteux).
+ */
+export function isProposalExpired(kind: string, payload: Record<string, unknown>, now: Date, timeZone: string): boolean {
+  if (kind === "weather") {
+    const start = tenantLocalToInstant(String(payload.date ?? ""), String(payload.time ?? ""), timeZone)
+    return !start || start.getTime() <= now.getTime()
+  }
+  if (kind === "followup" && typeof payload.dueBy === "string" && /^\d{4}-\d{2}-\d{2}$/.test(payload.dueBy)) {
+    return todayInTz(now, timeZone) > payload.dueBy
+  }
+  return false
 }
 
 /** Prix lisible : 12900 → « 129 € », 12950 → « 129,50 € ». */

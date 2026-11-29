@@ -16,9 +16,9 @@ import { sendEmail } from "@/lib/email/send"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { humanReservationUrl } from "@/lib/admin/public-link"
 import { tenantPublicPathUrl } from "@/lib/tenant-shared"
-import { formatInTenantTimeZone } from "@/lib/notifications/schedule"
+import { formatInTenantTimeZone, tenantLocalToInstant } from "@/lib/notifications/schedule"
 import { followupMessage, seasonMessage, weatherMessage, type FlowMessage } from "./messages"
-import { MIN_DAYS_BETWEEN_FOLLOWUPS, pickChannel } from "./rules"
+import { MIN_DAYS_BETWEEN_FOLLOWUPS, isProposalExpired, pickChannel } from "./rules"
 import { buildFlowUnsubscribeUrl } from "./unsubscribe"
 import {
   claimFlowMessage,
@@ -39,6 +39,7 @@ const REASON_LABELS: Record<string, string> = {
   opted_out: "Ce client ne souhaite plus recevoir de messages.",
   recent_followup: "Ce client a déjà reçu une relance il y a moins de 30 jours.",
   booking_changed: "Le rendez-vous a changé : message non envoyé.",
+  expired: "Cette proposition n'est plus d'actualité : message non envoyé.",
   no_contact: "Aucun numéro mobile ni e-mail utilisable pour ce client.",
   unsubscribe_unavailable: "Envoi impossible pour le moment.",
   send_failed: "L'envoi a échoué. Réessayez plus tard.",
@@ -87,11 +88,19 @@ async function deliverClaimed(row: FlowMessageRow, now: Date): Promise<DeliverRe
 
   if (row.kind === "weather") {
     const visit = row.bookingId ? await getConfirmedVisit(companyId, row.bookingId) : null
-    if (!visit) return stop(row, "dismissed", "booking_changed")
-    const at = new Date(str(row.payload.at))
-    const whenLabel = Number.isNaN(at.getTime())
-      ? `${str(row.payload.date)} à ${str(row.payload.time)}`
-      : formatInTenantTimeZone(at, company.timezone, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: company.timezone })
+    // RDV annulé, déplacé (date ou heure différente de l'alerte) ou déjà commencé : rien n'est envoyé.
+    if (!visit || visit.date !== str(row.payload.date) || visit.startTime !== str(row.payload.time)) {
+      return stop(row, "dismissed", "booking_changed")
+    }
+    if (isProposalExpired("weather", row.payload, now, company.timezone)) return stop(row, "dismissed", "expired")
+    const start = tenantLocalToInstant(visit.date, visit.startTime, company.timezone)!
+    const whenLabel = formatInTenantTimeZone(start, company.timezone, {
+      day: "numeric",
+      month: "long",
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: company.timezone,
+    })
     message = weatherMessage({
       name,
       companyName: company.name,
@@ -104,6 +113,7 @@ async function deliverClaimed(row: FlowMessageRow, now: Date): Promise<DeliverRe
     const contact = row.contact
     if (!contact) return stop(row, "failed", "no_contact")
     if (await isOptedOut(companyId, contact)) return stop(row, "dismissed", "opted_out")
+    if (isProposalExpired(row.kind, row.payload, now, company.timezone)) return stop(row, "dismissed", "expired")
     if (row.kind === "followup" && (await hasRecentFollowupSent(companyId, contact, now, MIN_DAYS_BETWEEN_FOLLOWUPS, row.id))) {
       return stop(row, "dismissed", "recent_followup")
     }
@@ -139,7 +149,7 @@ async function deliverClaimed(row: FlowMessageRow, now: Date): Promise<DeliverRe
       await finishFlowMessage(companyId, row.id, { status: "failed", channel, reason: "send_failed" })
       return { ok: false, status: "failed", reason: "send_failed" }
     }
-    await debitOneSms(companyId)
+    if (!(await debitOneSms(companyId))) console.error("[flow] sms_debit_skipped", { companyId, id: row.id })
     await finishFlowMessage(companyId, row.id, { status: "sent", channel, providerMessageId: r.id ?? null })
     return { ok: true, status: "sent" }
   }

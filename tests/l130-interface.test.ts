@@ -20,7 +20,7 @@ describe("L130 — bloc Flow de l'écran Aujourd'hui", () => {
       createElement(AutomationBrief, {
         brief: {
           proposal: { id: 1, kind: "weather", title: "Pluie forte prévue demain à 10:00", detail: "Sophie Martin, chez le client. Proposer un autre créneau au client ?" },
-          season: { id: 2, label: "après l'hiver", count: 12, services: [{ id: 11, name: "Nettoyage complet", priceCents: 12900 }] },
+          season: { id: 2, label: "après l'hiver", count: 12, services: [{ id: 11, name: "Nettoyage complet", priceCents: 12900 }], smsCount: 3 },
           sending: 0,
         },
         settingsHref: "/admin/flow/automatisations",
@@ -32,6 +32,7 @@ describe("L130 — bloc Flow de l'écran Aujourd'hui", () => {
     expect(html).toContain("Nettoyage complet — 129 €")
     expect(html).toContain("Envoyer à 12 clients")
     expect(html).toContain("Pas cette année")
+    expect(html).toContain("jusqu&#x27;à 3 SMS débités de votre solde")
     expect(html).toContain("Réglages de Flow")
   })
 
