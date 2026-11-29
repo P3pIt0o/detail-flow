@@ -4,7 +4,7 @@ import { db } from "@/lib/db"
 import { invoices } from "@/lib/db/schema"
 import { todayInTimezone, TODAY_BOOKINGS_MAX } from "@/lib/admin/queries"
 import { COLLECTED_STATUSES } from "@/lib/admin/financials"
-import { RELAUNCH_AFTER_DAYS, type TodayData } from "@/lib/admin/today"
+import { RELAUNCH_AFTER_DAYS, samePeriod, type TodayData } from "@/lib/admin/today"
 import {
   netRevenueSumExpr,
   revenuePeriodDateExpr,
@@ -32,13 +32,6 @@ type Options = {
   now?: Date
 }
 
-function monthBounds(today: string) {
-  const monthStart = `${today.slice(0, 7)}-01`
-  const prevEnd = addDaysYmd(monthStart, -1)
-  const nextStart = `${addDaysYmd(monthStart, 32).slice(0, 7)}-01`
-  return { monthStart, monthEnd: addDaysYmd(nextStart, -1), prevStart: `${prevEnd.slice(0, 7)}-01`, prevEnd }
-}
-
 function safeTimezone(timezone: string | null | undefined): string {
   try {
     new Intl.DateTimeFormat("fr-FR", { timeZone: timezone || "Europe/Paris" })
@@ -49,7 +42,11 @@ function safeTimezone(timezone: string | null | undefined): string {
 }
 
 function buildQuery(cid: number, today: string, tz: string, o: Options, withOptional: boolean): SQL {
-  const b = monthBounds(today)
+  const b = samePeriod(today)
+  const since30 = addDaysYmd(today, -29)
+  /** Horodatage stocké en UTC → date locale de l'entreprise (AAAA-MM-JJ). */
+  const localDate = (timestamp: SQL) => sql`((${timestamp} at time zone 'UTC') at time zone ${tz})::date::text`
+  const oldestCreation = localDate(sql`min("createdAt")`)
   const optional = (query: SQL, fallback: SQL) => (withOptional ? query : fallback)
   const zero = sql`0`
 
@@ -88,9 +85,15 @@ function buildQuery(cid: number, today: string, tz: string, o: Options, withOpti
         ),
         'visits30', ${optional(
           sql`(select coalesce(sum("uniqueVisitors"), 0)::int from tenant_analytics_daily
-               where "companyId" = ${cid} and date >= ${addDaysYmd(today, -29)})`,
+               where "companyId" = ${cid} and date >= ${since30})`,
           zero,
-        )}
+        )},
+        'onlineBookings30', (
+          select count(*)::int from bookings bk
+          where bk."companyId" = ${cid} and bk."isDemoData" = false
+            and to_jsonb(bk)->>'manageToken' is not null
+            and bk."createdAt" >= ${zonedStartOfDayUtc(since30, tz).toISOString()}::timestamp
+        )
       )`
     : sql`null::jsonb`
 
@@ -138,27 +141,40 @@ function buildQuery(cid: number, today: string, tz: string, o: Options, withOpti
       ) t
     ),
     'nextBooking', (
-      select jsonb_build_object('date', date, 'startTime', "startTime") from bookings
-      where "companyId" = ${cid} and date > ${today}::date and status in ('confirmed', 'pending_deposit')
-      order by date, "startTime" limit 1
+      select jsonb_build_object(
+        'id', nb.id, 'date', nb.date, 'startTime', nb."startTime", 'customerName', nb."customerName",
+        'services', (select coalesce(jsonb_agg(i."serviceName" order by i.id) filter (where i."serviceName" is not null), '[]'::jsonb)
+                     from booking_items i where i."bookingId" = nb.id))
+      from bookings nb
+      where nb."companyId" = ${cid} and nb.date > ${today}::date and nb.status in ('confirmed', 'pending_deposit')
+      order by nb.date, nb."startTime", nb.id limit 1
+    ),
+    'week', (
+      select coalesce(jsonb_agg(jsonb_build_object('date', w.date, 'count', w.n) order by w.date), '[]'::jsonb) from (
+        select date, count(*)::int as n from bookings
+        where "companyId" = ${cid} and date >= ${today}::date and date <= ${addDaysYmd(today, 6)}::date
+          and status in ('confirmed', 'pending_deposit', 'completed')
+        group by date
+      ) w
     ),
     'lapsed', (
-      select jsonb_build_object('name', c.name, 'bookingId', c.anchor, 'lastDate', c.last_done) from (
+      select case when count(*) > 0 then jsonb_build_object('count', count(*)) end from (
         select
           coalesce(nullif(lower(btrim("customerEmail")), ''), regexp_replace(coalesce("customerPhone", ''), '[^0-9]', '', 'g')) as client_key,
           max(date) filter (where status = 'completed') as last_done,
-          (array_agg(id order by date desc, id desc) filter (where status = 'completed'))[1] as anchor,
-          (array_agg("customerName" order by date desc, id desc) filter (where status = 'completed'))[1] as name,
           bool_or(date >= ${today}::date and status in ('confirmed', 'pending_deposit')) as has_upcoming
         from bookings
         where "companyId" = ${cid} and "isDemoData" = false
         group by 1
       ) c
       where c.client_key <> '' and c.last_done <= ${addDaysYmd(today, -RELAUNCH_AFTER_DAYS)}::date and not c.has_upcoming
-      order by c.last_done desc limit 1
     ),
     'pendingDeposit', (
       select count(*)::int from bookings
+      where "companyId" = ${cid} and status = 'pending_deposit' and date >= ${today}::date
+    ),
+    'pendingDepositSince', (
+      select ${oldestCreation} from bookings
       where "companyId" = ${cid} and status = 'pending_deposit' and date >= ${today}::date
     ),
     'requests', (
@@ -166,15 +182,17 @@ function buildQuery(cid: number, today: string, tz: string, o: Options, withOpti
         'newCount', count(*) filter (where status = 'new'),
         'acceptedCount', count(*) filter (where status = 'accepted'),
         'quoteSentCount', count(*) filter (where status = 'proposal_sent'),
-        'firstActionId', max(id) filter (where status in ('new', 'accepted')))
+        'firstActionId', max(id) filter (where status in ('new', 'accepted')),
+        'since', ${localDate(sql`min("createdAt") filter (where status in ('new', 'accepted'))`)})
       from custom_requests where "companyId" = ${cid}
     ),
     'unpaid', (
       select jsonb_build_object(
         'count', count(*), 'cents', coalesce(sum(u.remaining), 0),
-        'currencies', coalesce(jsonb_agg(distinct u.currency), '[]'::jsonb), 'firstId', max(u.id))
+        'currencies', coalesce(jsonb_agg(distinct u.currency), '[]'::jsonb), 'firstId', max(u.id),
+        'since', min(u."issueDate")::text)
       from (
-        select i.id, coalesce(nullif(upper(btrim(i."currencyCode")), ''), 'EUR') as currency,
+        select i.id, i."issueDate", coalesce(nullif(upper(btrim(i."currencyCode")), ''), 'EUR') as currency,
           i."balanceCents" - coalesce((
             select sum(cn."totalCents") from invoices cn
             where cn."companyId" = ${cid} and cn."originalInvoiceId" = i.id
@@ -190,9 +208,18 @@ function buildQuery(cid: number, today: string, tz: string, o: Options, withOpti
            where "companyId" = ${cid} and status = 'pending' and ("expiresAt" is null or "expiresAt" > now()))`,
       zero,
     )},
+    'subscriptionSince', ${optional(
+      sql`(select ${oldestCreation} from maintenance_subscription_requests
+           where "companyId" = ${cid} and status = 'pending' and ("expiresAt" is null or "expiresAt" > now()))`,
+      sql`null::text`,
+    )},
     'cancellationRequests', ${optional(
       sql`(select count(*)::int from maintenance_cancellation_requests where "companyId" = ${cid} and status = 'pending')`,
       zero,
+    )},
+    'cancellationSince', ${optional(
+      sql`(select ${oldestCreation} from maintenance_cancellation_requests where "companyId" = ${cid} and status = 'pending')`,
+      sql`null::text`,
     )},
     'leadsDue', ${
       o.canLeads
@@ -242,6 +269,6 @@ export async function loadTodayData(companyId: number, o: Options): Promise<Toda
       hasBaseLocation: false,
       vatEnabled: false,
     },
-    figures: data.figures ? { ...data.figures, ...monthBounds(today) } : null,
+    figures: data.figures ? { ...data.figures, ...samePeriod(today) } : null,
   }
 }

@@ -2,12 +2,13 @@
  * L96 — Écran « Aujourd'hui » : composition PURE (aucune base, aucun réseau).
  *
  * Reçoit les données réelles du tenant (lues par `today-query.ts`) et décide ce
- * que l'écran montre : étapes de démarrage, prochain rendez-vous, journée vide,
- * « À traiter » et chiffres. Un bloc sans contenu est absent (jamais vide).
+ * que l'écran montre : étapes de démarrage, rendez-vous du jour ou prochain, semaine,
+ * carte principale, « À traiter » et chiffres. Un bloc sans contenu est absent (jamais vide).
  */
 
 import { getCustomSiteAdminProfile } from "@/lib/admin/custom-site-admin-profile"
 import { computeMonthlyFinancials, type PaymentRow } from "@/lib/admin/financials"
+import { displayPersonName } from "@/lib/admin/person-name"
 import { isWorkshopAddressComplete } from "@/lib/booking/location-shared"
 import { buildMapsDirectionsUrl } from "@/lib/notifications/maps"
 import type { OnboardingIntentValue } from "@/lib/onboarding/intent"
@@ -42,6 +43,8 @@ export type TodayFigures = {
   prevBookings: number
   payments: PaymentRow[]
   visits30: number
+  /** Réservations faites en ligne, créées sur les 30 derniers jours. */
+  onlineBookings30: number
 }
 
 export type TodayData = {
@@ -69,13 +72,20 @@ export type TodayData = {
   /** Au moins une vraie réservation (hors démonstration). */
   hasBooking: boolean
   todayBookings: TodayBooking[]
-  nextBooking: { date: string; startTime: string } | null
-  lapsed: { name: string; bookingId: number; lastDate: string } | null
+  nextBooking: { id: number; date: string; startTime: string; customerName: string; services: string[] } | null
+  /** Nombre de rendez-vous par jour sur 7 jours (jours sans rendez-vous absents). */
+  week?: { date: string; count: number }[]
+  /** Clients à relancer. */
+  lapsed: { count: number } | null
   pendingDeposit: number
-  requests: { newCount: number; acceptedCount: number; quoteSentCount: number; firstActionId: number | null }
-  unpaid: { count: number; cents: number; currencies: string[]; firstId: number | null }
+  /** `…since` : date (AAAA-MM-JJ) du plus ancien élément en attente ; absente si inconnue. */
+  pendingDepositSince?: string | null
+  requests: { newCount: number; acceptedCount: number; quoteSentCount: number; firstActionId: number | null; since?: string | null }
+  unpaid: { count: number; cents: number; currencies: string[]; firstId: number | null; since?: string | null }
   subscriptionRequests: number
+  subscriptionSince?: string | null
   cancellationRequests: number
+  cancellationSince?: string | null
   leadsDue: number
   /** null sans le droit `business_stats`. */
   figures: TodayFigures | null
@@ -92,6 +102,8 @@ export type TodayContext = {
   paymentsEnabled: boolean
   /** Lien public à partager, résolu côté serveur. */
   shareUrl: string
+  /** Adresse du site, pour « Voir mon site » (site sur mesure). */
+  siteUrl?: string | null
 }
 
 export type SetupStep = {
@@ -124,12 +136,13 @@ export type Appointment = {
   href: string
 }
 
-export type Suggestion =
-  | { kind: "relaunch"; name: string; days: number; href: string }
-  | { kind: "share" }
-  | { kind: "block"; href: string }
+export type Suggestion = { kind: "share" } | { kind: "site"; href: string }
 
-export type TodoItem = { label: string; detail: string | null; action: string; href: string }
+export type TodoItem = { key: string; label: string; detail: string | null; action: string; href: string }
+
+export type MainCard = { key: string; title: string; detail: string | null; action: string; href: string }
+
+export type WeekDay = { date: string; weekday: string; day: string; count: number; label: string; href: string }
 
 export type Figure = { label: string; value: string; previous: string; hint: string }
 
@@ -137,11 +150,16 @@ export type TodayModel = {
   dateLabel: string
   setup: { steps: SetupStep[]; doneCount: number } | null
   day: { next: Appointment | null; list: Appointment[] } | null
-  headline: { title: string; next: string | null } | null
+  /** Prochain rendez-vous, quand il n'en reste aucun aujourd'hui. */
+  upcoming: { when: string; detail: string; href: string } | null
+  /** Aucun rendez-vous à venir : l'unique action proposée. */
   suggestion: Suggestion | null
+  /** null : compte qui démarre sans rendez-vous (la liste d'étapes suffit). */
+  week: WeekDay[] | null
+  main: MainCard | null
   todo: TodoItem[]
   figures: Figure[] | null
-  visits: number | null
+  traffic: string | null
   shareUrl: string
 }
 
@@ -152,9 +170,10 @@ const fr = (ymd: string, options: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat("fr-FR", { ...options, timeZone: "UTC" }).format(day(ymd))
 const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`
 
-/** Montant compact : sans décimales quand il est rond, « — » quand il est nul. */
+const capitalize = (v: string) => v.charAt(0).toUpperCase() + v.slice(1)
+
+/** Montant compact : sans décimales quand il est rond. */
 function money(cents: number): string {
-  if (cents === 0) return "—"
   return new Intl.NumberFormat("fr-FR", {
     style: "currency",
     currency: "EUR",
@@ -162,15 +181,27 @@ function money(cents: number): string {
   }).format(cents / 100)
 }
 
-function nextLabel(next: { date: string; startTime: string }, today: string): string {
-  const gap = daysBetween(today, next.date)
-  const when =
-    gap === 1
-      ? "demain"
-      : gap < 7
-        ? fr(next.date, { weekday: "long" })
-        : fr(next.date, { weekday: "long", day: "numeric", month: "long" })
-  return `${when} à ${next.startTime}`
+/** « Mardi 1er déc. à 9 h » */
+function whenLabel(date: string, startTime: string): string {
+  const d = fr(date, { weekday: "long", day: "numeric", month: "short" }).replace(/ 1 /, " 1er ")
+  const [h, m] = startTime.split(":")
+  return `${capitalize(d)} à ${Number(h)} h${m && m !== "00" ? ` ${m}` : ""}`
+}
+
+/** Du 1er à aujourd'hui, et les mêmes jours du mois précédent (limités à la fin de ce mois). */
+export function samePeriod(today: string) {
+  const monthStart = `${today.slice(0, 7)}-01`
+  const lastDay = new Date(day(monthStart).getTime() - 86_400_000).toISOString().slice(0, 10)
+  const prevMonth = lastDay.slice(0, 7)
+  const sameDay = `${prevMonth}-${today.slice(8, 10)}`
+  return { monthStart, monthEnd: today, prevStart: `${prevMonth}-01`, prevEnd: sameDay < lastDay ? sameDay : lastDay }
+}
+
+/** Date reçue dans l'URL de l'agenda : AAAA-MM-JJ réelle, sinon ignorée. */
+export function parseCalendarDate(value: unknown): string | null {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null
+  const d = day(value)
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value ? value : null
 }
 
 /**
@@ -265,7 +296,7 @@ function appointment(b: TodayData["todayBookings"][number], data: TodayData, ctx
   return {
     id: b.id,
     time: b.startTime,
-    name: b.customerName,
+    name: displayPersonName(b.customerName),
     phone: filled(b.customerPhone) ? b.customerPhone : null,
     vehicle: Array.from(new Set(vehicles)).join(", ") || null,
     services: Array.from(new Set(services)).join(" · "),
@@ -284,107 +315,176 @@ function appointment(b: TodayData["todayBookings"][number], data: TodayData, ctx
   }
 }
 
-function suggestion(data: TodayData, ctx: TodayContext, hasUpcoming: boolean): Suggestion | null {
-  if (data.lapsed) {
-    return {
-      kind: "relaunch",
-      name: data.lapsed.name,
-      days: daysBetween(data.lapsed.lastDate, data.today),
-      href: ctx.href(`/admin/clients/reservation/${data.lapsed.bookingId}`),
-    }
-  }
-  // Après une journée travaillée, proposer de la bloquer n'a pas de sens.
-  if (!hasUpcoming || data.todayBookings.length > 0) {
-    // L116 : partage masqué => suggestion retirée, sans remplacement.
-    return getCustomSiteAdminProfile(ctx.customSiteKey).hideShareActions ? null : { kind: "share" }
-  }
-  return { kind: "block", href: ctx.href("/admin/parametres?tab=timeoff") }
+function suggestion(ctx: TodayContext): Suggestion | null {
+  // L116 : site sur mesure => jamais de partage, « Voir mon site » à la place.
+  if (!getCustomSiteAdminProfile(ctx.customSiteKey).hideShareActions) return { kind: "share" }
+  return ctx.siteUrl ? { kind: "site", href: ctx.siteUrl } : null
 }
 
-function todoItems(data: TodayData, ctx: TodayContext): TodoItem[] {
-  const items: TodoItem[] = []
-  const add = (n: number, label: string, path: string, action: string, detail: string | null = null) => {
-    if (n > 0) items.push({ label, detail, action, href: ctx.href(path) })
+/** « Depuis N jours » ; null si la date est inconnue. */
+function age(since: string | null | undefined, today: string): string | null {
+  if (!since) return null
+  const days = daysBetween(since, today)
+  return days > 0 ? `Depuis ${plural(days, "jour", "jours")}` : "Depuis aujourd'hui"
+}
+
+type Task = TodoItem & {
+  /** Présent : la tâche peut devenir la carte principale. */
+  card?: { title: string; detail: string | null; action?: string }
+}
+
+/** Tout ce qui attend le pro, de ce qui rapporte le plus à ce qui rapporte le moins. */
+function tasks(data: TodayData, ctx: TodayContext, steps: SetupStep[]): Task[] {
+  const items: Task[] = []
+  const add = (n: number, path: string, task: Omit<Task, "href">) => {
+    if (n > 0) items.push({ ...task, href: ctx.href(path) })
   }
-
-  const deposits = data.pendingDeposit
-  add(deposits, `${plural(deposits, "réservation", "réservations")} en attente d'acompte`, "/admin/reservations", "Voir")
-
-  const { newCount, acceptedCount, quoteSentCount, firstActionId } = data.requests
-  const actions = newCount + acceptedCount
-  add(
-    actions,
-    `${plural(actions, "demande spéciale", "demandes spéciales")} à traiter`,
-    actions === 1 && firstActionId ? `/admin/demandes/${firstActionId}` : "/admin/demandes",
-    "Répondre",
-  )
-  add(quoteSentCount, `${quoteSentCount} devis en attente de réponse`, "/admin/demandes", "Voir")
-
-  const { count, cents, currencies, firstId } = data.unpaid
-  add(
-    count,
-    `${plural(count, "facture", "factures")} à encaisser`,
-    count === 1 && firstId ? `/admin/factures/${firstId}` : "/admin/factures",
-    "Voir",
-    // Plusieurs devises (ou une autre que l'euro) : aucun total, aucune conversion.
-    currencies.length === 1 && currencies[0] === "EUR"
-      ? new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" }).format(cents / 100)
-      : null,
-  )
-
-  const subs = data.subscriptionRequests
-  add(subs, plural(subs, "demande d'abonnement", "demandes d'abonnement"), "/admin/abonnements-clients", "Répondre")
-  const stops = data.cancellationRequests
-  add(stops, plural(stops, "demande de résiliation", "demandes de résiliation"), "/admin/abonnements-clients", "Répondre")
-  add(data.leadsDue, `${plural(data.leadsDue, "prospect", "prospects")} à relancer`, "/admin/leads?due=1", "Voir")
-
-  if (data.hasBooking && !data.settings.billingConfirmed) {
-    items.push({
-      label: "Facturation à compléter",
-      detail: "Vos infos légales et votre TVA",
-      action: "Compléter",
-      href: ctx.href("/admin/parametres?tab=invoicing"),
+  /** Client qui attend une réponse. */
+  const reply = (key: string, n: number, one: string, many: string, path: string, since: string | null | undefined) => {
+    const detail = age(since, data.today)
+    add(n, path, {
+      key,
+      label: `${plural(n, one, many)} à traiter`,
+      detail,
+      action: "Répondre",
+      card: { title: `${plural(n, one, many)} ${n > 1 ? "attendent" : "attend"} votre réponse`, detail },
     })
   }
+
+  const { newCount, acceptedCount, quoteSentCount, firstActionId, since } = data.requests
+  const actions = newCount + acceptedCount
+  const requestPath = actions === 1 && firstActionId ? `/admin/demandes/${firstActionId}` : "/admin/demandes"
+  reply("requests", actions, "demande spéciale", "demandes spéciales", requestPath, since)
+  const subs = "/admin/abonnements-clients"
+  reply("subscriptions", data.subscriptionRequests, "demande d'abonnement", "demandes d'abonnement", subs, data.subscriptionSince)
+  reply("cancellations", data.cancellationRequests, "demande de résiliation", "demandes de résiliation", subs, data.cancellationSince)
+
+  const { count, cents, currencies, firstId } = data.unpaid
+  const invoices = plural(count, "facture", "factures")
+  // Plusieurs devises (ou une autre que l'euro) : aucun total, aucune conversion.
+  const total =
+    currencies.length === 1 && currencies[0] === "EUR"
+      ? new Intl.NumberFormat("fr-FR", { style: "currency", currency: "EUR" }).format(cents / 100)
+      : null
+  const unpaidAge = age(data.unpaid.since, data.today)
+  add(count, count === 1 && firstId ? `/admin/factures/${firstId}` : "/admin/factures", {
+    key: "unpaid",
+    label: `${invoices} à encaisser${total ? ` · ${total}` : ""}`,
+    detail: unpaidAge,
+    action: "Encaisser",
+    card: total
+      ? { title: `${total} à encaisser`, detail: unpaidAge ? `${invoices} · ${unpaidAge.toLowerCase()}` : invoices }
+      : { title: `${invoices} à encaisser`, detail: unpaidAge },
+  })
+
+  const deposits = data.pendingDeposit
+  const depositLabel = `${plural(deposits, "réservation", "réservations")} à confirmer`
+  const depositAge = age(data.pendingDepositSince, data.today)
+  add(deposits, "/admin/reservations", {
+    key: "deposits",
+    label: depositLabel,
+    detail: depositAge,
+    action: "Confirmer",
+    card: { title: depositLabel, detail: depositAge },
+  })
+
+  if (data.hasBooking && !data.settings.billingConfirmed) {
+    const label = "Facturation à compléter"
+    const detail = "Vos infos légales et votre TVA"
+    add(1, "/admin/parametres?tab=invoicing", { key: "billing", label, detail, action: "Compléter", card: { title: label, detail } })
+  }
+  // Compte établi : un réglage manquant devient une simple tâche (lien déjà résolu).
+  if (data.hasBooking) {
+    for (const s of steps) {
+      if (s.done || !s.href) continue
+      const action = s.key === "page" ? "Ouvrir" : "Régler"
+      const detail = "À compléter"
+      items.push({ key: `setup-${s.key}`, label: s.title, detail, action, href: s.href, card: { title: s.title, detail } })
+    }
+  }
+
+  const lapsed = data.lapsed?.count ?? 0
+  const lapsedLabel = `${plural(lapsed, "client", "clients")} à relancer`
+  const lapsedDetail = `Sans visite depuis plus de ${RELAUNCH_AFTER_DAYS} jours`
+  add(lapsed, "/admin/clients", {
+    key: "relaunch",
+    label: lapsedLabel,
+    detail: lapsedDetail,
+    action: "Voir",
+    card: { title: lapsedLabel, detail: lapsedDetail, action: "Voir les clients" },
+  })
+  add(data.leadsDue, "/admin/leads?due=1", {
+    key: "leads",
+    label: `${plural(data.leadsDue, "prospect", "prospects")} à relancer`,
+    detail: null,
+    action: "Voir",
+  })
+  // Un devis envoyé attend le client : en bas, jamais en carte principale.
+  add(quoteSentCount, "/admin/demandes", {
+    key: "quotes",
+    label: `${quoteSentCount} devis en attente de réponse`,
+    detail: null,
+    action: "Voir",
+  })
   return items
 }
 
-function figures(f: TodayFigures, ctx: TodayContext): { figures: Figure[] | null; visits: number | null } {
+function weekDays(data: TodayData, ctx: TodayContext): WeekDay[] {
+  const counts = new Map((data.week ?? []).map((d) => [d.date, d.count]))
+  return Array.from({ length: 7 }, (_, i) => {
+    const date = new Date(day(data.today).getTime() + i * 86_400_000).toISOString().slice(0, 10)
+    const count = counts.get(date) ?? 0
+    return {
+      date,
+      weekday: fr(date, { weekday: "short" }),
+      day: String(Number(date.slice(8, 10))),
+      count,
+      label: `${fr(date, { weekday: "long", day: "numeric", month: "long" })} : ${count || "aucun"} rendez-vous`,
+      href: ctx.href(`/admin/calendrier?date=${date}`),
+    }
+  })
+}
+
+function figures(f: TodayFigures, ctx: TodayContext): { figures: Figure[] | null; traffic: string | null } {
   const collected = (start: string, end: string) =>
     computeMonthlyFinancials({ invoicedRevenueCents: 0, productCostsCents: 0, payments: f.payments, start, end })
       .collectedNetCents
   const paid = collected(f.monthStart, f.monthEnd)
   const prevPaid = collected(f.prevStart, f.prevEnd)
-  const month = fr(f.prevStart, { month: "short" })
-  const visits = f.visits30 > 0 ? f.visits30 : null
+  const lastDay = fr(f.prevEnd, { day: "numeric", month: "short" })
+  const period = f.prevEnd === f.prevStart ? lastDay : `1–${lastDay}`
+  const traffic =
+    f.visits30 > 0 || f.onlineBookings30 > 0
+      ? `${f.visits30.toLocaleString("fr-FR")} ${f.visits30 > 1 ? "visites" : "visite"} · ${plural(f.onlineBookings30, "réservation", "réservations")} sur 30 jours`
+      : null
 
   if (![f.revenueCents, f.prevRevenueCents, f.bookings, f.prevBookings, paid, prevPaid].some((n) => n !== 0)) {
-    return { figures: null, visits }
+    return { figures: null, traffic }
   }
 
   const list: Figure[] = [
     {
-      label: "CA facturé ce mois",
+      label: "Facturé",
       value: money(f.revenueCents),
-      previous: `${month} : ${money(f.prevRevenueCents)}`,
-      hint: "Factures payées dont la prestation (à défaut l'émission) date de ce mois, moins les avoirs.",
+      previous: `${period} : ${money(f.prevRevenueCents)}`,
+      hint: "Factures payées dont la prestation (à défaut l'émission) date du 1er du mois à aujourd'hui, moins les avoirs.",
     },
   ]
   if (ctx.paymentsEnabled || paid !== 0 || prevPaid !== 0) {
     list.push({
-      label: "Encaissé ce mois",
+      label: "Encaissé",
       value: money(paid),
-      previous: `${month} : ${money(prevPaid)}`,
-      hint: "Paiements en ligne reçus ce mois, avant frais Stripe, moins les remboursements.",
+      previous: `${period} : ${money(prevPaid)}`,
+      hint: "Paiements en ligne reçus du 1er du mois à aujourd'hui, avant frais Stripe, moins les remboursements.",
     })
   }
   list.push({
-    label: "Rendez-vous ce mois",
-    value: f.bookings ? String(f.bookings) : "—",
-    previous: `${month} : ${f.prevBookings || "—"}`,
-    hint: "Rendez-vous du mois, hors annulés.",
+    label: "RDV",
+    value: String(f.bookings),
+    previous: `${period} : ${f.prevBookings}`,
+    hint: "Rendez-vous du 1er du mois à aujourd'hui, hors annulés.",
   })
-  return { figures: list, visits }
+  return { figures: list, traffic }
 }
 
 export function buildTodayModel(data: TodayData, ctx: TodayContext): TodayModel {
@@ -392,40 +492,43 @@ export function buildTodayModel(data: TodayData, ctx: TodayContext): TodayModel 
   // La liste de démarrage s'arrête à la première vraie réservation.
   const setup =
     data.hasBooking || steps.every((s) => s.done) ? null : { steps, doneCount: steps.filter((s) => s.done).length }
-  // Compte établi : un réglage manquant devient une simple ligne « À traiter ».
-  const missing: TodoItem[] = data.hasBooking
-    ? steps.flatMap((s) =>
-        !s.done && s.href
-          ? [{ label: s.title, detail: "À compléter", action: s.key === "page" ? "Ouvrir" : "Régler", href: s.href }]
-          : [],
-      )
-    : []
 
   const list = data.todayBookings.map((b) => appointment(b, data, ctx))
   const next = list.find((a) => a.status !== "completed") ?? null
   const dayModel = list.length > 0 ? { next, list } : null
 
   // Compte qui démarre sans aucun rendez-vous : seule la liste d'étapes a du sens.
-  // L116 : sans étape restante (partage masqué), « Rien aujourd'hui » plutôt qu'un écran vide.
+  // L116 : sans étape restante (partage masqué), le haut d'écran reste affiché.
   const idle = !next && (setup === null || list.length > 0 || data.nextBooking !== null)
+  const nb = idle ? data.nextBooking : null
 
-  const stats = data.figures ? figures(data.figures, ctx) : { figures: null, visits: null }
-  const date = fr(data.today, { weekday: "long", day: "numeric", month: "long" })
+  const all = tasks(data, ctx, steps)
+  // « Vos premiers pas » prend la place de la carte principale.
+  const top = setup ? undefined : all.find((t) => t.card)
+  const main: MainCard | null = top?.card
+    ? { key: top.key, title: top.card.title, detail: top.card.detail, action: top.card.action ?? top.action, href: top.href }
+    : null
+
+  const stats = data.figures ? figures(data.figures, ctx) : { figures: null, traffic: null }
 
   return {
-    dateLabel: date.charAt(0).toUpperCase() + date.slice(1),
+    dateLabel: capitalize(fr(data.today, { weekday: "long", day: "numeric", month: "long" })),
     setup,
     day: dayModel,
-    headline: idle
+    upcoming: nb
       ? {
-          title: list.length > 0 ? "Journée terminée" : "Rien aujourd'hui",
-          next: data.nextBooking ? nextLabel(data.nextBooking, data.today) : null,
+          when: whenLabel(nb.date, nb.startTime),
+          detail: [Array.from(new Set(nb.services)).join(" · "), displayPersonName(nb.customerName)].filter(Boolean).join(", "),
+          href: ctx.href(`/admin/reservations/${nb.id}`),
         }
       : null,
-    suggestion: idle ? suggestion(data, ctx, data.nextBooking !== null) : null,
-    todo: [...todoItems(data, ctx), ...missing],
+    suggestion: idle && !nb ? suggestion(ctx) : null,
+    week: next || idle ? weekDays(data, ctx) : null,
+    main,
+    // L'élément mis en carte principale n'est pas répété.
+    todo: all.filter((t) => t !== top).map(({ key, label, detail, action, href }) => ({ key, label, detail, action, href })),
     figures: stats.figures,
-    visits: stats.visits,
+    traffic: stats.traffic,
     shareUrl: ctx.shareUrl,
   }
 }

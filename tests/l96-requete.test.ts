@@ -39,15 +39,16 @@ const SCHEMA = `
   CREATE TABLE business_hours (id serial, "companyId" int, "isOpen" boolean);
   CREATE TABLE public_page_config (id serial, "companyId" int, "publishedAt" timestamp);
   CREATE TABLE bookings (id int PRIMARY KEY, "companyId" int, "isDemoData" boolean DEFAULT false, "customerName" text, "customerEmail" text,
-    "customerPhone" text, address text, date date, "startTime" text, status text, "totalCents" int DEFAULT 0, "depositCents" int DEFAULT 0);
+    "customerPhone" text, address text, date date, "startTime" text, status text, "totalCents" int DEFAULT 0, "depositCents" int DEFAULT 0,
+    "manageToken" text, "createdAt" timestamp DEFAULT '2026-01-01');
   CREATE TABLE booking_items (id serial, "bookingId" int, "serviceName" text, "vehicleTypeName" text, "vehicleBrand" text, "vehicleModel" text);
   CREATE TABLE invoices (id int PRIMARY KEY, "companyId" int, "bookingId" int, "originalInvoiceId" int, "documentType" text DEFAULT 'invoice',
     status text, "currencyCode" text, "serviceDate" date, "issueDate" date, "createdAt" timestamp DEFAULT now(), "totalCents" int, "balanceCents" int DEFAULT 0);
   CREATE TABLE payments (id serial, "companyId" int, "bookingId" int, status text, "grossAmountCents" int, "refundedAmountCents" int DEFAULT 0, "paidAt" timestamp, "refundedAt" timestamp);
   CREATE TABLE custom_requests (id int PRIMARY KEY, "companyId" int, status text, "createdAt" timestamp DEFAULT now());
   CREATE TABLE leads (id serial, "companyId" int, status text, "nextFollowUpAt" timestamp);
-  CREATE TABLE maintenance_subscription_requests (id serial, "companyId" int, status text, "expiresAt" timestamp);
-  CREATE TABLE maintenance_cancellation_requests (id serial, "companyId" int, status text);
+  CREATE TABLE maintenance_subscription_requests (id serial, "companyId" int, status text, "expiresAt" timestamp, "createdAt" timestamp DEFAULT now());
+  CREATE TABLE maintenance_cancellation_requests (id serial, "companyId" int, status text, "createdAt" timestamp DEFAULT now());
   CREATE TABLE tenant_analytics_daily (id serial, "companyId" int, date text, "uniqueVisitors" int);
 `
 
@@ -105,11 +106,13 @@ describe("L96 — requête groupée de l'accueil", () => {
       expect(d.hasBooking).toBe(true)
       expect(d.todayBookings.map((b) => b.customerName)).toEqual([`Jour ${c}`])
       expect(d.todayBookings[0].items.map((i) => i.service)).toEqual([`Lavage ${c}`])
-      expect(d.nextBooking).toEqual({ date: `2026-12-0${k}`, startTime: "09:00" })
-      expect(d.lapsed).toEqual({ name: `Perdu ${c}`, bookingId: k * 1000 + 4, lastDate: `2026-09-0${k}` })
+      expect(d.nextBooking).toEqual({ id: k * 1000 + 3, date: `2026-12-0${k}`, startTime: "09:00", customerName: `Suite ${c}`, services: [] })
+      expect(d.lapsed).toEqual({ count: 1 })
+      // Semaine du 27/11 au 03/12 : le rendez-vous annulé ne compte pas.
+      expect(d.week).toEqual([{ date: "2026-11-27", count: 1 }, { date: `2026-12-0${k}`, count: 1 }])
       expect(d.pendingDeposit).toBe(1)
-      expect(d.requests).toEqual({ newCount: 1, acceptedCount: 0, quoteSentCount: 1, firstActionId: k * 1000 + 1 })
-      expect(d.unpaid).toEqual({ count: 1, cents: k * 300, currencies: ["EUR"], firstId: k * 1000 + 3 })
+      expect(d.requests).toMatchObject({ newCount: 1, acceptedCount: 0, quoteSentCount: 1, firstActionId: k * 1000 + 1 })
+      expect(d.unpaid).toMatchObject({ count: 1, cents: k * 300, currencies: ["EUR"], firstId: k * 1000 + 3 })
       expect([d.subscriptionRequests, d.cancellationRequests, d.leadsDue]).toEqual([k, k, k])
       expect(d.figures).toMatchObject({ revenueCents: k * 1000, prevRevenueCents: k * 700, bookings: 1, prevBookings: 1, visits30: k * 10 })
       expect(d.figures?.payments.map((p) => p.grossAmountCents)).toEqual([k * 50])
@@ -124,6 +127,36 @@ describe("L96 — requête groupée de l'accueil", () => {
     expect((await loadTodayData(A, opts)).todayBookings[0]).toMatchObject({ paidOnlineCents: 60, isDemo: false })
     expect((await loadTodayData(B, opts)).todayBookings[0].paidOnlineCents).toBe(0)
     await pg.exec(`DELETE FROM payments WHERE id >= 9100`)
+  })
+
+  it("L117 : anciennetés et réservations en ligne, jamais celles du tenant B", async () => {
+    await pg.exec(`
+      UPDATE custom_requests SET "createdAt" = '2026-11-23 23:30' WHERE "companyId" = 1;
+      UPDATE custom_requests SET "createdAt" = '2026-01-01' WHERE "companyId" = 2;
+      UPDATE invoices SET "issueDate" = '2026-11-15' WHERE id = 1003;
+      UPDATE invoices SET "issueDate" = '2026-01-01' WHERE id = 2003;
+      UPDATE maintenance_subscription_requests SET "createdAt" = CASE WHEN "companyId" = 1 THEN timestamp '2026-11-20 10:00' ELSE timestamp '2026-01-01' END;
+      UPDATE maintenance_cancellation_requests SET "createdAt" = CASE WHEN "companyId" = 1 THEN timestamp '2026-11-21 10:00' ELSE timestamp '2026-01-01' END;
+      UPDATE bookings SET "createdAt" = '2026-11-18 10:00' WHERE id = 1003;
+      INSERT INTO bookings(id, "companyId", "isDemoData", date, "startTime", status, "manageToken", "createdAt") VALUES
+        (9201, 1, false, '2026-11-02', '09:00', 'completed', 't1', '2026-11-10'),
+        (9202, 1, true, '2026-11-02', '09:00', 'completed', 't2', '2026-11-10'),
+        (9203, 1, false, '2026-11-02', '09:00', 'completed', 't3', '2026-10-01'),
+        (9204, 2, false, '2026-11-02', '09:00', 'completed', 't4', '2026-11-10'),
+        (9205, 2, false, '2026-11-02', '09:00', 'completed', 't5', '2026-11-10');
+    `)
+    try {
+      const d = await loadTodayData(A, opts)
+      // 23 h 30 UTC = le lendemain à Paris.
+      expect(d.requests.since).toBe("2026-11-24")
+      expect(d.unpaid.since).toBe("2026-11-15")
+      expect([d.subscriptionSince, d.cancellationSince, d.pendingDepositSince]).toEqual(["2026-11-20", "2026-11-21", "2026-11-18"])
+      // Seule 9201 : ni démonstration, ni trop ancienne, ni saisie sans jeton, ni autre tenant.
+      expect(d.figures?.onlineBookings30).toBe(1)
+      expect((await loadTodayData(B, opts)).figures?.onlineBookings30).toBe(2)
+    } finally {
+      await pg.exec(`DELETE FROM bookings WHERE id >= 9200`)
+    }
   })
 
   it("lieu : réglages lus pour l'étape de démarrage, colonnes absentes tolérées", async () => {
@@ -157,7 +190,7 @@ describe("L96 — requête groupée de l'accueil", () => {
     await pg.exec(`INSERT INTO bookings(id, "companyId", "customerName", "customerEmail", "customerPhone", address, date, "startTime", status)
       VALUES (9001, 1, 'Perdu 1', 'PERDU@x.fr', '1', 'a, 1', '2026-12-20', '09:00', 'confirmed')`)
     expect((await loadTodayData(A, opts)).lapsed).toBeNull()
-    expect((await loadTodayData(B, opts)).lapsed?.name).toBe("Perdu 2")
+    expect((await loadTodayData(B, opts)).lapsed).toEqual({ count: 1 })
     await pg.exec(`DELETE FROM bookings WHERE id = 9001`)
   })
 

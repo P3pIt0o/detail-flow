@@ -1,6 +1,6 @@
 import Link from "next/link"
 import { ChevronRight, Navigation, Phone } from "lucide-react"
-import type { Appointment, Suggestion, TodayModel } from "@/lib/admin/today"
+import type { Appointment, MainCard, TodayModel, WeekDay } from "@/lib/admin/today"
 import { StatusBadge } from "@/components/admin/status-badge"
 import { btnOutline, btnPrimary } from "@/components/admin/booking-hub/styles"
 import { formatPrice } from "@/lib/format"
@@ -13,12 +13,12 @@ import { getFlowPack } from "@/lib/flow/pack"
 
 const heroClass = "rounded-2xl border border-primary/40 bg-primary/5 p-4 sm:p-5"
 
-/** Le seul bloc mis en avant : le prochain rendez-vous de la journée. */
-function NextAppointment({ a }: { a: Appointment }) {
+/** Rendez-vous du jour : le prochain en détail, les autres en liste. */
+function NextAppointment({ a, others }: { a: Appointment; others: Appointment[] }) {
   return (
     <section aria-labelledby="next-title" className={heroClass}>
       <h2 id="next-title" className="text-sm font-semibold text-primary">
-        Prochain rendez-vous
+        Aujourd&apos;hui
       </h2>
       <p className="mt-1 text-5xl font-bold tracking-tight text-foreground">{a.time}</p>
       <p className="mt-1 text-xl font-semibold text-foreground">{a.name}</p>
@@ -65,16 +65,17 @@ function NextAppointment({ a }: { a: Appointment }) {
           </Link>
         )}
       </div>
+      {others.length > 0 ? (
+        <div className="mt-3 border-t border-border">
+          <Timeline list={others} />
+        </div>
+      ) : null}
     </section>
   )
 }
 
 function Timeline({ list }: { list: Appointment[] }) {
   return (
-    <section aria-labelledby="day-title">
-      <h2 id="day-title" className="text-base font-semibold text-foreground">
-        Votre journée
-      </h2>
       <ul className="flex flex-col divide-y divide-border">
         {list.map((a) => (
           <li key={a.id}>
@@ -82,8 +83,8 @@ function Timeline({ list }: { list: Appointment[] }) {
               <span className="w-14 shrink-0 text-base font-semibold tabular-nums text-foreground">{a.time}</span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-base text-foreground">{a.name}</span>
-                <span className="block truncate text-sm text-muted-foreground">
-                  {[a.vehicle, a.atWorkshop ? "à l'atelier" : null].filter(Boolean).join(" · ") || a.services}
+                <span className="block text-sm text-muted-foreground">
+                  {[a.services, a.vehicle, a.atWorkshop ? "à l'atelier" : a.address].filter(Boolean).join(" · ")}
                 </span>
               </span>
               {a.status !== "confirmed" ? <StatusBadge status={a.status} /> : null}
@@ -92,38 +93,88 @@ function Timeline({ list }: { list: Appointment[] }) {
           </li>
         ))}
       </ul>
+  )
+}
+
+/** Plus de rendez-vous aujourd'hui : le prochain, sinon une seule action. */
+function Upcoming({ model }: { model: TodayModel }) {
+  const { upcoming, suggestion: s, shareUrl } = model
+  return (
+    <section aria-labelledby="next-title" className={heroClass}>
+      <h2 id="next-title" className="text-sm font-semibold text-primary">
+        Prochain rendez-vous
+      </h2>
+      {upcoming ? (
+        <>
+          <p className="mt-1 text-xl font-semibold text-foreground">{upcoming.when}</p>
+          <p className="text-sm text-muted-foreground">{upcoming.detail}</p>
+          <Link href={upcoming.href} className={cn(btnPrimary, "mt-3 w-full sm:w-auto")}>
+            Voir la réservation
+          </Link>
+        </>
+      ) : (
+        <>
+          <p className="mt-1 text-xl font-semibold text-foreground">Aucun rendez-vous à venir</p>
+          {s?.kind === "share" ? (
+            <div className="mt-3">
+              <p className="mb-1 text-base font-semibold text-foreground">Partagez votre lien de réservation</p>
+              <ShareLink url={shareUrl} />
+            </div>
+          ) : s?.kind === "site" ? (
+            <a href={s.href} target="_blank" rel="noopener noreferrer" className={cn(btnPrimary, "mt-3 w-full sm:w-auto")}>
+              Voir mon site
+            </a>
+          ) : null}
+        </>
+      )}
     </section>
   )
 }
 
-/** Journée vide ou terminée : une seule action, choisie côté serveur. */
-function IdleAction({ s, shareUrl }: { s: Suggestion; shareUrl: string }) {
+function Week({ days }: { days: WeekDay[] }) {
   return (
-    <section className={heroClass}>
-      {s.kind === "relaunch" ? (
-        <>
-          <p className="text-lg font-semibold text-foreground text-balance">
-            Aucune visite de {s.name} depuis {s.days} jours
-          </p>
-          <p className="mt-1 text-sm text-muted-foreground">C&apos;est le bon moment pour reprendre contact.</p>
-          <Link href={s.href} className={cn(btnPrimary, "mt-3 w-full sm:w-auto")}>
-            Voir sa fiche et le relancer
-          </Link>
-        </>
-      ) : s.kind === "share" ? (
-        <>
-          <p className="mb-1 text-lg font-semibold text-foreground">Partagez votre lien de réservation</p>
-          <ShareLink url={shareUrl} />
-        </>
-      ) : (
-        <>
-          <p className="text-lg font-semibold text-foreground">Vous ne travaillez pas aujourd&apos;hui ?</p>
-          <p className="mt-1 text-sm text-muted-foreground">Bloquez la journée pour ne recevoir aucune réservation.</p>
-          <Link href={s.href} className={cn(btnPrimary, "mt-3 w-full sm:w-auto")}>
-            Bloquer la journée
-          </Link>
-        </>
-      )}
+    <section aria-labelledby="week-title">
+      <h2 id="week-title" className="sr-only">
+        Votre semaine
+      </h2>
+      <ul className="grid grid-cols-7 gap-0.5 sm:gap-1">
+        {days.map((d, i) => (
+          <li key={d.date} className="min-w-0">
+            <Link
+              href={d.href}
+              aria-label={d.label}
+              className={cn(
+                "flex h-full min-h-16 flex-col items-center rounded-lg border py-1 text-sm text-muted-foreground hover:border-primary",
+                i === 0 ? "border-primary" : "border-border",
+              )}
+            >
+              <span>{d.weekday}</span>
+              <span className="text-base font-semibold text-foreground">{d.day}</span>
+              <span className="flex max-w-full flex-wrap justify-center gap-0.5 px-0.5" aria-hidden="true">
+                {Array.from({ length: d.count }, (_, n) => (
+                  <span key={n} className="size-1.5 rounded-full bg-primary" />
+                ))}
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+/** L'action qui rapporte le plus ; discrète quand `quiet`. */
+function MainAction({ card, quiet }: { card: MainCard; quiet: boolean }) {
+  return (
+    <section aria-labelledby="main-title" className="rounded-2xl border border-border bg-card p-4 sm:p-5">
+      <h2 id="main-title" className="text-sm font-semibold text-primary">
+        À faire maintenant
+      </h2>
+      <p className="mt-1 text-lg font-semibold text-foreground text-balance">{card.title}</p>
+      {card.detail ? <p className="text-sm text-muted-foreground">{card.detail}</p> : null}
+      <Link href={card.href} className={cn(quiet ? btnOutline : btnPrimary, "mt-3 w-full sm:w-auto")}>
+        {card.action}
+      </Link>
     </section>
   )
 }
@@ -142,12 +193,11 @@ export function TodayScreen({
   statsHref: string
   /** L128 : encart d'activation de Flow, ou lien discret vers ses réglages. */
   flow?: { invite: boolean; callTime: string; voice: boolean; href: string } | null
-  /** L131 : point du jour Flow (tournée, produits), rendu sous « Votre journée ». */
+  /** L131 : point du jour Flow (tournée, produits), rendu après la carte principale. */
   dayBrief?: React.ReactNode
 }) {
-  const { setup, day, headline, suggestion, todo, figures, visits, shareUrl } = model
-  const setupList = setup ? <SetupList steps={setup.steps} doneCount={setup.doneCount} shareUrl={shareUrl} /> : null
-  const hasAside = todo.length > 0 || figures !== null || visits !== null
+  const { setup, day, week, main, todo, figures, traffic, shareUrl } = model
+  const hasAside = todo.length > 0 || figures !== null || traffic !== null
   const count = day?.list.length ?? 0
 
   return (
@@ -166,21 +216,23 @@ export function TodayScreen({
 
         <div className={cn("mt-5 grid grid-cols-1 gap-7", hasAside && "lg:grid-cols-[1.4fr_1fr] lg:items-start lg:gap-9")}>
           <div className="flex min-w-0 flex-col gap-7">
-            {day?.next ? <NextAppointment a={day.next} /> : setupList}
-            {headline ? (
-              <p className="text-lg text-foreground">
-                {headline.title}
-                {headline.next ? (
-                  <>
-                    {" "}
-                    · prochain rendez-vous <b className="font-semibold">{headline.next}</b>
-                  </>
-                ) : null}
-              </p>
+            {day?.next ? (
+              <NextAppointment a={day.next} others={day.list.filter((a) => a.id !== day.next?.id)} />
+            ) : week ? (
+              <Upcoming model={model} />
             ) : null}
-            {suggestion ? <IdleAction s={suggestion} shareUrl={shareUrl} /> : null}
+            {day && !day.next ? (
+              <section aria-labelledby="day-title">
+                <h2 id="day-title" className="text-base font-semibold text-foreground">
+                  Journée terminée
+                </h2>
+                <Timeline list={day.list} />
+              </section>
+            ) : null}
+            {week ? <Week days={week} /> : null}
+            {setup ? <SetupList steps={setup.steps} doneCount={setup.doneCount} shareUrl={shareUrl} /> : null}
+            {main ? <MainAction card={main} quiet={Boolean(day?.next) || main.key === "relaunch"} /> : null}
             {flow?.invite ? <FlowInviteCard callTime={flow.callTime} voice={flow.voice} /> : null}
-            {day ? <Timeline list={day.list} /> : null}
             {flow && !flow.invite ? (
               <Link href={flow.href} className="-mt-4 flex min-h-11 items-center gap-1 text-sm font-semibold text-primary">
                 {getFlowPack().calls.invite.settingsLink}
@@ -188,7 +240,6 @@ export function TodayScreen({
               </Link>
             ) : null}
             {dayBrief}
-            {day?.next ? setupList : null}
           </div>
 
           {hasAside ? (
@@ -200,7 +251,7 @@ export function TodayScreen({
                   </h2>
                   <ul className="flex flex-col divide-y divide-border">
                     {todo.map((item) => (
-                      <li key={item.label}>
+                      <li key={item.key}>
                         <Link href={item.href} className="flex min-h-14 items-center justify-between gap-3 py-2 hover:text-primary">
                           <span className="min-w-0">
                             <span className="block text-base text-foreground">{item.label}</span>
@@ -217,7 +268,7 @@ export function TodayScreen({
                 </section>
               ) : null}
 
-              {figures || visits !== null ? (
+              {figures || traffic !== null ? (
                 <section aria-label="Vos chiffres" className="border-t border-border pt-4">
                   {figures ? (
                     <dl className={cn("grid gap-3", figures.length === 3 ? "grid-cols-3" : "grid-cols-2")}>
@@ -230,8 +281,8 @@ export function TodayScreen({
                       ))}
                     </dl>
                   ) : null}
-                  <Link href={statsHref} className="mt-1 flex min-h-11 items-center gap-1 text-sm text-muted-foreground">
-                    {visits !== null ? `${visits.toLocaleString("fr-FR")} ${visits > 1 ? "visites" : "visite"} sur 30 jours · ` : ""}
+                  <Link href={statsHref} className="mt-1 flex min-h-11 flex-wrap items-center gap-1 text-sm text-muted-foreground">
+                    {traffic !== null ? `${traffic} · ` : ""}
                     <span className="font-semibold text-primary">Statistiques</span>
                     <ChevronRight className="size-4 text-primary" aria-hidden="true" />
                   </Link>

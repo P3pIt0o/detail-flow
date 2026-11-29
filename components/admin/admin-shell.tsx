@@ -272,7 +272,10 @@ export function AdminShell({
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
         {hideShareActions ? null : widgetAction ? (
-          <WidgetActionButton action={widgetAction} />
+          // L117 : sert une seule fois, absent de l'accueil (reste dans « Plus » et ailleurs).
+          <div className="group-has-[[data-today-home]]/shell:hidden">
+            <WidgetActionButton action={widgetAction} />
+          </div>
         ) : (
           // L96 : sur mobile, l'accueil « Aujourd'hui » n'affiche pas « Copier mon lien »
           // (le partage est dans l'écran lui-même quand il est utile).
