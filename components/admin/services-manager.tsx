@@ -146,13 +146,13 @@ export function ServicesManager({
                   <ArrowDown className="h-4 w-4" />
                 </Button>
                 <Button
-                  variant="ghost"
-                  size="icon"
-                  className="size-11"
+                  variant="outline"
+                  className="h-11 px-3"
                   onClick={() => openEdit(s)}
                   aria-label={`Modifier ${s.name}`}
                 >
-                  <Pencil className="h-4 w-4" />
+                  <Pencil className="h-4 w-4" aria-hidden="true" />
+                  Modifier
                 </Button>
                 <DeleteButton id={s.id} name={s.name} />
               </div>
@@ -297,7 +297,7 @@ function ImageField({
         }}
       />
       <p className="text-sm text-muted-foreground">
-        {value ?"Image personnalisée active." : "Aucune image : l'image par défaut sera utilisée."}
+        {value ? "Image personnalisée active." : "Aucune image : l'image par défaut sera utilisée."}
       </p>
       {uploadError && <p className="text-sm text-destructive">{uploadError}</p>}
     </div>

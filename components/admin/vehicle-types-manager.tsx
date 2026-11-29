@@ -65,16 +65,16 @@ export function VehicleTypesManager({ vehicleTypes }: { vehicleTypes: VehicleTyp
             </div>
             <div className="flex shrink-0 gap-1">
               <Button
-                variant="ghost"
-                size="icon"
-                className="size-11"
+                variant="outline"
+                className="h-11 px-3"
                 aria-label={`Modifier ${v.name}`}
                 onClick={() => {
                   setEditing(v)
                   setOpen(true)
                 }}
               >
-                <Pencil className="h-4 w-4" />
+                <Pencil className="h-4 w-4" aria-hidden="true" />
+                Modifier
               </Button>
               <DeleteBtn id={v.id} name={v.name} />
             </div>

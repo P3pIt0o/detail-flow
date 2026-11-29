@@ -92,4 +92,32 @@ describe("L114 — aucun mot technique visible dans l'admin", () => {
     }
     expect(hits).toEqual([])
   })
+
+  it("messages d'erreur renvoyés par les actions de l'admin (error: / message:)", () => {
+    const listActions = (dir: string): string[] =>
+      readdirSync(dir).flatMap((name) => {
+        const p = join(dir, name)
+        if (statSync(p).isDirectory()) return listActions(p)
+        return /actions\.ts$/.test(p) ? [p] : []
+      })
+    const hits: string[] = []
+    for (const file of listActions(join(ROOT, "app/admin"))) {
+      const rel = relative(ROOT, file).split("\\").join("/")
+      if (EXCLUDED.some((e) => rel.startsWith(e))) continue
+      const sf = ts.createSourceFile(rel, readFileSync(file, "utf8"), ts.ScriptTarget.Latest, true)
+      const visit = (node: ts.Node) => {
+        if (
+          ts.isPropertyAssignment(node) &&
+          /^(error|message)$/.test(node.name.getText(sf)) &&
+          (ts.isStringLiteral(node.initializer) || ts.isNoSubstitutionTemplateLiteral(node.initializer)) &&
+          FORBIDDEN.test(node.initializer.text)
+        ) {
+          hits.push(`${rel}:${sf.getLineAndCharacterOfPosition(node.getStart()).line + 1} « ${node.initializer.text} »`)
+        }
+        ts.forEachChild(node, visit)
+      }
+      visit(sf)
+    }
+    expect(hits).toEqual([])
+  })
 })

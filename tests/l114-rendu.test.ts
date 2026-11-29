@@ -51,7 +51,10 @@ const tagWith = (markup: string, tag: string, needle: string) =>
   markup.match(new RegExp(`<${tag}[^>]*${needle}[^>]*>`))?.[0] ?? ""
 // Tableau réservé à l'ordinateur (caché au téléphone).
 const DESKTOP_ONLY = /class="hidden [^"]*\bmd:block\b[^"]*"><table/
-const BOTTOM_BAR ="bottom-[calc(3.5rem+env(safe-area-inset-bottom))]"
+// Le bouton « Modifier <nom> » affiche le mot « Modifier » (aperçu validé), pas une icône seule.
+const editShowsWord = (markup: string, name: string) =>
+  new RegExp(`<button[^>]*aria-label="Modifier ${name}"[^>]*>(?:(?!</button>).)*Modifier</button>`).test(markup)
+const BOTTOM_BAR = "bottom-[calc(3.5rem+env(safe-area-inset-bottom))]"
 
 const service = (id: number, name: string) => ({
   id,
@@ -74,7 +77,8 @@ describe("L114 — Prestations (4 onglets)", () => {
     expect(add).toBeTruthy()
     expect(m).toContain(BOTTOM_BAR)
     expect(m).toContain("lg:static")
-    expect(tagWith(m, "button", 'aria-label="Modifier Lavage complet"')).toContain("size-11")
+    expect(tagWith(m, "button", 'aria-label="Modifier Lavage complet"')).toContain("h-11")
+    expect(editShowsWord(m, "Lavage complet")).toBe(true)
     expect(tagWith(m, "button", 'aria-label="Supprimer Lavage complet"')).toContain("size-11")
     // L122 conservé
     expect(tagWith(m, "button", 'aria-label="Monter Lavage complet"')).toContain("size-11")
@@ -94,7 +98,8 @@ describe("L114 — Prestations (4 onglets)", () => {
     expect(tagWith(m, "button", "h-11 w-full")).toBeTruthy()
     expect(m).toContain("Nouvelle option")
     expect(m).toContain(BOTTOM_BAR)
-    expect(tagWith(m, "button", 'aria-label="Modifier Cire"')).toContain("size-11")
+    expect(tagWith(m, "button", 'aria-label="Modifier Cire"')).toContain("h-11")
+    expect(editShowsWord(m, "Cire")).toBe(true)
     expect(tagWith(m, "button", 'aria-label="Supprimer Cire"')).toContain("size-11")
     expect(m).not.toMatch(TOO_SMALL)
     expect(render(createElement(OptionsManager, { options: [] }))).toContain("Aucune option pour le moment.")
@@ -105,7 +110,8 @@ describe("L114 — Prestations (4 onglets)", () => {
     const m = render(createElement(VehicleTypesManager, { vehicleTypes: [v] }))
     expect(m).toContain("Nouveau type")
     expect(m).toContain(BOTTOM_BAR)
-    expect(tagWith(m, "button", 'aria-label="Modifier SUV"')).toContain("size-11")
+    expect(tagWith(m, "button", 'aria-label="Modifier SUV"')).toContain("h-11")
+    expect(editShowsWord(m, "SUV")).toBe(true)
     expect(tagWith(m, "button", 'aria-label="Supprimer SUV"')).toContain("size-11")
     expect(m).toContain("inactif")
     expect(m).not.toMatch(TOO_SMALL)
