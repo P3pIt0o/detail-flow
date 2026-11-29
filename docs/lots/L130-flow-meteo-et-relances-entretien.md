@@ -27,3 +27,6 @@ métier `lib/flow/packs/detailing/*` ; tables `flow_*` additives ; marque via le
 ## Tests
 Service météo simulé : alerte pluie/gel → proposition au detailer, rien d'envoyé sans accord ; offre de saison avec le prix du catalogue ;
 relance au bon délai, pas deux relances en 30 jours, désinscription respectée ; tenant B ne voit ni n'envoie rien pour A.
+
+## Délégation de Clément (26/11)
+Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
