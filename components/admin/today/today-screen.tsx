@@ -8,6 +8,8 @@ import { cn } from "@/lib/utils"
 import { FinishVisitButton, FinishVisitProvider } from "./finish-visit"
 import { SetupList } from "./setup-list"
 import { ShareLink } from "./share-link"
+import { FlowInviteCard } from "@/components/flow/invite-card"
+import { getFlowPack } from "@/lib/flow/pack"
 
 const heroClass = "rounded-2xl border border-primary/40 bg-primary/5 p-4 sm:p-5"
 
@@ -131,11 +133,17 @@ export function TodayScreen({
   firstName,
   tenant,
   statsHref,
+  flow = null,
+  dayBrief,
 }: {
   model: TodayModel
   firstName: string | null
   tenant: string | null
   statsHref: string
+  /** L128 : encart d'activation de Flow, ou lien discret vers ses réglages. */
+  flow?: { invite: boolean; callTime: string; voice: boolean; href: string } | null
+  /** L131 : point du jour Flow (tournée, produits), rendu sous « Votre journée ». */
+  dayBrief?: React.ReactNode
 }) {
   const { setup, day, headline, suggestion, todo, figures, visits, shareUrl } = model
   const setupList = setup ? <SetupList steps={setup.steps} doneCount={setup.doneCount} shareUrl={shareUrl} /> : null
@@ -171,7 +179,15 @@ export function TodayScreen({
               </p>
             ) : null}
             {suggestion ? <IdleAction s={suggestion} shareUrl={shareUrl} /> : null}
+            {flow?.invite ? <FlowInviteCard callTime={flow.callTime} voice={flow.voice} /> : null}
             {day ? <Timeline list={day.list} /> : null}
+            {flow && !flow.invite ? (
+              <Link href={flow.href} className="-mt-4 flex min-h-11 items-center gap-1 text-sm font-semibold text-primary">
+                {getFlowPack().calls.invite.settingsLink}
+                <ChevronRight className="size-4" aria-hidden="true" />
+              </Link>
+            ) : null}
+            {dayBrief}
             {day?.next ? setupList : null}
           </div>
 
