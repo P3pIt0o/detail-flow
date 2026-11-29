@@ -307,6 +307,8 @@ export function BookingV2(props: BookingV2Props) {
         locationType: locationType ?? undefined,
         notes: contact.notes,
         promoCode: appliedPromo?.code,
+        // L100 — campagne pub : code lu dans l'adresse au moment de l'envoi (jamais stocké).
+        campaignCode: searchParams.get("utm_campaign") ?? undefined,
       })
       if (!res.ok) {
         setError(res.error)

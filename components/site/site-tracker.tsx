@@ -33,7 +33,15 @@ export function SiteTracker() {
 
   useEffect(() => {
     const visitorId = getVisitorId()
-    if (!visitorId) return
+    // L100 — code de campagne lu dans l'adresse (utm_campaign), envoyé tel quel
+    // et revérifié côté serveur. Jamais stocké (ni cookie ni stockage navigateur).
+    let campaign: string | null = null
+    try {
+      campaign = new URLSearchParams(window.location.search).get("utm_campaign")
+    } catch {
+      campaign = null
+    }
+    if (!visitorId && !campaign) return
 
     // Le tenant est porté par `?tenant=<slug>` sur le domaine racine (routage
     // multi-tenant de production) ET en aperçu/dev. Un `fetch("/api/track")`
@@ -57,7 +65,7 @@ export function SiteTracker() {
       fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ visitorId, event: "pageview" }),
+        body: JSON.stringify({ visitorId, event: "pageview", ...(campaign ? { campaign } : {}) }),
         keepalive: true,
         signal: controller.signal,
       }).catch(() => {})

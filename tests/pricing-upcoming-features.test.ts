@@ -16,7 +16,8 @@ const byId = Object.fromEntries(COMMERCIAL_PLANS.map((p) => [p.id, p]))
 const rows = COMPARE_CATEGORIES.flatMap((c) => c.rows)
 const row = (label: string) => rows.find((r) => r.label === label)
 
-const P6 = ["Automatisations avancées", "Marketing avancé", "Campagnes et relances clients", "Domaine personnalisé"]
+// L100 : « Marketing avancé » livré sous le nom « Campagnes pub » (retiré des « Prochainement »).
+const P6 = ["Automatisations avancées", "Campagnes et relances clients", "Domaine personnalisé"]
 const P11 =
   "Ces fonctionnalités sont en préparation. Elles ne sont pas incluses actuellement dans l'offre Performance. Leur disponibilité sera annoncée ultérieurement."
 
@@ -33,9 +34,9 @@ describe("L13 — A1 : fonctions futures séparées des droits", () => {
     expect(byId.ultime.includedFeatures).not.toContain("marketing")
   })
 
-  it("PLAN_MATRIX strictement identique à main @ 0fe7302", () => {
+  it("PLAN_MATRIX strictement identique à main @ 0fe7302 + ad_campaigns (L100)", () => {
     const hash = createHash("sha256").update(JSON.stringify(PLAN_MATRIX)).digest("hex")
-    expect(hash).toBe("87ddd660258a01af2e05849e89224acfb58d556556136b1773595d17e4972e17")
+    expect(hash).toBe("c98e050c9bce7d0092f41b29a8fbb1aaef1f4bc675c4f69d2bde3eefeb0f2795")
   })
 })
 
@@ -86,10 +87,10 @@ describe("L13 — A5 : libellés P6 identiques partout", () => {
     }
   })
 
-  it("FAQ : les 4 libellés P6, texte validé, réponse domaine exacte", () => {
+  it("FAQ : les libellés P6, texte validé, réponse domaine exacte", () => {
     const price = LANDING_FAQ.find((f) => f.q === "Combien coûte DetailFlow ?")?.a
     expect(price).toBe(
-      "Essentiel est gratuit et disponible dès maintenant. Indépendant coûte 19,90 €/mois avec 30 jours gratuits et est également disponible. Les offres Performance et Équipe sont présentées dans la section Tarifs et seront bientôt disponibles. Automatisations avancées, Marketing avancé, Campagnes et relances clients et Domaine personnalisé sont en préparation et ne sont incluses dans aucune offre actuellement.",
+      "Essentiel est gratuit et disponible dès maintenant. Indépendant coûte 19,90 €/mois avec 30 jours gratuits et est également disponible. Les offres Performance et Équipe sont présentées dans la section Tarifs et seront bientôt disponibles. Automatisations avancées, Campagnes et relances clients et Domaine personnalisé sont en préparation et ne sont incluses dans aucune offre actuellement.",
     )
     expect(LANDING_FAQ.find((f) => f.q === "Puis-je utiliser mon propre domaine ?")?.a).toBe(
       "Oui, un domaine peut déjà être relié sur demande, avec notre accompagnement. La gestion autonome du domaine personnalisé depuis votre espace arrive bientôt.",
@@ -132,6 +133,8 @@ describe("L13 — N1 : points forts, valeurs issues des règles existantes", () 
       "0 % de commission sur vos paiements en ligne",
       "Gestion des prospects (CRM)",
       "Statistiques avancées et répartition du chiffre d'affaires",
+      // L100 — « Marketing avancé » livré sous ce nom.
+      "Campagnes pub",
     ])
     expect(byId.ultime.description).toBe(
       "Développez votre activité avec une gestion avancée de vos clients, de vos prospects et de votre rentabilité.",

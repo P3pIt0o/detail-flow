@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { getCurrentTenant } from "@/lib/tenant"
 import { recordPageView, recordBookingClick } from "@/lib/analytics/queries"
+import { recordCampaignClick } from "@/lib/campaigns/store"
 
 export const runtime = "nodejs"
 // Route purement analytique : jamais mise en cache.
@@ -16,6 +17,8 @@ type TrackBody = {
   visitorId?: string
   // Événement : "pageview" (défaut) ou "booking_click" (préparé pour la V2).
   event?: "pageview" | "booking_click"
+  // L100 — code `utm_campaign` lu dans l'adresse de la page (jamais stocké).
+  campaign?: unknown
 }
 
 /**
@@ -61,6 +64,15 @@ export async function POST(req: NextRequest) {
     if (!ua || BOT_RE.test(ua)) {
       // Bot / aperçu exclu volontairement : pas une panne, on ne journalise pas.
       return new NextResponse(null, { status: 204 })
+    }
+
+    // L100 — ouverture d'un lien de campagne : code revérifié pour CE tenant
+    // (un code d'un autre tenant ne compte rien). Indépendant de l'identifiant
+    // navigateur : aucun cookie ni stockage n'est utilisé pour la campagne.
+    if (event === "pageview" && body.campaign != null) {
+      await recordCampaignClick(tenant.id, body.campaign, tenant.timezone).catch((err) => {
+        logTrack("error", "campaign_click_failed", { hasTenant, event, message: err instanceof Error ? err.message : "unknown error" })
+      })
     }
 
     const visitorId = typeof body.visitorId === "string" ? body.visitorId.slice(0, 64) : ""

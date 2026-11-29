@@ -262,6 +262,8 @@ export const COMMERCIAL_PLANS: readonly CommercialPlan[] = [
       "0 % de commission sur vos paiements en ligne",
       "Gestion des prospects (CRM)",
       "Statistiques avancées et répartition du chiffre d'affaires",
+      // L100 — « Marketing avancé » livré sous le nom « Campagnes pub » (FeatureKey ad_campaigns).
+      "Campagnes pub",
     ],
     // Toutes garanties true dans PLAN_MATRIX.BUSINESS. `automations` et `marketing`
     // n'ont aucun module livré : présentés en « Prochainement », pas promis.
@@ -272,8 +274,9 @@ export const COMMERCIAL_PLANS: readonly CommercialPlan[] = [
       "sms",
       // LOT 2 — la promesse « Leads / CRM » est désormais adossée à la FeatureKey réelle.
       "leads_crm",
+      "ad_campaigns",
     ],
-    upcomingFeatures: ["Automatisations avancées", "Marketing avancé", "Campagnes et relances clients", "Domaine personnalisé"],
+    upcomingFeatures: ["Automatisations avancées", "Campagnes et relances clients", "Domaine personnalisé"],
     upcomingNote:
       "Ces fonctionnalités sont en préparation. Elles ne sont pas incluses actuellement dans l'offre Performance. Leur disponibilité sera annoncée ultérieurement.",
     availability: "coming_soon",

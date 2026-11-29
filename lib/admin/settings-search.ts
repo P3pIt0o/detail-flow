@@ -72,6 +72,14 @@ const SCREEN_SEARCH = [
     words: "abonnement formule detailflow resilier changer",
     hiddenFor: null,
   },
+  {
+    label: "Campagnes pub",
+    href: "/admin/campagnes",
+    category: "Me faire connaître",
+    tabLabel: "Campagnes pub",
+    words: "campagne campagnes pub publicite meta facebook instagram annonce sponsorise",
+    hiddenFor: null,
+  },
 ] as const
 
 export const SETTINGS_SEARCH_EMPTY = "Aucun réglage trouvé. Essayez un autre mot."

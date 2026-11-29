@@ -41,6 +41,9 @@ export const FEATURE_KEYS = [
   // Fonctionnalité de BASE (tous les plans) : capacité différenciée par
   // `maxActiveCustomerSubscriptions` + commission (lib/customer-subscriptions).
   "customer_subscriptions",
+  // L100 — Campagnes pub (préparer, lancer à la main sur Meta, mesurer).
+  // Accordé via BUSINESS_FEATURES (BUSINESS, ENTERPRISE, FOUNDER).
+  "ad_campaigns",
 ] as const
 export type FeatureKey = (typeof FEATURE_KEYS)[number]
 

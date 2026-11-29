@@ -80,6 +80,8 @@ export const FEATURE_REGISTRY: Record<FeatureKey, FeatureDefinition> = {
     label: "Abonnements clients",
     generation: "LIFETIME_V1",
   },
+  // L100 — Campagnes pub (phase 1, sans connexion à Meta).
+  ad_campaigns: { key: "ad_campaigns", label: "Campagnes pub", generation: "LIFETIME_V1" },
 }
 
 /* -------------------------- Registre des limites ------------------------- */
@@ -178,6 +180,8 @@ export const BUSINESS_FEATURES: readonly FeatureKey[] = [
   "leads_crm",
   // Fonctionnalité de base (tous plans) — capacité illimitée pour BUSINESS.
   "customer_subscriptions",
+  // L100 — Campagnes pub (« Marketing avancé » de Performance, décision du 27/11).
+  "ad_campaigns",
 ]
 
 /**

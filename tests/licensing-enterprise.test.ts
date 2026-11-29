@@ -80,6 +80,8 @@ const SNAPSHOT: Record<Exclude<LicensePlan, "ENTERPRISE">, readonly FeatureKey[]
     "marketing",
     "leads_crm",
     "customer_subscriptions",
+    // L100 — Campagnes pub (décision du 27/11 : « Marketing avancé » de Performance).
+    "ad_campaigns",
   ],
   // FOUNDER = toutes les features de sa génération (aujourd'hui : toutes).
   FOUNDER: [...FEATURE_KEYS],

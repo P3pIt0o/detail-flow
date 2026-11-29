@@ -223,7 +223,7 @@ export function buildAdminNavGroups(opts: {
 /*  Les liens métier viennent toujours de `buildAdminNav` (mêmes règles).     */
 /* ------------------------------------------------------------------------- */
 
-export type MainNavIcon = AdminNavIcon | "today" | "more" | "export" | "reviews"
+export type MainNavIcon = AdminNavIcon | "today" | "more" | "export" | "reviews" | "campaigns"
 
 export type MainNavItem = { href: string; label: string; icon: MainNavIcon }
 
@@ -294,6 +294,8 @@ export function buildPlusGroups(opts: {
         ...(opts.customSiteKey
           ? []
           : [{ href: "/admin/site-personnalise", label: "Site personnalisé", icon: "web" as const }]),
+        // L100 — Campagnes pub (la page vérifie le droit `ad_campaigns` côté serveur).
+        { href: "/admin/campagnes", label: "Campagnes pub", icon: "campaigns" as const },
       ],
     },
     {
