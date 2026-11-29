@@ -2555,6 +2555,73 @@ export const pushDeliveries = pgTable(
   }),
 )
 
+/* ------------------------------------------------------------------ */
+/*  L127 — Flow : publication des avant/après sur un réseau social     */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Compte social connecté : 1 par entreprise et par réseau. Le jeton d'accès est
+ * CHIFFRÉ (AES-256-GCM, lib/flow/social/crypto.ts) ; jamais envoyé au navigateur.
+ * Migration : scripts/flow-social-migration.sql.
+ */
+export const socialAccounts = pgTable(
+  "social_accounts",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull(),
+    providerUserId: text("providerUserId").notNull(),
+    username: text("username").notNull(),
+    tokenCiphertext: text("tokenCiphertext").notNull(),
+    expiresAt: timestamp("expiresAt", { withTimezone: true }),
+    lastRefreshAt: timestamp("lastRefreshAt", { withTimezone: true }),
+    // « Publier sans me demander » (désactivé par défaut : le pro valide).
+    autoPublish: boolean("autoPublish").notNull().default(false),
+    connectedByUserId: text("connectedByUserId"),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompanyProvider: uniqueIndex("social_accounts_companyId_provider_idx").on(t.companyId, t.provider),
+  }),
+)
+
+/**
+ * File de publication. Statuts : scheduled · publishing · published · failed · cancelled.
+ * `mediaPaths` : chemins Blob privés `flow-social/company-<id>-…` (1 ou 2 photos).
+ */
+export const flowSocialPosts = pgTable(
+  "flow_social_posts",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    provider: text("provider").notNull(),
+    bookingId: integer("bookingId").references(() => bookings.id, { onDelete: "set null" }),
+    status: text("status").notNull().default("scheduled"),
+    caption: text("caption").notNull(),
+    format: text("format").notNull().default("portrait"),
+    mediaPaths: jsonb("mediaPaths").$type<string[]>().notNull().default([]),
+    scheduledAt: timestamp("scheduledAt", { withTimezone: true }).notNull(),
+    attempts: integer("attempts").notNull().default(0),
+    nextAttemptAt: timestamp("nextAttemptAt", { withTimezone: true }),
+    lockedAt: timestamp("lockedAt", { withTimezone: true }),
+    publishedAt: timestamp("publishedAt", { withTimezone: true }),
+    providerMediaId: text("providerMediaId"),
+    lastErrorCode: text("lastErrorCode"),
+    createdByUserId: text("createdByUserId"),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompany: index("flow_social_posts_companyId_idx").on(t.companyId, t.createdAt),
+    byDue: index("flow_social_posts_status_scheduledAt_idx").on(t.status, t.scheduledAt),
+  }),
+)
+
 /* -------------------------------------------------------------------------- */
 /*  L128 — Flow fait le point (scripts/flow-appels-migration.sql)             */
 /* -------------------------------------------------------------------------- */
