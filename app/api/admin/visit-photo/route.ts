@@ -3,7 +3,7 @@ import { handleUpload, type HandleUploadBody } from "@vercel/blob/client"
 import { and, eq } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { bookings } from "@/lib/db/schema"
-import { getCompanyMemberContext } from "@/lib/admin"
+import { requireCompanyMember } from "@/lib/admin"
 import { MAX_PHOTO_BYTES, parseVisitPhotoPath } from "@/lib/visits/rules"
 
 export const runtime = "nodejs"
@@ -16,8 +16,7 @@ export const dynamic = "force-dynamic"
  * Le chemin est ensuite enregistré par `recordVisitPhotoAction` (mêmes vérifications).
  */
 export async function POST(request: NextRequest): Promise<NextResponse> {
-  const ctx = await getCompanyMemberContext()
-  if (!ctx) return NextResponse.json({ error: "Non autorisé" }, { status: 401 })
+  const ctx = await requireCompanyMember()
   const companyId = ctx.tenant.id
   let body: HandleUploadBody
   try {

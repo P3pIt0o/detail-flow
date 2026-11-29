@@ -1,6 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { get } from "@vercel/blob"
-import { getCompanyMemberContext } from "@/lib/admin"
+import { requireCompanyMember } from "@/lib/admin"
 import { parseVisitPhotoPath } from "@/lib/visits/rules"
 import { hasVisitPhoto } from "@/lib/visits/store"
 
@@ -14,8 +14,7 @@ export const dynamic = "force-dynamic"
  */
 export async function GET(request: NextRequest) {
   const notFound = () => new NextResponse("Not found", { status: 404 })
-  const ctx = await getCompanyMemberContext()
-  if (!ctx) return notFound()
+  const ctx = await requireCompanyMember()
   const p = request.nextUrl.searchParams.get("p")
   if (!p || !parseVisitPhotoPath(ctx.tenant.id, p) || !(await hasVisitPhoto(ctx.tenant.id, p))) return notFound()
   try {
