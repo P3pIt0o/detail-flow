@@ -1202,29 +1202,10 @@ export const productPurchases = pgTable(
 )
 
 /**
- * L131 — même table physique "products", vue Flow avec les colonnes de suivi
- * (scripts/flow-produits-migration.sql). `productPurchases` reste inchangée pour
- * que l'onglet Produits fonctionne même si la migration n'est pas appliquée.
+ * L131 — colonnes de suivi Flow sur "products" : déclarées dans `lib/flow/store.ts`
+ * (vue `flowProducts`), pas ici, pour que `productPurchases` reste inchangée et
+ * qu'aucune table ne soit déclarée deux fois dans ce schéma.
  */
-export const flowProducts = pgTable("products", {
-  id: serial("id").primaryKey(),
-  companyId: integer("companyId").notNull(),
-  name: text("name").notNull(),
-  priceCents: integer("priceCents").notNull().default(0),
-  purchaseDate: date("purchaseDate").notNull(),
-  quantity: integer("quantity").notNull().default(1),
-  note: text("note"),
-  createdAt: timestamp("createdAt").notNull().defaultNow(),
-  containerMl: integer("containerMl"),
-  isConcentrate: boolean("isConcentrate").notNull().default(false),
-  dilutionParts: integer("dilutionParts"),
-  usagePerJobMl: integer("usagePerJobMl"),
-  // Décimal : un décompte 1:100 retire moins d'un ml de produit pur.
-  stockMl: doublePrecision("stockMl"),
-  alertJobs: integer("alertJobs").notNull().default(10),
-  serviceIds: jsonb("serviceIds").$type<number[] | null>(),
-  jobsSincePurchase: integer("jobsSincePurchase").notNull().default(0),
-})
 
 /** L131 — registre des décomptes : un produit n'est décompté qu'une fois par réservation. */
 export const flowProductUsages = pgTable(

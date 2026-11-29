@@ -4,11 +4,37 @@
  * Lectures tolérantes : migration absente → liste vide / null, jamais d'erreur.
  */
 import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm"
+import { boolean, date, doublePrecision, integer, jsonb, pgTable, serial, text, timestamp } from "drizzle-orm/pg-core"
 import { db } from "@/lib/db"
-import { bookingItems, bookings, flowProductUsages, flowProducts, flowRouteDays, services, settings } from "@/lib/db/schema"
+import { bookingItems, bookings, flowProductUsages, flowRouteDays, services, settings } from "@/lib/db/schema"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { costPerJobCents, isLow, learnUsagePerJob, pureMlPerJob, remainingJobs, type ParsedTracking } from "./products"
 import { directionsUrl, orderStops, planDayRoute, stopsKey, type DayRoute, type FetchLike, type Point } from "./tour"
+
+/**
+ * Même table physique "products" que `productPurchases` (schema.ts), avec les colonnes
+ * de suivi (scripts/flow-produits-migration.sql). Hors du schéma : `productPurchases`
+ * reste inchangée, l'onglet Produits fonctionne même sans la migration.
+ */
+export const flowProducts = pgTable("products", {
+  id: serial("id").primaryKey(),
+  companyId: integer("companyId").notNull(),
+  name: text("name").notNull(),
+  priceCents: integer("priceCents").notNull().default(0),
+  purchaseDate: date("purchaseDate").notNull(),
+  quantity: integer("quantity").notNull().default(1),
+  note: text("note"),
+  createdAt: timestamp("createdAt").notNull().defaultNow(),
+  containerMl: integer("containerMl"),
+  isConcentrate: boolean("isConcentrate").notNull().default(false),
+  dilutionParts: integer("dilutionParts"),
+  usagePerJobMl: integer("usagePerJobMl"),
+  // Décimal : un décompte 1:100 retire moins d'un ml de produit pur.
+  stockMl: doublePrecision("stockMl"),
+  alertJobs: integer("alertJobs").notNull().default(10),
+  serviceIds: jsonb("serviceIds").$type<number[] | null>(),
+  jobsSincePurchase: integer("jobsSincePurchase").notNull().default(0),
+})
 
 /** Feature de formule qui porte le suivi des consommables (existante). */
 export const PRODUCTS_FEATURE = "expense_management" as const
