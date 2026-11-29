@@ -1,0 +1,320 @@
+import "server-only"
+
+/**
+ * Automatisations Flow (L130) : passe planifiée + gestes du pro.
+ *
+ * Passe (après /api/cron/notifications, même garde NOTIFICATIONS_ENABLED) :
+ *  - météo : RDV confirmés chez le client dans les 48 h, pluie forte ou gel
+ *    prévus → PROPOSITION au pro (jamais d'envoi sans son accord) ;
+ *  - relances : prestations terminées arrivées à échéance → proposition, ou
+ *    file d'envoi si le pro a autorisé l'envoi automatique ;
+ *  - saison : offre aux anciens clients proposée une fois par saison ;
+ *  - file d'envoi : entre 9 h et 19 h, 20 messages au plus par entreprise.
+ * Chaque entreprise est isolée : une erreur chez l'une n'arrête pas les autres.
+ * Migration absente → rien n'est fait.
+ */
+import { notificationsRuntimeEnabled } from "@/lib/notifications/runtime"
+import { tenantLocalToInstant, formatInTenantTimeZone } from "@/lib/notifications/schedule"
+import { getAutomationPack } from "./pack"
+import {
+  AUTO_SEND_LIMIT,
+  FORMER_CLIENT_IDLE_DAYS,
+  MIN_DAYS_BETWEEN_FOLLOWUPS,
+  WEATHER_HORIZON_HOURS,
+  addDaysYmd,
+  contactKey,
+  detectWeatherAlert,
+  followupState,
+  parseDiscountCents,
+  seasonFor,
+  todayInTz,
+  withinSendHours,
+} from "./rules"
+import { fetchCityForecast, type FetchLike } from "./weather"
+import { deliverErrorLabel, deliverFlowMessage } from "./send"
+import {
+  acceptSeasonProposal,
+  countQueued,
+  dismissProposal,
+  flowSchemaReady,
+  getFlowCompany,
+  getFlowMessage,
+  getFlowSettings,
+  getFollowupOverrides,
+  getVisibleService,
+  hasRecentFollowup,
+  insertFlowMessage,
+  listActiveCompanies,
+  listClientLocationVisits,
+  listDoneServices,
+  listFormerClients,
+  listOptedOut,
+  listProposed,
+  listQueued,
+  listServiceFollowups,
+  locationTypeColumnExists,
+  type FlowCompany,
+  type FlowSettings,
+} from "./store"
+
+export type FlowRunResult = { ran: boolean; reason?: string; companies?: number; proposed?: number; sent?: number }
+type Deps = { fetchImpl?: FetchLike }
+
+export async function runFlowAutomations(now: Date, deps: Deps = {}): Promise<FlowRunResult> {
+  if (!notificationsRuntimeEnabled()) return { ran: false, reason: "disabled" }
+  if (!(await flowSchemaReady())) return { ran: false, reason: "migration_pending" }
+  const hasLocation = await locationTypeColumnExists()
+  const companies = await listActiveCompanies()
+  let proposed = 0
+  let sent = 0
+  for (const c of companies) {
+    try {
+      if (c.weatherEnabled && hasLocation) proposed += await proposeWeather(c, now, deps)
+      if (c.followupsEnabled) {
+        proposed += await prepareFollowups(c, now)
+        proposed += await proposeSeasonOffer(c, now)
+      }
+      if (withinSendHours(now, c.timezone)) sent += await sendQueued(c.id, now, AUTO_SEND_LIMIT)
+    } catch (e) {
+      void e
+      console.error("[flow] company_pass_error", { companyId: c.id })
+    }
+  }
+  return { ran: true, companies: companies.length, proposed, sent }
+}
+
+/* ---------------------------------- Météo ---------------------------------- */
+
+async function proposeWeather(c: FlowCompany, now: Date, deps: Deps): Promise<number> {
+  if (!c.city?.trim()) return 0
+  const today = todayInTz(now, c.timezone)
+  const horizon = now.getTime() + WEATHER_HORIZON_HOURS * 3600000
+  const visits = (await listClientLocationVisits(c.id, today, addDaysYmd(today, 2)))
+    .map((v) => ({ v, start: tenantLocalToInstant(v.date, v.startTime, c.timezone), end: tenantLocalToInstant(v.date, v.endTime, c.timezone) }))
+    .filter((x): x is { v: typeof x.v; start: Date; end: Date } => !!x.start && !!x.end && x.start.getTime() > now.getTime() && x.start.getTime() <= horizon)
+  if (visits.length === 0) return 0
+  const forecast = await fetchCityForecast(c.city, deps.fetchImpl)
+  if (!forecast) return 0
+  const th = getAutomationPack().weather
+  let n = 0
+  for (const { v, start, end } of visits) {
+    const alert = detectWeatherAlert(forecast, start, end.getTime() > start.getTime() ? end : new Date(start.getTime() + 3600000), th)
+    if (!alert) continue
+    const id = await insertFlowMessage(c.id, {
+      eventKey: `weather:${v.id}:${v.date}:${v.startTime}`,
+      kind: "weather",
+      status: "proposed",
+      bookingId: v.id,
+      recipientName: v.name,
+      recipientEmail: v.email,
+      recipientPhone: v.phone,
+      payload: { weather: alert.kind, at: alert.at.toISOString(), date: v.date, time: v.startTime },
+    })
+    if (id) n++
+  }
+  return n
+}
+
+/* --------------------------------- Relances -------------------------------- */
+
+async function prepareFollowups(c: FlowCompany & FlowSettings, now: Date): Promise<number> {
+  const pack = getAutomationPack()
+  const today = todayInTz(now, c.timezone)
+  const maxMonths = Math.max(...pack.followupChoices)
+  const since = addDaysYmd(today, -(maxMonths * 31 + 31))
+  const [done, overrides, optedOut] = await Promise.all([listDoneServices(c.id, since), getFollowupOverrides(c.id), listOptedOut(c.id)])
+  let n = 0
+  for (const d of done) {
+    if (d.cameBack) continue
+    const months = overrides.has(d.serviceId) ? overrides.get(d.serviceId)! : pack.defaultFollowupMonths(d.serviceName)
+    if (!months || followupState(d.date, months, today) !== "due") continue
+    const contact = contactKey(d.email, d.phone)
+    if (!contact || optedOut.has(contact)) continue
+    if (await hasRecentFollowup(c.id, contact, now, MIN_DAYS_BETWEEN_FOLLOWUPS)) continue
+    const id = await insertFlowMessage(c.id, {
+      eventKey: `followup:${d.bookingId}:${d.serviceId}`,
+      kind: "followup",
+      status: c.followupsAutoSend ? "queued" : "proposed",
+      bookingId: d.bookingId,
+      serviceId: d.serviceId,
+      contact,
+      recipientName: d.name,
+      recipientEmail: d.email,
+      recipientPhone: d.phone,
+      payload: { serviceName: d.serviceName, months },
+    })
+    if (id) n++
+  }
+  return n
+}
+
+/* ------------------------------ Offre de saison ------------------------------ */
+
+async function eligibleFormerClients(companyId: number, now: Date, timezone: string) {
+  const today = todayInTz(now, timezone)
+  const [clients, optedOut] = await Promise.all([listFormerClients(companyId, addDaysYmd(today, -FORMER_CLIENT_IDLE_DAYS)), listOptedOut(companyId)])
+  const out: Array<{ contact: string; name: string; email: string; phone: string }> = []
+  for (const cl of clients) {
+    const contact = contactKey(cl.email, cl.phone)
+    if (contact && !optedOut.has(contact)) out.push({ contact, ...cl })
+  }
+  return out
+}
+
+async function proposeSeasonOffer(c: FlowCompany, now: Date): Promise<number> {
+  const current = seasonFor(getAutomationPack().seasons, todayInTz(now, c.timezone))
+  if (!current) return 0
+  if ((await eligibleFormerClients(c.id, now, c.timezone)).length === 0) return 0
+  const id = await insertFlowMessage(c.id, {
+    eventKey: `season_offer:${current.season.key}:${current.year}`,
+    kind: "season_offer",
+    status: "proposed",
+    payload: { seasonKey: current.season.key, seasonLabel: current.season.label, year: current.year },
+  })
+  return id ? 1 : 0
+}
+
+/* ------------------------------ File d'envoi ------------------------------ */
+
+async function sendQueued(companyId: number, now: Date, limit: number): Promise<number> {
+  let n = 0
+  for (const m of await listQueued(companyId, limit)) {
+    const r = await deliverFlowMessage(companyId, m.id, ["queued"], ["followup", "season"], now)
+    if (r.ok) n++
+  }
+  return n
+}
+
+/* ------------------------------ Gestes du pro ------------------------------ */
+
+export type ActionResult = { ok: boolean; message?: string; count?: number }
+
+/** « Oui » / « Non » sur une proposition météo ou relance. */
+export async function answerProposal(companyId: number, id: number, accept: boolean): Promise<ActionResult> {
+  if (!Number.isInteger(id) || id <= 0) return { ok: false, message: deliverErrorLabel(undefined) }
+  if (!accept) {
+    const ok = await dismissProposal(companyId, id)
+    return ok ? { ok: true } : { ok: false, message: deliverErrorLabel(undefined) }
+  }
+  const r = await deliverFlowMessage(companyId, id, ["proposed"], ["weather", "followup"])
+  return r.ok ? { ok: true, message: "Message envoyé" } : { ok: false, message: deliverErrorLabel(r.reason) }
+}
+
+/**
+ * « Envoyer à N clients » : prestation du catalogue (vérifiée chez l'entreprise),
+ * remise facultative saisie par le pro. Acceptation atomique (une seule fois),
+ * puis un message par client mis en file ; les 20 premiers partent aussitôt.
+ */
+export async function sendSeasonOffer(companyId: number, id: number, serviceId: number, discountRaw: string): Promise<ActionResult> {
+  const invalid = { ok: false, message: "Choix invalide." }
+  if (!Number.isInteger(id) || id <= 0) return invalid
+  const proposal = await getFlowMessage(companyId, id)
+  if (!proposal || proposal.kind !== "season_offer" || proposal.status !== "proposed") {
+    return { ok: false, message: deliverErrorLabel(undefined) }
+  }
+  const service = await getVisibleService(companyId, serviceId)
+  if (!service) return invalid
+  const discount = parseDiscountCents(discountRaw, service.priceCents)
+  if (!discount.ok) return { ok: false, message: "Remise invalide : un montant en euros, inférieur au prix." }
+  const company = await getFlowCompany(companyId)
+  if (!company) return invalid
+  const now = new Date()
+  const clients = await eligibleFormerClients(companyId, now, company.timezone)
+  if (!(await acceptSeasonProposal(companyId, id, { serviceId: service.id, discountCents: discount.cents }))) {
+    return { ok: false, message: deliverErrorLabel(undefined) }
+  }
+  const seasonKey = String(proposal.payload.seasonKey ?? "")
+  const year = String(proposal.payload.year ?? "")
+  let count = 0
+  for (const cl of clients) {
+    const inserted = await insertFlowMessage(companyId, {
+      eventKey: `season:${seasonKey}:${year}:${cl.contact}`,
+      kind: "season",
+      status: "queued",
+      serviceId: service.id,
+      contact: cl.contact,
+      recipientName: cl.name,
+      recipientEmail: cl.email,
+      recipientPhone: cl.phone,
+      payload: {
+        seasonLabel: proposal.payload.seasonLabel,
+        serviceName: service.name,
+        priceCents: service.priceCents,
+        discountCents: discount.cents,
+      },
+    })
+    if (inserted) count++
+  }
+  await sendQueued(companyId, now, AUTO_SEND_LIMIT)
+  return { ok: true, count, message: count > 1 ? `Offre envoyée à ${count} clients` : "Offre envoyée" }
+}
+
+/* ------------------------------ Point du jour ------------------------------ */
+
+export type FlowProposalView = { id: number; kind: "weather" | "followup"; title: string; detail: string }
+export type FlowSeasonView = {
+  id: number
+  label: string
+  count: number
+  services: Array<{ id: number; name: string; priceCents: number }>
+}
+export type FlowBrief = { proposal: FlowProposalView | null; season: FlowSeasonView | null; sending: number }
+
+function relativeDay(at: Date, now: Date, tz: string): string {
+  const day = todayInTz(at, tz)
+  const today = todayInTz(now, tz)
+  if (day === today) return "aujourd'hui"
+  if (day === addDaysYmd(today, 1)) return "demain"
+  return formatInTenantTimeZone(at, tz, { weekday: "long", timeZone: tz })
+}
+
+/** Bloc Flow de l'écran Aujourd'hui (null si la migration n'est pas appliquée). */
+export async function getFlowBrief(companyId: number, now: Date = new Date()): Promise<FlowBrief | null> {
+  try {
+    if (!(await flowSchemaReady())) return null
+    const [company, settings] = await Promise.all([getFlowCompany(companyId), getFlowSettings(companyId)])
+    if (!company) return null
+    const tz = company.timezone
+    const kinds: Array<"weather" | "followup"> = []
+    if (settings.weatherEnabled) kinds.push("weather")
+    if (settings.followupsEnabled) kinds.push("followup")
+    const proposals = kinds.length ? await listProposed(companyId, kinds) : []
+    const first = proposals.find((p) => p.kind === "weather") ?? proposals.find((p) => p.kind === "followup") ?? null
+    let proposal: FlowProposalView | null = null
+    if (first?.kind === "weather") {
+      const at = new Date(String(first.payload.at))
+      const time = formatInTenantTimeZone(at, tz, { hour: "2-digit", minute: "2-digit", timeZone: tz })
+      proposal = {
+        id: first.id,
+        kind: "weather",
+        title: `${first.payload.weather === "frost" ? "Gel prévu" : "Pluie forte prévue"} ${relativeDay(at, now, tz)} à ${time}`,
+        detail: `${first.recipientName ?? "Votre client"}, chez le client. Proposer un autre créneau au client ?`,
+      }
+    } else if (first?.kind === "followup") {
+      const months = Number(first.payload.months)
+      proposal = {
+        id: first.id,
+        kind: "followup",
+        title: `Relancer ${first.recipientName ?? "ce client"} ?`,
+        detail: `${String(first.payload.serviceName ?? "Prestation")} faite il y a ${months} mois. Message avec votre lien de réservation.`,
+      }
+    }
+
+    let season: FlowSeasonView | null = null
+    if (settings.followupsEnabled) {
+      const [offer] = await listProposed(companyId, ["season_offer"])
+      if (offer) {
+        const count = (await eligibleFormerClients(companyId, now, tz)).length
+        const services = (await listServiceFollowups(companyId)).map((s) => ({ id: s.id, name: s.name, priceCents: s.priceCents }))
+        if (count > 0 && services.length > 0) {
+          season = { id: offer.id, label: String(offer.payload.seasonLabel ?? ""), count, services }
+        }
+      }
+    }
+    return { proposal, season, sending: await countQueued(companyId, "season") }
+  } catch (e) {
+    void e
+    console.error("[flow] brief_error", { companyId })
+    return null
+  }
+}

@@ -1,0 +1,154 @@
+import "server-only"
+
+/**
+ * Envoi d'UN message Flow au client (L130).
+ *
+ * 1. Prise atomique de la ligne (→ « sending ») : un seul envoi même en double
+ *    clic ou avec deux passes concurrentes.
+ * 2. Revérifications au moment d'envoyer : désinscription (relances, offres),
+ *    30 jours entre deux relances, rendez-vous toujours confirmé (météo).
+ * 3. Canal : SMS si mobile français, droit `sms` et solde ; sinon e-mail.
+ * 4. SMS débité seulement APRÈS un envoi réussi. Échec = « failed », aucun débit.
+ * Logs : identifiants et codes seulement.
+ */
+import { sendSms } from "@/lib/sms/send"
+import { sendEmail } from "@/lib/email/send"
+import { canUseFeature } from "@/lib/licensing/enforce"
+import { humanReservationUrl } from "@/lib/admin/public-link"
+import { tenantPublicPathUrl } from "@/lib/tenant-shared"
+import { formatInTenantTimeZone } from "@/lib/notifications/schedule"
+import { followupMessage, seasonMessage, weatherMessage, type FlowMessage } from "./messages"
+import { MIN_DAYS_BETWEEN_FOLLOWUPS, pickChannel } from "./rules"
+import { buildFlowUnsubscribeUrl } from "./unsubscribe"
+import {
+  claimFlowMessage,
+  debitOneSms,
+  finishFlowMessage,
+  getConfirmedVisit,
+  getFlowCompany,
+  getSmsBalanceValue,
+  hasRecentFollowupSent,
+  isOptedOut,
+  type FlowKind,
+  type FlowMessageRow,
+} from "./store"
+
+export type DeliverResult = { ok: boolean; status: "sent" | "failed" | "dismissed" | "not_found"; reason?: string }
+
+const REASON_LABELS: Record<string, string> = {
+  opted_out: "Ce client ne souhaite plus recevoir de messages.",
+  recent_followup: "Ce client a déjà reçu une relance il y a moins de 30 jours.",
+  booking_changed: "Le rendez-vous a changé : message non envoyé.",
+  no_contact: "Aucun numéro mobile ni e-mail utilisable pour ce client.",
+  unsubscribe_unavailable: "Envoi impossible pour le moment.",
+  send_failed: "L'envoi a échoué. Réessayez plus tard.",
+}
+
+export function deliverErrorLabel(reason: string | undefined): string {
+  return (reason && REASON_LABELS[reason]) || "Ce message n'est plus disponible."
+}
+
+function str(v: unknown): string {
+  return typeof v === "string" ? v : ""
+}
+
+export async function deliverFlowMessage(
+  companyId: number,
+  id: number,
+  from: Array<"proposed" | "queued">,
+  kinds: FlowKind[],
+  now: Date = new Date(),
+): Promise<DeliverResult> {
+  const row = await claimFlowMessage(companyId, id, from, kinds)
+  if (!row) return { ok: false, status: "not_found" }
+  try {
+    return await deliverClaimed(row, now)
+  } catch (e) {
+    void e
+    console.error("[flow] deliver_error", { companyId, id })
+    await finishFlowMessage(companyId, id, { status: "failed", reason: "send_failed" })
+    return { ok: false, status: "failed", reason: "send_failed" }
+  }
+}
+
+async function stop(row: FlowMessageRow, status: "failed" | "dismissed", reason: string): Promise<DeliverResult> {
+  await finishFlowMessage(row.companyId, row.id, { status, reason })
+  return { ok: false, status, reason }
+}
+
+async function deliverClaimed(row: FlowMessageRow, now: Date): Promise<DeliverResult> {
+  const companyId = row.companyId
+  const company = await getFlowCompany(companyId)
+  if (!company) return stop(row, "failed", "send_failed")
+  const rootDomain = process.env.NEXT_PUBLIC_ROOT_DOMAIN
+  const bookingUrl = humanReservationUrl(company.slug, rootDomain)
+  const name = row.recipientName ?? ""
+  let message: FlowMessage
+
+  if (row.kind === "weather") {
+    const visit = row.bookingId ? await getConfirmedVisit(companyId, row.bookingId) : null
+    if (!visit) return stop(row, "dismissed", "booking_changed")
+    const at = new Date(str(row.payload.at))
+    const whenLabel = Number.isNaN(at.getTime())
+      ? `${str(row.payload.date)} à ${str(row.payload.time)}`
+      : formatInTenantTimeZone(at, company.timezone, { day: "numeric", month: "long", hour: "2-digit", minute: "2-digit", timeZone: company.timezone })
+    message = weatherMessage({
+      name,
+      companyName: company.name,
+      kind: row.payload.weather === "frost" ? "frost" : "rain",
+      whenLabel,
+      manageUrl: visit.manageToken ? tenantPublicPathUrl(`/reservation/gerer/${visit.manageToken}`, company.slug, rootDomain) : null,
+      bookingUrl,
+    })
+  } else {
+    const contact = row.contact
+    if (!contact) return stop(row, "failed", "no_contact")
+    if (await isOptedOut(companyId, contact)) return stop(row, "dismissed", "opted_out")
+    if (row.kind === "followup" && (await hasRecentFollowupSent(companyId, contact, now, MIN_DAYS_BETWEEN_FOLLOWUPS, row.id))) {
+      return stop(row, "dismissed", "recent_followup")
+    }
+    const unsubscribeUrl = buildFlowUnsubscribeUrl(companyId, contact)
+    if (!unsubscribeUrl) return stop(row, "failed", "unsubscribe_unavailable")
+    if (row.kind === "followup") {
+      message = followupMessage({ name, companyName: company.name, serviceName: str(row.payload.serviceName), bookingUrl, unsubscribeUrl })
+    } else if (row.kind === "season") {
+      const discount = Number(row.payload.discountCents)
+      message = seasonMessage({
+        name,
+        companyName: company.name,
+        seasonLabel: str(row.payload.seasonLabel),
+        serviceName: str(row.payload.serviceName),
+        priceCents: Number(row.payload.priceCents) || 0,
+        discountCents: Number.isInteger(discount) && discount > 0 ? discount : null,
+        bookingUrl,
+        unsubscribeUrl,
+      })
+    } else {
+      return stop(row, "failed", "send_failed")
+    }
+  }
+
+  const smsAllowed = await canUseFeature(companyId, "sms")
+  const smsBalance = smsAllowed ? await getSmsBalanceValue(companyId) : 0
+  const channel = pickChannel({ phone: row.recipientPhone, email: row.recipientEmail, smsAllowed, smsBalance })
+  if (!channel) return stop(row, "failed", "no_contact")
+
+  if (channel === "sms") {
+    const r = await sendSms({ to: row.recipientPhone ?? "", message: message.text, companyId })
+    if (!r.ok) {
+      await finishFlowMessage(companyId, row.id, { status: "failed", channel, reason: "send_failed" })
+      return { ok: false, status: "failed", reason: "send_failed" }
+    }
+    await debitOneSms(companyId)
+    await finishFlowMessage(companyId, row.id, { status: "sent", channel, providerMessageId: r.id ?? null })
+    return { ok: true, status: "sent" }
+  }
+
+  const r = await sendEmail({ to: (row.recipientEmail ?? "").trim(), subject: message.subject, html: message.html, fromName: company.name })
+  if (!r.ok) {
+    await finishFlowMessage(companyId, row.id, { status: "failed", channel, reason: "send_failed" })
+    return { ok: false, status: "failed", reason: "send_failed" }
+  }
+  await finishFlowMessage(companyId, row.id, { status: "sent", channel, providerMessageId: r.id ?? null })
+  return { ok: true, status: "sent" }
+}
