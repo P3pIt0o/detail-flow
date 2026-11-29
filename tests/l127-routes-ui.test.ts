@@ -184,7 +184,8 @@ describe("L127 — écrans et branchements", () => {
   it("menu « Plus » > « Me faire connaître » : entrée Flow en tête", async () => {
     const { buildPlusGroups } = await import("@/lib/admin/nav")
     const g = buildPlusGroups({ intent: null, customSiteKey: null }).find((x) => x.id === "connaitre")!
-    expect(g.items[0]).toMatchObject({ href: "/admin/flow", label: "Flow", hint: "Publiez vos avant/après sur Instagram" })
+    expect(g.items[0]).toMatchObject({ href: "/admin/flow", label: "Flow" })
+    expect(g.items[0].hint).toBeUndefined()
   })
 
   it("pages et routes : garde OWNER/ADMIN côté serveur", () => {

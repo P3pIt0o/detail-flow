@@ -2,8 +2,6 @@ import type { OnboardingIntentValue } from "@/lib/onboarding/intent"
 import { usesLegacyBookingWizard } from "@/lib/company/publication-shared"
 import { findCategoryByTab } from "@/lib/admin/settings-nav"
 import { isAdminRouteHidden } from "@/lib/admin/custom-site-admin-profile"
-import { getFlowSocialPack } from "@/lib/flow/social/pack"
-
 /**
  * Construction du menu admin — SOURCE DE VÉRITÉ pure (sans I/O, sans JSX).
  *
@@ -287,8 +285,8 @@ export function buildPlusGroups(opts: {
       id: "connaitre",
       label: "Me faire connaître",
       items: [
-        // L127 — Flow : publication des avant/après (texte du pack métier).
-        { href: "/admin/flow", label: "Flow", icon: "web" as const, hint: getFlowSocialPack().menuHint },
+        // L127 — Flow : publication des avant/après (sans sous-titre : règle L77, seul « Mes prestations » en a un).
+        { href: "/admin/flow", label: "Flow", icon: "web" as const },
         ...fromNav(webNavItem(opts.intent).href),
         ...fromNav("/admin/offres"),
         ...settingsTab("reviews", "Avis clients", "reviews"),
