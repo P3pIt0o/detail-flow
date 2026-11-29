@@ -4,7 +4,7 @@ import { requireCompanyMember } from "@/lib/admin"
 import { getMetaConfig, PICK_COOKIE } from "@/lib/flow/social/config"
 import { openPickFor } from "@/lib/flow/social/pick"
 import { AccountPicker } from "@/components/flow/social/account-picker"
-import { canRetry, failureMessage, needsReconnect, type PostStatus } from "@/lib/flow/social/messages"
+import { canRetry, connectErrorMessage, failureMessage, needsReconnect, type PostStatus } from "@/lib/flow/social/messages"
 import { getFlowSocialPack } from "@/lib/flow/social/pack"
 import { slotLabel } from "@/lib/flow/social/schedule"
 import { cleanTenantParam } from "@/lib/flow/social/signing"
@@ -88,14 +88,26 @@ export default async function FlowInstagramPage({
     }
   })
 
+  // L133 — compte déjà relié (ex. reconnexion après passage à la connexion unifiée) : un échec de
+  // reconnexion ou un choix expiré reste visible au-dessus du suivi (sinon le pro croirait que c'est fait).
+  const connectError = connectErrorMessage(pickError ?? (typeof erreur === "string" ? erreur : null))
   return (
-    <SocialDashboard
+    <>
+      {connectError && (
+        <div className="mx-auto mb-4 w-full max-w-2xl">
+          <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive">
+            {connectError}
+          </p>
+        </div>
+      )}
+      <SocialDashboard
       username={account.username}
       autoPublish={account.autoPublish}
       posts={posts}
       newHref={withTenant("/admin/flow/instagram/nouvelle", tenant ?? null)}
       reconnectHref={connectHref(cfg.siteUrl, tenant ?? null)}
       notice={connecte ? "Instagram est connecté." : null}
-    />
+      />
+    </>
   )
 }

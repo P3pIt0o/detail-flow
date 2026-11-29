@@ -20,7 +20,7 @@ import {
   type ConnectedAccount,
   type PublisherDeps,
 } from "@/lib/flow/social/publisher"
-import { CONNECT_ERRORS } from "@/lib/flow/social/messages"
+import { CONNECT_ERRORS, connectErrorMessage } from "@/lib/flow/social/messages"
 
 /** L133 — connexion « unifiée » Meta (Facebook Login for Business + config_id). API Meta simulée. */
 
@@ -350,6 +350,61 @@ describe("L133 — renouvellement", () => {
 
   it("cron : boucle de renouvellement sautée en mode unifié", () => {
     expect(read("lib/flow/social/service.ts")).toMatch(/getLoginMode\(cfg\) !== "unified"/)
+  })
+})
+
+describe("L133 — corrections de revue", () => {
+  it("message d'échec de reconnexion : codes connus traduits, inconnus ignorés", () => {
+    expect(connectErrorMessage("no_account")).toBe(CONNECT_ERRORS.no_account)
+    expect(connectErrorMessage("pick")).toBe(CONNECT_ERRORS.pick)
+    expect(connectErrorMessage("provider")).toBe(CONNECT_ERRORS.provider)
+    expect(connectErrorMessage("toString")).toBeNull()
+    expect(connectErrorMessage("inconnu")).toBeNull()
+    expect(connectErrorMessage(null)).toBeNull()
+  })
+
+  it("compte déjà relié : l'échec de reconnexion reste affiché au-dessus du suivi", () => {
+    const page = read("app/admin/(dashboard)/flow/instagram/page.tsx")
+    const dashboardPart = page.slice(page.indexOf("const connectError"))
+    expect(dashboardPart).toMatch(/connectErrorMessage\(pickError \?\? \(typeof erreur === "string" \? erreur : null\)\)/)
+    expect(dashboardPart.indexOf('role="alert"')).toBeGreaterThan(-1)
+    expect(dashboardPart.indexOf('role="alert"')).toBeLessThan(dashboardPart.indexOf("<SocialDashboard"))
+  })
+
+  it("compte relié avec l'autre mode : erreur d'accès Meta sur l'hôte unifié → reconnect", async () => {
+    for (const [status, code] of [
+      [400, 190],
+      [400, 10],
+      [401, 100],
+    ] as const) {
+      const meta = fakeMeta((c) => (c.url.endsWith("/media") ? { status, body: { error: { code } } } : null))
+      const markFailed = vi.fn(async () => {})
+      const d: PublisherDeps = {
+        client: meta.client,
+        claim: vi.fn(async () => true),
+        getAccount: vi.fn(async () => ({ id: 1, companyId: 1, providerUserId: "ig-1", tokenCiphertext: "c", expiresAt: null, lastRefreshAt: null })),
+        markPublished: vi.fn(async () => {}),
+        markRetry: vi.fn(async () => {}),
+        markFailed,
+        decrypt: () => "ANCIEN-JETON-L127",
+        mediaUrl: (p) => `https://site.test/m?p=${p}`,
+        now: () => NOW,
+        sleep: async () => {},
+      }
+      expect(await publishPost({ id: 9, companyId: 1, caption: "L", mediaPaths: ["flow-social/1/a.jpg"], attempts: 0 }, d)).toBe("failed")
+      expect(meta.calls[0].url).toBe("https://graph.facebook.com/v21.0/ig-1/media")
+      expect(markFailed).toHaveBeenCalledWith(1, 9, 1, "reconnect")
+    }
+  })
+
+  it("cookie de choix : 10 comptes aux noms les plus longs restent sous la limite des navigateurs", () => {
+    const long = Array.from({ length: MAX_PICK_ACCOUNTS }, (_, i) => ({
+      id: String(i).padStart(64, "9"),
+      username: `u${i}`.padEnd(64, "x"),
+    }))
+    const c = sealPick({ companyId: 1, userId: "u".repeat(36), accessToken: "T".repeat(500), expiresAt: NOW, accounts: long, now: NOW })
+    expect(`flow_social_pick=${c}`.length).toBeLessThan(4000)
+    expect(openPick(c, NOW)?.accounts).toHaveLength(MAX_PICK_ACCOUNTS)
   })
 })
 

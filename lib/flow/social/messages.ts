@@ -51,6 +51,11 @@ export const CONNECT_ERRORS: Record<string, string> = {
   pick: "Le choix du compte a expiré. Reconnectez Instagram.",
 }
 
+/** Message d'un retour de connexion refusé (?erreur=…), ou null si code inconnu/absent. */
+export function connectErrorMessage(code: string | null | undefined): string | null {
+  return code && Object.prototype.hasOwnProperty.call(CONNECT_ERRORS, code) ? CONNECT_ERRORS[code] : null
+}
+
 /** L133 — écran « Quel compte relier ? » (plusieurs comptes reliés à la connexion Facebook). */
 export const PICK_TITLE = "Quel compte Instagram relier ?"
 export const PICK_TEXT = "Choisissez le compte où publier vos avant/après."
