@@ -31,6 +31,8 @@ export const DAILY_WINDOW_MIN = 60
 export const EACH_WINDOW_MS = 2 * 3600_000
 export const RETRY_DELAY_MS = 3600_000
 export const FOLLOW_UP_DAYS = 90
+/** Relance dont le SMS ne part pas (solde nul…) : 3 essais, puis abandon noté au journal. */
+export const FOLLOW_UP_MAX_TRIES = 3
 const NOTE_MAX = 1000
 
 export const DEFAULT_FLOW_SETTINGS: FlowSettings = {
@@ -264,7 +266,7 @@ export async function requestFollowUp(deps: FlowAnswerDeps, companyId: number, b
   if (await deps.hasUpcoming(companyId, visit)) return { ok: false, error: t.followUpNotNeeded }
   const followUpAt = new Date(now.getTime() + FOLLOW_UP_DAYS * 86400000)
   const id = await deps.claimAnswer(companyId, visit.id, "follow_up", "yes", { followUpAt })
-  return { ok: true, message: id == null ? t.followUpAlready : t.followUpSaved, replay: id == null }
+  return { ok: true, message: id == null ? t.followUpAlready : t.followUpSaved(FOLLOW_UP_DAYS), replay: id == null }
 }
 
 /** Prestations dont au moins une question posée reste sans réponse. */
@@ -290,9 +292,11 @@ export type FlowPassDeps = {
   dueRetries(now: Date): Promise<Array<{ runId: number; bookingIds: number[]; tenant: FlowTenant }>>
   /** Réclame le rappel une seule fois (true si gagné). */
   claimRetry(companyId: number, runId: number, now: Date): Promise<boolean>
-  dueFollowUps(now: Date): Promise<Array<{ id: number; companyId: number; phone: string | null; customerName: string; url: string | null }>>
+  /** Relances échues des seuls tenants où Flow est activé. */
+  dueFollowUps(now: Date): Promise<Array<{ id: number; companyId: number; phone: string | null; customerName: string; url: string | null; outcome: string | null }>>
   claimFollowUp(companyId: number, id: number): Promise<boolean>
-  releaseFollowUp(companyId: number, id: number): Promise<void>
+  /** Note l'échec (`failed:N`) et rend la relance due ; `abandoned` la garde réclamée. */
+  releaseFollowUp(companyId: number, id: number, outcome: string): Promise<void>
   /** SMS au propriétaire : droit `sms`, solde > 0, 1 crédit débité après envoi réussi. */
   sendOwnerSms(companyId: number, to: string, message: string): Promise<boolean>
 }
@@ -370,8 +374,11 @@ export async function runFlowCallPass(now: Date, deps: FlowPassDeps): Promise<Fl
       const to = ownerMobile(f.phone)
       if (!to || !(await deps.claimFollowUp(f.companyId, f.id))) continue
       if (await deps.sendOwnerSms(f.companyId, to, texts.sms.followUp(f.customerName, f.url))) r.followUps += 1
-      // SMS non parti (solde nul, droit absent, panne) : la relance reste due, réessayée au passage suivant.
-      else await deps.releaseFollowUp(f.companyId, f.id)
+      else {
+        // SMS non parti (solde nul, droit absent, panne) : réessayé au passage suivant, abandon au 3e échec.
+        const tries = Number(/^failed:(\d+)$/.exec(f.outcome ?? "")?.[1] ?? 0) + 1
+        await deps.releaseFollowUp(f.companyId, f.id, tries >= FOLLOW_UP_MAX_TRIES ? "abandoned" : `failed:${tries}`)
+      }
     } catch {
       r.errors += 1
       console.error("[flow] follow_up_error", { companyId: f.companyId })

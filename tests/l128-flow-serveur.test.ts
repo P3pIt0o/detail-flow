@@ -38,7 +38,7 @@ vi.mock("@/lib/sms/send", () => ({ sendSms: h.sendSms }))
 vi.mock("@/lib/notifications/outbox", () => ({ requestReviewNow: vi.fn(), offerNextBookingNow: vi.fn() }))
 vi.mock("@/lib/licensing/enforce", () => ({ canUseFeature: async (_c: number, key: string) => key === "sms" && h.smsAllowed }))
 
-import { flowAnswerDeps, listPendingCheckins, ownerSmsReady, processFlowCalls, sendOwnerSms } from "@/lib/flow/calls-store"
+import { flowAnswerDeps, listPendingCheckins, ownerSmsReady, passDeps, processFlowCalls, sendOwnerSms } from "@/lib/flow/calls-store"
 
 const visit = { id: 10, customerName: "Marie", customerEmail: "M@x.fr", customerPhone: "0611111111", label: "", completed: true }
 
@@ -64,6 +64,18 @@ describe("L128 — requêtes filtrées par tenant", () => {
       expect(q.text, q.text).toMatch(/"companyId"/)
       expect(q.values, q.text).toContain(C)
     }
+  })
+  it("relances : seulement les tenants où Flow est activé, plus anciennes d'abord ; abandon gardé réclamé", async () => {
+    const d = passDeps()
+    await d.dueFollowUps(new Date())
+    expect(h.queries[0].text).toMatch(/inner join "flow_call_settings" on \("flow_call_settings"\."companyId" = "flow_journal"\."companyId" and "flow_call_settings"\."enabled" = \$\d+\)/)
+    expect(h.queries[0].values).toContain(true)
+    expect(h.queries[0].text).toMatch(/order by "flow_journal"\."follow_up_at" asc/)
+    await d.releaseFollowUp(7, 5, "failed:1")
+    await d.releaseFollowUp(7, 5, "abandoned")
+    expect(h.queries[1].text).toMatch(/"follow_up_sent_at" = \$\d+/)
+    expect(h.queries[2].text).not.toMatch(/follow_up_sent_at/)
+    for (const q of h.queries.slice(1)) expect(q.values).toContain(7)
   })
   it("la série de 3 ne compte que les réponses dont l'action a abouti", async () => {
     await flowAnswerDeps.recentManual(1, "review")

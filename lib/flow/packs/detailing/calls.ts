@@ -72,7 +72,7 @@ export const detailingCalls: FlowCallsTexts = {
     noSms:
       "Flow ne peut pas vous envoyer de SMS (option SMS non incluse ou solde à 0) : ouvrez cet écran pour faire le point.",
     followUpNotNeeded: "Ce client a déjà un rendez-vous à venir.",
-    followUpSaved: "C'est noté : Flow vous enverra un SMS dans 90 jours pour relancer ce client.",
+    followUpSaved: (days) => `C'est noté : Flow vous enverra un SMS dans ${days} jours pour relancer ce client.`,
     followUpAlready: "Rappel déjà programmé.",
   },
   settings: {

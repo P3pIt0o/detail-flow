@@ -5,7 +5,7 @@ import "server-only"
  * `companyId` ; le companyId vient toujours de la session (actions) ou de la
  * table des réglages (cron), jamais du navigateur.
  */
-import { and, desc, eq, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm"
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { bookingItems, bookings, clients, companies, flowCallRuns, flowCallSettings, flowJournal } from "@/lib/db/schema"
 import { tenantPathUrl } from "@/lib/tenant-shared"
@@ -231,7 +231,7 @@ const toTenant = (r: TenantRow): FlowTenant => ({
   settings: toSettings(r.row),
 })
 
-const passDeps = (): FlowPassDeps => ({
+export const passDeps = (): FlowPassDeps => ({
   voice: getVoiceProvider(),
   answers: flowAnswerDeps,
   async enabledTenants() {
@@ -287,13 +287,15 @@ const passDeps = (): FlowPassDeps => ({
   },
   async dueFollowUps(now) {
     const rows = await db
-      .select({ id: flowJournal.id, companyId: flowJournal.companyId, phone: companies.phone, slug: companies.slug, customerName: bookings.customerName })
+      .select({ id: flowJournal.id, companyId: flowJournal.companyId, phone: companies.phone, customerName: bookings.customerName, outcome: flowJournal.outcome })
       .from(flowJournal)
+      .innerJoin(flowCallSettings, and(eq(flowCallSettings.companyId, flowJournal.companyId), eq(flowCallSettings.enabled, true)))
       .innerJoin(companies, eq(companies.id, flowJournal.companyId))
       .innerJoin(bookings, and(eq(bookings.id, flowJournal.bookingId), eq(bookings.companyId, flowJournal.companyId)))
       .where(and(eq(flowJournal.question, "follow_up"), isNotNull(flowJournal.followUpAt), lte(flowJournal.followUpAt, now), isNull(flowJournal.followUpSentAt)))
+      .orderBy(asc(flowJournal.followUpAt))
       .limit(200)
-    return rows.map((r) => ({ id: r.id, companyId: r.companyId, phone: r.phone, customerName: r.customerName, url: null }))
+    return rows.map((r) => ({ id: r.id, companyId: r.companyId, phone: r.phone, customerName: r.customerName, url: null, outcome: r.outcome }))
   },
   async claimFollowUp(companyId, id) {
     const rows = await db
@@ -303,10 +305,10 @@ const passDeps = (): FlowPassDeps => ({
       .returning({ id: flowJournal.id })
     return rows.length > 0
   },
-  async releaseFollowUp(companyId, id) {
+  async releaseFollowUp(companyId, id, outcome) {
     await db
       .update(flowJournal)
-      .set({ followUpSentAt: null })
+      .set(outcome === "abandoned" ? { outcome } : { outcome, followUpSentAt: null })
       .where(and(eq(flowJournal.id, id), eq(flowJournal.companyId, companyId)))
   },
   sendOwnerSms,

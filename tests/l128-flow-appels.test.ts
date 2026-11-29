@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
   DEFAULT_FLOW_SETTINGS,
+  FOLLOW_UP_DAYS,
   STREAK_OUTCOMES,
   answerAllYes,
   answerQuestion,
@@ -139,17 +140,19 @@ function world(opts: { voice?: VoiceCallResult[]; credits?: number; smsAllowed?:
     },
     dueFollowUps: async (now) =>
       journal
-        .filter((r) => r.followUpAt && r.followUpAt <= now && !r.sent)
-        .map((r) => ({ id: r.id, companyId: r.companyId, phone: tenant(r.companyId).phone, customerName: visits.get(r.bookingId)!.customerName, url: null })),
+        .filter((r) => r.followUpAt && r.followUpAt <= now && !r.sent && settings.get(r.companyId)?.enabled)
+        .map((r) => ({ id: r.id, companyId: r.companyId, phone: tenant(r.companyId).phone, customerName: visits.get(r.bookingId)!.customerName, url: null, outcome: r.outcome ?? null })),
     claimFollowUp: async (companyId, id) => {
       const r = journal.find((x) => x.id === id && x.companyId === companyId && !x.sent)
       if (!r) return false
       r.sent = true
       return true
     },
-    releaseFollowUp: async (companyId, id) => {
+    releaseFollowUp: async (companyId, id, outcome) => {
       const r = journal.find((x) => x.id === id && x.companyId === companyId)
-      if (r) r.sent = false
+      if (!r) return
+      r.outcome = outcome
+      if (outcome !== "abandoned") r.sent = false
     },
     sendOwnerSms: async (companyId, to, message) => {
       if (opts.smsAllowed === false || (credits.get(companyId) ?? 0) <= 0) return false
@@ -442,7 +445,7 @@ describe("L128 — Flow apprend", () => {
 
 describe("L128 — relance dans 90 jours", () => {
   it("programmée une fois, SMS au propriétaire à l'échéance", async () => {
-    const w = world({ settings: { enabled: false } })
+    const w = world()
     const now = new Date("2026-11-30T10:00:00Z")
     expect(await requestFollowUp(w.answers, A, 10, now)).toMatchObject({ ok: true, replay: false })
     expect(await requestFollowUp(w.answers, A, 10, now)).toMatchObject({ ok: true, replay: true })
@@ -453,17 +456,44 @@ describe("L128 — relance dans 90 jours", () => {
     expect(smsOf(w, A)).toHaveLength(1)
     expect(smsOf(w, A)[0].message).toContain("Marie")
   })
-  it("SMS non parti à l'échéance (solde nul) : la relance n'est pas perdue", async () => {
-    const w = world({ settings: { enabled: false }, credits: 0 })
+  it("SMS non parti à l'échéance (solde nul) : réessayé, part dès que le solde revient", async () => {
+    const w = world({ credits: 0 })
     const now = new Date("2026-11-30T10:00:00Z")
     await requestFollowUp(w.answers, A, 10, now)
     const due = new Date(now.getTime() + 90 * 86400000)
     await runFlowCallPass(due, w.deps)
-    expect(smsOf(w, A)).toHaveLength(0)
-    w.credits.set(A, 3)
     await runFlowCallPass(new Date(due.getTime() + 30 * 60000), w.deps)
+    expect(smsOf(w, A)).toHaveLength(0)
+    expect(w.journal.find((r) => r.question === "follow_up")?.outcome).toBe("failed:2")
+    w.credits.set(A, 3)
     await runFlowCallPass(new Date(due.getTime() + 60 * 60000), w.deps)
+    await runFlowCallPass(new Date(due.getTime() + 90 * 60000), w.deps)
     expect(smsOf(w, A)).toHaveLength(1)
+  })
+  it("solde nul : 3 essais maximum, puis abandon noté au journal", async () => {
+    const w = world({ credits: 0 })
+    const now = new Date("2026-11-30T10:00:00Z")
+    await requestFollowUp(w.answers, A, 10, now)
+    const due = new Date(now.getTime() + 90 * 86400000)
+    for (let i = 0; i < 3; i++) await runFlowCallPass(new Date(due.getTime() + i * 30 * 60000), w.deps)
+    expect(w.journal.find((r) => r.question === "follow_up")?.outcome).toBe("abandoned")
+    w.credits.set(A, 3)
+    await runFlowCallPass(new Date(due.getTime() + 120 * 60000), w.deps)
+    expect(smsOf(w, A)).toHaveLength(0)
+  })
+  it("Flow désactivé : aucun SMS de relance", async () => {
+    const w = world()
+    const now = new Date("2026-11-30T10:00:00Z")
+    await requestFollowUp(w.answers, A, 10, now)
+    const s = await w.answers.settings(A)
+    await w.answers.saveSettings(A, { ...s, enabled: false })
+    await runFlowCallPass(new Date(now.getTime() + 90 * 86400000), w.deps)
+    expect(smsOf(w, A)).toHaveLength(0)
+  })
+  it("texte de confirmation : délai tiré de FOLLOW_UP_DAYS", async () => {
+    const w = world()
+    const res = await requestFollowUp(w.answers, A, 10, new Date("2026-11-30T10:00:00Z"))
+    expect(res).toMatchObject({ ok: true, message: expect.stringContaining(`${FOLLOW_UP_DAYS} jours`) })
   })
   it("refusée si le client a déjà un rendez-vous à venir", async () => {
     const w = world()
