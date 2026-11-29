@@ -3,9 +3,12 @@ import { buildTodayModel, shouldShareReservation } from "@/lib/admin/today"
 import { loadTodayData } from "@/lib/admin/today-query"
 import { humanReservationUrl, humanSiteUrl } from "@/lib/admin/public-link"
 import { withTenant } from "@/lib/tenant-link"
-import { requireCompanyMember, getCompanyOwnerName } from "@/lib/admin"
+import { requireCompanyMember, getCompanyOwnerName, getCompanyMemberContext } from "@/lib/admin"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { resolveDashboardIntent } from "@/lib/onboarding/intent"
+import { flowSchemaReady, getFlowSettings, ownerSmsReady } from "@/lib/flow/calls-store"
+import { flowInviteVisible } from "@/lib/flow/calls"
+import { getVoiceProvider } from "@/lib/flow/voice"
 import { SpiritDashboardHome } from "./spirit-dashboard-home"
 import { loadDayBrief, PRODUCTS_FEATURE } from "@/lib/flow/store"
 import { DayBrief } from "@/components/admin/flow/day-brief"
@@ -73,12 +76,27 @@ export default async function DashboardPage({
     shareUrl: shouldShareReservation({ publishedPage: data.publishedPage, intent, distributionMode: company.bookingDistributionMode, customSiteKey: company.customSiteKey }) ? reservationUrl : pageUrl,
   })
 
+  // L128 : encart / lien Flow, propriétaire seulement ; sans migration ou en erreur : rien.
+  const flow = await (async () => {
+    const member = await getCompanyMemberContext()
+    if (member?.role !== "OWNER" || member.tenant.id !== companyId || !(await flowSchemaReady())) return null
+    const s = await getFlowSettings(companyId)
+    const voice = getVoiceProvider() != null
+    return {
+      invite: await flowInviteVisible({ ...s, phone: company.phone, voice, smsReady: () => ownerSmsReady(companyId) }),
+      callTime: s.callTime,
+      voice,
+      href: href("/admin/flow"),
+    }
+  })().catch(() => null)
+
   return (
     <TodayScreen
       model={model}
       firstName={firstName}
       tenant={tenant ?? null}
       statsHref={href("/admin/analyse")}
+      flow={flow}
       dayBrief={<DayBrief brief={brief} productsHref={href("/admin/produits")} />}
     />
   )
