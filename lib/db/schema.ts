@@ -14,6 +14,7 @@ import {
   uniqueIndex,
   check,
   foreignKey,
+  doublePrecision,
 } from "drizzle-orm/pg-core"
 
 /* -------------------------------------------------------------------------- */
@@ -1197,6 +1198,46 @@ export const productPurchases = pgTable(
   },
   (t) => ({
     byCompany: index("products_companyId_idx").on(t.companyId),
+  }),
+)
+
+/**
+ * L131 — colonnes de suivi Flow sur "products" : déclarées dans `lib/flow/store.ts`
+ * (vue `flowProducts`), pas ici, pour que `productPurchases` reste inchangée et
+ * qu'aucune table ne soit déclarée deux fois dans ce schéma.
+ */
+
+/** L131 — registre des décomptes : un produit n'est décompté qu'une fois par réservation. */
+export const flowProductUsages = pgTable(
+  "flow_product_usages",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId").notNull(),
+    productId: integer("productId").notNull(),
+    bookingId: integer("bookingId").notNull(),
+    jobs: integer("jobs").notNull().default(1),
+    usedMl: doublePrecision("usedMl").notNull().default(0),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    byProductBooking: uniqueIndex("flow_product_usages_product_booking_idx").on(t.productId, t.bookingId),
+  }),
+)
+
+/** L131 — itinéraire du jour : quota d'appels payants et résultat gardé pour la journée. */
+export const flowRouteDays = pgTable(
+  "flow_route_days",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId").notNull(),
+    day: date("day").notNull(),
+    calls: integer("calls").notNull().default(0),
+    stopsKey: text("stopsKey"),
+    result: jsonb("result"),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompanyDay: uniqueIndex("flow_route_days_company_day_idx").on(t.companyId, t.day),
   }),
 )
 

@@ -24,7 +24,9 @@ import {
   getBookingByReference,
 } from "@/lib/booking/queries"
 import { buildQuote, computeDeposit } from "@/lib/booking/pricing"
-import { computeTravel } from "@/lib/booking/travel"
+import { computeTravel, geocodeAddress } from "@/lib/booking/travel"
+import { sameDayPoints } from "@/lib/flow/store"
+import { nearbySlots } from "@/lib/flow/tour"
 import { validatePromoCode, consumePromoCode, normalizePromoCode, type PromoInvalidReason } from "@/lib/promo/service"
 import type { AppliedPromo } from "@/lib/booking/types"
 import { getAvailability, createAvailabilityContext, timeToMinutes, minutesToTime } from "@/lib/booking/availability"
@@ -267,6 +269,34 @@ export async function findFirstAvailableDateAction(
     vehicleCount,
     getDay: (date, duration, count) => getAvailability(date, duration, count, context),
   })
+}
+
+/**
+ * L131 — créneaux conseillés (3 au plus) d'une date : ceux proches en heure d'un
+ * rendez-vous déjà prévu à 5 km au plus. Le serveur géocode lui-même l'adresse et
+ * recalcule les créneaux ; seules des heures déjà proposées sont renvoyées (ni
+ * adresse, ni distance, ni nombre de rendez-vous). Limite anti-abus L84.
+ * Risque accepté (plan L131) : une liste non vide laisse deviner qu'un rendez-vous
+ * existe à 5 km ce jour-là, et l'ordre son heure approximative. La limite L84
+ * (par IP) freine le sondage d'adresses sans l'empêcher totalement.
+ */
+export async function getAdvisedSlotsAction(
+  address: string,
+  dateStr: string,
+  durationMin: number,
+  vehicleCount: number,
+): Promise<string[]> {
+  if (typeof address !== "string" || address.trim().length < 5 || address.length > 300) return []
+  if (typeof dateStr !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr) || !isValidSearch(durationMin, vehicleCount)) return []
+  const tenant = await resolvePublicRequestTenant()
+  if (!tenant) return []
+  if (await isSearchRateLimited(await headers(), tenant.id)) return []
+  const sameDay = await sameDayPoints(tenant.id, dateStr)
+  if (!sameDay.length) return []
+  const day = await getAvailability(dateStr, durationMin, vehicleCount)
+  if (!day.slots.length) return []
+  const client = await geocodeAddress(address)
+  return client ? nearbySlots(day.slots, sameDay, client) : []
 }
 
 /* -------------------------------------------------------------------------- */

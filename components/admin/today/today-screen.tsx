@@ -134,6 +134,7 @@ export function TodayScreen({
   tenant,
   statsHref,
   flow = null,
+  dayBrief,
 }: {
   model: TodayModel
   firstName: string | null
@@ -141,6 +142,8 @@ export function TodayScreen({
   statsHref: string
   /** L128 : encart d'activation de Flow, ou lien discret vers ses réglages. */
   flow?: { invite: boolean; callTime: string; voice: boolean; href: string } | null
+  /** L131 : point du jour Flow (tournée, produits), rendu sous « Votre journée ». */
+  dayBrief?: React.ReactNode
 }) {
   const { setup, day, headline, suggestion, todo, figures, visits, shareUrl } = model
   const setupList = setup ? <SetupList steps={setup.steps} doneCount={setup.doneCount} shareUrl={shareUrl} /> : null
@@ -184,6 +187,7 @@ export function TodayScreen({
                 <ChevronRight className="size-4" aria-hidden="true" />
               </Link>
             ) : null}
+            {dayBrief}
             {day?.next ? setupList : null}
           </div>
 

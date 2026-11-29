@@ -10,6 +10,8 @@ import { flowSchemaReady, getFlowSettings, ownerSmsReady } from "@/lib/flow/call
 import { flowInviteVisible } from "@/lib/flow/calls"
 import { getVoiceProvider } from "@/lib/flow/voice"
 import { SpiritDashboardHome } from "./spirit-dashboard-home"
+import { loadDayBrief, PRODUCTS_FEATURE } from "@/lib/flow/store"
+import { DayBrief } from "@/components/admin/flow/day-brief"
 
 export const dynamic = "force-dynamic"
 
@@ -42,13 +44,16 @@ export default async function DashboardPage({
 
   // Droits (moteur central) : les chiffres ne sont calculés qu'avec
   // `business_stats`, les prospects qu'avec `leads_crm`.
-  const [canStats, canLeads] = await Promise.all([
+  const [canStats, canLeads, canProducts] = await Promise.all([
     canUseFeature(companyId, "business_stats"),
     canUseFeature(companyId, "leads_crm"),
+    canUseFeature(companyId, PRODUCTS_FEATURE),
   ])
 
   // UNE seule requête groupée pour tout l'écran, filtrée par `companyId`.
   const data = await loadTodayData(companyId, { timezone: company.timezone, canStats, canLeads })
+  // L131 : point du jour Flow (tournée, produits). Ne lève jamais.
+  const brief = await loadDayBrief(companyId, { day: data.today, companyCreatedAt: company.createdAt ?? null, canProducts })
 
   const intent = resolveDashboardIntent({
     persisted: company.onboardingIntent,
@@ -85,5 +90,14 @@ export default async function DashboardPage({
     }
   })().catch(() => null)
 
-  return <TodayScreen model={model} firstName={firstName} tenant={tenant ?? null} statsHref={href("/admin/analyse")} flow={flow} />
+  return (
+    <TodayScreen
+      model={model}
+      firstName={firstName}
+      tenant={tenant ?? null}
+      statsHref={href("/admin/analyse")}
+      flow={flow}
+      dayBrief={<DayBrief brief={brief} productsHref={href("/admin/produits")} />}
+    />
+  )
 }
