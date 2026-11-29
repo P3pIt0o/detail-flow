@@ -70,7 +70,7 @@ export function AutomationBrief({ brief, settingsHref }: { brief: FlowBrief; set
           </h2>
           <p className="mt-1 text-sm text-muted-foreground">
             {s.smsCount > 0
-              ? `Par SMS quand c'est possible : jusqu'à ${s.smsCount} SMS débité${s.smsCount > 1 ? "s" : ""} de votre solde. Sinon par e-mail.`
+              ? `Par SMS quand c'est possible : jusqu'à ${s.smsCount} SMS offert${s.smsCount > 1 ? "s" : ""} utilisé${s.smsCount > 1 ? "s" : ""} (jamais vos SMS achetés). Sinon par e-mail.`
               : "Envoyée par e-mail, aucun SMS débité."}
           </p>
           <label className="mt-3 block text-sm text-muted-foreground" htmlFor="flow-season-service">
@@ -100,6 +100,7 @@ export function AutomationBrief({ brief, settingsHref }: { brief: FlowBrief; set
             value={discount}
             onChange={(e) => setDiscount(e.target.value)}
           />
+          <p className="mt-1 text-sm text-muted-foreground">Remise à appliquer vous-même à l&apos;encaissement.</p>
           <div className="mt-3 grid grid-cols-2 gap-2">
             <button type="button" disabled={pending} className={btnOutline} onClick={() => run(() => answerFlowProposalAction(s.id, false), "C'est noté")}>
               Pas cette année

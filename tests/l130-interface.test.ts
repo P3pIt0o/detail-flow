@@ -32,7 +32,8 @@ describe("L130 — bloc Flow de l'écran Aujourd'hui", () => {
     expect(html).toContain("Nettoyage complet — 129 €")
     expect(html).toContain("Envoyer à 12 clients")
     expect(html).toContain("Pas cette année")
-    expect(html).toContain("jusqu&#x27;à 3 SMS débités de votre solde")
+    expect(html).toContain("jusqu&#x27;à 3 SMS offerts utilisés (jamais vos SMS achetés)")
+    expect(html).toContain("Remise à appliquer vous-même à l&#x27;encaissement.")
     expect(html).toContain("Réglages de Flow")
   })
 

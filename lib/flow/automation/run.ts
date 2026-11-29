@@ -43,7 +43,7 @@ import {
   dismissProposal,
   expireProposal,
   flowSchemaReady,
-  getSmsBalanceValue,
+  getOfferedSmsLeft,
   releaseStaleSending,
   getFlowCompany,
   getFlowMessage,
@@ -329,7 +329,7 @@ export async function getFlowBrief(companyId: number, now: Date = new Date()): P
         if (count > 0 && services.length > 0) {
           // SMS qui pourront être débités du solde (mobiles français, dans la limite du solde).
           const smsAllowed = await canUseFeature(companyId, "sms")
-          const balance = smsAllowed ? await getSmsBalanceValue(companyId) : 0
+          const balance = smsAllowed ? await getOfferedSmsLeft(companyId) : 0
           const mobiles = clients.filter((c) => normalizeFrenchMobilePhone(c.phone)).length
           season = { id: offer.id, label: String(offer.payload.seasonLabel ?? ""), count, services, smsCount: Math.min(balance, mobiles) }
         }

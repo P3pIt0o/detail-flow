@@ -321,16 +321,22 @@ export async function recordOptOut(companyId: number, contact: string): Promise<
 
 /* ---------------------------------- SMS ---------------------------------- */
 
-export async function getSmsBalanceValue(companyId: number): Promise<number> {
-  const res = await db.execute(sql`SELECT balance FROM sms_credits WHERE "companyId" = ${companyId}`)
-  return Number(rowsOf<{ balance: number }>(res)[0]?.balance ?? 0)
+/**
+ * SMS offerts encore disponibles pour Flow (fiche : « dans les SMS offerts »).
+ * La consommation offerts/achetés n'est pas séparée : Flow ne prend un SMS que
+ * si le solde dépasse le total des SMS achetés, donc jamais un SMS acheté.
+ */
+export async function getOfferedSmsLeft(companyId: number): Promise<number> {
+  const res = await db.execute(sql`SELECT balance, purchased FROM sms_credits WHERE "companyId" = ${companyId}`)
+  const r = rowsOf<{ balance: number; purchased: number }>(res)[0]
+  return r ? Math.max(0, Number(r.balance) - Number(r.purchased ?? 0)) : 0
 }
 
-/** Débit d'un SMS APRÈS un envoi réussi ; jamais de solde négatif. */
+/** Débit d'un SMS offert APRÈS un envoi réussi ; ne descend jamais sous les SMS achetés. */
 export async function debitOneSms(companyId: number): Promise<boolean> {
   const res = await db.execute(sql`
     UPDATE sms_credits SET balance = balance - 1, "updatedAt" = now()
-    WHERE "companyId" = ${companyId} AND balance > 0 RETURNING id`)
+    WHERE "companyId" = ${companyId} AND balance > 0 AND balance > purchased RETURNING id`)
   return rowsOf(res).length > 0
 }
 

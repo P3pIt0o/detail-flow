@@ -26,7 +26,7 @@ import {
   finishFlowMessage,
   getConfirmedVisit,
   getFlowCompany,
-  getSmsBalanceValue,
+  getOfferedSmsLeft,
   hasRecentFollowupSent,
   isOptedOut,
   type FlowKind,
@@ -139,7 +139,7 @@ async function deliverClaimed(row: FlowMessageRow, now: Date): Promise<DeliverRe
   }
 
   const smsAllowed = await canUseFeature(companyId, "sms")
-  const smsBalance = smsAllowed ? await getSmsBalanceValue(companyId) : 0
+  const smsBalance = smsAllowed ? await getOfferedSmsLeft(companyId) : 0
   const channel = pickChannel({ phone: row.recipientPhone, email: row.recipientEmail, smsAllowed, smsBalance })
   if (!channel) return stop(row, "failed", "no_contact")
 

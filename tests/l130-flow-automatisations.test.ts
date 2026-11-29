@@ -34,7 +34,7 @@ vi.mock("@/lib/admin", () => ({
 
 import * as schema from "@/lib/db/schema"
 import { answerProposal, getFlowBrief, runFlowAutomations, sendSeasonOffer } from "@/lib/flow/automation/run"
-import { getFlowSettings, saveServiceFollowup } from "@/lib/flow/automation/store"
+import { debitOneSms, getFlowSettings, saveServiceFollowup } from "@/lib/flow/automation/store"
 import { answerFlowProposalAction, saveFlowServiceFollowupAction, saveFlowSettingAction } from "@/app/admin/(dashboard)/flow/automatisations/actions"
 import { makeFlowOptOutToken } from "@/lib/flow/automation/unsubscribe"
 import { GET as unsubGET, POST as unsubPOST } from "@/app/api/flow/unsubscribe/route"
@@ -56,7 +56,7 @@ const BASE_TABLES = `
     "startTime" text NOT NULL, "endTime" text NOT NULL, status text NOT NULL, location_type text);
   CREATE TABLE booking_items (id serial PRIMARY KEY, "bookingId" int NOT NULL, "serviceId" int, "serviceName" text NOT NULL);
   CREATE TABLE sms_credits (id serial PRIMARY KEY, "companyId" int NOT NULL UNIQUE, balance int NOT NULL DEFAULT 0,
-    "updatedAt" timestamp NOT NULL DEFAULT now());
+    purchased int NOT NULL DEFAULT 0, "updatedAt" timestamp NOT NULL DEFAULT now());
 `
 
 /** Météo simulée : géocodage puis prévisions horaires (GMT). */
@@ -296,6 +296,31 @@ describe("L130 — relances d'entretien", () => {
     expect(emailMock).toHaveBeenCalledTimes(1)
     expect(await balance(A)).toBe(0)
   })
+
+  it("il ne reste que des SMS achetés : e-mail, les SMS achetés ne sont jamais utilisés", async () => {
+    await pg.exec(`UPDATE sms_credits SET balance = 3, purchased = 3 WHERE "companyId" = 1`)
+    await runFlowAutomations(NOW, { fetchImpl: weatherFetch() })
+    const paul = (await messages(A, "followup")).find((m) => m.contact === "paul@mail.fr")!
+    expect((await answerProposal(A, paul.id, true, NOW)).ok).toBe(true)
+    expect(smsMock).not.toHaveBeenCalled()
+    expect(emailMock).toHaveBeenCalledTimes(1)
+    expect(await balance(A)).toBe(3)
+  })
+
+  it("SMS offerts restants : SMS envoyé, un seul SMS offert débité", async () => {
+    await pg.exec(`UPDATE sms_credits SET balance = 4, purchased = 3 WHERE "companyId" = 1`)
+    await runFlowAutomations(NOW, { fetchImpl: weatherFetch() })
+    const paul = (await messages(A, "followup")).find((m) => m.contact === "paul@mail.fr")!
+    expect((await answerProposal(A, paul.id, true, NOW)).ok).toBe(true)
+    expect(smsMock).toHaveBeenCalledTimes(1)
+    expect(await balance(A)).toBe(3)
+  })
+
+  it("débit Flow : refusé s'il ne reste que des SMS achetés", async () => {
+    await pg.exec(`UPDATE sms_credits SET balance = 2, purchased = 2 WHERE "companyId" = 1`)
+    expect(await debitOneSms(A)).toBe(false)
+    expect(await balance(A)).toBe(2)
+  })
 })
 
 describe("L130 — désinscription", () => {
@@ -476,6 +501,9 @@ describe("L130 — corrections de revue", () => {
     const MARCH = new Date("2027-03-10T09:00:00Z")
     await runFlowAutomations(MARCH, { fetchImpl: weatherFetch() })
     expect((await getFlowBrief(A, MARCH))?.season?.smsCount).toBe(1) // seul Paul a un mobile français
+    await pg.exec(`UPDATE sms_credits SET purchased = 5 WHERE "companyId" = 1`)
+    expect((await getFlowBrief(A, MARCH))?.season?.smsCount).toBe(0) // plus aucun SMS offert
+    await pg.exec(`UPDATE sms_credits SET purchased = 0 WHERE "companyId" = 1`)
     const [offer] = await messages(A, "season_offer")
     const night = new Date("2027-03-10T22:00:00Z")
     const r = await sendSeasonOffer(A, offer.id, 11, "", night)
