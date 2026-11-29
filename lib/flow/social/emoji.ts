@@ -4,8 +4,9 @@
  * touches et étiquettes ; nettoie les espaces laissés.
  */
 
+// ©, ® et ™ sont des marques déposées (« Gtechniq® ») : jamais retirés.
 const EMOJI_RX =
-  /\p{Extended_Pictographic}|\p{Regional_Indicator}|\p{Emoji_Modifier}|[‍︎️⃣]|[\u{E0020}-\u{E007F}]/gu
+  /(?![©®™])\p{Extended_Pictographic}|\p{Regional_Indicator}|\p{Emoji_Modifier}|[‍︎️⃣]|[\u{E0020}-\u{E007F}]/gu
 
 export function hasEmoji(text: string): boolean {
   return new RegExp(EMOJI_RX.source, "u").test(text)

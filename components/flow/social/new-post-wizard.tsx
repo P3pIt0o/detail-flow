@@ -11,7 +11,7 @@ import { failureMessage } from "@/lib/flow/social/messages"
 
 type Slot = "before" | "after"
 type Picked = { file: File; url: string }
-type Done = { postId: number; status: "scheduled" | "published" | "failed"; errorCode?: string | null }
+type Done = { postId: number; status: "scheduled" | "published" | "failed"; errorCode?: string | null; layoutFallback?: boolean }
 export type WizardTexts = {
   before: string
   after: string
@@ -54,6 +54,7 @@ export function NewPostWizard({
   suggestedCaption,
   defaultLayout,
   texts,
+  labelColors = null,
   eveningLabel,
   autoPublish,
   bookingId,
@@ -63,6 +64,8 @@ export function NewPostWizard({
   suggestedCaption: string
   defaultLayout: PostLayout
   texts: WizardTexts
+  /** Couleur de la marque des étiquettes (comme l'image serveur) ; null : pastille sombre. */
+  labelColors?: { background: string; color: string } | null
   eveningLabel: string
   autoPublish: boolean
   bookingId: number | null
@@ -114,7 +117,7 @@ export function NewPostWizard({
       }
       const res = await createSocialPostAction({ mediaPaths: paths, format: "portrait", layout: lay, caption: text, when, bookingId })
       if (!res.ok) throw new Error(res.error)
-      setDone({ postId: res.postId, status: res.status, errorCode: res.errorCode })
+      setDone({ postId: res.postId, status: res.status, errorCode: res.errorCode, layoutFallback: res.layoutFallback === true })
       setStep(3)
     } catch (e) {
       setError(e instanceof Error && e.message ? e.message : "Envoi impossible. Vérifiez votre connexion puis réessayez.")
@@ -137,7 +140,11 @@ export function NewPostWizard({
   const outline = `${big} border border-border text-foreground`
   const ratio = "aspect-[4/5]"
   const pair = chosen.length === 2
-  const pill = "absolute left-2.5 top-3 rounded-full bg-slate-900/80 px-2.5 py-0.5 text-[11px] font-semibold tracking-[0.12em] text-white"
+  const pill = `absolute left-2.5 top-3 rounded-full px-2.5 py-0.5 text-[11px] font-semibold tracking-[0.12em] ${
+    labelColors ? "" : "bg-slate-900/80 text-white"
+  }`
+  const pillStyle = labelColors ? { backgroundColor: labelColors.background, color: labelColors.color } : undefined
+  const swipePair = pair && layout === "swipe"
   const reminder = (
     <p className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-foreground dark:border-amber-800 dark:bg-amber-950/40">
       {texts.reminder}
@@ -228,14 +235,25 @@ export function NewPostWizard({
                   <div key={slot} className="relative overflow-hidden">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={photos[slot]!.url} alt={LABELS[slot]} className="h-full w-full object-cover" />
-                    <span className={pill}>{slot === "before" ? texts.before : texts.after}</span>
+                    <span className={pill} style={pillStyle}>
+                      {slot === "before" ? texts.before : texts.after}
+                    </span>
                   </div>
                 ))}
               </div>
             ) : (
-              <div className="flex snap-x snap-mandatory gap-2 overflow-x-auto">
+              // « Glisser » : carrousel sur mobile ; sur ordinateur, les deux images côte à côte sur toute
+              // la largeur (texte incrusté sur la 1re), la légende en dessous, comme l'aperçu validé.
+              <div
+                className={`flex snap-x snap-mandatory gap-2 overflow-x-auto ${
+                  swipePair ? "md:col-span-2 md:grid md:grid-cols-2 md:overflow-visible" : ""
+                }`}
+              >
                 {chosen.map((slot, i) => (
-                  <div key={slot} className={`relative flex-none snap-center overflow-hidden rounded-xl ${pair ? "w-[88%]" : "w-full"} ${ratio}`}>
+                  <div
+                    key={slot}
+                    className={`relative flex-none snap-center overflow-hidden rounded-xl ${pair ? "w-[88%] md:w-auto" : "w-full"} ${ratio}`}
+                  >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={photos[slot]!.url} alt={LABELS[slot]} className="h-full w-full object-cover" />
                     {pair && (
@@ -255,10 +273,10 @@ export function NewPostWizard({
             <textarea
               value={caption}
               onChange={(e) => setCaption(e.target.value)}
-              rows={9}
+              rows={12}
               maxLength={2200}
               aria-label="Légende"
-              className="rounded-xl border border-border bg-card p-3 text-sm leading-relaxed text-foreground"
+              className={`rounded-xl border border-border bg-card p-3 text-sm leading-relaxed text-foreground ${swipePair ? "md:col-span-2" : ""}`}
             />
           </div>
           <p className="text-sm text-muted-foreground">Touchez la légende pour la modifier.</p>
@@ -297,6 +315,11 @@ export function NewPostWizard({
                   : `C'est prévu ${eveningLabel}`}
           </h1>
           {done.status === "failed" && <p className="text-sm text-muted-foreground">{failureMessage(done.errorCode)}</p>}
+          {done.layoutFallback && (
+            <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-foreground dark:border-amber-800 dark:bg-amber-950/40">
+              Mise en page indisponible : vos photos sont publiées telles quelles, sans les étiquettes.
+            </p>
+          )}
           {chosen.length > 0 && (
             <div className={`relative overflow-hidden rounded-xl ${ratio}`}>
               {/* eslint-disable-next-line @next/next/no-img-element */}

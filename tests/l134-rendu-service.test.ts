@@ -209,6 +209,23 @@ describe("L134 — création avec rendu", () => {
     spy.mockRestore()
   })
 
+  it("échec du rendu : le pro est prévenu (layoutFallback) ; rendu réussi : aucun avertissement (revue)", async () => {
+    const ko = mediaDeps()
+    ko.deps.media.read = vi.fn(async () => {
+      throw new Error("x")
+    })
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {})
+    const r = await createSocialPost(ctx, { mediaPaths: TWO, format: "portrait", caption: "x", when: "evening", bookingId: null, layout: "side-by-side" }, NOW, ko.deps)
+    spy.mockRestore()
+    expect(r).toMatchObject({ ok: true, layoutFallback: true })
+    const ok = mediaDeps()
+    const r2 = await createSocialPost(ctx, { mediaPaths: ["flow-social/company-1-c.jpg", "flow-social/company-1-d.jpg"], format: "portrait", caption: "x", when: "evening", bookingId: null, layout: "side-by-side" }, NOW, ok.deps)
+    expect(r2.ok && "layoutFallback" in r2).toBe(false)
+    const wizard = readFileSync(join(process.cwd(), "components/flow/social/new-post-wizard.tsx"), "utf8")
+    expect(wizard).toMatch(/done\.layoutFallback &&/)
+    expect(wizard).toContain("Mise en page indisponible")
+  })
+
   it("photo d'une autre entreprise : refusée avant tout rendu", async () => {
     const { deps } = mediaDeps()
     const r = await createSocialPost(ctx, { mediaPaths: [TWO[0], "flow-social/company-2-b.jpg"], format: "portrait", caption: "x", when: "evening", bookingId: null, layout: "side-by-side" }, NOW, deps)
@@ -296,5 +313,19 @@ describe("L134 — assistant et action", () => {
     const page = read("app/admin/(dashboard)/flow/instagram/nouvelle/page.tsx")
     expect(page).toContain("getVisitPostDetails(companyId")
     expect(page).toContain("suggestPost(companyId")
+  })
+
+  it("« Glisser » sur ordinateur : les deux images côte à côte sur toute la largeur, légende dessous (revue)", () => {
+    expect(wizard).toMatch(/swipePair \? "md:col-span-2 md:grid md:grid-cols-2 md:overflow-visible"/)
+    expect(wizard).toContain('w-[88%] md:w-auto')
+    expect(wizard).toMatch(/\$\{swipePair \? "md:col-span-2" : ""\}/)
+    expect(wizard).toContain("rows={12}")
+  })
+
+  it("aperçu : couleur de la marque des étiquettes, venant du serveur (revue)", () => {
+    expect(wizard).toContain("style={pillStyle}")
+    const page = read("app/admin/(dashboard)/flow/instagram/nouvelle/page.tsx")
+    expect(page).toContain("safeBrandColor(ctx.tenant.brandPrimary)")
+    expect(page).toContain("labelColors={brand ? { background: brand, color: textOn(brand) } : null}")
   })
 })

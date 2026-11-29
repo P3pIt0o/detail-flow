@@ -3,6 +3,7 @@ import { redirect } from "next/navigation"
 import { requireCompanyMember } from "@/lib/admin"
 import { getMetaConfig } from "@/lib/flow/social/config"
 import { getFlowSocialPack } from "@/lib/flow/social/pack"
+import { safeBrandColor, textOn } from "@/lib/flow/social/render"
 import { nextEveningSlot, slotLabel } from "@/lib/flow/social/schedule"
 import { suggestPost } from "@/lib/flow/social/service"
 import { getAccount, getVisitPostDetails } from "@/lib/flow/social/store"
@@ -36,6 +37,8 @@ export default async function NewSocialPostPage({
   const { visuals } = getFlowSocialPack()
   const now = new Date()
   const tz = ctx.tenant.timezone
+  // Même couleur d'étiquette que l'image générée par le serveur (sinon pastille sombre).
+  const brand = safeBrandColor(ctx.tenant.brandPrimary)
 
   return (
     <NewPostWizard
@@ -50,6 +53,7 @@ export default async function NewSocialPostPage({
         sideBySide: visuals.layouts.sideBySide,
         swipe: visuals.layouts.swipe,
       }}
+      labelColors={brand ? { background: brand, color: textOn(brand) } : null}
       eveningLabel={slotLabel(nextEveningSlot(now, tz), now, tz)}
       autoPublish={account.autoPublish}
       bookingId={visit?.id ?? null}

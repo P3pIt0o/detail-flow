@@ -87,7 +87,15 @@ export type RenderDeps = { media: MediaStore; drawLabel: LabelRenderer }
 const defaultRenderDeps: RenderDeps = { media: blobMediaStore, drawLabel: nextOgLabel }
 
 export type CreatePostResult =
-  | { ok: true; postId: number; status: "scheduled" | "published" | "failed"; scheduledAt: string; errorCode?: string | null }
+  | {
+      ok: true
+      postId: number
+      status: "scheduled" | "published" | "failed"
+      scheduledAt: string
+      errorCode?: string | null
+      /** L134 — la mise en page n'a pas pu être générée : les photos partent telles quelles (le pro est prévenu). */
+      layoutFallback?: true
+    }
   | { ok: false; error: string }
 
 /** Crée une publication (contrôles serveur : photos de l'entreprise, visite de l'entreprise, compte connecté). */
@@ -139,6 +147,7 @@ export async function createSocialPost(
 
   // Image prête à publier ; en cas d'échec, les photos brutes partent (jamais de blocage).
   let mediaPaths = paths
+  let layoutFallback = false
   if (paths.length === 2) {
     try {
       mediaPaths = await renderPostMedia(ctx.companyId, paths, layout, {
@@ -150,8 +159,10 @@ export async function createSocialPost(
     } catch (e) {
       console.error("[flow-social] render_failed", { kind: e instanceof Error ? e.name : "unknown" })
       mediaPaths = paths
+      layoutFallback = true
     }
   }
+  const fallback = layoutFallback ? { layoutFallback: true as const } : {}
 
   const postId = await store.insertPost({
     companyId: ctx.companyId,
@@ -164,10 +175,10 @@ export async function createSocialPost(
     now,
   })
 
-  if (!publishNow) return { ok: true, postId, status: "scheduled", scheduledAt: scheduledAt.toISOString() }
+  if (!publishNow) return { ok: true, postId, status: "scheduled", scheduledAt: scheduledAt.toISOString(), ...fallback }
 
   const client = getProviderClient()
-  if (!client) return { ok: true, postId, status: "scheduled", scheduledAt: scheduledAt.toISOString() }
+  if (!client) return { ok: true, postId, status: "scheduled", scheduledAt: scheduledAt.toISOString(), ...fallback }
   // Durée bornée (report plutôt que coupure). La publication existe déjà : en cas d'erreur
   // inattendue, on rend son identifiant (suivi), jamais une invitation à la recréer.
   let outcome: Awaited<ReturnType<typeof publishPost>>
@@ -178,9 +189,9 @@ export async function createSocialPost(
     )
   } catch (e) {
     console.error("[flow-social] publish_now_failed", { kind: e instanceof Error ? e.name : "unknown" })
-    return { ok: true, postId, status: "failed", scheduledAt: scheduledAt.toISOString(), errorCode: "check_instagram" }
+    return { ok: true, postId, status: "failed", scheduledAt: scheduledAt.toISOString(), errorCode: "check_instagram", ...fallback }
   }
-  if (outcome === "published") return { ok: true, postId, status: "published", scheduledAt: scheduledAt.toISOString() }
+  if (outcome === "published") return { ok: true, postId, status: "published", scheduledAt: scheduledAt.toISOString(), ...fallback }
   const row = await store.getPost(ctx.companyId, postId)
   return {
     ok: true,
@@ -188,6 +199,7 @@ export async function createSocialPost(
     status: outcome === "failed" ? "failed" : "scheduled",
     scheduledAt: scheduledAt.toISOString(),
     errorCode: row?.lastErrorCode ?? null,
+    ...fallback,
   }
 }
 

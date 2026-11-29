@@ -381,18 +381,20 @@ export async function getVisitPostDetails(companyId: number, bookingId: number):
     .where(and(eq(bookings.id, bookingId), eq(bookings.companyId, companyId)))
     .limit(1)
   if (!b || b.status !== "completed") return null
-  const [item] = await db
+  const items = await db
     .select({ serviceName: bookingItems.serviceName, brand: bookingItems.vehicleBrand, model: bookingItems.vehicleModel })
     .from(bookingItems)
     .where(eq(bookingItems.bookingId, b.id))
     .orderBy(asc(bookingItems.id))
-    .limit(1)
+    .limit(2)
+  const item = items[0]
   return {
     id: b.id,
     serviceName: item?.serviceName ?? null,
     brand: item?.brand ?? null,
     model: item?.model ?? null,
-    durationMin: typeof b.totalDurationMin === "number" ? b.totalDurationMin : null,
+    // Plusieurs prestations : la durée du rendez-vous n'est pas celle de la prestation publiée → non affichée.
+    durationMin: items.length <= 1 && typeof b.totalDurationMin === "number" ? b.totalDurationMin : null,
   }
 }
 

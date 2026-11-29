@@ -40,7 +40,7 @@ export function safeBrandColor(v: unknown): string | null {
 }
 
 /** Texte lisible sur la pastille : noir sur une couleur claire, blanc sinon. */
-function textOn(color: string | null): string {
+export function textOn(color: string | null): string {
   if (!color) return "#ffffff"
   const n = Number.parseInt(color.slice(1), 16)
   const lum = (0.299 * ((n >> 16) & 255) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255

@@ -114,7 +114,12 @@ describe("L134 — variables des modèles", () => {
 describe("L134 — hashtags", () => {
   it("6 au maximum, ville gardée, aucun doublon (aperçu validé)", () => {
     const tags = buildLibraryHashtags(lib, "polissage", { model: "3008", brand: "Peugeot", city: "Annecy" })
-    expect(tags).toEqual(["3008", "polissage", "correctionpeinture", "detailingannecy", "detailing", "nettoyageauto"])
+    expect(tags).toEqual(["peugeot3008", "polissage", "correctionpeinture", "detailingannecy", "detailing", "nettoyageauto"])
+  })
+
+  it("modèle sans lettre (« 3008 ») : marque + modèle, jamais un hashtag fait de chiffres (revue)", () => {
+    expect(buildLibraryHashtags(lib, "cuir", { model: "3008", brand: "Peugeot", city: null })[0]).toBe("peugeot3008")
+    expect(buildLibraryHashtags(lib, "cuir", { model: "A3", brand: "Audi", city: null })[0]).toBe("a3")
   })
 
   it("ville gardée même quand la liste est pleine ; aucun doublon", () => {
@@ -186,7 +191,7 @@ describe("L134 — légende complète", () => {
     expect(r.category).toBe("polissage")
     expect(r.layout).toBe("side-by-side")
     expect(r.caption).toBe(
-      "Retrouver le reflet.\n\nSur ce Peugeot 3008, la lumière révélait micro-rayures et voile terne. Correction en plusieurs passes pour retrouver la profondeur de la peinture, sans la repeindre.\n\n4 h 30 de travail.\n\nAnnecy\n\n#3008 #polissage #correctionpeinture #detailingannecy #detailing #nettoyageauto",
+      "Retrouver le reflet.\n\nSur ce Peugeot 3008, la lumière révélait micro-rayures et voile terne. Correction en plusieurs passes pour retrouver la profondeur de la peinture, sans la repeindre.\n\n4 h 30 de travail.\n\nAnnecy\n\n#peugeot3008 #polissage #correctionpeinture #detailingannecy #detailing #nettoyageauto",
     )
   })
 
@@ -227,6 +232,11 @@ describe("L134 — retrait des emoji", () => {
   it("texte sans emoji : inchangé (accents, ponctuation, retours à la ligne)", () => {
     const t = "Retrouver le reflet.\n\nSur ce modèle : 4 h 30 de travail, à Saint-Étienne.\n\n#polissage"
     expect(stripEmoji(t)).toBe(t)
+  })
+
+  it("©, ® et ™ (marques déposées) gardés, même à côté d'un emoji (revue)", () => {
+    expect(stripEmoji("Gtechniq® et Ceramic Pro™ © Atelier")).toBe("Gtechniq® et Ceramic Pro™ © Atelier")
+    expect(stripEmoji("Gtechniq® ✨")).toBe("Gtechniq®")
   })
 })
 

@@ -119,7 +119,9 @@ export function buildLibraryHashtags(lib: SocialLibrary, category: string, input
   const city = clean(input.city)
   const cityTag = city ? toHashtag(lib.hashtags.city.split(`{${lib.variables.city}}`).join(city)) : ""
   const base = new Set(lib.hashtags.base.map(toHashtag))
-  const subjectTag = toHashtag(clean(input.model) || clean(input.brand))
+  // Modèle sans lettre (« 3008 ») : hashtag non cliquable sur Instagram → marque + modèle.
+  const model = clean(input.model)
+  const subjectTag = toHashtag(model && !/\p{L}/u.test(model) ? `${clean(input.brand)}${model}` : model || clean(input.brand))
   const pool: string[] = []
   for (const t of [subjectTag, ...(lib.hashtags.byCategory[category] ?? []).map(toHashtag), ...base]) {
     if (t && t !== cityTag && !pool.includes(t)) pool.push(t)

@@ -113,13 +113,17 @@ describe("L134 — légendes récentes (rotation)", () => {
 })
 
 describe("L134 — données de la visite", () => {
-  it("visite terminée de A : prestation, marque et modèle de la 1re prestation, durée", async () => {
+  it("visite terminée à une prestation : prestation, marque, modèle et durée", async () => {
+    expect(await getVisitPostDetails(2, 601)).toEqual({ id: 601, serviceName: "Cuir", brand: "Audi", model: "A3", durationMin: 90 })
+  })
+
+  it("visite à plusieurs prestations : 1re prestation, durée du rendez-vous non affichée (revue)", async () => {
     expect(await getVisitPostDetails(1, 501)).toEqual({
       id: 501,
       serviceName: "Polissage complet",
       brand: "Peugeot",
       model: "3008",
-      durationMin: 270,
+      durationMin: null,
     })
   })
 
