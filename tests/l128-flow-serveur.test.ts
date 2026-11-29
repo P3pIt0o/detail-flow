@@ -13,6 +13,7 @@ const h = vi.hoisted(() => ({
   queries: [] as Array<{ text: string; values: unknown[] }>,
   balance: 5,
   smsResult: { ok: true } as { ok: boolean; skipped?: boolean },
+  smsAllowed: true,
   sendSms: vi.fn(),
   confirmSmsDebit: vi.fn(async () => true),
 }))
@@ -35,8 +36,9 @@ vi.mock("@/lib/sms/credits", () => ({
 }))
 vi.mock("@/lib/sms/send", () => ({ sendSms: h.sendSms }))
 vi.mock("@/lib/notifications/outbox", () => ({ requestReviewNow: vi.fn(), offerNextBookingNow: vi.fn() }))
+vi.mock("@/lib/licensing/enforce", () => ({ canUseFeature: async (_c: number, key: string) => key === "sms" && h.smsAllowed }))
 
-import { flowAnswerDeps, listPendingCheckins, processFlowCalls, sendOwnerSms } from "@/lib/flow/calls-store"
+import { flowAnswerDeps, listPendingCheckins, ownerSmsReady, processFlowCalls, sendOwnerSms } from "@/lib/flow/calls-store"
 
 const visit = { id: 10, customerName: "Marie", customerEmail: "M@x.fr", customerPhone: "0611111111", label: "", completed: true }
 
@@ -51,6 +53,7 @@ describe("L128 — requêtes filtrées par tenant", () => {
     await flowAnswerDeps.saveSettings(C, { enabled: true, mode: "daily", callTime: "18:30", inviteAnswered: true, retired: [], autoAnswers: {} })
     await flowAnswerDeps.claimAnswer(C, 10, "review", "yes", {})
     await flowAnswerDeps.setOutcome(C, 5, "sent")
+    await flowAnswerDeps.releaseAnswer(C, 5)
     await flowAnswerDeps.recentManual(C, "review")
     await flowAnswerDeps.answered(C, [10])
     await flowAnswerDeps.addNote(C, visit, "rayure")
@@ -61,6 +64,11 @@ describe("L128 — requêtes filtrées par tenant", () => {
       expect(q.text, q.text).toMatch(/"companyId"/)
       expect(q.values, q.text).toContain(C)
     }
+  })
+  it("la série de 3 ne compte que les réponses dont l'action a abouti", async () => {
+    await flowAnswerDeps.recentManual(1, "review")
+    expect(h.queries[0].text).toMatch(/"flow_journal"\."outcome" in \(\$\d+, \$\d+, \$\d+\)/)
+    expect(h.queries[0].values).toEqual(expect.arrayContaining(["sent", "already", "none"]))
   })
   it("réservation d'un autre tenant : introuvable (requête restreinte au tenant demandeur)", async () => {
     expect(await flowAnswerDeps.visit(2, 10)).toBeNull()
@@ -103,6 +111,15 @@ describe("L128 — SMS au propriétaire (mêmes règles que le rappel SMS)", () 
     h.balance = 0
     expect(await sendOwnerSms(3, "33612345678", "texte")).toBe(false)
     expect(h.sendSms).not.toHaveBeenCalled()
+  })
+  it("écran /admin/flow : SMS signalés indisponibles sans droit ou sans solde", async () => {
+    expect(await ownerSmsReady(3)).toBe(true)
+    h.balance = 0
+    expect(await ownerSmsReady(3)).toBe(false)
+    h.balance = 5
+    h.smsAllowed = false
+    expect(await ownerSmsReady(3)).toBe(false)
+    h.smsAllowed = true
   })
   it("droit SMS absent ou échec d'envoi : aucun débit", async () => {
     h.smsResult = { ok: false, skipped: true }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
   DEFAULT_FLOW_SETTINGS,
+  STREAK_OUTCOMES,
   answerAllYes,
   answerQuestion,
   askedQuestions,
@@ -51,6 +52,8 @@ function world(opts: { voice?: VoiceCallResult[]; credits?: number; smsAllowed?:
   const calls: Array<{ to: string; companyId: number }> = []
   const credits = new Map<number, number>([[A, opts.credits ?? 10], [B, 10]])
   const upcoming = new Set<string>()
+  /** Issues forcées des prochaines demandes d'avis (sinon : envoi simulé). */
+  const reviewOutcomes: SendResult[] = []
   let seq = 0
   const voiceQueue = [...(opts.voice ?? [])]
   const voice: VoiceProvider | null = opts.voice
@@ -82,11 +85,19 @@ function world(opts: { voice?: VoiceCallResult[]; credits?: number; smsAllowed?:
       const r = journal.find((x) => x.id === id && x.companyId === companyId)
       if (r) r.outcome = outcome
     },
+    releaseAnswer: async (companyId, id) => {
+      const i = journal.findIndex((x) => x.id === id && x.companyId === companyId)
+      if (i >= 0) journal.splice(i, 1)
+    },
     recentManual: async (companyId, q) =>
-      journal.filter((r) => r.companyId === companyId && r.question === q && !r.auto).reverse().slice(0, 3).map((r) => r.answer),
+      journal
+        .filter((r) => r.companyId === companyId && r.question === q && !r.auto && STREAK_OUTCOMES.includes(r.outcome ?? ""))
+        .reverse()
+        .slice(0, 3)
+        .map((r) => r.answer),
     answered: async (companyId, ids) => journal.filter((r) => r.companyId === companyId && ids.includes(r.bookingId)),
     addNote: async (companyId, v, note) => void notes.push({ companyId, bookingId: v.id, note }),
-    requestReview: async (companyId, id) => send(reviews, companyId, id),
+    requestReview: async (companyId, id) => reviewOutcomes.shift() ?? send(reviews, companyId, id),
     offerNextBooking: async (companyId, id) => send(offers, companyId, id),
     hasUpcoming: async (companyId, v) => upcoming.has(`${companyId}:${v.customerEmail}`),
   }
@@ -136,6 +147,10 @@ function world(opts: { voice?: VoiceCallResult[]; credits?: number; smsAllowed?:
       r.sent = true
       return true
     },
+    releaseFollowUp: async (companyId, id) => {
+      const r = journal.find((x) => x.id === id && x.companyId === companyId)
+      if (r) r.sent = false
+    },
     sendOwnerSms: async (companyId, to, message) => {
       if (opts.smsAllowed === false || (credits.get(companyId) ?? 0) <= 0) return false
       sms.push({ companyId, to, message })
@@ -143,7 +158,7 @@ function world(opts: { voice?: VoiceCallResult[]; credits?: number; smsAllowed?:
       return true
     },
   }
-  return { deps, answers, settings, runs, journal, sms, reviews, offers, notes, optedOut, calls, credits, upcoming, visits }
+  return { deps, answers, settings, runs, journal, sms, reviews, offers, notes, optedOut, calls, credits, upcoming, visits, reviewOutcomes }
 }
 
 const smsOf = (w: ReturnType<typeof world>, companyId: number) => w.sms.filter((s) => s.companyId === companyId)
@@ -344,6 +359,15 @@ describe("L128 — réponses", () => {
     expect(r).toMatchObject({ ok: true, message: expect.stringContaining("désinscrit") })
     expect(w.reviews).toEqual([])
   })
+  it("envoi en échec ou indisponible : la question reste posée et un nouveau « oui » réessaie", async () => {
+    const w = world()
+    w.reviewOutcomes.push("failed", "unavailable")
+    expect(await answerQuestion(w.answers, A, { bookingId: 10, question: "review", answer: "yes" })).toMatchObject({ ok: true, message: expect.stringContaining("réessayez") })
+    expect(w.journal.filter((r) => r.bookingId === 10)).toEqual([])
+    expect(await answerQuestion(w.answers, A, { bookingId: 10, question: "review", answer: "yes" })).toMatchObject({ ok: true, message: expect.stringContaining("impossible") })
+    expect(await answerQuestion(w.answers, A, { bookingId: 10, question: "review", answer: "yes" })).toMatchObject({ ok: true, message: "Demande d'avis envoyée" })
+    expect(w.reviews).toEqual([10])
+  })
   it("réponse invalide refusée", async () => {
     const w = world()
     expect((await answerQuestion(w.answers, A, { bookingId: 10, question: "review", answer: "note" })).ok).toBe(false)
@@ -389,6 +413,14 @@ describe("L128 — Flow apprend", () => {
     expect(askedQuestions(w.settings.get(A)!)).not.toContain("next_booking")
     expect(w.offers).toEqual([])
   })
+  it("3 « oui » dont les envois n'aboutissent pas : rien d'automatique", async () => {
+    for (const outcome of ["unavailable", "not_allowed", "no_email"] as const) {
+      const w = withThree()
+      w.reviewOutcomes.push(outcome, outcome, outcome)
+      for (const id of ids) await answerQuestion(w.answers, A, { bookingId: id, question: "review", answer: "yes" })
+      expect(w.settings.get(A)!.autoAnswers.review, outcome).toBeUndefined()
+    }
+  })
   it("réponses alternées : rien d'automatique", async () => {
     const w = withThree()
     for (const [i, id] of ids.entries()) await answerQuestion(w.answers, A, { bookingId: id, question: "review", answer: i === 1 ? "no" : "yes" })
@@ -420,6 +452,18 @@ describe("L128 — relance dans 90 jours", () => {
     await Promise.all([runFlowCallPass(due, w.deps), runFlowCallPass(due, w.deps)])
     expect(smsOf(w, A)).toHaveLength(1)
     expect(smsOf(w, A)[0].message).toContain("Marie")
+  })
+  it("SMS non parti à l'échéance (solde nul) : la relance n'est pas perdue", async () => {
+    const w = world({ settings: { enabled: false }, credits: 0 })
+    const now = new Date("2026-11-30T10:00:00Z")
+    await requestFollowUp(w.answers, A, 10, now)
+    const due = new Date(now.getTime() + 90 * 86400000)
+    await runFlowCallPass(due, w.deps)
+    expect(smsOf(w, A)).toHaveLength(0)
+    w.credits.set(A, 3)
+    await runFlowCallPass(new Date(due.getTime() + 30 * 60000), w.deps)
+    await runFlowCallPass(new Date(due.getTime() + 60 * 60000), w.deps)
+    expect(smsOf(w, A)).toHaveLength(1)
   })
   it("refusée si le client a déjà un rendez-vous à venir", async () => {
     const w = world()

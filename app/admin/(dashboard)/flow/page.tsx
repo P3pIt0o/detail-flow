@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import { requireCompanyMember } from "@/lib/admin"
 import { FlowCallSettings } from "@/components/flow/call-settings"
 import { FlowCheckin } from "@/components/flow/checkin"
-import { flowSchemaReady, getFlowSettings, listPendingCheckins } from "@/lib/flow/calls-store"
+import { flowSchemaReady, getFlowSettings, listPendingCheckins, ownerSmsReady } from "@/lib/flow/calls-store"
 import { ownerMobile } from "@/lib/flow/calls"
 import { getFlowPack } from "@/lib/flow/pack"
 import { getVoiceProvider } from "@/lib/flow/voice"
@@ -26,7 +26,11 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
     )
   }
 
-  const [settings, items] = await Promise.all([getFlowSettings(company.id), listPendingCheckins(company.id)])
+  const [settings, items, smsReady] = await Promise.all([
+    getFlowSettings(company.id),
+    listPendingCheckins(company.id),
+    ownerSmsReady(company.id),
+  ])
   const hasPhone = ownerMobile(company.phone) != null
   const smsOnly = getVoiceProvider() == null
 
@@ -37,6 +41,10 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
         {settings.enabled && !hasPhone ? (
           <p role="alert" className="mt-2 text-sm text-destructive">
             {t.checkin.noPhone}
+          </p>
+        ) : settings.enabled && !smsReady ? (
+          <p role="alert" className="mt-2 text-sm text-destructive">
+            {t.checkin.noSms}
           </p>
         ) : settings.enabled && smsOnly ? (
           <p className="mt-1 text-sm text-muted-foreground">{t.checkin.smsOnly}</p>

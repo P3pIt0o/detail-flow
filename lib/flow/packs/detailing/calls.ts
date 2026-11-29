@@ -5,7 +5,7 @@ export const detailingCalls: FlowCallsTexts = {
   invite: {
     title: "Voulez-vous que Flow vous appelle après vos prestations pour faire le point ?",
     body: (time) =>
-      `Une minute, en fin de journée à ${time.replace(":", " h ")}. Sans service d'appel actif, vous recevez un SMS.`,
+      `Une minute, en fin de journée à ${time.replace(":", " h ")}. Sans service d'appel actif, vous recevez un SMS (1 crédit SMS par envoi).`,
     yes: "Oui, activer",
     no: "Non merci",
     settingsLink: "Réglages Flow",
@@ -68,7 +68,9 @@ export const detailingCalls: FlowCallsTexts = {
     invalid: "Réponse non reconnue.",
     error: "Impossible d'enregistrer pour le moment. Réessayez dans un instant.",
     noPhone: "Votre numéro de mobile est absent ou invalide (Paramètres) : Flow ne peut ni appeler ni envoyer de SMS.",
-    smsOnly: "Aucun service d'appel n'est branché : Flow vous envoie un SMS avec un lien vers cet écran.",
+    smsOnly: "Aucun service d'appel n'est branché : Flow vous envoie un SMS avec un lien vers cet écran (1 crédit SMS par envoi).",
+    noSms:
+      "Flow ne peut pas vous envoyer de SMS (option SMS non incluse ou solde à 0) : ouvrez cet écran pour faire le point.",
     followUpNotNeeded: "Ce client a déjà un rendez-vous à venir.",
     followUpSaved: "C'est noté : Flow vous enverra un SMS dans 90 jours pour relancer ce client.",
     followUpAlready: "Rappel déjà programmé.",

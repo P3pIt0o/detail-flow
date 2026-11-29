@@ -13,9 +13,12 @@ import { getSmsBalance, confirmSmsDebit } from "@/lib/sms/credits"
 import { sendSms } from "@/lib/sms/send"
 import { offerNextBookingNow, requestReviewNow } from "@/lib/notifications/outbox"
 import { notificationsRuntimeEnabled } from "@/lib/notifications/runtime"
+import { completedAtColumnExists } from "@/lib/notifications/completion"
+import { canUseFeature } from "@/lib/licensing/enforce"
 import { getFlowPack } from "./pack"
 import { getVoiceProvider } from "./voice"
 import {
+  STREAK_OUTCOMES,
   askedQuestions,
   normalizeFlowSettings,
   pendingVisits,
@@ -116,11 +119,21 @@ export const flowAnswerDeps: FlowAnswerDeps = {
   async setOutcome(companyId, id, outcome) {
     await db.update(flowJournal).set({ outcome }).where(and(eq(flowJournal.id, id), eq(flowJournal.companyId, companyId)))
   },
+  async releaseAnswer(companyId, id) {
+    await db.delete(flowJournal).where(and(eq(flowJournal.id, id), eq(flowJournal.companyId, companyId)))
+  },
   async recentManual(companyId, question) {
     const rows = await db
       .select({ answer: flowJournal.answer })
       .from(flowJournal)
-      .where(and(eq(flowJournal.companyId, companyId), eq(flowJournal.question, question), eq(flowJournal.auto, false)))
+      .where(
+        and(
+          eq(flowJournal.companyId, companyId),
+          eq(flowJournal.question, question),
+          eq(flowJournal.auto, false),
+          inArray(flowJournal.outcome, STREAK_OUTCOMES),
+        ),
+      )
       .orderBy(desc(flowJournal.createdAt), desc(flowJournal.id))
       .limit(3)
     return rows.map((r) => r.answer)
@@ -191,6 +204,15 @@ export async function sendOwnerSms(companyId: number, to: string, message: strin
   return true
 }
 
+/** Flow peut-il prévenir par SMS ce tenant (droit `sms` et solde > 0) ? Pour l'écran /admin/flow. */
+export async function ownerSmsReady(companyId: number): Promise<boolean> {
+  const [allowed, balance] = await Promise.all([
+    canUseFeature(companyId, "sms").catch(() => false),
+    getSmsBalance(companyId).catch(() => null),
+  ])
+  return allowed && (balance?.balance ?? 0) > 0
+}
+
 const tenantCols = {
   companyId: flowCallSettings.companyId,
   timezone: companies.timezone,
@@ -221,8 +243,10 @@ const passDeps = (): FlowPassDeps => ({
     return rows.map(toTenant)
   },
   async completedVisits(companyId, localDate) {
+    // completed_at vient d'une migration séparée : absente => mode « après chaque prestation » inactif.
+    const completedAt = (await completedAtColumnExists()) ? sql`completed_at` : sql`NULL AS completed_at`
     const res = await db.execute(sql`
-      SELECT id, completed_at FROM bookings
+      SELECT id, ${completedAt} FROM bookings
       WHERE "companyId" = ${companyId} AND status = 'completed' AND date = ${localDate}
       ORDER BY id`)
     return rowsOf<{ id: number; completed_at: string | Date | null }>(res).map((r) => ({
@@ -278,6 +302,12 @@ const passDeps = (): FlowPassDeps => ({
       .where(and(eq(flowJournal.id, id), eq(flowJournal.companyId, companyId), isNull(flowJournal.followUpSentAt)))
       .returning({ id: flowJournal.id })
     return rows.length > 0
+  },
+  async releaseFollowUp(companyId, id) {
+    await db
+      .update(flowJournal)
+      .set({ followUpSentAt: null })
+      .where(and(eq(flowJournal.id, id), eq(flowJournal.companyId, companyId)))
   },
   sendOwnerSms,
 })

@@ -139,6 +139,11 @@ export function streakOf(recent: string[]): YesNo | null {
 
 export type SendResult = "sent" | "already" | "opted_out" | "not_allowed" | "unavailable" | "no_email" | "failed"
 
+/** Issues passagères : la réponse n'est pas gardée, la question reste posée. */
+export const RETRYABLE_OUTCOMES: string[] = ["failed", "unavailable"]
+/** Seules ces issues comptent dans la série de 3 réponses identiques (action réellement faite, ou « non »). */
+export const STREAK_OUTCOMES: string[] = ["sent", "already", "none"]
+
 export type FlowVisit = {
   id: number
   customerName: string
@@ -164,7 +169,12 @@ export type FlowAnswerDeps = {
     opts: { note?: string | null; auto?: boolean; followUpAt?: Date | null },
   ): Promise<number | null>
   setOutcome(companyId: number, id: number, outcome: string): Promise<void>
-  /** 3 réponses manuelles les plus récentes à cette question, la plus récente d'abord. */
+  /** Supprime une réponse réclamée (échec passager ou SMS de relance non parti). */
+  releaseAnswer(companyId: number, id: number): Promise<void>
+  /**
+   * 3 réponses manuelles les plus récentes à cette question dont l'issue est dans
+   * STREAK_OUTCOMES, la plus récente d'abord.
+   */
   recentManual(companyId: number, question: FlowQuestion): Promise<string[]>
   answered(companyId: number, bookingIds: number[]): Promise<Array<{ bookingId: number; question: string }>>
   addNote(companyId: number, visit: FlowVisit, note: string): Promise<void>
@@ -206,10 +216,16 @@ export async function answerQuestion(
     outcome = "noted"
   } else if (v.answer === "yes" && input.question === "review") outcome = await deps.requestReview(companyId, visit.id)
   else if (v.answer === "yes" && input.question === "next_booking") outcome = await deps.offerNextBooking(companyId, visit.id)
+  const results = t.results[input.question] as Record<string, string>
+  // Échec passager : la réponse est libérée pour pouvoir réessayer, et ne compte pas dans la série.
+  if (RETRYABLE_OUTCOMES.includes(outcome)) {
+    await deps.releaseAnswer(companyId, id)
+    return { ok: true, message: results[outcome] ?? results.none }
+  }
   await deps.setOutcome(companyId, id, opts.auto ? `auto:${outcome}` : outcome)
 
   let announce: string | undefined
-  if (!opts.auto && (v.answer === "yes" || v.answer === "no")) {
+  if (!opts.auto && STREAK_OUTCOMES.includes(outcome) && (v.answer === "yes" || v.answer === "no")) {
     const streak = streakOf(await deps.recentManual(companyId, input.question))
     if (streak) {
       const s = await deps.settings(companyId)
@@ -219,7 +235,6 @@ export async function answerQuestion(
       }
     }
   }
-  const results = t.results[input.question] as Record<string, string>
   return { ok: true, message: results[outcome] ?? results.none, announce }
 }
 
@@ -277,6 +292,7 @@ export type FlowPassDeps = {
   claimRetry(companyId: number, runId: number, now: Date): Promise<boolean>
   dueFollowUps(now: Date): Promise<Array<{ id: number; companyId: number; phone: string | null; customerName: string; url: string | null }>>
   claimFollowUp(companyId: number, id: number): Promise<boolean>
+  releaseFollowUp(companyId: number, id: number): Promise<void>
   /** SMS au propriétaire : droit `sms`, solde > 0, 1 crédit débité après envoi réussi. */
   sendOwnerSms(companyId: number, to: string, message: string): Promise<boolean>
 }
@@ -354,6 +370,8 @@ export async function runFlowCallPass(now: Date, deps: FlowPassDeps): Promise<Fl
       const to = ownerMobile(f.phone)
       if (!to || !(await deps.claimFollowUp(f.companyId, f.id))) continue
       if (await deps.sendOwnerSms(f.companyId, to, texts.sms.followUp(f.customerName, f.url))) r.followUps += 1
+      // SMS non parti (solde nul, droit absent, panne) : la relance reste due, réessayée au passage suivant.
+      else await deps.releaseFollowUp(f.companyId, f.id)
     } catch {
       r.errors += 1
       console.error("[flow] follow_up_error", { companyId: f.companyId })

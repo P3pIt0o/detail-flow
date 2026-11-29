@@ -17,7 +17,7 @@ export type FlowCallsTexts = {
   results: { feeling: Record<"noted" | "none", string>; review: Record<SendKey, string>; next_booking: Record<SendKey, string> }
   announce: Record<"yes" | "no", (label: string) => string>
   checkin: Record<
-    | "title" | "empty" | "done" | "already" | "notFound" | "invalid" | "error" | "noPhone" | "smsOnly"
+    | "title" | "empty" | "done" | "already" | "notFound" | "invalid" | "error" | "noPhone" | "smsOnly" | "noSms"
     | "followUpNotNeeded" | "followUpSaved" | "followUpAlready",
     string
   >
