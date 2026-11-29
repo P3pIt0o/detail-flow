@@ -90,7 +90,7 @@ function buildQuery(cid: number, today: string, tz: string, o: Options, withOpti
         )},
         'onlineBookings30', (
           select count(*)::int from bookings bk
-          where bk."companyId" = ${cid} and bk."isDemoData" = false
+          where bk."companyId" = ${cid} and bk."isDemoData" = false and bk.status <> 'cancelled'
             and to_jsonb(bk)->>'manageToken' is not null
             and bk."createdAt" >= ${zonedStartOfDayUtc(since30, tz).toISOString()}::timestamp
         )
@@ -173,6 +173,10 @@ function buildQuery(cid: number, today: string, tz: string, o: Options, withOpti
     ),
     'pendingDeposit', (
       select count(*)::int from bookings
+      where "companyId" = ${cid} and status = 'pending_deposit' and date >= ${today}::date
+    ),
+    'pendingDepositId', (
+      select min(id) from bookings
       where "companyId" = ${cid} and status = 'pending_deposit' and date >= ${today}::date
     ),
     'pendingDepositSince', (

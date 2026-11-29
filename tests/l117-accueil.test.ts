@@ -147,6 +147,19 @@ describe("carte principale : l'action qui rapporte le plus", () => {
     expect(m.main).toMatchObject({ title: "2 factures à encaisser", detail: null })
   })
 
+  it("réservation à confirmer : l'acompte en attente est dit, jamais « Confirmer » ; une seule → sa fiche", () => {
+    const one = buildTodayModel(data({ pendingDeposit: 1, pendingDepositId: 42, pendingDepositSince: "2026-11-25" }), ctx())
+    expect(one.main).toEqual({
+      key: "deposits",
+      title: "1 réservation à confirmer",
+      detail: "Acompte en attente · depuis 2 jours",
+      action: "Vérifier",
+      href: "/admin/reservations/42",
+    })
+    const two = buildTodayModel(data({ pendingDeposit: 2, pendingDepositId: 42 }), ctx())
+    expect(two.main).toMatchObject({ detail: "Acompte en attente", href: "/admin/reservations" })
+  })
+
   it("clients à relancer toujours groupés, jamais nommés", () => {
     const m = buildTodayModel(data({ lapsed: { count: 3 } }), ctx())
     expect(m.main).toEqual({
@@ -284,8 +297,9 @@ describe("chiffres : même période du mois précédent", () => {
       ["RDV", "0", "1–27 oct. : 12"],
     ])
     expect(buildTodayModel(data({ figures: { ...figures, ...samePeriod("2026-12-01") } }), ctx()).figures?.[0].previous).toMatch(
-      /^1 nov\. : /,
+      /^1er nov\. : /,
     )
+    expect(buildTodayModel(data({ today: "2026-12-01" }), ctx()).dateLabel).toBe("Mardi 1er décembre")
   })
 
   it("visites et réservations en ligne", () => {
@@ -306,6 +320,8 @@ describe("prénom avant nom", () => {
     ["MARIE DUPONT", "MARIE DUPONT", "MARIE"],
     ["J DUPONT", "J DUPONT", "J"],
     ["  Tom  ", "Tom", "Tom"],
+    ["SARL Martin", "SARL Martin", "SARL"], // raison sociale : jamais réordonnée
+    ["SCI Les Pins", "SCI Les Pins", "SCI"],
   ])("%s", (raw, shown, first) => {
     expect(displayPersonName(raw)).toBe(shown)
     expect(firstNameOf(raw)).toBe(first)

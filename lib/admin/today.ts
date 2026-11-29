@@ -78,6 +78,8 @@ export type TodayData = {
   /** Clients à relancer. */
   lapsed: { count: number } | null
   pendingDeposit: number
+  /** L'une des réservations en attente (sert au lien direct quand il n'y en a qu'une). */
+  pendingDepositId?: number | null
   /** `…since` : date (AAAA-MM-JJ) du plus ancien élément en attente ; absente si inconnue. */
   pendingDepositSince?: string | null
   requests: { newCount: number; acceptedCount: number; quoteSentCount: number; firstActionId: number | null; since?: string | null }
@@ -171,6 +173,8 @@ const fr = (ymd: string, options: Intl.DateTimeFormatOptions) =>
 const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`
 
 const capitalize = (v: string) => v.charAt(0).toUpperCase() + v.slice(1)
+/** `fr` pour une date affichée avec son jour : « 1er », pas « 1 ». */
+const frDay = (ymd: string, options: Intl.DateTimeFormatOptions) => fr(ymd, options).replace(/(^| )1 /, "$11er ")
 
 /** Montant compact : sans décimales quand il est rond. */
 function money(cents: number): string {
@@ -183,7 +187,7 @@ function money(cents: number): string {
 
 /** « Mardi 1er déc. à 9 h » */
 function whenLabel(date: string, startTime: string): string {
-  const d = fr(date, { weekday: "long", day: "numeric", month: "short" }).replace(/ 1 /, " 1er ")
+  const d = frDay(date, { weekday: "long", day: "numeric", month: "short" })
   const [h, m] = startTime.split(":")
   return `${capitalize(d)} à ${Number(h)} h${m && m !== "00" ? ` ${m}` : ""}`
 }
@@ -380,12 +384,14 @@ function tasks(data: TodayData, ctx: TodayContext, steps: SetupStep[]): Task[] {
   const deposits = data.pendingDeposit
   const depositLabel = `${plural(deposits, "réservation", "réservations")} à confirmer`
   const depositAge = age(data.pendingDepositSince, data.today)
-  add(deposits, "/admin/reservations", {
+  // Dire que l'acompte manque : confirmer sans l'avoir reçu le ferait quand même déduire de la facture.
+  const depositDetail = ["Acompte en attente", depositAge?.toLowerCase()].filter(Boolean).join(" · ")
+  add(deposits, deposits === 1 && data.pendingDepositId ? `/admin/reservations/${data.pendingDepositId}` : "/admin/reservations", {
     key: "deposits",
     label: depositLabel,
-    detail: depositAge,
-    action: "Confirmer",
-    card: { title: depositLabel, detail: depositAge },
+    detail: depositDetail,
+    action: "Vérifier",
+    card: { title: depositLabel, detail: depositDetail },
   })
 
   if (data.hasBooking && !data.settings.billingConfirmed) {
@@ -451,7 +457,7 @@ function figures(f: TodayFigures, ctx: TodayContext): { figures: Figure[] | null
       .collectedNetCents
   const paid = collected(f.monthStart, f.monthEnd)
   const prevPaid = collected(f.prevStart, f.prevEnd)
-  const lastDay = fr(f.prevEnd, { day: "numeric", month: "short" })
+  const lastDay = frDay(f.prevEnd, { day: "numeric", month: "short" })
   const period = f.prevEnd === f.prevStart ? lastDay : `1–${lastDay}`
   const traffic =
     f.visits30 > 0 || f.onlineBookings30 > 0
@@ -512,7 +518,7 @@ export function buildTodayModel(data: TodayData, ctx: TodayContext): TodayModel 
   const stats = data.figures ? figures(data.figures, ctx) : { figures: null, traffic: null }
 
   return {
-    dateLabel: capitalize(fr(data.today, { weekday: "long", day: "numeric", month: "long" })),
+    dateLabel: capitalize(frDay(data.today, { weekday: "long", day: "numeric", month: "long" })),
     setup,
     day: dayModel,
     upcoming: nb

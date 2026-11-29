@@ -143,7 +143,8 @@ describe("L96 — requête groupée de l'accueil", () => {
         (9202, 1, true, '2026-11-02', '09:00', 'completed', 't2', '2026-11-10'),
         (9203, 1, false, '2026-11-02', '09:00', 'completed', 't3', '2026-10-01'),
         (9204, 2, false, '2026-11-02', '09:00', 'completed', 't4', '2026-11-10'),
-        (9205, 2, false, '2026-11-02', '09:00', 'completed', 't5', '2026-11-10');
+        (9205, 2, false, '2026-11-02', '09:00', 'completed', 't5', '2026-11-10'),
+        (9206, 1, false, '2026-11-02', '09:00', 'cancelled', 't6', '2026-11-10');
     `)
     try {
       const d = await loadTodayData(A, opts)
@@ -151,7 +152,8 @@ describe("L96 — requête groupée de l'accueil", () => {
       expect(d.requests.since).toBe("2026-11-24")
       expect(d.unpaid.since).toBe("2026-11-15")
       expect([d.subscriptionSince, d.cancellationSince, d.pendingDepositSince]).toEqual(["2026-11-20", "2026-11-21", "2026-11-18"])
-      // Seule 9201 : ni démonstration, ni trop ancienne, ni saisie sans jeton, ni autre tenant.
+      expect([d.pendingDepositId, (await loadTodayData(B, opts)).pendingDepositId]).toEqual([1003, 2003])
+      // Seule 9201 : ni démonstration, ni annulée, ni trop ancienne, ni saisie sans jeton, ni autre tenant.
       expect(d.figures?.onlineBookings30).toBe(1)
       expect((await loadTodayData(B, opts)).figures?.onlineBookings30).toBe(2)
     } finally {
