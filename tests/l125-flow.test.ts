@@ -365,6 +365,17 @@ describe("L125 — pack métier et réutilisation", () => {
     }
   })
 
+  it("« Partager mon lien » ouvre l'écran qui copie le lien ; aucune promesse chiffrée sur l'acompte", () => {
+    const quick = buildWeekPlan(profile({ blockers: ["phone_time"] }), ctx(), pack, NOW).find(
+      (a) => a.key === "quick_replies",
+    )
+    expect(quick?.href).toBe("/admin/ma-reservation")
+    const page = readFileSync(join(process.cwd(), "app/admin/(dashboard)/ma-reservation/page.tsx"), "utf8")
+    expect(page).toContain("LinkActions")
+    const c = ctx()
+    expect(pack.actions.no_show_deposit.why({ ...c, emptyDayLabel: null }).toLowerCase()).not.toContain("fortement")
+  })
+
   it("les actions serveur Flow refusent aussi les sites où Flow est masqué (showFlow)", () => {
     const src = readFileSync(join(process.cwd(), "app/admin/(dashboard)/flow/actions.ts"), "utf8")
     const body = src.slice(src.indexOf("async function flowTenant"), src.indexOf("function refresh"))

@@ -123,7 +123,7 @@ export const detailingPack: FlowPack = {
     },
     no_show_deposit: {
       title: () => "Demandez un acompte à la réservation",
-      why: () => "Un acompte réduit fortement les rendez-vous manqués.",
+      why: () => "Un acompte engage le client à venir.",
       cta: "Régler l'acompte",
     },
     quick_replies: {

@@ -72,7 +72,7 @@ const HREF: Record<FlowActionKey, string | null> = {
   word_of_mouth: "/admin/offres",
   pricing_check: "/admin/prestations",
   no_show_deposit: "/admin/parametres?tab=deposit",
-  quick_replies: "/admin/plus",
+  quick_replies: "/admin/ma-reservation",
   invoices_followup: "/admin/factures",
 }
 
