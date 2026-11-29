@@ -13,6 +13,11 @@ on passe directement par l'accès officiel et gratuit de Meta (Instagram API wit
 - Légende : modèles par prestation avec ville et mots-clés métier (pas d'IA externe dans ce lot), modifiable avant publication.
 - Mode par défaut : Flow prépare et le detailer valide d'un geste ; option « Publier sans me demander » enregistrée dans `social_accounts.autoPublish`.
 
+
+## Décision (29/11, 12 h 30) — sous-titre de l'entrée Flow
+- Option A retenue : pas de sous-titre sous « Flow » dans « Plus », la règle L77 reste telle quelle (seul « Mes prestations » a un sous-titre).
+  L'aperçu fait foi pour tout le reste ; ce seul écart est voulu et accepté.
+
 ## À faire
 1. Connexion Instagram (OAuth Meta), table additive `social_accounts` (companyId, provider, igUserId, username, tokenChiffré, expiresAt).
 2. « Nouvelle publication » : photos avant/après (Vercel Blob existant) → aperçu carré/portrait → légende proposée → Publier maintenant ou
