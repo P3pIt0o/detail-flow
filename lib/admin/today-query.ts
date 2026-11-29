@@ -4,7 +4,7 @@ import { db } from "@/lib/db"
 import { invoices } from "@/lib/db/schema"
 import { todayInTimezone, TODAY_BOOKINGS_MAX, type MergedClient } from "@/lib/admin/queries"
 import { COLLECTED_STATUSES } from "@/lib/admin/financials"
-import { RELAUNCH_AFTER_DAYS, samePeriod, type TodayData } from "@/lib/admin/today"
+import { RELAUNCH_AFTER_DAYS, samePeriod, TO_FINISH_DAYS, TO_FINISH_SHOWN, type TodayData } from "@/lib/admin/today"
 import {
   netRevenueSumExpr,
   revenuePeriodDateExpr,
@@ -133,6 +133,9 @@ function buildQuery(cid: number, today: string, tz: string, o: Options, withOpti
     : sql`null::jsonb`
 
   const dueBefore = zonedStartOfDayUtc(addDaysYmd(today, 1), tz).toISOString()
+  // L105 : visites passées encore « confirmées » des 30 derniers jours, hors démonstration.
+  const toFinishWhere = sql`f."companyId" = ${cid} and f.status = 'confirmed' and f."isDemoData" = false
+    and f.date < ${today}::date and f.date >= ${addDaysYmd(today, -TO_FINISH_DAYS)}::date`
 
   return sql`select jsonb_build_object(
     'settings', (
@@ -145,7 +148,11 @@ function buildQuery(cid: number, today: string, tz: string, o: Options, withOpti
         'workshopAddress', coalesce(to_jsonb(s)->>'workshop_address', ''),
         'workshopPostalCode', coalesce(to_jsonb(s)->>'workshop_postal_code', ''),
         'workshopCity', coalesce(to_jsonb(s)->>'workshop_city', ''),
-        'hasBaseLocation', coalesce(to_jsonb(s)->>'businessLat', '') <> '' and coalesce(to_jsonb(s)->>'businessLng', '') <> '')
+        'hasBaseLocation', coalesce(to_jsonb(s)->>'businessLat', '') <> '' and coalesce(to_jsonb(s)->>'businessLng', '') <> '',
+        'pricePerKmCents', coalesce(nullif(to_jsonb(s)->>'pricePerKmCents', '')::numeric, 0),
+        'freeDistanceKm', coalesce(nullif(to_jsonb(s)->>'freeDistanceKm', '')::numeric, 0),
+        'baseLat', nullif(to_jsonb(s)->>'businessLat', '')::numeric,
+        'baseLng', nullif(to_jsonb(s)->>'businessLng', '')::numeric)
       from settings s where s."companyId" = ${cid} limit 1
     ),
     'serviceCount', (select count(*)::int from services where "companyId" = ${cid} and visible = true),
@@ -161,6 +168,8 @@ function buildQuery(cid: number, today: string, tz: string, o: Options, withOpti
         select bk.id, bk."customerName", bk."customerPhone", bk.address, bk."startTime", bk.status,
                bk."totalCents", bk."depositCents", bk."isDemoData" as "isDemo",
                to_jsonb(bk)->>'location_type' as "locationType",
+               nullif(to_jsonb(bk)->>'addressLat', '')::numeric as lat,
+               nullif(to_jsonb(bk)->>'addressLng', '')::numeric as lng,
                (select coalesce(sum(p."grossAmountCents" - coalesce(p."refundedAmountCents", 0)), 0)::int
                 from payments p
                 where p."companyId" = ${cid} and p."bookingId" = bk.id and p.status in (${collected})) as "paidOnlineCents",
@@ -193,6 +202,21 @@ function buildQuery(cid: number, today: string, tz: string, o: Options, withOpti
           and status in ('confirmed', 'pending_deposit', 'completed')
         group by date
       ) w
+    ),
+    'toFinish', (
+      select jsonb_build_object(
+        'total', (select count(*)::int from bookings f where ${toFinishWhere}),
+        'items', (
+          select coalesce(jsonb_agg(to_jsonb(t) order by t.date desc, t."startTime" desc, t.id desc), '[]'::jsonb) from (
+            select f.id, f.date::text as date, f."startTime", f."customerName",
+              (select coalesce(nullif(btrim(concat_ws(' ', i."vehicleBrand", i."vehicleModel")), ''), i."vehicleTypeName")
+               from booking_items i where i."bookingId" = f.id order by i.id limit 1) as vehicle
+            from bookings f where ${toFinishWhere}
+            order by f.date desc, f."startTime" desc, f.id desc
+            limit ${TO_FINISH_SHOWN}
+          ) t
+        )
+      )
     ),
     'lapsed', (
       select case when count(*) > 0 then jsonb_build_object('count', count(*)) end from (${lapsedClients(cid, today)}) l
@@ -300,6 +324,10 @@ export async function loadTodayData(companyId: number, o: Options): Promise<Toda
       workshopCity: "",
       hasBaseLocation: false,
       vatEnabled: false,
+      pricePerKmCents: 0,
+      freeDistanceKm: 0,
+      baseLat: null,
+      baseLng: null,
     },
     figures: data.figures ? { ...data.figures, ...samePeriod(today) } : null,
   }

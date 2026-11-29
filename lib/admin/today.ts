@@ -30,7 +30,13 @@ export type TodayBooking = {
   isDemo: boolean
   locationType: string | null
   items: { service: string | null; brand: string | null; model: string | null; type: string | null }[]
+  /** L105 : position déjà en base (jamais géocodée à l'affichage) ; absente sur une base ancienne. */
+  lat?: number | null
+  lng?: number | null
 }
+
+/** L105 — visite passée encore « confirmée » (30 derniers jours). */
+export type ToFinishRow = { id: number; date: string; customerName: string; vehicle: string | null }
 
 export type TodayFigures = {
   monthStart: string
@@ -64,6 +70,11 @@ export type TodayData = {
     hasBaseLocation: boolean
     /** TVA activée : la facture l'ajoute au total de la réservation. */
     vatEnabled: boolean
+    /** L105 : frais de déplacement réglés et point de départ (lecture seule). */
+    pricePerKmCents?: number
+    freeDistanceKm?: number
+    baseLat?: number | null
+    baseLng?: number | null
   }
   serviceCount: number
   vehicleTypeCount: number
@@ -91,6 +102,8 @@ export type TodayData = {
   leadsDue: number
   /** null sans le droit `business_stats`. */
   figures: TodayFigures | null
+  /** L105 : visites à terminer (5 premières + total). */
+  toFinish?: { total: number; items: ToFinishRow[] }
 }
 
 export type TodayContext = {
@@ -136,7 +149,11 @@ export type Appointment = {
   /** Avertissements affichés avant de confirmer. */
   paymentNotes: string[]
   href: string
+  /** L105 : écran « Fin de visite » ; null si la visite ne peut pas être terminée ici. */
+  finishHref: string | null
 }
+
+export type ToFinishItem = { id: number; name: string; vehicle: string | null; date: string; href: string }
 
 export type Suggestion = { kind: "share" } | { kind: "site"; href: string }
 
@@ -163,7 +180,16 @@ export type TodayModel = {
   figures: Figure[] | null
   traffic: string | null
   shareUrl: string
+  /** L105 : somme des rendez-vous du jour non annulés ; null sans rendez-vous. */
+  dayTotalCents: number | null
+  vehicleCount: number
+  toFinish: { items: ToFinishItem[]; more: number } | null
 }
+
+/** Visites à terminer affichées avant « et N autres ». */
+export const TO_FINISH_SHOWN = 5
+/** Fenêtre (jours) des visites à terminer. */
+export const TO_FINISH_DAYS = 30
 
 const filled = (v: string | null | undefined) => Boolean(v && v.trim())
 const day = (ymd: string) => new Date(`${ymd}T00:00:00Z`)
@@ -316,7 +342,21 @@ function appointment(b: TodayData["todayBookings"][number], data: TodayData, ctx
     paidInFull: !data.settings.vatEnabled && b.totalCents > 0 && b.paidOnlineCents >= b.totalCents,
     paymentNotes: paymentNotes(b.depositCents, b.paidOnlineCents),
     href: ctx.href(`/admin/reservations/${b.id}`),
+    finishHref: b.status === "confirmed" && !b.isDemo ? ctx.href(`/admin/reservations/${b.id}/fin-de-visite`) : null,
   }
+}
+
+function toFinish(data: TodayData, ctx: TodayContext): TodayModel["toFinish"] {
+  const f = data.toFinish
+  if (!f || f.total <= 0 || f.items.length === 0) return null
+  const items = f.items.slice(0, TO_FINISH_SHOWN).map((r) => ({
+    id: r.id,
+    name: displayPersonName(r.customerName),
+    vehicle: r.vehicle?.trim() || null,
+    date: fr(r.date, { day: "numeric", month: "short" }),
+    href: ctx.href(`/admin/reservations/${r.id}/fin-de-visite`),
+  }))
+  return { items, more: Math.max(0, f.total - items.length) }
 }
 
 function suggestion(ctx: TodayContext): Suggestion | null {
@@ -536,6 +576,12 @@ export function buildTodayModel(data: TodayData, ctx: TodayContext): TodayModel 
     figures: stats.figures,
     traffic: stats.traffic,
     shareUrl: ctx.shareUrl,
+    // La liste du jour ne contient jamais d'annulé (filtré par la requête).
+    dayTotalCents: data.todayBookings.length
+      ? data.todayBookings.reduce((sum, b) => sum + (b.status === "cancelled" ? 0 : Math.max(0, b.totalCents || 0)), 0)
+      : null,
+    vehicleCount: data.todayBookings.reduce((n, b) => n + (b.status === "cancelled" ? 0 : Math.max(1, b.items.length)), 0),
+    toFinish: toFinish(data, ctx),
   }
 }
 
