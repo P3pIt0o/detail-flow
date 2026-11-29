@@ -5,7 +5,8 @@ import { StatusBadge } from "@/components/admin/status-badge"
 import { btnOutline, btnPrimary } from "@/components/admin/booking-hub/styles"
 import { formatPrice } from "@/lib/format"
 import { cn } from "@/lib/utils"
-import { FinishVisitButton, FinishVisitProvider } from "./finish-visit"
+import { DaySummary, type DayRoute } from "./day-summary"
+import { ToFinish } from "./to-finish"
 import { SetupList } from "./setup-list"
 import { ShareLink } from "./share-link"
 import { FlowInviteCard } from "@/components/flow/invite-card"
@@ -18,7 +19,7 @@ function NextAppointment({ a, others }: { a: Appointment; others: Appointment[] 
   return (
     <section aria-labelledby="next-title" className={heroClass}>
       <h2 id="next-title" className="text-sm font-semibold text-primary">
-        Aujourd&apos;hui
+        Journée en cours · prochain
       </h2>
       <p className="mt-1 text-5xl font-bold tracking-tight text-foreground">{a.time}</p>
       <p className="mt-1 text-xl font-semibold text-foreground">{a.name}</p>
@@ -50,15 +51,10 @@ function NextAppointment({ a, others }: { a: Appointment; others: Appointment[] 
             Appeler
           </a>
         ) : null}
-        {a.canFinish ? (
-          <FinishVisitButton
-            id={a.id}
-            name={a.name}
-            amountCents={a.amountCents}
-            paidInFull={a.paidInFull}
-            paymentNotes={a.paymentNotes}
-            className="col-span-2 sm:flex-[2]"
-          />
+        {a.finishHref ? (
+          <Link href={a.finishHref} className={cn(btnPrimary, "col-span-2 sm:flex-[2]")}>
+            Fin de visite
+          </Link>
         ) : (
           <Link href={a.href} className={cn(btnPrimary, "col-span-2 sm:flex-[2]")}>
             Voir la réservation
@@ -179,19 +175,70 @@ function MainAction({ card, quiet }: { card: MainCard; quiet: boolean }) {
   )
 }
 
+/** Ordre sur téléphone (classes écrites en entier pour Tailwind). */
+const ORDER: Record<number, string> = {
+  1: "max-lg:order-1",
+  2: "max-lg:order-2",
+  3: "max-lg:order-3",
+  4: "max-lg:order-4",
+  5: "max-lg:order-5",
+  6: "max-lg:order-6",
+  7: "max-lg:order-7",
+  8: "max-lg:order-8",
+  9: "max-lg:order-9",
+  10: "max-lg:order-10",
+  11: "max-lg:order-11",
+  12: "max-lg:order-12",
+}
+
+/** Bloc de l'écran à sa place sur téléphone ; absent s'il est vide. */
+function Slot({ at, className, children }: { at: number; className?: string; children: React.ReactNode }) {
+  if (children === null || children === undefined || children === false) return null
+  // `empty:hidden` : un bloc serveur qui ne rend rien (ex. point du jour vide) ne laisse pas d'espace.
+  return <div className={cn("min-w-0 empty:hidden", ORDER[at], className)}>{children}</div>
+}
+
+/** L105 : partage de la tournée, visites à terminer, frais (colonne de droite sur ordinateur). */
+function TourAside({
+  share,
+  fees,
+  toFinish,
+}: {
+  share: React.ReactNode
+  fees: React.ReactNode
+  toFinish: TodayModel["toFinish"]
+}) {
+  return (
+    <>
+      <Slot at={4}>{share}</Slot>
+      <Slot at={5}>{toFinish ? <ToFinish data={toFinish} /> : null}</Slot>
+      <Slot at={6}>{fees}</Slot>
+    </>
+  )
+}
+
 export function TodayScreen({
   model,
   firstName,
-  tenant,
   statsHref,
   flow = null,
   dayBrief,
   automationBrief = null,
+  route = null,
+  tourMap = null,
+  tourShare = null,
+  tourFees = null,
 }: {
   model: TodayModel
   firstName: string | null
   tenant: string | null
   statsHref: string
+  /** L105 : km et temps de la tournée du jour (detailers qui se déplacent) ; null = masqué. */
+  route?: DayRoute | null
+  /** L105 : carte, partage et frais de la tournée, rendus côté serveur ; null = masqués. */
+  tourMap?: React.ReactNode
+  tourShare?: React.ReactNode
+  tourFees?: React.ReactNode
   /** L128 : encart d'activation de Flow, ou lien discret vers ses réglages. */
   flow?: { invite: boolean; callTime: string; voice: boolean; href: string } | null
   /** L131 : point du jour Flow (tournée, produits), rendu après la carte principale. */
@@ -200,56 +247,76 @@ export function TodayScreen({
   automationBrief?: React.ReactNode
 }) {
   const { setup, day, week, main, todo, figures, traffic, shareUrl } = model
-  const hasAside = todo.length > 0 || figures !== null || traffic !== null
-  const count = day?.list.length ?? 0
-
+  const hasAside =
+    todo.length > 0 || figures !== null || traffic !== null || model.toFinish !== null || Boolean(tourShare) || Boolean(tourFees)
   return (
-    <FinishVisitProvider tenant={tenant}>
+    <>
       {/* `data-today-home` : le shell masque « Copier mon lien » sur mobile pour cet écran. */}
       <div data-today-home className={cn("mx-auto", hasAside ? "max-w-5xl" : "max-w-2xl")}>
-        <header>
-          <h1 className="text-2xl font-bold tracking-tight text-foreground text-balance">
-            {firstName ? `Bonjour ${firstName}` : "Bonjour 👋"}
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {model.dateLabel}
-            {count > 0 ? ` · ${count} rendez-vous` : ""}
-          </p>
+        <header className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="text-2xl font-bold tracking-tight text-foreground text-balance">
+              {firstName ? `Bonjour ${firstName}` : "Bonjour 👋"}
+            </h1>
+            <p className="mt-1 text-sm text-muted-foreground">{model.dateLabel}</p>
+          </div>
+          {model.dayTotalCents !== null ? (
+            <div className="shrink-0 text-right">
+              <p className="text-2xl font-bold tabular-nums text-foreground">{formatPrice(model.dayTotalCents)}</p>
+              <p className="text-sm text-muted-foreground">prévus aujourd&apos;hui</p>
+            </div>
+          ) : null}
         </header>
 
+        {/* L105 : sur téléphone, les deux colonnes se fondent (`max-lg:contents`) et `order`
+            reprend l'ordre de l'aperçu ; sur ordinateur, tournée partagée, visites à terminer
+            et frais passent dans la colonne de droite. */}
         <div className={cn("mt-5 grid grid-cols-1 gap-7", hasAside && "lg:grid-cols-[1.4fr_1fr] lg:items-start lg:gap-9")}>
-          <div className="flex min-w-0 flex-col gap-7">
-            {day?.next ? (
-              <NextAppointment a={day.next} others={day.list.filter((a) => a.id !== day.next?.id)} />
-            ) : week ? (
-              <Upcoming model={model} />
-            ) : null}
-            {day && !day.next ? (
-              <section aria-labelledby="day-title">
-                <h2 id="day-title" className="text-base font-semibold text-foreground">
-                  Journée terminée
-                </h2>
-                <Timeline list={day.list} />
-              </section>
-            ) : null}
-            {week ? <Week days={week} /> : null}
-            {setup ? <SetupList steps={setup.steps} doneCount={setup.doneCount} shareUrl={shareUrl} /> : null}
-            {main ? <MainAction card={main} quiet={Boolean(day?.next) || main.key === "relaunch"} /> : null}
-            {automationBrief}
-            {flow?.invite ? <FlowInviteCard callTime={flow.callTime} voice={flow.voice} /> : null}
-            {flow && !flow.invite ? (
-              <Link href={flow.href} className="-mt-4 flex min-h-11 items-center gap-1 text-sm font-semibold text-primary">
-                {getFlowPack().calls.invite.settingsLink}
-                <ChevronRight className="size-4" aria-hidden="true" />
-              </Link>
-            ) : null}
-            {dayBrief}
+          <div className="flex min-w-0 flex-col gap-7 max-lg:contents">
+            <Slot at={1}>
+              {day?.next ? (
+                <NextAppointment a={day.next} others={day.list.filter((a) => a.id !== day.next?.id)} />
+              ) : week ? (
+                <Upcoming model={model} />
+              ) : null}
+            </Slot>
+            <Slot at={1}>
+              {day && !day.next ? (
+                <section aria-labelledby="day-title">
+                  <h2 id="day-title" className="text-base font-semibold text-foreground">
+                    Journée terminée
+                  </h2>
+                  <Timeline list={day.list} />
+                </section>
+              ) : null}
+            </Slot>
+            <Slot at={2}>
+              {day && model.dayTotalCents !== null ? (
+                <DaySummary vehicleCount={model.vehicleCount} dayTotalCents={model.dayTotalCents} route={route} />
+              ) : null}
+            </Slot>
+            <Slot at={3}>{tourMap}</Slot>
+            <Slot at={7}>{week ? <Week days={week} /> : null}</Slot>
+            <Slot at={8}>{setup ? <SetupList steps={setup.steps} doneCount={setup.doneCount} shareUrl={shareUrl} /> : null}</Slot>
+            <Slot at={9}>{main ? <MainAction card={main} quiet={Boolean(day?.next) || main.key === "relaunch"} /> : null}</Slot>
+            <Slot at={10}>{automationBrief}</Slot>
+            <Slot at={11}>{flow?.invite ? <FlowInviteCard callTime={flow.callTime} voice={flow.voice} /> : null}</Slot>
+            <Slot at={11} className="-mt-4">
+              {flow && !flow.invite ? (
+                <Link href={flow.href} className="flex min-h-11 items-center gap-1 text-sm font-semibold text-primary">
+                  {getFlowPack().calls.invite.settingsLink}
+                  <ChevronRight className="size-4" aria-hidden="true" />
+                </Link>
+              ) : null}
+            </Slot>
+            <Slot at={12}>{dayBrief}</Slot>
           </div>
 
           {hasAside ? (
-            <div className="flex min-w-0 flex-col gap-7">
+            <div className="flex min-w-0 flex-col gap-7 max-lg:contents">
+              <TourAside share={tourShare} fees={tourFees} toFinish={model.toFinish} />
               {todo.length > 0 ? (
-                <section aria-labelledby="todo-title">
+                <section aria-labelledby="todo-title" className="max-lg:order-13">
                   <h2 id="todo-title" className="text-base font-semibold text-foreground">
                     À traiter
                   </h2>
@@ -273,7 +340,7 @@ export function TodayScreen({
               ) : null}
 
               {figures || traffic !== null ? (
-                <section aria-label="Vos chiffres" className="border-t border-border pt-4">
+                <section aria-label="Vos chiffres" className="border-t border-border pt-4 max-lg:order-14">
                   {figures ? (
                     <dl className={cn("grid gap-3", figures.length === 3 ? "grid-cols-3" : "grid-cols-2")}>
                       {figures.map((f) => (
@@ -296,6 +363,6 @@ export function TodayScreen({
           ) : null}
         </div>
       </div>
-    </FinishVisitProvider>
+    </>
   )
 }

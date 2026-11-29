@@ -1,7 +1,8 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { ArrowLeft, Calendar, Clock, Mail, MapPin, Navigation, Phone, User } from "lucide-react"
+import { ArrowLeft, Calendar, ClipboardCheck, Clock, Mail, MapPin, Navigation, Phone, User } from "lucide-react"
+import { getVisitReport } from "@/lib/visits/store"
 import { buildMapsDirectionsUrl, ADDRESS_INCOMPLETE_LABEL } from "@/lib/notifications/maps"
 import { requireCompanyMember } from "@/lib/admin"
 import { getBookingDetail } from "@/lib/admin/queries"
@@ -62,6 +63,9 @@ export default async function ReservationDetailPage({
   // confirmation ; statut et historique restent visibles dans « Paiement en ligne ».
   const refundDialog = refundDialogVisibility(refundablePayments)
   const suggestCreditNote = Boolean(existingInvoice) && hasAnyRefund
+  // L105 : compte rendu interne (rien sans la migration) et écran « Fin de visite ».
+  const report = await getVisitReport(currentTenant.id, booking.id)
+  const canFinishVisit = !booking.isDemoData && (booking.status === "confirmed" || booking.status === "completed")
 
   return (
     <div className="space-y-6">
@@ -81,6 +85,14 @@ export default async function ReservationDetailPage({
           <p className="font-mono text-sm text-muted-foreground">{booking.reference}</p>
         </div>
         <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center">
+          {canFinishVisit && (
+            <Link
+              href={withTenant(`/admin/reservations/${booking.id}/fin-de-visite`, tenant ?? null)}
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            >
+              <ClipboardCheck className="h-4 w-4" /> Fin de visite
+            </Link>
+          )}
           <BookingEditDialog
             bookingId={booking.id}
             booking={{
@@ -187,6 +199,28 @@ export default async function ReservationDetailPage({
 
           {/* Notes internes */}
           <BookingNotes bookingId={booking.id} initialNotes={booking.notes ?? ""} />
+
+          {/* L105 — compte rendu de fin de visite (interne, jamais envoyé au client) */}
+          {report && (report.note || report.photos.length > 0) && (
+            <section className="rounded-xl border border-border bg-card p-5">
+              <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                Compte rendu de visite
+              </h2>
+              {report.note && <p className="whitespace-pre-line text-sm text-foreground">{report.note}</p>}
+              {report.photos.length > 0 && (
+                <p className="mt-2 text-sm text-muted-foreground">
+                  {report.photos.length} photo{report.photos.length > 1 ? "s" : ""} ·{" "}
+                  <Link
+                    href={withTenant(`/admin/reservations/${booking.id}/fin-de-visite`, tenant ?? null)}
+                    className="font-medium text-primary underline-offset-2 hover:underline"
+                  >
+                    Voir
+                  </Link>
+                </p>
+              )}
+              <p className="mt-2 text-xs text-muted-foreground">Interne : jamais envoyé au client.</p>
+            </section>
+          )}
         </div>
 
         {/* Colonne latérale */}

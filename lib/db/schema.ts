@@ -2778,3 +2778,28 @@ export const flowOptOuts = pgTable(
     byCompanyContact: uniqueIndex("flow_opt_outs_company_contact_idx").on(t.companyId, t.contact),
   }),
 )
+
+/**
+ * L105 — compte rendu de fin de visite (interne, jamais envoyé au client ni publié).
+ * Un par réservation ; `photos` = chemins Blob PRIVÉS `visit-photos/company-<id>/booking-<id>/…`.
+ * Migration : scripts/l105-visit-reports-migration.sql.
+ */
+export const visitReports = pgTable(
+  "visit_reports",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    bookingId: integer("bookingId").notNull(),
+    note: text("note").notNull().default(""),
+    photos: jsonb("photos").$type<{ kind: "before" | "after"; pathname: string }[]>().notNull().default([]),
+    /** Encaissement en cours (verrou court) : un seul encaissement à la fois par visite. */
+    payingAt: timestamp("paying_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompanyBooking: uniqueIndex("visit_reports_company_booking_idx").on(t.companyId, t.bookingId),
+  }),
+)
