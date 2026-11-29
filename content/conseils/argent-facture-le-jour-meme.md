@@ -10,4 +10,4 @@ action_label: Voir mes factures
 Le client a encore le résultat sous les yeux.
 Une facture envoyée tard est souvent payée tard.
 Profitez de la fin de prestation pour la préparer.
-Vous gardez aussi des comptes à jour sans effort.
+Vos comptes restent aussi plus faciles à suivre.
