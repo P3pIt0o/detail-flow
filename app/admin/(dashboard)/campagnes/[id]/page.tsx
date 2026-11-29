@@ -85,6 +85,7 @@ export default async function CampaignPage({
   if (!measure || sp.guide === "1") return wrap(<>{title}{guide}{footer}</>)
 
   const { current, weeks, advice } = measure
+  const adviceWeek = advice.week == null ? null : weeks[advice.week - 1]
   return wrap(
     <>
       <div>
@@ -93,20 +94,39 @@ export default async function CampaignPage({
           Semaine {current.week} · du {shortDate(current.start)} au {shortDate(current.end)}
         </p>
       </div>
-      <div className="grid max-w-xl grid-cols-3 gap-2">
-        <Kpi value={String(current.clicks)} label="ouvertures du lien" />
-        <Kpi value={String(current.bookings)} label={current.bookings > 1 ? "réservations" : "réservation"} />
-        <Kpi value={current.costCents == null ? "—" : formatEuros(current.costCents)} label="coût d'une réservation" />
-      </div>
-      <div className="max-w-xl rounded-xl border border-border bg-card p-3">
-        <CampaignSpendForm
-          campaignId={campaign.id}
-          initial={current.spendCents == null ? "" : centsToInput(current.spendCents)}
-        />
+      {/* Aperçu validé : budget avant les compteurs sur mobile, après sur ordinateur. */}
+      <div className="flex flex-col gap-5">
+        <div className="grid max-w-xl grid-cols-3 gap-2">
+          <Kpi value={String(current.clicks)} label="ouvertures du lien" />
+          <Kpi value={String(current.bookings)} label={current.bookings > 1 ? "réservations" : "réservation"} />
+          <Kpi value={current.costCents == null ? "—" : formatEuros(current.costCents)} label="coût d'une réservation" />
+        </div>
+        <div className="order-first max-w-xl rounded-xl border border-border bg-card p-3 sm:order-none">
+          <CampaignSpendForm
+            campaignId={campaign.id}
+            initial={current.spendCents == null ? "" : centsToInput(current.spendCents)}
+          />
+        </div>
       </div>
       <div className="max-w-xl rounded-xl border-2 border-primary bg-card p-3">
         <h2 className="mb-1 text-sm font-semibold text-foreground">Conseil de la semaine</h2>
+        {adviceWeek ? (
+          <p className="mb-1 text-xs text-muted-foreground">
+            D&apos;après la semaine {adviceWeek.week} terminée (du {shortDate(adviceWeek.start)} au {shortDate(adviceWeek.end)})
+          </p>
+        ) : null}
         <p className="text-sm text-foreground">{advice.text}</p>
+        {adviceWeek ? (
+          <div className="mt-3 border-t border-border pt-3">
+            <CampaignSpendForm
+              key={adviceWeek.week}
+              campaignId={campaign.id}
+              week={adviceWeek.week}
+              label={`Budget dépensé en semaine ${adviceWeek.week} (€), à corriger si besoin`}
+              initial={adviceWeek.spendCents == null ? "" : centsToInput(adviceWeek.spendCents)}
+            />
+          </div>
+        ) : null}
       </div>
       {weeks.length > 1 ? (
         <ul className="flex max-w-xl flex-col gap-1">

@@ -88,15 +88,19 @@ export async function markLaunchedAction(campaignId: unknown): Promise<CampaignA
   })
 }
 
-export async function saveSpendAction(campaignId: unknown, spend: unknown): Promise<CampaignActionResult> {
+/** `week` absent : semaine en cours ; sinon une semaine déjà commencée (revérifiée côté serveur). */
+export async function saveSpendAction(campaignId: unknown, spend: unknown, week?: unknown): Promise<CampaignActionResult> {
   const ctx = await guard()
   if (!ctx) return { ok: false, error: FEATURE_LOCKED_MESSAGE }
   const id = toId(campaignId)
   if (!id) return { ok: false, error: "Campagne introuvable." }
   const cents = parseEurosToCents(spend)
   if (cents == null) return { ok: false, error: "Indiquez un montant en euros (exemple : 70 ou 70,50)." }
+  if (week !== undefined && (typeof week !== "number" || !Number.isInteger(week) || week < 1)) {
+    return { ok: false, error: "Semaine invalide." }
+  }
   return safely(async () => {
-    const res = await saveWeekSpend(ctx.tenant.id, id, cents, ctx.tenant.timezone)
+    const res = await saveWeekSpend(ctx.tenant.id, id, cents, ctx.tenant.timezone, new Date(), week as number | undefined)
     if (res.ok) revalidatePath(`/admin/campagnes/${id}`)
     return res
   })

@@ -190,7 +190,7 @@ export function costPerBookingCents(spendCents: number | null, bookings: number)
 
 export type WeekStats = { spendCents: number | null; clicks: number; bookings: number }
 
-export type AdviceKind = "ask_budget" | "change_visual" | "review_page" | "continue" | "increase" | "cut"
+export type AdviceKind = "wait" | "ask_budget" | "change_visual" | "review_page" | "continue" | "increase" | "cut"
 
 /** Coût strictement sous la marge (comparaison exacte, sans arrondi). */
 function strictlyUnderMargin(w: WeekStats, marginCents: number): boolean {
@@ -262,6 +262,26 @@ export function buildCampaignWeeks(input: {
   }
   for (const w of weeks) w.costCents = costPerBookingCents(w.spendCents, w.bookings)
   return weeks
+}
+
+/**
+ * Conseil à afficher : jamais sur la semaine en cours (mesure partielle), toujours sur la
+ * dernière semaine TERMINÉE (et la précédente pour « deux semaines de suite »).
+ * Programme pub : ne pas juger avant une semaine complète de mesure.
+ * `weeks` : sortie de `buildCampaignWeeks` (la dernière est la semaine en cours).
+ */
+export function weeklyAdvice(
+  weeks: CampaignWeek[],
+  marginCents: number,
+): { kind: AdviceKind; text: string; week: number | null } {
+  const ongoing = weeks[weeks.length - 1]
+  if (weeks.length < 2) {
+    const available = ongoing ? shortDate(addDays(ongoing.end, 1)) : ""
+    return { kind: "wait", text: `Conseil disponible le ${available}, après une semaine complète de mesure.`, week: null }
+  }
+  const last = weeks[weeks.length - 2]
+  const before = weeks.length > 2 ? weeks[weeks.length - 3] : null
+  return { ...campaignAdvice(last, before, marginCents), week: last.week }
 }
 
 /* ------------------------------ Réglages Meta ----------------------------- */

@@ -253,8 +253,30 @@ describe("L100 — préparation et isolation des tenants", () => {
     expect((await saveSpendAction(idA, "70")).ok).toBe(true)
     const measure = (await getCampaignMeasure(A, (await getCampaign(A, idA))!, "Europe/Paris"))!
     expect(measure.current).toMatchObject({ week: 1, clicks: 2, bookings: 1, spendCents: 7000, costCents: 7000 })
-    expect(measure.advice.kind).toBe("cut")
+    // Semaine 1 en cours : pas de conseil avant une semaine complète (correctif revue).
+    expect(measure.advice.kind).toBe("wait")
     expect((await listCampaigns(A))[0].bookings).toBe(1)
+  })
+
+  it("budget d'une semaine terminée corrigeable ; semaine future, nulle ou non entière refusée ; tenant B refusé", async () => {
+    expect((await saveSpendAction(idA, "70", 2)).ok).toBe(false) // semaine 2 pas encore commencée
+    expect((await saveSpendAction(idA, "70", 0)).ok).toBe(false)
+    expect((await saveSpendAction(idA, "70", 1.5)).ok).toBe(false)
+    // Lancement recalé 8 jours plus tôt : la semaine 1 est terminée, la semaine 2 est en cours.
+    await pg.exec(`UPDATE ad_campaigns SET "launchedAt" = now() - interval '8 days' WHERE id = ${idA}`)
+    await pg.exec(`UPDATE ad_campaign_stats SET day = (now() - interval '8 days')::date WHERE "campaignId" = ${idA}`)
+    as(B)
+    expect((await saveSpendAction(idA, "10", 1)).ok).toBe(false)
+    as(A)
+    expect((await saveSpendAction(idA, "50", 1)).ok).toBe(true) // correction de la semaine 1
+    expect((await saveSpendAction(idA, "20")).ok).toBe(true) // semaine en cours par défaut
+    const m = (await getCampaignMeasure(A, (await getCampaign(A, idA))!, "Europe/Paris"))!
+    expect(m.weeks.map((w) => [w.week, w.spendCents])).toEqual([
+      [1, 5000],
+      [2, 2000],
+    ])
+    expect(m.advice).toMatchObject({ week: 1 })
+    expect(m.advice.kind).not.toBe("wait")
   })
 
   it("suppression par le tenant A : campagne, mesures et attributions supprimées, réservations intactes", async () => {

@@ -29,7 +29,6 @@ import {
   CAMPAIGN_MAX_RADIUS_KM,
   CAMPAIGN_PHOTO_COUNT,
   buildCampaignWeeks,
-  campaignAdvice,
   campaignCodeFromBytes,
   cleanAdText,
   countsAsCampaignBooking,
@@ -38,6 +37,7 @@ import {
   safeAccent,
   weekIndexOf,
   weekRange,
+  weeklyAdvice,
   type CampaignWeek,
   type CampaignZone,
 } from "./model"
@@ -253,21 +253,28 @@ export async function markCampaignLaunched(companyId: number, id: number, now = 
   return rows.length > 0
 }
 
-/** Budget dépensé de la semaine EN COURS (porté par la ligne du 1er jour de la semaine). */
+/**
+ * Budget dépensé d'une semaine (porté par la ligne du 1er jour de la semaine).
+ * Par défaut la semaine EN COURS ; une semaine terminée peut être corrigée (`week` de 1 à la
+ * semaine en cours) pour que le conseil, calculé sur les semaines terminées, parte du bon montant.
+ */
 export async function saveWeekSpend(
   companyId: number,
   id: number,
   spendCents: number,
   timeZone: string,
   now = new Date(),
+  week?: number,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   if (!isValidCents(spendCents)) return { ok: false, error: "Montant invalide." }
   const campaign = await getCampaign(companyId, id)
   if (!campaign) return { ok: false, error: "Campagne introuvable." }
   if (!campaign.launchedAt) return { ok: false, error: "Indiquez d'abord que la campagne est lancée." }
   const launchYmd = businessToday(campaign.launchedAt, timeZone)
-  const week = Math.max(1, weekIndexOf(launchYmd, businessToday(now, timeZone)))
-  const day = weekRange(launchYmd, week).start
+  const currentWeek = Math.max(1, weekIndexOf(launchYmd, businessToday(now, timeZone)))
+  const target = week ?? currentWeek
+  if (!Number.isInteger(target) || target < 1 || target > currentWeek) return { ok: false, error: "Semaine invalide." }
+  const day = weekRange(launchYmd, target).start
   await db
     .insert(adCampaignStats)
     .values({ companyId, campaignId: campaign.id, day, clicks: 0, weekSpendCents: spendCents })
@@ -292,7 +299,8 @@ export async function deleteCampaign(companyId: number, id: number): Promise<boo
 export type CampaignMeasure = {
   weeks: CampaignWeek[]
   current: CampaignWeek
-  advice: { kind: string; text: string }
+  /** `week` = semaine terminée sur laquelle porte le conseil (null : pas encore de semaine complète). */
+  advice: { kind: string; text: string; week: number | null }
 }
 
 export async function getCampaignMeasure(
@@ -320,8 +328,7 @@ export async function getCampaignMeasure(
     bookingDays: attributed.filter((b) => countsAsCampaignBooking(b.status)).map((b) => businessToday(b.createdAt, timeZone)),
   })
   const current = weeks[weeks.length - 1]
-  const previous = weeks.length > 1 ? weeks[weeks.length - 2] : null
-  return { weeks, current, advice: campaignAdvice(current, previous, campaign.marginCents) }
+  return { weeks, current, advice: weeklyAdvice(weeks, campaign.marginCents) }
 }
 
 /* ------------------------- Écritures publiques (site) ---------------------- */
@@ -383,7 +390,9 @@ export async function recordCampaignBooking(companyId: number, bookingId: number
       .onConflictDoNothing()
       .returning({ id: adCampaignBookings.id })
     return rows.length > 0
-  } catch {
+  } catch (err) {
+    // La réservation ne doit jamais échouer ; on garde une trace hors « migration absente ».
+    if (!isMissingRelationError(err)) console.error("[campagnes] attribution de réservation perdue", { companyId, bookingId })
     return false
   }
 }

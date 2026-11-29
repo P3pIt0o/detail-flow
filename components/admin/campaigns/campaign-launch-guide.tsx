@@ -105,7 +105,14 @@ export function CampaignLaunchGuide({
       <Row n={1} title="Objectif" value={META_SETTINGS.objective} />
       <Row n={2} title="Zone" value={zone} />
       <Row n={3} title="Budget quotidien fixe">
-        <p className="text-sm text-muted-foreground">Votre montant en €, à saisir dans Meta.</p>
+        {/* Aperçu validé : case « Votre montant en € ». Montant saisi dans Meta, rien n'est proposé (D8). */}
+        <div
+          aria-label="Votre montant en €, à saisir dans Meta"
+          className="mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-muted-foreground"
+        >
+          Votre montant en €
+        </div>
+        <p className="mt-1 text-xs text-muted-foreground">À saisir dans Meta.</p>
       </Row>
       <Row n={4} title="Emplacements">
         <p className="text-sm text-foreground">{META_SETTINGS.placements}</p>

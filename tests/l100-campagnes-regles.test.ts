@@ -17,6 +17,7 @@ import {
   parseZone,
   readCampaignCode,
   safeAccent,
+  weeklyAdvice,
   weekIndexOf,
   weekRange,
   zoneLabel,
@@ -130,6 +131,38 @@ describe("L100 — conseil de la semaine (D4)", () => {
   it("0 dépense avec réservations → coût 0, sous la marge", () => {
     expect(campaignAdvice(w(0, 10, 1), null, margin).kind).toBe("continue")
     expect(campaignAdvice(w(0, 10, 1), w(0, 5, 1), margin).kind).toBe("increase")
+  })
+})
+
+describe("L100 — conseil seulement sur des semaines terminées (correctif revue)", () => {
+  const margin = 4500
+  const wk = (week: number, spendCents: number | null, clicks: number, bookings: number) => {
+    const { start, end } = weekRange("2026-01-12", week)
+    return { week, start, end, spendCents, clicks, bookings, costCents: costPerBookingCents(spendCents, bookings) }
+  }
+
+  it("semaine 1 en cours : aucun conseil, date de disponibilité affichée (même avec un coût au-dessus de la marge)", () => {
+    const adv = weeklyAdvice([wk(1, 7000, 3, 1)], margin)
+    expect(adv.kind).toBe("wait")
+    expect(adv.week).toBeNull()
+    expect(adv.text).toBe("Conseil disponible le 19/01, après une semaine complète de mesure.")
+  })
+
+  it("semaine 2 en cours : le conseil porte sur la semaine 1 terminée, la semaine en cours (partielle) est ignorée", () => {
+    const adv = weeklyAdvice([wk(1, 7000, 41, 2), wk(2, 9900, 3, 0)], margin)
+    expect(adv).toMatchObject({ kind: "continue", week: 1 })
+  })
+
+  it("« augmenter » exige deux semaines terminées sous la marge, toutes deux avec un budget saisi", () => {
+    expect(weeklyAdvice([wk(1, 7000, 41, 2), wk(2, 7000, 64, 3), wk(3, null, 5, 0)], margin)).toMatchObject({
+      kind: "increase",
+      week: 2,
+    })
+    expect(weeklyAdvice([wk(1, null, 41, 2), wk(2, 7000, 64, 3), wk(3, null, 5, 0)], margin).kind).toBe("continue")
+  })
+
+  it("semaine terminée sans budget saisi → le demander", () => {
+    expect(weeklyAdvice([wk(1, null, 41, 2), wk(2, 7000, 3, 1)], margin)).toMatchObject({ kind: "ask_budget", week: 1 })
   })
 })
 

@@ -4,12 +4,26 @@ import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { saveSpendAction } from "@/app/admin/(dashboard)/campagnes/actions"
 
-/** Saisie du budget dépensé de la semaine en cours (un seul champ). */
-export function CampaignSpendForm({ campaignId, initial }: { campaignId: number; initial: string }) {
+/**
+ * Saisie du budget dépensé d'une semaine (un seul champ).
+ * Sans `week` : semaine en cours ; avec `week` : correction d'une semaine terminée.
+ */
+export function CampaignSpendForm({
+  campaignId,
+  initial,
+  week,
+  label = "Budget dépensé cette semaine (€)",
+}: {
+  campaignId: number
+  initial: string
+  week?: number
+  label?: string
+}) {
   const router = useRouter()
   const [value, setValue] = useState(initial)
   const [error, setError] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
+  const inputId = week == null ? "spend" : `spend-week-${week}`
   return (
     <form
       className="flex flex-col gap-1"
@@ -17,18 +31,18 @@ export function CampaignSpendForm({ campaignId, initial }: { campaignId: number;
         e.preventDefault()
         setError(null)
         startTransition(async () => {
-          const res = await saveSpendAction(campaignId, value)
+          const res = await saveSpendAction(campaignId, value, week)
           if (res.ok) router.refresh()
           else setError(res.error)
         })
       }}
     >
-      <label className="text-sm text-muted-foreground" htmlFor="spend">
-        Budget dépensé cette semaine (€)
+      <label className="text-sm text-muted-foreground" htmlFor={inputId}>
+        {label}
       </label>
       <div className="flex gap-2">
         <input
-          id="spend"
+          id={inputId}
           inputMode="decimal"
           value={value}
           onChange={(e) => setValue(e.target.value)}
