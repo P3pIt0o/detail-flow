@@ -62,6 +62,7 @@ import {
   listServiceFollowups,
   locationTypeColumnExists,
   type FlowCompany,
+  type FlowMessageRow,
   type FlowSettings,
 } from "./store"
 
@@ -329,7 +330,7 @@ export async function getFlowBrief(companyId: number, now: Date = new Date()): P
 
     let season: FlowSeasonView | null = null
     if (settings.followupsEnabled) {
-      let [offer] = await listProposed(companyId, ["season_offer"])
+      let offer: FlowMessageRow | undefined = (await listProposed(companyId, ["season_offer"]))[0]
       // Saison terminée : l'offre est retirée, jamais affichée.
       if (offer && isProposalExpired(offer.kind, offer.payload, now, tz)) {
         await expireProposal(companyId, offer.id)
