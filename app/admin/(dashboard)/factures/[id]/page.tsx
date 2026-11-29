@@ -7,6 +7,7 @@ import { getInvoiceDetail } from "@/lib/invoice/queries"
 import { buildFacturXNotice } from "@/lib/invoice/facturx-messages"
 import { InvoiceEditor } from "@/components/admin/invoice-editor"
 import { InvoiceView } from "@/components/admin/invoice-view"
+import { PublishVisitCard } from "@/components/flow/social/publish-visit-card"
 import { withTenant } from "@/lib/tenant-link"
 
 export const metadata: Metadata = { title: "Facture" }
@@ -52,6 +53,14 @@ export default async function InvoiceDetailPage({
       >
         <ArrowLeft className="h-4 w-4" /> Retour aux factures
       </Link>
+
+      {/* L127 — visite terminée : publier l'avant/après (OWNER/ADMIN, Instagram connecté). */}
+      <PublishVisitCard
+        companyId={companyId}
+        bookingId={data.invoice.bookingId}
+        canPublish={ctx.isSuperAdmin || ctx.role === "OWNER" || ctx.role === "ADMIN"}
+        tenant={tenant ?? null}
+      />
 
       {data.invoice.status === "draft" ? (
         <InvoiceEditor invoice={data.invoice} items={data.items} originalInvoice={data.originalInvoice} />

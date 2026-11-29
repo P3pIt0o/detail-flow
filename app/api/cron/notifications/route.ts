@@ -2,6 +2,7 @@ import { NextResponse } from "next/server"
 import { processDueNotifications } from "@/lib/notifications/outbox"
 import { rejectUnauthorizedCron } from "@/lib/cron/auth"
 import { runFlowAutomations } from "@/lib/flow/automation/run"
+import { processFlowCalls } from "@/lib/flow/calls-store"
 
 // Toujours dynamique : ne jamais mettre en cache l'exécution du cron.
 export const dynamic = "force-dynamic"
@@ -22,19 +23,29 @@ export async function GET(request: Request) {
   const denied = rejectUnauthorizedCron(request)
   if (denied) return denied
 
+  const now = new Date()
+  // L128 : passe Flow isolée — son échec ne bloque jamais les notifications (et inversement).
+  let flow: unknown = { ran: false }
   try {
-    const now = new Date()
+    flow = await processFlowCalls(now)
+  } catch (e) {
+    console.error("[cron/notifications] flow_error", { kind: e instanceof Error ? e.name : "unknown" })
+    flow = { ran: false, error: "flow_error" }
+  }
+
+  // L130 — passe Flow (météo, relances, offres de saison), même garde
+  // NOTIFICATIONS_ENABLED. Isolée : une erreur Flow ne touche pas les notifications.
+  let automations: unknown = { ran: false }
+  try {
+    automations = await runFlowAutomations(now)
+  } catch (e) {
+    console.error("[cron/notifications] flow_error", { kind: e instanceof Error ? e.name : "unknown" })
+    automations = { ran: false, reason: "error" }
+  }
+
+  try {
     const result = await processDueNotifications(now)
-    // L130 — passe Flow (météo, relances, offres de saison), même garde
-    // NOTIFICATIONS_ENABLED. Isolée : une erreur Flow ne touche pas les notifications.
-    let flow: unknown
-    try {
-      flow = await runFlowAutomations(now)
-    } catch (e) {
-      console.error("[cron/notifications] flow_error", { kind: e instanceof Error ? e.name : "unknown" })
-      flow = { ran: false, reason: "error" }
-    }
-    return NextResponse.json({ ok: true, ...result, flow })
+    return NextResponse.json({ ok: true, ...result, flow, automations })
   } catch (e) {
     console.error("[cron/notifications] unexpected_error", { kind: e instanceof Error ? e.name : "unknown" })
     return NextResponse.json({ ok: false, error: "internal_error" }, { status: 500 })
