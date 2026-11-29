@@ -194,6 +194,14 @@ describe("L114 — Clients", () => {
     expect(m).toContain("Ajouter un client")
   })
 
+  it("aucun client : un seul bouton « Ajouter un client » (dans la carte, pas de barre fixe en double)", async () => {
+    h.merged = []
+    const m = render(await ClientsPage({ searchParams: Promise.resolve({ tenant: "atelier-a" }) }))
+    expect(m).toContain("Aucun client pour le moment.")
+    expect(m.match(/Ajouter un client<\/a>/g)?.length).toBe(1)
+    expect(m).not.toContain(BOTTOM_BAR)
+  })
+
   it("vue « Clients à relancer » (L117) conservée, état vide dédié", async () => {
     h.lapsed = []
     const m = render(await ClientsPage({ searchParams: Promise.resolve({ tenant: "atelier-a", relance: "1" }) }))
