@@ -84,6 +84,23 @@ const BASE_SCORE: Partial<Record<FlowActionKey, number>> = {
   quick_replies: 2,
 }
 
+/**
+ * Actions toujours applicables (aucune règle d'éligibilité), utilisées pour
+ * compléter le plan jusqu'à 3 quand le classement en donne moins. Une action
+ * en pause n'est JAMAIS reprise : cette règle passe avant le minimum de 3.
+ */
+const FILLERS: readonly FlowActionKey[] = [
+  "pricing_check",
+  "no_show_deposit",
+  "quick_replies",
+  "invoices_followup",
+  "linkedin_post",
+  "companies_outreach",
+  "partners_outreach",
+  "share_work",
+  "word_of_mouth",
+]
+
 export function mapsSearchUrl(query: string): string {
   return `https://www.google.com/maps/search/${encodeURIComponent(query)}`
 }
@@ -157,7 +174,9 @@ function toAction(key: FlowActionKey, profile: FlowProfile, pack: FlowPack, text
 
 /**
  * 3 à 5 actions, de la plus utile à la moins utile. Une action « faite »,
- * « plus tard » ou « pas pour moi » est écartée pendant sa pause.
+ * « plus tard » ou « pas pour moi » est écartée pendant sa pause (14 jours).
+ * Moins de 3 → complété avec les actions toujours applicables non en pause ;
+ * s'il n'en reste pas assez, le plan en montre moins (jamais une action en pause).
  */
 export function buildWeekPlan(profile: FlowProfile, ctx: FlowContext, pack: FlowPack, now: Date): FlowPlanAction[] {
   const s = scores(profile, ctx)
@@ -167,6 +186,10 @@ export function buildWeekPlan(profile: FlowProfile, ctx: FlowContext, pack: Flow
     .sort((a, b) => b[1] - a[1] || order(a[0]) - order(b[0]))
     .map(([k]) => k)
     .slice(0, FLOW_PLAN_MAX)
+  for (const k of FILLERS) {
+    if (ranked.length >= FLOW_PLAN_MIN) break
+    if (!ranked.includes(k) && !isActionSnoozed(profile.actions, k, now)) ranked.push(k)
+  }
 
   const text: FlowTextContext = {
     businessName: ctx.businessName,

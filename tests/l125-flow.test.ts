@@ -165,13 +165,61 @@ describe("L125 — plan de la semaine", () => {
     expect(buildWeekPlan(dismissed, ctx(), pack, at(14)).map((a) => a.key)).toContain("review_requests")
   })
 
-  it("« faite » revient après 7 jours, « plus tard » après 1 jour", () => {
-    const done = rememberAction({}, "share_work", "done", NOW)
-    expect(isActionSnoozed(done, "share_work", new Date(NOW.getTime() + 6 * 86_400_000))).toBe(true)
-    expect(isActionSnoozed(done, "share_work", new Date(NOW.getTime() + 7 * 86_400_000))).toBe(false)
-    const later = rememberAction({}, "share_work", "later", NOW)
-    expect(isActionSnoozed(later, "share_work", new Date(NOW.getTime() + 86_399_000))).toBe(true)
-    expect(isActionSnoozed(later, "share_work", new Date(NOW.getTime() + 86_400_000))).toBe(false)
+  it("« faite », « plus tard » et « pas pour moi » : absente à 13 jours, de retour à 14 (fiche)", () => {
+    const at = (days: number) => new Date(NOW.getTime() + days * 86_400_000)
+    for (const state of ["done", "later", "dismissed"] as const) {
+      const mem = rememberAction({}, "share_work", state, NOW)
+      expect(isActionSnoozed(mem, "share_work", at(13)), state).toBe(true)
+      expect(isActionSnoozed(mem, "share_work", new Date(at(14).getTime() - 1000)), state).toBe(true)
+      expect(isActionSnoozed(mem, "share_work", at(14)), state).toBe(false)
+      const p = profile({ channels: ["instagram"], actions: mem })
+      expect(buildWeekPlan(p, ctx(), pack, at(13)).map((a) => a.key), state).not.toContain("share_work")
+      expect(buildWeekPlan(p, ctx(), pack, at(14)).map((a) => a.key), state).toContain("share_work")
+    }
+  })
+
+  it("au moins 3 actions même avec plusieurs actions en pause (complété par les actions toujours applicables)", () => {
+    let actions = {}
+    for (const k of ["partners_outreach", "share_work", "word_of_mouth", "quick_replies"] as const) {
+      actions = rememberAction(actions, k, "later", NOW)
+    }
+    const plan = buildWeekPlan(
+      profile({ blockers: ["find_clients"], channels: [], actions }),
+      ctx({ recentClients: [], hasPastClients: false, emptyDay: null }),
+      pack,
+      NOW,
+    )
+    const keys = plan.map((a) => a.key)
+    expect(keys.length).toBeGreaterThanOrEqual(FLOW_PLAN_MIN)
+    expect(keys.length).toBeLessThanOrEqual(FLOW_PLAN_MAX)
+    for (const k of ["partners_outreach", "share_work", "word_of_mouth", "quick_replies"]) expect(keys).not.toContain(k)
+    expect(new Set(keys).size).toBe(keys.length)
+  })
+
+  it("tout épuisé : moins de 3 actions, aucune action en pause réaffichée", () => {
+    const fallback = [
+      "pricing_check",
+      "no_show_deposit",
+      "quick_replies",
+      "invoices_followup",
+      "linkedin_post",
+      "companies_outreach",
+      "partners_outreach",
+      "share_work",
+    ] as const
+    let actions = {}
+    for (const k of fallback) actions = rememberAction(actions, k, "dismissed", NOW)
+    const p = profile({ blockers: ["find_clients"], channels: [], actions })
+    const c = ctx({ recentClients: [], hasPastClients: false, emptyDay: null })
+    const keys = buildWeekPlan(p, c, pack, NOW).map((a) => a.key)
+    expect(keys).toEqual(["word_of_mouth"])
+    const all = { ...p, actions: rememberAction(actions, "word_of_mouth", "done", NOW) }
+    expect(buildWeekPlan(all, c, pack, NOW)).toEqual([])
+  })
+
+  it("liste vide : message « Vous êtes à jour »", () => {
+    const src = readFileSync(join(process.cwd(), "components/flow/flow-plan.tsx"), "utf8")
+    expect(src).toContain("Vous êtes à jour. Les actions mises de côté reviendront plus tard.")
   })
 
   it("message prêt seulement si le domaine est autorisé ; la proposition reste affichée", () => {

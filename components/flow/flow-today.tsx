@@ -80,7 +80,7 @@ export function FlowToday({
         </>
       ) : (
         <Link href={flowHref} className="flex min-h-11 items-center gap-1 font-semibold text-primary">
-          Tout est fait pour cette semaine · Voir Flow
+          Vous êtes à jour · Voir Flow
           <ChevronRight className="size-4" aria-hidden="true" />
         </Link>
       )}

@@ -153,7 +153,7 @@ export function FlowPlan({
   if (visible.length === 0) {
     return (
       <p className="flow-in rounded-2xl border border-border bg-card p-4 text-base text-foreground">
-        Tout est fait pour cette semaine. Bravo ! Je vous prépare la suite.
+        Vous êtes à jour. Les actions mises de côté reviendront plus tard.
       </p>
     )
   }
