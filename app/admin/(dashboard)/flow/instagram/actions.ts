@@ -22,13 +22,20 @@ export async function createSocialPostAction(input: CreatePostInput): Promise<Cr
   const ctx = await requireCompanyMember([...ROLES])
   try {
     const res = await createSocialPost(
-      { companyId: ctx.tenant.id, userId: ctx.user.id, timezone: ctx.tenant.timezone, city: ctx.tenant.city },
+      {
+        companyId: ctx.tenant.id,
+        userId: ctx.user.id,
+        timezone: ctx.tenant.timezone,
+        city: ctx.tenant.city,
+        brandColor: ctx.tenant.brandPrimary,
+      },
       {
         mediaPaths: input?.mediaPaths,
         format: input?.format,
         caption: input?.caption,
         when: input?.when,
         bookingId: input?.bookingId,
+        layout: input?.layout,
       },
     )
     refresh()

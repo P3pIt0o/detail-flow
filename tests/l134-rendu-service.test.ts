@@ -271,18 +271,22 @@ describe("L134 — légende de la bibliothèque à la création", () => {
 describe("L134 — assistant et action", () => {
   const wizard = read("components/flow/social/new-post-wizard.tsx")
   it("boutons « Côte à côte » / « Glisser », plus de Carré / Portrait, rappel affiché", () => {
-    expect(wizard).toContain("Côte à côte")
-    expect(wizard).toContain("Glisser")
-    expect(wizard).not.toMatch(/"Carré"|"Portrait"/)
+    expect(wizard).toContain("texts.sideBySide")
+    expect(wizard).toContain("texts.swipe")
+    expect(wizard).not.toMatch(/"Carré"|"Portrait"|setFormat/)
     expect(wizard).toContain("texts.reminder")
-    expect(wizard).toMatch(/layout/)
+    expect(wizard).toMatch(/layout: lay/)
+    const page = read("app/admin/(dashboard)/flow/instagram/nouvelle/page.tsx")
+    expect(page).toContain("sideBySide: visuals.layouts.sideBySide")
+    expect(page).toContain("reminder: visuals.reminder")
   })
 
   it("le rappel exact vient du pack", async () => {
     const { getFlowSocialPack } = await import("@/lib/flow/social/pack")
-    expect(getFlowSocialPack().visuals.reminder).toBe(
-      "Vérifiez que la plaque et les visages ne sont pas visibles, et que votre client est d'accord.",
-    )
+    const { visuals } = getFlowSocialPack()
+    expect(visuals.reminder).toBe("Vérifiez que la plaque et les visages ne sont pas visibles, et que votre client est d'accord.")
+    expect(visuals.layouts).toEqual({ sideBySide: "Côte à côte", swipe: "Glisser" })
+    expect(visuals.swipeHint).toBe("Glisse pour voir l'après")
   })
 
   it("action : couleur de la marque et format transmis depuis la garde serveur", () => {
