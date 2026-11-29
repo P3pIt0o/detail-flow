@@ -7,6 +7,8 @@ import { requireCompanyMember, getCompanyOwnerName } from "@/lib/admin"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { resolveDashboardIntent } from "@/lib/onboarding/intent"
 import { SpiritDashboardHome } from "./spirit-dashboard-home"
+import { getFlowBrief } from "@/lib/flow/automation/run"
+import { AutomationBrief } from "@/components/flow/automation-brief"
 
 export const dynamic = "force-dynamic"
 
@@ -68,5 +70,9 @@ export default async function DashboardPage({
     shareUrl: shouldShareReservation({ publishedPage: data.publishedPage, intent, distributionMode: company.bookingDistributionMode, customSiteKey: company.customSiteKey }) ? reservationUrl : pageUrl,
   })
 
-  return <TodayScreen model={model} firstName={firstName} tenant={tenant ?? null} statsHref={href("/admin/analyse")} />
+  // L130 — bloc Flow (météo, relances, offre de saison). Masqué sans la migration.
+  const flowBrief = await getFlowBrief(companyId)
+  const flow = flowBrief ? <AutomationBrief brief={flowBrief} settingsHref={href("/admin/flow/automatisations")} /> : null
+
+  return <TodayScreen model={model} firstName={firstName} tenant={tenant ?? null} statsHref={href("/admin/analyse")} flow={flow} />
 }

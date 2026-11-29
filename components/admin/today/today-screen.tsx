@@ -131,11 +131,14 @@ export function TodayScreen({
   firstName,
   tenant,
   statsHref,
+  flow = null,
 }: {
   model: TodayModel
   firstName: string | null
   tenant: string | null
   statsHref: string
+  /** Bloc Flow (L130), rendu côté serveur ; null = masqué. */
+  flow?: React.ReactNode
 }) {
   const { setup, day, headline, suggestion, todo, figures, visits, shareUrl } = model
   const setupList = setup ? <SetupList steps={setup.steps} doneCount={setup.doneCount} shareUrl={shareUrl} /> : null
@@ -170,6 +173,7 @@ export function TodayScreen({
                 ) : null}
               </p>
             ) : null}
+            {flow}
             {suggestion ? <IdleAction s={suggestion} shareUrl={shareUrl} /> : null}
             {day ? <Timeline list={day.list} /> : null}
             {day?.next ? setupList : null}
