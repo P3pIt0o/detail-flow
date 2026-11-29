@@ -122,6 +122,26 @@ export async function listRecipients(companyId: number): Promise<PushRecipient[]
     .map((s) => ({ ...s, disabledTypes: normalizeDisabledTypes(s.disabledTypes) }))
 }
 
+/**
+ * L110 — appareils d'UNE personne dans l'entreprise, seulement si elle en est
+ * encore membre (le conseil du jour ne part jamais sur l'appareil d'un autre).
+ */
+export async function listUserRecipients(companyId: number, userId: string): Promise<PushRecipient[]> {
+  if (!(await isCompanyMember(companyId, userId))) return []
+  const subs = await db
+    .select({
+      id: pushSubscriptions.id,
+      userId: pushSubscriptions.userId,
+      endpoint: pushSubscriptions.endpoint,
+      p256dh: pushSubscriptions.p256dh,
+      auth: pushSubscriptions.auth,
+      disabledTypes: pushSubscriptions.disabledTypes,
+    })
+    .from(pushSubscriptions)
+    .where(and(eq(pushSubscriptions.companyId, companyId), eq(pushSubscriptions.userId, userId)))
+  return subs.map((s) => ({ ...s, disabledTypes: normalizeDisabledTypes(s.disabledTypes) }))
+}
+
 export async function removeSubscriptionById(companyId: number, id: number): Promise<void> {
   await db
     .delete(pushSubscriptions)

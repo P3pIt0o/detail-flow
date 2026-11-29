@@ -15,6 +15,8 @@ import { loadDayBrief, PRODUCTS_FEATURE } from "@/lib/flow/store"
 import { DayBrief } from "@/components/admin/flow/day-brief"
 import { getFlowBrief } from "@/lib/flow/automation/run"
 import { AutomationBrief } from "@/components/flow/automation-brief"
+import { getCoachCard } from "@/lib/coach/send"
+import { CoachCard } from "@/components/admin/today/coach-card"
 
 export const dynamic = "force-dynamic"
 
@@ -100,6 +102,17 @@ export default async function DashboardPage({
     }
   })().catch(() => null)
 
+  // L110 — conseil du jour (masqué sans migration ; Spirit est déjà sorti plus haut).
+  // Un super-admin en consultation le voit sans rien enregistrer.
+  const coach = await getCoachCard({
+    companyId,
+    userId: user.id,
+    role,
+    timezone: company.timezone,
+    customSiteKey: company.customSiteKey,
+    href,
+  })
+
   return (
     <TodayScreen
       model={model}
@@ -109,6 +122,7 @@ export default async function DashboardPage({
       flow={flow}
       dayBrief={<DayBrief brief={brief} productsHref={href("/admin/produits")} />}
       automationBrief={automationBrief}
+      coachCard={coach ? <CoachCard view={coach} /> : null}
     />
   )
 }

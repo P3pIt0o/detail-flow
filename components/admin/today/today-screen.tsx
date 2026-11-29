@@ -187,6 +187,7 @@ export function TodayScreen({
   flow = null,
   dayBrief,
   automationBrief = null,
+  coachCard = null,
 }: {
   model: TodayModel
   firstName: string | null
@@ -198,6 +199,8 @@ export function TodayScreen({
   dayBrief?: React.ReactNode
   /** L130 : bloc Flow (météo, relances, offre de saison), rendu côté serveur ; null = masqué. */
   automationBrief?: React.ReactNode
+  /** L110 : conseil du jour, sous « À faire maintenant » ; null = masqué. */
+  coachCard?: React.ReactNode
 }) {
   const { setup, day, week, main, todo, figures, traffic, shareUrl } = model
   const hasAside = todo.length > 0 || figures !== null || traffic !== null
@@ -235,6 +238,7 @@ export function TodayScreen({
             {week ? <Week days={week} /> : null}
             {setup ? <SetupList steps={setup.steps} doneCount={setup.doneCount} shareUrl={shareUrl} /> : null}
             {main ? <MainAction card={main} quiet={Boolean(day?.next) || main.key === "relaunch"} /> : null}
+            {coachCard}
             {automationBrief}
             {flow?.invite ? <FlowInviteCard callTime={flow.callTime} voice={flow.voice} /> : null}
             {flow && !flow.invite ? (

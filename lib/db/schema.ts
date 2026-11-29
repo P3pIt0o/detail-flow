@@ -15,6 +15,7 @@ import {
   check,
   foreignKey,
   doublePrecision,
+  primaryKey,
 } from "drizzle-orm/pg-core"
 
 /* -------------------------------------------------------------------------- */
@@ -2776,5 +2777,63 @@ export const flowOptOuts = pgTable(
   },
   (t) => ({
     byCompanyContact: uniqueIndex("flow_opt_outs_company_contact_idx").on(t.companyId, t.contact),
+  }),
+)
+
+/* ------------------------------------------------------------------ */
+/*  L110 — Le coach du detailer : le conseil du jour                  */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Réglages du conseil du jour, par personne ET par entreprise. Aucune ligne =
+ * valeurs par défaut (carte affichée, aucun envoi). `channel` null = jamais
+ * répondu. Migration : scripts/coach-conseils-migration.sql.
+ */
+export const coachPreferences = pgTable(
+  "coach_preferences",
+  {
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    userId: text("userId")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    enabled: boolean("enabled").notNull().default(true),
+    level: text("level"),
+    channel: text("channel"),
+    sendHour: integer("send_hour").notNull().default(8),
+    disabledThemes: jsonb("disabled_themes").$type<string[]>().notNull().default([]),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    pk: primaryKey({ name: "coach_preferences_pkey", columns: [t.companyId, t.userId] }),
+  }),
+)
+
+/** Un conseil par personne, par entreprise et par jour ; réponse et envoi (au plus une fois). */
+export const coachHistory = pgTable(
+  "coach_history",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    userId: text("userId")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    day: date("day").notNull(),
+    tipId: text("tip_id").notNull(),
+    theme: text("theme").notNull(),
+    reason: text("reason").notNull(),
+    feedback: text("feedback"),
+    feedbackAt: timestamp("feedback_at"),
+    sentAt: timestamp("sent_at"),
+    sentChannel: text("sent_channel"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompanyUserDay: uniqueIndex("coach_history_company_user_day_idx").on(t.companyId, t.userId, t.day),
+    byCompanyUser: index("coach_history_company_user_idx").on(t.companyId, t.userId),
   }),
 )

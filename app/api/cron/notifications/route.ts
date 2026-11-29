@@ -3,6 +3,7 @@ import { processDueNotifications } from "@/lib/notifications/outbox"
 import { rejectUnauthorizedCron } from "@/lib/cron/auth"
 import { runFlowAutomations } from "@/lib/flow/automation/run"
 import { processFlowCalls } from "@/lib/flow/calls-store"
+import { runCoachPass } from "@/lib/coach/send"
 
 // Toujours dynamique : ne jamais mettre en cache l'exécution du cron.
 export const dynamic = "force-dynamic"
@@ -43,9 +44,19 @@ export async function GET(request: Request) {
     automations = { ran: false, reason: "error" }
   }
 
+  // L110 — conseil du jour (notification ou e-mail choisis par la personne).
+  // Même garde NOTIFICATIONS_ENABLED ; isolée : son échec ne touche rien d'autre.
+  let coach: unknown = { ran: false }
+  try {
+    coach = await runCoachPass(now)
+  } catch (e) {
+    console.error("[cron/notifications] coach_error", { kind: e instanceof Error ? e.name : "unknown" })
+    coach = { ran: false, reason: "error" }
+  }
+
   try {
     const result = await processDueNotifications(now)
-    return NextResponse.json({ ok: true, ...result, flow, automations })
+    return NextResponse.json({ ok: true, ...result, flow, automations, coach })
   } catch (e) {
     console.error("[cron/notifications] unexpected_error", { kind: e instanceof Error ? e.name : "unknown" })
     return NextResponse.json({ ok: false, error: "internal_error" }, { status: 500 })

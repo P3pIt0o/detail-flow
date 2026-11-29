@@ -32,6 +32,10 @@ type SendArgs = {
   fromName?: string
   replyTo?: string
   attachments?: EmailAttachment[]
+  /** Version texte (facultative). */
+  text?: string
+  /** En-têtes supplémentaires (ex. `List-Unsubscribe`, L110). */
+  headers?: Record<string, string>
 }
 
 /** Nettoie un nom d'expéditeur (retire caractères interdits dans un en-tête). */
@@ -89,6 +93,8 @@ export async function sendEmail(args: SendArgs): Promise<SendResult> {
       subject: args.subject,
       html: args.html,
       ...(args.replyTo ? { replyTo: args.replyTo } : {}),
+      ...(args.text ? { text: args.text } : {}),
+      ...(args.headers && Object.keys(args.headers).length ? { headers: args.headers } : {}),
       ...(args.attachments?.length
         ? { attachments: args.attachments.map((a) => ({ filename: a.filename, content: a.content })) }
         : {}),
