@@ -111,9 +111,6 @@ export function FlowCheckin({ items, photosHref }: { items: CheckinItem[]; photo
                       {t.buttons.allYes}
                     </button>
                   ) : null}
-                  <button type="button" disabled={pending} onClick={retire} className={btnOutline}>
-                    {t.buttons.retire}
-                  </button>
                 </div>
               </>
             ) : (
@@ -124,11 +121,6 @@ export function FlowCheckin({ items, photosHref }: { items: CheckinItem[]; photo
                 <button type="button" disabled={pending} onClick={() => answer("no")} className={btnOutline}>
                   {t.buttons.no}
                 </button>
-                {remainingYesNo.length > 1 ? (
-                  <button type="button" disabled={pending} onClick={allYes} className={btnOutline}>
-                    {t.buttons.allYes}
-                  </button>
-                ) : null}
                 <button type="button" disabled={pending} onClick={retire} className={btnOutline}>
                   {t.buttons.retire}
                 </button>

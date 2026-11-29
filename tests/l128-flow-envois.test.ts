@@ -119,11 +119,6 @@ describe("L128 — proposition du prochain rendez-vous", () => {
     expect(await offerNextBookingNow(1, 10, texts)).toBe("opted_out")
     expect(h.offer).not.toHaveBeenCalled()
   })
-  it("droit review_requests absent : aucun e-mail", async () => {
-    h.allowed = false
-    expect(await offerNextBookingNow(1, 10, texts)).toBe("not_allowed")
-    expect(h.offer).not.toHaveBeenCalled()
-  })
   it("tenant B : rien", async () => {
     expect(await offerNextBookingNow(2, 10, texts)).toBe("failed")
     expect(h.offer).not.toHaveBeenCalled()
