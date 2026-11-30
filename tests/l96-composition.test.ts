@@ -312,7 +312,7 @@ describe("chiffres", () => {
   it("sans paiements en ligne : pas d'« Encaissé »", () => {
     const m = buildTodayModel(data({ figures }), ctx())
     expect(m.figures?.map((f) => f.label)).toEqual(["Facturé", "RDV"])
-    expect(m.figures?.[0].previous.replace(/\s/g, " ")).toBe("1–27 oct. : 1 090 €")
+    expect(m.figures?.[0].previous.replace(/\s/g, " ")).toBe("1 090 € le mois dernier à la même date")
     expect(m.traffic).toBe("42 visites · 2 réservations sur 30 jours")
   })
 
@@ -323,7 +323,7 @@ describe("chiffres", () => {
     const m = buildTodayModel(data({ figures: { ...figures, payments } }), ctx({ paymentsEnabled: true }))
     const paid = m.figures?.find((f) => f.label === "Encaissé")
     expect(paid?.value.replace(/\s/g, " ")).toBe("310 €")
-    expect(paid?.previous.replace(/\s/g, " ")).toBe("1–27 oct. : 0 €")
+    expect(paid?.previous.replace(/\s/g, " ")).toBe("0 € le mois dernier à la même date")
   })
 
   it("tout est nul : bloc absent", () => {
