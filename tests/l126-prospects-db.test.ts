@@ -164,7 +164,8 @@ describe("L126 — recherche et ajout au CRM", () => {
     const acts = await rows(`SELECT type FROM lead_activities WHERE "companyId" = 1`)
     expect(acts.map((a) => a.type)).toEqual(["CREATED", "CREATED"])
     expect(r.prospects).toHaveLength(2)
-    expect(r.prospects[0].angle?.formula).toContain("4 × votre prix « Nettoyage complet » (89 €) = 356 € par mois")
+    expect(r.prospects[0].angle?.formula).toContain("4 × votre prix « Nettoyage complet » (89 €).")
+    expect(r.prospects[0].angle?.formula).not.toContain("par mois.")
     expect(r.prospects[0].messages?.visit).toContain("Brillance Auto")
   })
 
