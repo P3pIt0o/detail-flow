@@ -23,7 +23,9 @@ const DENIED = "Flow n'est pas disponible avec votre formule."
 const UNAVAILABLE = "Flow est en cours d'installation. Réessayez dans quelques minutes."
 
 async function flowTenant(): Promise<{ id: number; timezone: string | null } | null> {
-  const { tenant } = await requireCompanyMember(["OWNER", "ADMIN"])
+  const { tenant, isSuperAdmin } = await requireCompanyMember(["OWNER", "ADMIN"])
+  // Super-admin en assistance : il ne pilote pas le point du jour du professionnel (la page l'exclut aussi).
+  if (isSuperAdmin) return null
   if (!showFlow({ customSiteKey: tenant.customSiteKey ?? null })) return null
   return (await canUseFeature(tenant.id, "flow")) ? { id: tenant.id, timezone: tenant.timezone ?? null } : null
 }
