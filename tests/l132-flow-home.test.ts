@@ -42,7 +42,8 @@ const input = (over: Partial<FlowHomeInput> = {}): FlowHomeInput => ({
   ...over,
 })
 
-const proposal = { id: 7, kind: "weather" as const, title: "Pluie forte prévue demain", detail: "Proposer un autre créneau ?" }
+const proposal = { id: 7, kind: "followup" as const, title: "Relancer Julie B. ?", detail: "Prestation faite il y a 6 mois." }
+const weather = { id: 8, kind: "weather" as const, title: "Pluie forte prévue demain", detail: "Proposer un autre créneau ?" }
 
 describe("L132 — actions du jour", () => {
   it("0 action → « Tout est à jour… »", () => {
@@ -82,9 +83,24 @@ describe("L132 — actions du jour", () => {
     expect(h.items[2]).toMatchObject({ kind: "link", href: "/admin/flow/instagram/nouvelle", cta: "Publier" })
   })
 
-  it("employé : aucune action", () => {
+  it("employé : aucune action, et jamais « Tout est à jour » (revue métier)", () => {
     const h = buildFlowHome(input({ canAct: false, proposal, checkinCount: 3, plan: [action("invoices_followup")] }), pack)
     expect(h.items).toEqual([])
+    expect(h.say).toBe(pack.home.sayReadOnly)
+    expect(h.say).not.toContain("Tout est à jour")
+  })
+
+  it("plan indisponible (formule, migration) sans autre action : le message s'affiche en tête (revue métier)", () => {
+    expect(buildFlowHome(input({ locked: "Flow n'est pas disponible avec votre formule." }), pack).say).toBe(
+      "Flow n'est pas disponible avec votre formule.",
+    )
+    // une proposition existe quand même : Flow la présente
+    expect(buildFlowHome(input({ locked: "x", proposal }), pack).say).toBe("Voici ce que je vous propose aujourd'hui.")
+  })
+
+  it("météo : « Voir » ouvre l'écran Aujourd'hui (Oui / Non), jamais d'envoi en un clic (aperçu validé)", () => {
+    const [item] = buildFlowHome(input({ proposal: weather }), pack).items
+    expect(item).toMatchObject({ kind: "link", key: "proposal:8", href: "/admin", cta: "Voir" })
   })
 
   it("Instagram : seulement si connecté ET rien depuis 7 jours (inconnu = rien)", () => {

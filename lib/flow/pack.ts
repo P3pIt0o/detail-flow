@@ -151,6 +151,8 @@ export type FlowHomeTexts = {
   hello: (firstName: string | null) => string
   sayActions: string
   sayNothing: string
+  /** Employé : les actions sont réservées au responsable. */
+  sayReadOnly: string
   later: string
   send: string
   see: string

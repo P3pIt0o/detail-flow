@@ -30,24 +30,28 @@ export type FlowHomeInput = {
   /** `lastPostAt` : null = jamais, undefined = inconnu (lecture impossible → rien proposé). */
   instagram: { connected: boolean; lastPostAt: Date | null | undefined }
   now: Date
+  /** Plan de la semaine indisponible (formule, migration) : dit en tête plutôt que « Tout est à jour ». */
+  locked?: string | null
 }
 
 /** Actions du jour (ordre fixe D2, coupé à 3) et phrase de Flow. */
 export function buildFlowHome(input: FlowHomeInput, pack: FlowPack): { say: string; items: FlowHomeItem[] } {
   const t = pack.home
-  if (!input.canAct) return { say: t.sayNothing, items: [] }
+  if (!input.canAct) return { say: t.sayReadOnly, items: [] }
   const plan = (a: FlowPlanAction): FlowHomeItem => ({ kind: "plan", key: `plan:${a.key}`, title: a.title, detail: a.why, action: a })
   const p = input.proposal
   const ig = input.instagram
   const igDue = ig.connected && ig.lastPostAt !== undefined && (ig.lastPostAt === null || input.now.getTime() - ig.lastPostAt.getTime() >= QUIET_MS)
   const items: FlowHomeItem[] = [
     ...input.plan.filter((a) => MONEY_KEYS.has(a.key)).map(plan),
-    ...(p ? [{ kind: "proposal" as const, key: `proposal:${p.id}`, title: p.title, detail: p.detail, proposalId: p.id, cta: t.send }] : []),
+    // Météo : « Voir » vers l'écran Aujourd'hui (Oui / Non) ; relance : « Envoyer » (aperçu validé).
+    ...(p?.kind === "weather" ? [{ kind: "link" as const, key: `proposal:${p.id}`, title: p.title, detail: p.detail, href: "/admin", cta: t.see }] : []),
+    ...(p && p.kind !== "weather" ? [{ kind: "proposal" as const, key: `proposal:${p.id}`, title: p.title, detail: p.detail, proposalId: p.id, cta: t.send }] : []),
     ...(input.checkinCount > 0 ? [{ kind: "link" as const, key: "checkin", ...t.checkin(input.checkinCount), href: "#flow-points", cta: t.see }] : []),
     ...input.plan.filter((a) => !MONEY_KEYS.has(a.key)).map(plan),
     ...(igDue ? [{ kind: "link" as const, key: "instagram", ...t.instagram, href: "/admin/flow/instagram/nouvelle", cta: t.publish }] : []),
   ].slice(0, FLOW_HOME_MAX)
-  return { say: items.length > 0 ? t.sayActions : t.sayNothing, items }
+  return { say: items.length > 0 ? t.sayActions : (input.locked ?? t.sayNothing), items }
 }
 
 /** Bloc L130 de l'écran Aujourd'hui : rendu seulement s'il a un contenu (sinon il n'affiche que son lien). */

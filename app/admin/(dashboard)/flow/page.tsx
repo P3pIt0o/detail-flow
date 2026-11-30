@@ -78,9 +78,11 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
     account ? lastSocialPostAt(company.id) : undefined,
     loadFlowJournal(company.id),
   ])
+  const locked = flowData ? null : flowAllowed ? "Flow arrive très bientôt dans votre espace." : "Flow n'est pas disponible avec votre formule."
   const day = buildFlowHome(
     {
       canAct,
+      locked,
       plan: flowData?.plan ?? [],
       proposal: brief?.proposal ?? null,
       checkinCount: calls?.[1].length ?? 0,
@@ -163,7 +165,7 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
         plan={restOfWeek}
         tenant={tenant ?? null}
         items={day.items}
-        locked={flowData ? null : flowAllowed ? "Flow arrive très bientôt dans votre espace." : "Flow n'est pas disponible avec votre formule."}
+        locked={locked}
         settings={settings}
       >
         {calls && calls[1].length > 0 ? (

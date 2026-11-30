@@ -56,6 +56,7 @@ export const detailingPack: FlowPack = {
     hello: (firstName) => (firstName ? `Bonjour ${firstName}` : "Bonjour"),
     sayActions: "Voici ce que je vous propose aujourd'hui.",
     sayNothing: "Tout est à jour. Je vous préviens dès qu'il y a quelque chose.",
+    sayReadOnly: "Mes propositions sont réservées au responsable de l'entreprise.",
     later: "Plus tard",
     send: "Envoyer",
     see: "Voir",
