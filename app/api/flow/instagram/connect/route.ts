@@ -21,7 +21,8 @@ export async function GET(request: Request) {
   // `?tenant=` (assistance super-admin, plusieurs entreprises) : porté par le `state` signé pour le retour.
   const tenant = cleanTenantParam(new URL(request.url).searchParams.get("tenant"))
   const state = createOAuthState({ companyId: ctx.tenant.id, userId: ctx.user.id, nonce, now: new Date(), tenant })
-  const client = createProviderClient({ appId: cfg.appId, appSecret: cfg.appSecret })
+  // L133 : avec META_LOGIN_CONFIG_ID, dialogue Facebook Login for Business (sinon connexion Instagram de L127).
+  const client = createProviderClient({ appId: cfg.appId, appSecret: cfg.appSecret, loginConfigId: cfg.loginConfigId })
   const res = NextResponse.redirect(client.authorizeUrl({ redirectUri: callbackUrl(cfg.siteUrl), state }))
   res.cookies.set(OAUTH_COOKIE, nonce, {
     httpOnly: true,
