@@ -4,6 +4,7 @@
  * `FLOW_PACK`.
  */
 import { detailingCalls } from "./packs/detailing/calls"
+import { detailingProspects } from "./packs/detailing/prospects"
 
 type Q = "feeling" | "review" | "next_booking"
 type SendKey = "sent" | "already" | "opted_out" | "not_allowed" | "unavailable" | "no_email" | "failed" | "none"
@@ -80,6 +81,7 @@ export const FLOW_ACTION_KEYS = [
   "no_show_deposit",
   "quick_replies",
   "invoices_followup",
+  "prospect_followup",
 ] as const
 export type FlowActionKey = (typeof FLOW_ACTION_KEYS)[number]
 
@@ -108,6 +110,10 @@ export type FlowTextContext = {
   city: string | null
   recentClients: string[]
   emptyDayLabel: string | null
+  /** L126 — prospects Flow « Contacté » dont la relance est due. */
+  prospectFollowups?: number
+  /** L126 — jours entiers écoulés depuis « Contacté » (plus récent / plus ancien), null si inconnu. */
+  prospectDays?: { min: number; max: number } | null
 }
 
 export type FlowActionText = {
@@ -167,4 +173,87 @@ export type FlowHomeTexts = {
   journal: Record<FlowJournalKind, (name: string) => string>
   settingsTitle: string
   automationLink: string
+}
+
+// ---------------------------------------------------------------------------
+// L126 — prospection : types neutres ; textes, catégories, requêtes de recherche
+// et règles d'angle dans packs/<métier>/prospects.ts.
+// ---------------------------------------------------------------------------
+
+/** Règle d'angle : quelle prestation du catalogue proposer à ce type d'entreprise. */
+export type FlowProspectAngle = {
+  /** Mots cherchés dans le nom des prestations (minuscules, sans accent), par ordre de préférence. */
+  match: string[]
+  /** « Pourquoi lui ». */
+  why: string
+  /** Nom court de l'offre (ex. « Préparation avant vente »). */
+  offer: string
+  /** Ce que le pro propose, à l'infinitif (ex. « préparer vos … avant vente »), repris dans les messages. */
+  pitch: string
+  /** Phrase de présentation à la 1re personne pour la visite sur place (ex. « Je prépare les véhicules … »). */
+  intro: string
+  /**
+   * Passages par mois cités dans la formule : uniquement là où la fiche donne l'exemple
+   * (« 4 préparations par mois »), avec le total mensuel (décision du 30/11 : garage seul).
+   * null = prix unitaire seul, sans total.
+   */
+  visits: number | null
+  /** Angle qui suppose que le pro se déplace. */
+  needsMobile: boolean
+  /** Phrase quand le pro ne se déplace pas (remplace `why`). */
+  noMobile?: string
+  /** Prestation utile absente du catalogue. */
+  missing: string
+}
+
+export type FlowProspectCategory = {
+  id: string
+  label: string
+  /** Pluriel court pour « N … ajoutés ». */
+  plural: string
+  /** Sous-titre sous le libellé (l'offre). */
+  hint: string
+  /** Texte envoyé à la recherche de lieux. */
+  query: string
+  angle: FlowProspectAngle
+  /** Ajouter l'idée « valorisation » si le catalogue la permet. */
+  bonus: boolean
+}
+
+/** Données d'un message (toutes déjà nettoyées ; `price` = libellé prêt, ex. « à partir de 89 € »). */
+export type FlowProspectMessageContext = {
+  prospect: string
+  city: string | null
+  business: string
+  businessCity: string | null
+  offer: string
+  pitch: string
+  intro: string
+  service: string | null
+  price: string | null
+  /** Prénom du membre connecté (session), null si inconnu. */
+  firstName?: string | null
+}
+
+export type FlowProspectsTexts = {
+  categories: FlowProspectCategory[]
+  /** Idée « valorisation » (prestations haut de gamme). */
+  bonus: { match: string[]; text: (service: string, price: string) => string }
+  /** `total` = passages × prix (libellé prêt), null quand `visits` est null. */
+  formula: (o: { offer: string; visits: number | null; service: string; price: string; total: string | null }) => string
+  messages: {
+    visit: (c: FlowProspectMessageContext) => string
+    phone: (c: FlowProspectMessageContext) => string
+    emailSubject: (c: FlowProspectMessageContext) => string
+    emailBody: (c: FlowProspectMessageContext) => string
+    linkedin: (c: FlowProspectMessageContext) => string
+  }
+  /** Phrase de la carte « Trouver des prospects » sur la page Flow. */
+  cardHint: string
+}
+
+const PROSPECT_PACKS = { detailing: detailingProspects } satisfies Record<keyof typeof PACKS, FlowProspectsTexts>
+
+export function getFlowProspectsPack(): FlowProspectsTexts {
+  return PROSPECT_PACKS[FLOW_PACK]
 }
