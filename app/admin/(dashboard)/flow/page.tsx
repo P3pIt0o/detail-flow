@@ -73,8 +73,8 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
       {flowData ? (
         <>
           <FlowPageView profile={flowData.profile} plan={flowData.plan} tenant={tenant ?? null} />
-          {/* L126 — Trouver des prospects (une touche pour ouvrir la recherche). */}
-          <div className="flex flex-col gap-3 rounded-xl border-2 border-primary bg-card p-4">
+          {/* L126 — Trouver des prospects (une touche pour ouvrir la recherche), masquée si « Prospection » est retirée. */}
+          {flowData.profile?.permissions.prospecting === false ? null : <div className="flex flex-col gap-3 rounded-xl border-2 border-primary bg-card p-4">
             <b className="text-foreground">Trouver des prospects</b>
             <p className="text-sm text-muted-foreground">{getFlowProspectsPack().cardHint}</p>
             {prospects && prospects.total > 0 ? (
@@ -89,7 +89,7 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
             >
               Chercher autour de moi
             </Link>
-          </div>
+          </div>}
         </>
       ) : (
         <>

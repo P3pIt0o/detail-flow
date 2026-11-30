@@ -11,7 +11,7 @@ const at = (city: string | null) => (city ? ` à ${city}` : "")
 const around = (city: string | null) => (city ? ` autour de ${city}` : " près de chez vous")
 const trial = (c: C) =>
   c.service && c.price
-    ? `Je vous propose d'essayer sur un premier véhicule, au prix de ma prestation « ${c.service} » (${c.price}).`
+    ? `Je vous propose d'essayer sur un premier véhicule, au prix de mon « ${c.service} » (${c.price}).`
     : "Je vous propose d'essayer sur un premier véhicule, sans engagement."
 
 /** Sujet court de l'objet d'e-mail selon l'offre. */
@@ -130,8 +130,9 @@ export const detailingProspects: FlowProspectsTexts = {
 
   messages: {
     visit: (c) =>
-      `Bonjour, je suis ${c.business}${at(c.businessCity)}. Je passe vous présenter mes services pour ${c.prospect}${at(c.city)} : ` +
-      `je peux ${c.pitch}. ${trial(c)} Puis-je vous laisser ma carte ?`,
+      // Aperçu validé : « Bonjour, je suis …, à Toulouse. Je prépare les véhicules … Je vous propose d'essayer … Puis-je vous laisser ma carte ? »
+      `Bonjour, je suis ${c.business}${at(c.businessCity)}. Pour ${c.prospect}${at(c.city)}, je peux ${c.pitch}. ` +
+      `${trial(c)} Puis-je vous laisser ma carte ?`,
     phone: (c) =>
       `Bonjour, ${c.business}${at(c.businessCity)}. Je vous appelle pour ${c.prospect}${at(c.city)} : je peux ${c.pitch}. ` +
       `${trial(c)} Qui puis-je contacter pour en parler ?`,

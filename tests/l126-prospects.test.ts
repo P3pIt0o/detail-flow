@@ -270,7 +270,10 @@ describe("L126 — messages par canal", () => {
 
   it("essai sur un premier véhicule au prix réel de la prestation", () => {
     const m = view("repair_shops", catalog, "Blagnac").messages!
-    expect(m.visit).toContain("au prix de ma prestation « Nettoyage complet » (89 €)")
+    // Formulation de l'aperçu validé.
+    expect(m.visit).toContain("Je vous propose d'essayer sur un premier véhicule, au prix de mon « Nettoyage complet » (89 €).")
+    expect(m.visit.startsWith("Bonjour, je suis Brillance Auto à Toulouse.")).toBe(true)
+    expect(m.visit.endsWith("Puis-je vous laisser ma carte ?")).toBe(true)
     expect(view("repair_shops", [], "Blagnac").messages!.visit).not.toMatch(/€/)
   })
 
