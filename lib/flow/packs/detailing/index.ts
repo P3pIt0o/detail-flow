@@ -136,6 +136,14 @@ export const detailingPack: FlowPack = {
       why: () => "Deux minutes pour récupérer ce qui vous est dû.",
       cta: "Voir mes factures",
     },
+    prospect_followup: {
+      title: (c) => {
+        const n = c.prospectFollowups ?? 0
+        return n > 1 ? `Relancez ${n} prospects` : "Relancez 1 prospect"
+      },
+      why: () => "Vous les avez contactés il y a 3 jours.",
+      cta: "Voir les prospects",
+    },
   },
 
   help: {

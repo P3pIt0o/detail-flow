@@ -26,6 +26,8 @@ export type FlowContext = {
   unpaidCount: number
   /** Paiement en ligne possible (Stripe Connect actif ET paiements activés) : condition de l'acompte. */
   paymentsReady: boolean
+  /** L126 — prospects Flow « Contacté » dont la relance (J+3) est due. */
+  prospectFollowups?: number
 }
 
 export type FlowPlanAction = {
@@ -59,6 +61,7 @@ const DOMAIN: Record<FlowActionKey, FlowPermission> = {
   no_show_deposit: "suggestions",
   quick_replies: "suggestions",
   invoices_followup: "suggestions",
+  prospect_followup: "prospecting",
 }
 
 /** Écran ouvert par l'action (null = feuille avec message / carte). */
@@ -76,7 +79,11 @@ const HREF: Record<FlowActionKey, string | null> = {
   no_show_deposit: "/admin/parametres?tab=deposit",
   quick_replies: "/admin/ma-reservation",
   invoices_followup: "/admin/factures",
+  prospect_followup: "/admin/flow/prospects",
 }
+
+/** L126 — une relance de prospect due passe en tête du plan (et du bloc Aujourd'hui). */
+const PROSPECT_FOLLOWUP_SCORE = 1000
 
 /** Actions toujours possibles : garantissent au moins 3 propositions. */
 const BASE_SCORE: Partial<Record<FlowActionKey, number>> = {
@@ -139,6 +146,7 @@ function scores(profile: FlowProfile, ctx: FlowContext): Map<FlowActionKey, numb
   if (ctx.serviceCount > 0) s.delete("setup_service")
   // Pas d'acompte proposé tant que le paiement en ligne n'est pas possible.
   if (!ctx.paymentsReady) s.delete("no_show_deposit")
+  if ((ctx.prospectFollowups ?? 0) > 0) add("prospect_followup", PROSPECT_FOLLOWUP_SCORE)
   return s
 }
 
@@ -179,6 +187,7 @@ export function buildWeekPlan(profile: FlowProfile, ctx: FlowContext, pack: Flow
     city: ctx.city,
     recentClients: ctx.recentClients,
     emptyDayLabel: ctx.emptyDay?.label ?? null,
+    prospectFollowups: ctx.prospectFollowups ?? 0,
   }
   return ranked.map((k) => toAction(k, profile, pack, text))
 }

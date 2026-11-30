@@ -17,6 +17,8 @@ export type FlowRaw = {
   bookedDates: string[]
   recentClients: string[]
   pastClients: boolean
+  /** L126 — prospects Flow « Contacté » dont la relance est due. */
+  prospectFollowups?: number
 }
 
 export type FlowCountsRaw = {
@@ -48,8 +50,19 @@ export function flowDataSql(cid: number, today: string): SQL {
                         select "customerName" as name, max(date) as last_date from bookings
                         where "companyId" = ${cid} and "isDemoData" = false and status = 'completed'
                         group by "customerName" order by max(date) desc limit 3) r),
-    'pastClients', exists (select 1 from bookings where "companyId" = ${cid} and "isDemoData" = false and status = 'completed')
+    'pastClients', exists (select 1 from bookings where "companyId" = ${cid} and "isDemoData" = false and status = 'completed'),
+    'prospectFollowups', ${prospectFollowupsSql(cid)}
   )`
+}
+
+/**
+ * L126 — nombre de prospects Flow « Contacté » dont la relance est due (tenant `cid`).
+ * Colonnes lues via to_jsonb : une base de test réduite (sans ces colonnes) ne casse pas la page.
+ */
+export function prospectFollowupsSql(cid: number): SQL {
+  return sql`(select count(*)::int from leads l where l."companyId" = ${cid}
+    and to_jsonb(l)->>'source' = 'FLOW' and to_jsonb(l)->>'status' = 'CONTACTED'
+    and (to_jsonb(l)->>'nextFollowUpAt')::timestamp <= (now() at time zone 'utc'))`
 }
 
 /** Compteurs utiles à la page Flow (l'accueil les lit déjà par ailleurs). */
@@ -82,5 +95,6 @@ export function contextFromRaw(raw: FlowRaw, counts: FlowCountsRaw, today: strin
     emptyDay: findEmptyDay(today, raw.openWeekdays ?? [], raw.bookedDates ?? []),
     unpaidCount: counts.unpaidCount,
     paymentsReady: counts.paymentsReady === true,
+    prospectFollowups: Math.max(0, Number(raw.prospectFollowups) || 0),
   }
 }
