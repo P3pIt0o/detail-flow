@@ -1,0 +1,245 @@
+{
+ "_source": "Les questions les plus posées dans toute la conversation du groupe de detailers (environ 980 questions analysées, 29/11/2026), classées par fréquence de thème : trouver des clients et les pros (le plus fréquent), matériel, pub/avis/site, produits, administratif, prix, méthode et temps, textiles, extérieur, microfibres, polissage. Flow les pose ou y répond DE LUI-MÊME, au bon moment, avant que le detailer ait à chercher. Réponses = pratiques du terrain reformulées ; chiffres de membres = exemples ; prix : toujours ceux du detailer ou la médiane anonyme DetailFlow de sa région.",
+ "questions": [
+  {
+   "rang": 1,
+   "theme": "clients",
+   "question": "Comment trouver mes premiers clients ?",
+   "quand": "semaine 1 après l'inscription, ou agenda vide",
+   "flow_dit": "Les detailers qui démarrent remplissent leur agenda avec : l'entourage et le bouche-à-oreille (avec avis Google), les groupes Facebook de quartier et de village, la fiche Google, puis les pros. Je vous prépare la liste des garages et loueurs autour de vous et les messages ?",
+   "action": "prospection L126"
+  },
+  {
+   "rang": 2,
+   "theme": "clients",
+   "question": "Quelle prospection rapporte le plus ?",
+   "quand": "après 2 semaines",
+   "flow_dit": "Dans le métier, ce qui revient le plus : les contrats pros (volume régulier), puis la fiche Google avec avis, puis la pub Meta. Vos chiffres me diront ce qui marche chez vous : je vous fais le point chaque lundi.",
+   "action": "bilan"
+  },
+  {
+   "rang": 3,
+   "theme": "pros",
+   "question": "Comment décrocher un contrat avec un garage ou une concession ?",
+   "quand": "prospect pro ajouté",
+   "flow_dit": "Ce qui marche : passer en personne avec vos avant/après, proposer un essai plutôt qu'un contrat, une préparation complète (avec contrôle des niveaux et de la pression des pneus, 10 minutes de plus et une vraie tranquillité pour le garage), relancer le lendemain. Fin d'année et été (portes ouvertes, déstockage) sont les meilleurs moments.",
+   "action": "message pro"
+  },
+  {
+   "rang": 4,
+   "theme": "pros",
+   "question": "Quel tarif proposer à un pro, et comment facturer ?",
+   "quand": "rendez-vous pro",
+   "flow_dit": "Définissez ce qui est inclus, un prix par type de véhicule avec une remise liée au volume réel, la logistique (eau, électricité, lieu, planning), un acompte, une facture groupée par lot et un état des lieux photo. Je calcule la formule avec vos propres prix.",
+   "action": "formule pro"
+  },
+  {
+   "rang": 5,
+   "theme": "pros",
+   "question": "Ils me disent qu'ils ont déjà quelqu'un, je réponds quoi ?",
+   "quand": "prospect marqué « refus »",
+   "flow_dit": "Proposez de rester leur solution de secours (absence, pic d'activité) et un essai sur un véhicule ; je relance dans 2 mois.",
+   "action": "relance programmée"
+  },
+  {
+   "rang": 6,
+   "theme": "pros",
+   "question": "Avec un pro régulier, un vrai contrat ou la confiance ?",
+   "quand": "3e prestation pour le même pro",
+   "flow_dit": "Un pro peut vous remplacer du jour au lendemain s'il est démarché. Un accord écrit d'une page (prestations, fréquence, prix, paiement, préavis) vous protège. Je vous prépare le modèle ?",
+   "action": "modèle d'accord"
+  },
+  {
+   "rang": 7,
+   "theme": "materiel",
+   "question": "Quel matériel pour démarrer avec un petit budget ?",
+   "quand": "questionnaire « je démarre »",
+   "flow_dit": "Aspirateur, shampouineuse, perceuse avec brosses, pinceaux, lampe frontale ; compresseur et pistolet à air dès que possible ; l'occasion convient. L'extérieur et la vapeur viennent ensuite.",
+   "action": "fiche matériel"
+  },
+  {
+   "rang": 8,
+   "theme": "materiel",
+   "question": "Quel compresseur et quel groupe électrogène ?",
+   "quand": "detailer à domicile",
+   "flow_dit": "Regardez le débit d'air restitué, pas la cuve ; sans huile et silencieux ; le groupe doit encaisser le pic de démarrage du compresseur.",
+   "action": "conseil"
+  },
+  {
+   "rang": 9,
+   "theme": "materiel",
+   "question": "Le tornador, ça vaut le coup ?",
+   "quand": "intérieurs plus longs que prévu",
+   "flow_dit": "Il fait gagner du temps (pas plus de profondeur) et devient indispensable entre les sièges et pour le sable.",
+   "action": "conseil"
+  },
+  {
+   "rang": 10,
+   "theme": "materiel",
+   "question": "Comment aménager mon utilitaire ?",
+   "quand": "detailer qui annonce un utilitaire",
+   "flow_dit": "Enrouleurs aspirateur et air, cuve d'eau (et pompe pour le nettoyeur haute pression), attention au poids total autorisé. Le gain : plus d'allers-retours pour sortir les machines.",
+   "action": "conseil"
+  },
+  {
+   "rang": 11,
+   "theme": "pub",
+   "question": "La pub Meta, ça marche ? Quel budget ?",
+   "quand": "jours vides plusieurs semaines",
+   "flow_dit": "Ça marche quand l'offre, la zone et la page de réservation sont bonnes. Le budget, c'est vous qui le fixez ; je vous prépare la campagne et je suis le coût d'une réservation chaque semaine.",
+   "action": "campagne L100"
+  },
+  {
+   "rang": 12,
+   "theme": "avis",
+   "question": "Comment avoir des avis Google sans se faire bloquer ?",
+   "quand": "moins de 10 avis",
+   "flow_dit": "Jamais d'échange d'avis entre detailers : Google les supprime et la fiche chute. Demandez-les à vos vrais clients, le jour même, avec un lien direct. Je l'envoie après chaque prestation ?",
+   "action": "demande d'avis auto"
+  },
+  {
+   "rang": 13,
+   "theme": "google",
+   "question": "Quelle catégorie principale sur la fiche Google ?",
+   "quand": "fiche Google non optimisée",
+   "flow_dit": "Choisissez la catégorie qui décrit votre service principal (nettoyage automobile / service de detailing), avec votre zone et des photos régulières.",
+   "action": "conseil"
+  },
+  {
+   "rang": 14,
+   "theme": "site",
+   "question": "Mon site a des visites mais personne ne réserve, pourquoi ?",
+   "quand": "visites sans réservation",
+   "flow_dit": "Je regarde où les visiteurs s'arrêtent (prix, créneaux, acompte) et je vous dis quoi corriger avec le chiffre qui le montre.",
+   "action": "analyse L129"
+  },
+  {
+   "rang": 15,
+   "theme": "admin",
+   "question": "Quelle assurance prendre ?",
+   "quand": "questionnaire « je démarre »",
+   "flow_dit": "Une responsabilité civile professionnelle qui couvre les dommages sur les véhicules des clients (démontage de sièges, polissage) ; vérifiez-le par écrit avec votre assureur.",
+   "action": "conseil"
+  },
+  {
+   "rang": 16,
+   "theme": "admin",
+   "question": "Micro-entreprise ou société ? Et la TVA avec les pros ?",
+   "quand": "chiffre d'affaires en hausse ou pro qui demande la TVA",
+   "flow_dit": "Beaucoup restent en micro tant que le chiffre est modeste ; certains pros préfèrent récupérer la TVA. C'est une décision à valider avec un comptable : je vous donne vos chiffres pour en parler.",
+   "action": "chiffres"
+  },
+  {
+   "rang": 17,
+   "theme": "admin",
+   "question": "Comment faire la facture électronique ?",
+   "quand": "approche des échéances",
+   "flow_dit": "Vos factures DetailFlow sont déjà au bon format ; rien à faire de plus.",
+   "action": "info"
+  },
+  {
+   "rang": 18,
+   "theme": "prix",
+   "question": "Combien facturer un intérieur complet / un extérieur ?",
+   "quand": "création ou modification d'une prestation",
+   "flow_dit": "Je compare votre prix à la médiane anonyme des detailers de votre région et à votre temps réel : votre taux horaire réel après produits et charges est de … ",
+   "action": "calcul taux horaire"
+  },
+  {
+   "rang": 19,
+   "theme": "prix",
+   "question": "Je facture en plus si la voiture est très sale ?",
+   "quand": "débrief « poils / sable / plus long »",
+   "flow_dit": "Oui, c'est la pratique : supplément poils, sable ou saleté excessive affiché sur votre page, et photos demandées avant. Je l'ajoute ?",
+   "action": "supplément"
+  },
+  {
+   "rang": 20,
+   "theme": "prix",
+   "question": "Je fais des frais de déplacement à partir de combien de km ?",
+   "quand": "zone d'intervention réglée",
+   "flow_dit": "Beaucoup ont une zone gratuite autour de chez eux puis un prix au kilomètre au-delà ; je vous montre d'où viennent vos clients pour fixer la limite.",
+   "action": "carte des clients"
+  },
+  {
+   "rang": 21,
+   "theme": "methode",
+   "question": "Par quoi commencer : intérieur ou extérieur ? Dans quel ordre ?",
+   "quand": "premières prestations",
+   "flow_dit": "Voici l'ordre qui fait gagner du temps (référentiel) ; pour l'extérieur : jantes, prélavage, lavage du haut vers le bas, bas de caisse en dernier.",
+   "action": "référentiel"
+  },
+  {
+   "rang": 22,
+   "theme": "methode",
+   "question": "Combien de temps pour une complète ? Comment aller plus vite ?",
+   "quand": "durée réelle > durée prévue",
+   "flow_dit": "Vos complètes prennent en moyenne … (repère du métier : 2 h 30 citadine, 3 h berline, 3 h 30 à 4 h SUV). Trois gains : dégrossir sans perfectionner au début, toujours le même ordre, utilitaire aménagé.",
+   "action": "ajuster la durée"
+  },
+  {
+   "rang": 23,
+   "theme": "textiles",
+   "question": "Comment enlever les poils / les taches tenaces / les odeurs ?",
+   "quand": "souci signalé au débrief",
+   "flow_dit": "(conseil correspondant du référentiel)",
+   "action": "conseil"
+  },
+  {
+   "rang": 24,
+   "theme": "exterieur",
+   "question": "Pourquoi j'ai des traces après le séchage ?",
+   "quand": "souci traces au débrief",
+   "flow_dit": "Souvent une serviette qui n'absorbe plus (lavée trop chaud) ou de l'eau qui a séché seule ; serviette posée et tirée, soufflette dans les joints.",
+   "action": "conseil"
+  },
+  {
+   "rang": 25,
+   "theme": "exterieur",
+   "question": "Ai-je le droit de laver l'extérieur sur la voie publique ?",
+   "quand": "detailer à domicile proposant l'extérieur",
+   "flow_dit": "Ça dépend des arrêtés locaux ; beaucoup utilisent un tapis de récupération des eaux. Renseignez-vous auprès de votre mairie.",
+   "action": "conseil"
+  },
+  {
+   "rang": 26,
+   "theme": "offre",
+   "question": "Une seule formule intérieur ou plusieurs niveaux ?",
+   "quand": "catalogue avec une seule prestation",
+   "flow_dit": "Les deux se font ; beaucoup proposent une formule complète qu'ils adaptent, plus des options (shampooing, cuir, poils). Je regarde ce que vos clients réservent le plus.",
+   "action": "analyse catalogue"
+  },
+  {
+   "rang": 27,
+   "theme": "offre",
+   "question": "Cartes cadeaux et jeux concours pour Noël, ça marche ?",
+   "quand": "novembre-décembre",
+   "flow_dit": "Les cartes cadeaux sont très demandées avant les fêtes : la vôtre est prête, je vous prépare le message pour vos clients ?",
+   "action": "cartes cadeaux"
+  },
+  {
+   "rang": 28,
+   "theme": "metier",
+   "question": "Peut-on vivre du nettoyage auto ? Combien de voitures par jour ?",
+   "quand": "bilan mensuel",
+   "flow_dit": "Votre mois : chiffre, taux horaire réel, véhicules par jour ; ce qu'il faudrait pour atteindre votre objectif.",
+   "action": "objectif"
+  },
+  {
+   "rang": 29,
+   "theme": "hiver",
+   "question": "Comment faire l'hiver (gel, séchage, produits) ?",
+   "quand": "premières gelées",
+   "flow_dit": "Produits à l'abri du gel la nuit, sièges : extraire au maximum et prévenir le client du temps de séchage.",
+   "action": "conseil saison"
+  },
+  {
+   "rang": 30,
+   "theme": "organisation",
+   "question": "Comment s'organiser après la prestation ?",
+   "quand": "fin de journée",
+   "flow_dit": "Microfibres à laver, matériel nettoyé, plein des produits ; vos factures sont déjà parties, votre compta est à jour dans DetailFlow.",
+   "action": "résumé du jour"
+  }
+ ]
+}
