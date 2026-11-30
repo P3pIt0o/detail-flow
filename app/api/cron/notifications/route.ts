@@ -7,6 +7,8 @@ import { runFlowDailyPass } from "@/lib/flow/daily/service"
 
 // Toujours dynamique : ne jamais mettre en cache l'exécution du cron.
 export const dynamic = "force-dynamic"
+// Passes Flow (appels, relances, point du jour) après les notifications : même plafond que les autres crons.
+export const maxDuration = 60
 
 /**
  * Passe des notifications LOT D, toutes les 30 minutes (vercel.json) :

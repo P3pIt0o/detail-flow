@@ -96,6 +96,11 @@ describe("L129 — texte libre envoyé à la rédaction", () => {
 })
 
 describe("L129 — cron et affichage", () => {
+  it("la route cron des notifications a maxDuration = 60 (comme les autres crons)", () => {
+    const src = read("app/api/cron/notifications/route.ts")
+    expect(src).toMatch(/export const maxDuration = 60\b/)
+  })
+
   it("les notifications clients passent AVANT le point du jour", () => {
     const src = read("app/api/cron/notifications/route.ts")
     expect(src.indexOf("processDueNotifications(now)")).toBeGreaterThan(-1)
