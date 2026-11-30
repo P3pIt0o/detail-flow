@@ -110,10 +110,14 @@ async function sendReviewRequests(companyId: number, today: string, request: Req
 /**
  * Point du jour du tenant (créé au premier passage après l'heure choisie).
  * `null` : migration absente ou point du jour non activé.
+ *
+ * `passive` (affichage d'une page) : point construit par les règles seulement,
+ * sans appel au modèle ni envoi ; ce que Flow ferait seul reste une proposition
+ * qui attend « Oui ». Les envois et la rédaction sont réservés au cron.
  */
 export async function ensureDailyPoint(
   companyId: number,
-  o: { timezone: string | null | undefined; fallbackName: string; now?: Date; force?: boolean },
+  o: { timezone: string | null | undefined; fallbackName: string; now?: Date; force?: boolean; passive?: boolean },
   deps: DailyDeps = {},
 ): Promise<{ point: DailyPoint; created: boolean } | null> {
   const now = o.now ?? new Date()
@@ -124,7 +128,7 @@ export async function ensureDailyPoint(
   if (existing) return { point: existing.point, created: false }
   if (!o.force && clock.minutes < briefMinutes(memory.briefTime)) return null
 
-  const d = { ...defaultDeps(), ...deps }
+  const d = o.passive ? { ask: null, requestReview: (async () => "skipped") as RequestReview } : { ...defaultDeps(), ...deps }
   const pack = getFlowDailyPack()
   const profile = await getFlowProfile(companyId).catch(() => null)
   const facts = await loadFacts(companyId, {
@@ -135,7 +139,7 @@ export async function ensureDailyPoint(
     pack,
     surchargeIssues: getFlowDebriefPack().surchargeIssues,
   })
-  const autonomy = await autonomyOf(companyId, profile?.permissions ?? null)
+  const autonomy: DailyAutonomy = o.passive ? { reviews: false, followups: false } : await autonomyOf(companyId, profile?.permissions ?? null)
   const plan = planDaily(facts, memory, autonomy, pack, now)
   const question = pickQuestion(facts, memory, calibrationDay(memory, clock.date), pack)
   const draft = assemblePoint({ day: clock.date, memory, proposals: plan.proposals, done: [], question, pack })
@@ -151,14 +155,29 @@ export async function ensureDailyPoint(
     const item = doneItem(c.topic, count, pack)
     if (item) done.push(item)
   }
-  const nonAuto = plan.all.filter((c) => !plan.auto.includes(c))
-  const ai = await draftWithAi({ brain: brainOf(memory, profile), candidates: nonAuto }, d.ask, pack).catch(() => null)
-  const point = assemblePoint({ day: clock.date, memory, proposals: ai ?? plan.proposals, done, question, pack })
-  await writePoint(companyId, clock.date, point, ai ? "ai" : "rules")
-
-  let next: FlowMemory = question ? markAsked(memory, question.id) : memory
+  // Ce qui a été fait est enregistré AVANT la rédaction (appel lent) : une coupure
+  // ensuite laisse un point complet par les règles, jamais des envois non tracés.
+  let point = assemblePoint({ day: clock.date, memory, proposals: plan.proposals, done, question, pack })
+  await writePoint(companyId, clock.date, point, "rules")
+  // Mémoire relue juste avant l'écriture : une consigne ou un réglage changé
+  // entre-temps par le pro n'est pas écrasé.
+  let next: FlowMemory = (await getMemory(companyId)) ?? memory
+  if (question) next = markAsked(next, question.id)
   for (const item of done) next = addOutcome(next, { key: item.topic, at: now.toISOString(), text: item.text })
   await saveMemory(companyId, next, profile, now)
+
+  const nonAuto = plan.all.filter((c) => !plan.auto.includes(c))
+  const ai = d.ask ? await draftWithAi({ brain: brainOf(memory, profile), candidates: nonAuto }, d.ask, pack).catch(() => null) : null
+  if (ai) {
+    const current = await getPoint(companyId, clock.date)
+    // Le pro a déjà répondu à une proposition : on garde la version qu'il a sous les yeux.
+    if (!current || current.point.proposals.every((p) => !p.answer)) {
+      point = assemblePoint({ day: clock.date, memory, proposals: ai, done, question, pack })
+      await writePoint(companyId, clock.date, point, "ai")
+    } else {
+      point = current.point
+    }
+  }
   return { point, created: true }
 }
 
@@ -182,7 +201,8 @@ export async function loadDailyView(
     if (!memory) return null
     const smsPossible = ownerMobile(o.phone) != null && (await ownerSmsReady(companyId).catch(() => false))
     if (!memory.enabled) return { memory, point: null, nextAt: null, smsPossible }
-    const r = await ensureDailyPoint(companyId, { timezone: o.timezone, fallbackName: o.fallbackName, now: o.now })
+    // Affichage (GET) : lecture ou point par règles, jamais d'envoi ni d'appel au modèle.
+    const r = await ensureDailyPoint(companyId, { timezone: o.timezone, fallbackName: o.fallbackName, now: o.now, passive: true })
     return { memory, point: r?.point ?? null, nextAt: r ? null : memory.briefTime, smsPossible }
   } catch {
     console.error("[flow] daily_view_error", { companyId })
@@ -311,15 +331,27 @@ export async function maybeSendDailySms(
  * Passe du cron des notifications. Même interrupteur (NOTIFICATIONS_ENABLED ≠
  * "true" → aucun accès base) ; sans migration, rien. Chaque entreprise est isolée.
  */
+/** Budget de temps d'une passe : les entreprises restantes passent au cron suivant (30 min, dans la fenêtre du SMS). */
+export const DAILY_PASS_BUDGET_MS = 25_000
+
+export type PassDeps = DailyDeps & SmsDeps & { budgetMs?: number; clock?: () => number }
+
 export async function runFlowDailyPass(
   now: Date = new Date(),
-  deps: DailyDeps & SmsDeps = {},
-): Promise<{ ran: boolean; reason?: string; points?: number; sms?: number }> {
+  deps: PassDeps = {},
+): Promise<{ ran: boolean; reason?: string; points?: number; sms?: number; deferred?: number }> {
   if (!notificationsRuntimeEnabled()) return { ran: false, reason: "disabled" }
   if (!(await flowMemoryReady())) return { ran: false, reason: "migration_pending" }
+  const clockMs = deps.clock ?? Date.now
+  const started = clockMs()
+  const budget = deps.budgetMs ?? DAILY_PASS_BUDGET_MS
   let points = 0
   let sms = 0
-  for (const { companyId, memory } of await listEnabledMemories()) {
+  const list = await listEnabledMemories()
+  for (let i = 0; i < list.length; i++) {
+    if (clockMs() - started > budget) return { ran: true, points, sms, deferred: list.length - i }
+    const { companyId } = list[i]
+    let memory = list[i].memory
     try {
       const [c] = await db
         .select({ timezone: companies.timezone, phone: companies.phone, slug: companies.slug, name: companies.name, customSiteKey: companies.customSiteKey })
@@ -335,6 +367,8 @@ export async function runFlowDailyPass(
       if (r.created) points++
       const row = await getPoint(companyId, clock.date)
       if (row && row.smsStatus == null) {
+        // Mémoire relue : une consigne posée pendant la rédaction compte pour le SMS.
+        memory = (await getMemory(companyId)) ?? memory
         const out = await maybeSendDailySms(companyId, { memory, point: row.point, phone: c.phone, slug: c.slug, minutes: clock.minutes, weekday: clock.weekday }, deps)
         if (out === "sent") sms++
       }

@@ -18,14 +18,24 @@ function rowsOf<T>(result: unknown): T[] {
   return ((result as { rows?: T[] }).rows ?? []) as T[]
 }
 
+/** Mis en cache seulement quand la migration est là (une table ne disparaît pas). */
+let memoryReady = false
+
+/** Tests seulement : oublie le cache (base remplacée). */
+export function resetFlowMemoryReadyCache(): void {
+  memoryReady = false
+}
+
 /** Les trois tables de L129 existent-elles (migration appliquée) ? */
 export async function flowMemoryReady(): Promise<boolean> {
+  if (memoryReady) return true
   try {
     const res = await db.execute(sql`
       SELECT table_name FROM information_schema.tables
       WHERE table_schema = ANY(current_schemas(false))
         AND table_name IN ('flow_memory', 'flow_proposals', 'flow_debriefs')`)
-    return rowsOf(res).length === 3
+    memoryReady = rowsOf(res).length === 3
+    return memoryReady
   } catch {
     return false
   }

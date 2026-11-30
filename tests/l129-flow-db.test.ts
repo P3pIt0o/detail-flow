@@ -38,7 +38,7 @@ vi.mock("@/app/admin/(dashboard)/actions", () => ({ updateBookingStatus: async (
 vi.mock("@/lib/invoice/actions", () => ({ addInvoicePayment: vi.fn(), createInvoiceFromBooking: vi.fn(), issueInvoice: vi.fn() }))
 
 import * as schema from "@/lib/db/schema"
-import { getMemory, saveMemory } from "@/lib/flow/memory/store"
+import { getMemory, resetFlowMemoryReadyCache, saveMemory } from "@/lib/flow/memory/store"
 import { ensureDailyPoint, getPoint, loadDailyView, localToday, runFlowDailyPass, sendFreeText } from "@/lib/flow/daily/service"
 import { regionDepositMedian, regionPriceMedian } from "@/lib/flow/daily/facts"
 import { getDebrief, missingDebriefs, saveDebrief } from "@/lib/flow/debrief/store"
@@ -161,6 +161,36 @@ describe("L129 — point du jour en base", () => {
     expect(again?.point.proposals.map((p) => p.topic)).not.toContain("abandoned_payments")
   })
 
+  it("affichage de page (GET) : aucun envoi ni appel au modèle, l'action autorisée reste une proposition", async () => {
+    await activate(A)
+    await setFlowPermissions(A, { suggestions: true, reviews: true })
+    const v = await loadDailyView(A, { timezone: "Europe/Paris", fallbackName: "A", phone: "0612345678", now: NOW })
+    expect(spies.review).not.toHaveBeenCalled()
+    expect(v?.point?.done).toEqual([])
+    expect(v?.point?.proposals.map((p) => p.topic)).toContain("review_requests")
+  })
+
+  it("ce qui a été fait est enregistré AVANT la rédaction ; une consigne posée pendant les envois n'est pas écrasée", async () => {
+    await activate(A)
+    await setFlowPermissions(A, { suggestions: true, reviews: true })
+    const review = vi.fn(async () => {
+      const m = (await getMemory(A))!
+      await saveMemory(A, { ...m, rules: [{ id: "r1", text: "pas de SMS le dimanche", kind: "no_sms_day", day: 0, at: NOW.toISOString() }] }, null)
+      return "sent"
+    })
+    let seenDone = -1
+    const ask = vi.fn(async () => {
+      seenDone = (await getPoint(A, "2026-12-01"))?.point.done.length ?? -1
+      return null
+    })
+    await ensureDailyPoint(A, { timezone: "Europe/Paris", fallbackName: "A", now: NOW }, { ask, requestReview: review })
+    expect(ask).toHaveBeenCalledTimes(1)
+    expect(seenDone).toBe(1)
+    const m = (await getMemory(A))!
+    expect(m.rules.map((r) => r.id)).toContain("r1")
+    expect(m.outcomes[0].key).toBe("review_requests")
+  })
+
   it("consigne libre mémorisée, et limite d'échanges par jour", async () => {
     process.env.FLOW_MAX_DAILY_TURNS = "2"
     await activate(A)
@@ -214,6 +244,17 @@ describe("L129 — SMS du matin", () => {
     expect((await getPoint(A, "2026-12-01"))?.smsStatus).toBe("failed")
     await runFlowDailyPass(new Date(NOW.getTime() + 1800_000), { ask: null, sendSms: spies.sms })
     expect(spies.sms).toHaveBeenCalledTimes(1)
+  })
+
+  it("budget de temps dépassé : les entreprises restantes passent au cron suivant", async () => {
+    await activate(A)
+    await activate(B)
+    const clock = vi.fn<() => number>().mockReturnValueOnce(0).mockReturnValueOnce(0).mockReturnValue(10_000)
+    const r = await runFlowDailyPass(NOW, { ask: null, sendSms: spies.sms, budgetMs: 5_000, clock })
+    expect(r).toMatchObject({ ran: true, points: 1, deferred: 1 })
+    const r2 = await runFlowDailyPass(new Date(NOW.getTime() + 1800_000), { ask: null, sendSms: spies.sms })
+    expect(r2).toMatchObject({ ran: true, points: 1 })
+    expect(r2.deferred).toBeUndefined()
   })
 
   it("sans crédit SMS : l'écran le dit (smsPossible faux)", async () => {
@@ -290,6 +331,25 @@ describe("L129 — médiane anonyme de la région", () => {
     expect(await regionDepositMedian(A, null)).toBeNull()
     await pg.exec(`DELETE FROM settings WHERE "companyId" >= 100; DELETE FROM services WHERE "companyId" >= 100; DELETE FROM companies WHERE id >= 100;`)
   })
+
+  it("à 5 entreprises, la valeur exacte d'un concurrent ne sort jamais (tranche de 5 points / 5 €)", async () => {
+    const deposits = [22, 27, 33, 38, 41]
+    const prices = [7990, 8730, 9340, 11200, 12450]
+    for (let i = 0; i < 5; i++) {
+      const id = 100 + i
+      await pg.query(`INSERT INTO companies (id, name, slug, "postalCode") VALUES ($1, 'P', $2, '69001')`, [id, `p${id}`])
+      await pg.query(`INSERT INTO settings ("companyId", "depositType", "depositValue") VALUES ($1, 'percent', $2)`, [id, deposits[i]])
+      await pg.query(`INSERT INTO services ("companyId", name, "basePriceCents") VALUES ($1, 'Nettoyage intérieur', $2)`, [id, prices[i]])
+    }
+    const region = { country: "FR", dep: "69" }
+    const dep = await regionDepositMedian(A, region)
+    const price = await regionPriceMedian(A, region, "intérieur|interieur")
+    expect(dep).toBe(35)
+    expect(price).toBe(9500)
+    expect(deposits).not.toContain(dep)
+    expect(prices).not.toContain(price)
+    await pg.exec(`DELETE FROM settings WHERE "companyId" >= 100; DELETE FROM services WHERE "companyId" >= 100; DELETE FROM companies WHERE id >= 100;`)
+  })
 })
 
 describe("L129 — tables absentes", () => {
@@ -298,6 +358,7 @@ describe("L129 — tables absentes", () => {
     await bare.exec(BASE)
     const keep = holder.db
     holder.db = drizzle(bare, { schema })
+    resetFlowMemoryReadyCache()
     try {
       expect(await getMemory(A)).toBeNull()
       expect(await getPoint(A, "2026-12-01")).toBeNull()
@@ -308,6 +369,7 @@ describe("L129 — tables absentes", () => {
       expect(await activateDailyAction({ time: "08:00", sms: true })).toEqual({ ok: false, error: "Flow est en cours d'installation. Réessayez dans quelques minutes." })
     } finally {
       holder.db = keep
+      resetFlowMemoryReadyCache()
     }
   })
 })

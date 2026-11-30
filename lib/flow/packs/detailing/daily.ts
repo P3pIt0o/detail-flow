@@ -164,7 +164,7 @@ export const detailingDaily: FlowDailyPack = {
 
   done: {
     review_requests: (n) => `Demande d'avis envoyée à ${n} ${s(n, "client", "clients")} (vous l'avez autorisé).`,
-    followups: (n) => `${n} ${s(n, "relance envoyée", "relances envoyées")} à d'anciens clients (vous l'avez autorisé).`,
+    followups: (n) => `${n} ${s(n, "relance envoyée", "relances envoyées")} automatiquement à d'anciens clients ces dernières 24 h (envoi automatique activé).`,
   },
 
   calibrationIntro:

@@ -53,7 +53,20 @@ const peers = (cid: number, region: { country: string; dep: string }): SQL => sq
 
 export const MIN_PEERS = 5
 
-/** Médiane d'acompte en % (null sous 5 autres entreprises). */
+/**
+ * Avec un nombre impair d'entreprises, la médiane EST la valeur d'un concurrent :
+ * on ne montre qu'une tranche (5 points d'acompte, 5 € de prix) pour qu'aucune
+ * valeur exacte d'une autre entreprise ne soit lisible.
+ */
+export function bucketPercent(v: number): number {
+  return Math.max(5, Math.round(v / 5) * 5)
+}
+
+export function bucketCents(v: number): number {
+  return Math.max(500, Math.round(v / 500) * 500)
+}
+
+/** Médiane d'acompte en % (null sous 5 autres entreprises), arrondie à la tranche de 5 points. */
 export async function regionDepositMedian(cid: number, region: { country: string; dep: string } | null): Promise<number | null> {
   if (!region) return null
   return tolerant(null, async () => {
@@ -63,11 +76,11 @@ export async function regionDepositMedian(cid: number, region: { country: string
       WHERE ${peers(cid, region)} AND s."depositType" = 'percent' AND s."depositValue" BETWEEN 1 AND 100
       HAVING count(DISTINCT c.id) >= ${MIN_PEERS}`)
     const v = rowsOf<{ median: number | null }>(res)[0]?.median
-    return v == null ? null : Number(v)
+    return v == null ? null : bucketPercent(Number(v))
   })
 }
 
-/** Médiane du prix le plus bas par entreprise pour un type de prestation (centimes ; null sous 5). */
+/** Médiane du prix le plus bas par entreprise pour un type de prestation (centimes, tranche de 5 € ; null sous 5). */
 export async function regionPriceMedian(cid: number, region: { country: string; dep: string } | null, pattern: string): Promise<number | null> {
   if (!region || !pattern) return null
   return tolerant(null, async () => {
@@ -81,7 +94,7 @@ export async function regionPriceMedian(cid: number, region: { country: string; 
       ) m
       HAVING count(*) >= ${MIN_PEERS}`)
     const v = rowsOf<{ median: number | null }>(res)[0]?.median
-    return v == null ? null : Number(v)
+    return v == null ? null : bucketCents(Number(v))
   })
 }
 

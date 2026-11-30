@@ -43,7 +43,11 @@ export function modelCaller(env: AiEnv = process.env, fetchImpl: FetchLike = fet
         body: JSON.stringify({ model, max_tokens: 700, system, messages: [{ role: "user", content: user }] }),
         signal: AbortSignal.timeout(TIMEOUT_MS),
       })
-      if (!res.ok) return null
+      if (!res.ok) {
+        // Code HTTP seul (jamais le corps) : rend visible un nom de modèle ou une clé invalides.
+        console.error("[flow] redaction_refusee", { status: (res as { status?: number }).status ?? null })
+        return null
+      }
       const data = (await res.json()) as { content?: Array<{ type?: string; text?: string }> }
       const text = (data.content ?? [])
         .filter((c) => c?.type === "text" && typeof c.text === "string")
