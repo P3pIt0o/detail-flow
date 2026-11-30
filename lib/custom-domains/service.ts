@@ -147,7 +147,15 @@ export async function verifyRow(row: CompanyDomainRow, deps: DomainDeps): Promis
     }
     await deps.store.markVercelAdded(companyId, row.domain, now)
   }
-  const state = await deps.vercel.getDomainState(row.domain)
+  let state = await deps.vercel.getDomainState(row.domain)
+  if (!state.ok && state.status === 404 && row.vercelAddedAt) {
+    // Entrée Vercel disparue (retirée par une autre entreprise) : on la rajoute une fois.
+    const readded = await deps.vercel.addDomain(row.domain)
+    if (readded.ok) {
+      await deps.store.markVercelAdded(companyId, row.domain, now)
+      state = await deps.vercel.getDomainState(row.domain)
+    }
+  }
   if (!state.ok) {
     await deps.store.recordCheck(companyId, "vercel_error", now)
     return "vercel_error"

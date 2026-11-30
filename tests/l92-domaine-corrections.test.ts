@@ -22,6 +22,15 @@ import {
 import { dnsRecordsFor, normalizeDomainInput, relativeRecordName } from "@/lib/custom-domains/shared"
 import type { CompanyDomainRow } from "@/lib/custom-domains/store"
 import { DomainSettings, type DomainView } from "@/components/admin/settings/domain-settings"
+import { LIFETIME_LICENSE_PLAN } from "@/lib/billing/lifetime"
+import { PLAN_MATRIX } from "@/lib/licensing/registry"
+
+describe("L92 — Lifetime suit BUSINESS", () => {
+  it("le plan de licence Lifetime inclut le domaine personnalisé", () => {
+    expect(LIFETIME_LICENSE_PLAN).toBe("BUSINESS")
+    expect(PLAN_MATRIX[LIFETIME_LICENSE_PLAN].features.custom_domain).toBe(true)
+  })
+})
 
 /** L92 — corrections de la boucle 1 (revues métier, sécurité, vérificateur @4567d06d). */
 
@@ -139,6 +148,30 @@ describe("L92 — files du cron jamais bloquées", () => {
     await processCustomDomains(d)
     expect(checks).toEqual([3])
     expect(rows[0].lastCheckedAt).toEqual(new Date(clock.t))
+  })
+
+  it("entrée Vercel disparue (404) malgré vercelAddedAt : rajoutée puis domaine activé", async () => {
+    const clock = { t: Date.parse("2026-12-01T10:00:00Z") }
+    const rows = [row({ companyId: 5, vercelAddedAt: new Date(clock.t - 1_000) })]
+    let adds = 0
+    let states = 0
+    const { d } = fakeDeps(rows, clock, {
+      lookupTxt: async () => ["df-x"],
+      vercel: {
+        addDomain: async () => {
+          adds++
+          return { ok: true as const, value: true as const }
+        },
+        getDomainState: async () =>
+          ++states === 1
+            ? { ok: false as const, error: "vercel_error" as const, status: 404 }
+            : { ok: true as const, value: { verified: true, misconfigured: false } },
+        removeDomain: async () => ({ ok: true as const, value: true as const }),
+      },
+    })
+    const out = await processCustomDomains(d)
+    expect(adds).toBe(1)
+    expect(out).toMatchObject({ ran: true, checked: 1, activated: 1 })
   })
 
   it("upsertPendingDomain n'écrase jamais une ligne ACTIVE (setWhere)", () => {
