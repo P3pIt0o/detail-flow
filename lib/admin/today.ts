@@ -12,6 +12,7 @@ import { displayPersonName } from "@/lib/admin/person-name"
 import { isWorkshopAddressComplete } from "@/lib/booking/location-shared"
 import { buildMapsDirectionsUrl } from "@/lib/notifications/maps"
 import type { OnboardingIntentValue } from "@/lib/onboarding/intent"
+import type { FlowRaw } from "@/lib/flow/query"
 
 /** Absence (en jours) à partir de laquelle un client est proposé à la relance (seuil de la fiche client). */
 export const RELAUNCH_AFTER_DAYS = 60
@@ -104,6 +105,8 @@ export type TodayData = {
   figures: TodayFigures | null
   /** L105 : visites à terminer (5 premières + total). */
   toFinish?: { total: number; items: ToFinishRow[] }
+  /** L125 : données de Flow (null sans le droit `flow` ou table absente). */
+  flow?: FlowRaw | null
 }
 
 export type TodayContext = {

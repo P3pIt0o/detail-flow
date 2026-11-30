@@ -80,6 +80,8 @@ export const FEATURE_REGISTRY: Record<FeatureKey, FeatureDefinition> = {
     label: "Abonnements clients",
     generation: "LIFETIME_V1",
   },
+  // L125 — assistant Flow (ouvert à tous les plans, voir PLAN_MATRIX).
+  flow: { key: "flow", label: "Assistant Flow", generation: "LIFETIME_V1" },
 }
 
 /* -------------------------- Registre des limites ------------------------- */
@@ -178,6 +180,8 @@ export const BUSINESS_FEATURES: readonly FeatureKey[] = [
   "leads_crm",
   // Fonctionnalité de base (tous plans) — capacité illimitée pour BUSINESS.
   "customer_subscriptions",
+  // L125 — assistant Flow : ouvert à tous les plans.
+  "flow",
 ]
 
 /**
@@ -228,7 +232,8 @@ export const PLAN_MATRIX: Record<LicensePlan, PlanEntitlements> = {
     // Clients / véhicules illimités ; devis et factures limités à 10/mois.
     // `sms` = accès au MODULE SMS uniquement (0 SMS inclus, packs payants) —
     // le solde réel reste la garde d'envoi. Aucune autre feature premium.
-    features: featuresFrom(["website", "online_booking", "online_payments", "customer_subscriptions", "sms"]),
+    // L125 : `flow` (assistant) ouvert à tous les plans.
+    features: featuresFrom(["website", "online_booking", "online_payments", "customer_subscriptions", "sms", "flow"]),
     limits: {
       maxCustomers: null,
       maxVehicles: null,
@@ -244,6 +249,7 @@ export const PLAN_MATRIX: Record<LicensePlan, PlanEntitlements> = {
       business_stats: true,
       expense_management: true,
       customer_subscriptions: true,
+      flow: true,
     },
     limits: {
       maxCustomers: null,
@@ -269,6 +275,7 @@ export const PLAN_MATRIX: Record<LicensePlan, PlanEntitlements> = {
       customer_subscriptions: true,
       // Module SMS : 20 SMS crédités/mois (SMS_MONTHLY_INCLUDED_BY_PLAN) + packs.
       sms: true,
+      flow: true,
     },
     limits: {
       maxCustomers: null,

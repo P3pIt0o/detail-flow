@@ -13,6 +13,7 @@ import {
 } from "@/lib/finance/revenue-sql"
 import { addDaysYmd, zonedStartOfDayUtc } from "@/lib/leads/model"
 import { isMissingRelationError } from "@/lib/leads/server"
+import { flowDataSql } from "@/lib/flow/query"
 
 /**
  * L96 — UNE seule requête pour tout l'écran « Aujourd'hui ».
@@ -29,7 +30,21 @@ type Options = {
   timezone: string | null | undefined
   canStats: boolean
   canLeads: boolean
+  /** L125 : droit `flow` (bloc Flow de l'accueil). Absent = pas de lecture. */
+  canFlow?: boolean
   now?: Date
+}
+
+/** Texte de l'erreur et de ses causes (Drizzle encapsule l'erreur PostgreSQL). */
+function errorText(err: unknown): string {
+  const parts: string[] = []
+  let current: unknown = err
+  for (let depth = 0; depth < 5 && current && typeof current === "object"; depth++) {
+    const message = (current as { message?: unknown }).message
+    if (typeof message === "string") parts.push(message)
+    current = (current as { cause?: unknown }).cause
+  }
+  return parts.join(" ")
 }
 
 function safeTimezone(timezone: string | null | undefined): string {
@@ -79,7 +94,7 @@ export async function loadLapsedClients(companyId: number, o: Pick<Options, "tim
 /** L105 : texte → nombre, NULL si la valeur n'est pas un nombre (jamais d'erreur SQL). */
 const num = (text: SQL) => sql`(case when ${text} ~ '^-?[0-9]+(\\.[0-9]+)?$' then (${text})::numeric end)`
 
-function buildQuery(cid: number, today: string, tz: string, o: Options, withOptional: boolean): SQL {
+function buildQuery(cid: number, today: string, tz: string, o: Options, withOptional: boolean, withFlow: boolean): SQL {
   const b = samePeriod(today)
   const since30 = addDaysYmd(today, -29)
   /** Horodatage stocké en UTC → date locale de l'entreprise (AAAA-MM-JJ). */
@@ -290,7 +305,8 @@ function buildQuery(cid: number, today: string, tz: string, o: Options, withOpti
           )
         : zero
     },
-    'figures', ${figures}
+    'figures', ${figures},
+    'flow', ${o.canFlow && withFlow ? flowDataSql(cid, today) : sql`null::jsonb`}
   ) as data`
 }
 
@@ -298,18 +314,28 @@ export async function loadTodayData(companyId: number, o: Options): Promise<Toda
   const tz = safeTimezone(o.timezone)
   const today = todayInTimezone(tz, o.now)
 
-  const run = async (withOptional: boolean) => {
-    const result = await db.execute(buildQuery(companyId, today, tz, o, withOptional))
+  const run = async (withOptional: boolean, withFlow: boolean) => {
+    const result = await db.execute(buildQuery(companyId, today, tz, o, withOptional, withFlow))
     return (result as unknown as { rows: { data: Omit<TodayData, "today"> }[] }).rows[0].data
   }
 
   let data: Omit<TodayData, "today">
   try {
-    data = await run(true)
+    data = await run(true, true)
   } catch (err) {
     // Table optionnelle absente (migration non appliquée) : l'accueil reste utilisable.
     if (!isMissingRelationError(err)) throw err
-    data = await run(false)
+    if (o.canFlow && errorText(err).includes("flow_profiles")) {
+      // L125 : seule la table de Flow manque → les autres blocs restent justes.
+      try {
+        data = await run(true, false)
+      } catch (again) {
+        if (!isMissingRelationError(again)) throw again
+        data = await run(false, false)
+      }
+    } else {
+      data = await run(false, false)
+    }
   }
 
   return {

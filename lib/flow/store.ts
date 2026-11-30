@@ -201,7 +201,7 @@ export async function rebuyProduct(
 }
 
 /**
- * Décompte d'une prestation terminée. Une prestation = un véhicule (booking_item) ;
+ * Décompte d'une prestation terminée. Une prestation = un élément de réservation (booking_item) ;
  * un produit sans prestation liée sert à toutes. Registre (produit, réservation)
  * unique : jamais de double décompte. Non bloquant : toute erreur est avalée.
  */
