@@ -423,9 +423,27 @@ describe("L125 — migration leads.kind : déploiement sûr", () => {
     expect(code).not.toMatch(/\b(DROP|RENAME)\b/i)
   })
 
+  it("l'en-tête ne prétend plus que le CRM lit leads.kind (déclaration reportée à L126)", () => {
+    const head = sql.split("CREATE TABLE")[0]
+    expect(head).not.toMatch(/le CRM lit/i)
+    expect(head).not.toContain("column kind does not exist")
+    expect(head).toContain("L126")
+  })
+
+  it("aucune action ne promet une réduction réservée aux clients fidèles (page Offres)", () => {
+    const c = ctx()
+    const words = { ...c, emptyDayLabel: c.emptyDay?.label ?? null }
+    for (const k of FLOW_ACTION_KEYS) {
+      const a = pack.actions[k]
+      expect(`${a.title(words)} ${a.why(words)}`.toLowerCase(), k).not.toMatch(/réduction[^.]*fidèles/)
+    }
+    expect(pack.actions.word_of_mouth.title(words)).toBe("Créez une offre pour vos clients")
+    expect(pack.actions.word_of_mouth.cta).toBe("Créer une offre")
+  })
+
   it("l'en-tête impose l'ordre : Preview, sauvegarde Neon, prod, puis fusion", () => {
     const head = sql.split("CREATE TABLE")[0]
-    expect(head).toContain("ORDRE DE DÉPLOIEMENT OBLIGATOIRE")
+    expect(head).toContain("ORDRE DE DÉPLOIEMENT")
     const steps = ["Preview", "sauvegarde Neon", "prod", "fusionner"].map((w) => head.indexOf(w, head.indexOf("ORDRE")))
     for (const i of steps) expect(i).toBeGreaterThan(0)
     expect([...steps].sort((a, b) => a - b)).toEqual(steps)

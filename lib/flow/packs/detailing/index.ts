@@ -104,7 +104,7 @@ export const detailingPack: FlowPack = {
       message: (c) => `Avant / après du jour ✨ Réservez votre créneau${c.city ? ` à ${c.city}` : ""} avec ${c.businessName}.`,
     },
     word_of_mouth: {
-      title: () => "Proposez une réduction à vos clients fidèles",
+      title: () => "Créez une offre pour vos clients",
       why: () => "Un client content qui revient en parle autour de lui.",
       cta: "Créer une offre",
     },

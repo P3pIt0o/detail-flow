@@ -5,13 +5,13 @@
 --  changement de type. NON exécutée automatiquement : à appliquer à la main
 --  (Preview d'abord, branche de sauvegarde Neon avant la prod).
 --
---  À APPLIQUER AVANT LA FUSION : le CRM lit la nouvelle colonne `leads.kind`.
---  Sans elle, le nouveau code fait échouer la liste et la création des
---  prospects ainsi que l'export (« column kind does not exist »).
+--  À APPLIQUER AVANT LA FUSION (recommandé) : la colonne `leads.kind` est
+--  seulement préparée ; le code de L125 ne la lit pas (déclaration Drizzle
+--  reportée à L126). Sans cette migration, le CRM fonctionne mais Flow est
+--  indisponible ; l'accueil reste identique (bloc Flow absent).
 --  L'ancien code fonctionne avec la colonne, l'ordre est donc sans risque.
---  Sans la table `flow_profiles`, l'accueil reste identique (bloc Flow absent).
 --
---  ORDRE DE DÉPLOIEMENT OBLIGATOIRE :
+--  ORDRE DE DÉPLOIEMENT RECOMMANDÉ :
 --    1. Appliquer ce fichier sur la base Preview, ouvrir Prospects et Accueil.
 --    2. Créer une branche de sauvegarde Neon de la prod.
 --    3. Appliquer ce fichier sur la prod (rejouable sans risque).
