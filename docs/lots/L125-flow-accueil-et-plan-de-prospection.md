@@ -61,3 +61,24 @@ Flow doit pouvoir être repris tel quel dans GroomFlow (fork de DetailFlow, mêm
 Questionnaire : valeurs par défaut, réponses enregistrées, modifiables ; permissions par défaut ; plan généré pour chaque profil (démarre / clients
 réguliers / grossir) et chaque frein ; action « pas pour moi » non reproposée avant 14 jours ; tenant B ne lit ni ne modifie le profil Flow de A ;
 leads existants inchangés (kind = particulier) ; aide spontanée : déclenchée par les 4 signaux, une fois par écran et par jour, jamais pendant une saisie, désactivable.
+
+## Décisions de Clément (29/11, 14 h 33) — réponses à la relecture métier
+- Délai avant de reproposer une action : « faite » = 7 jours, « plus tard » = 1 jour, « pas pour moi » = 14 jours (les « 2 semaines » de la fiche = « pas pour moi »). Ce sont les valeurs déjà codées : aucun changement de code.
+- Moins de 3 actions disponibles : Flow affiche seulement celles qui existent (2, 1, ou le message existant s'il n'y en a aucune), sans carte de remplissage ni retour anticipé d'une action mise de côté. « 3 à 5 » vaut pour la génération initiale du plan.
+- Les deux MAJEURS de la revue métier sont donc tranchés par Clément : les noter ainsi dans le rapport et terminer le lot (relecture métier sur le delta si la garde la demande).
+
+## Décision de Clément (29/11, 16 h 49) — écran 3 du questionnaire
+- Le choix « Bouche-à-oreille (parrainage, cartes cadeaux) » devient « Bouche-à-oreille et recommandations » (DetailFlow n'a ni parrainage ni cartes cadeaux : ne rien laisser croire). Seul ce libellé change, dans le pack métier (`lib/flow/packs/detailing/index.ts`) ; terminer ensuite le lot.
+
+## Délégation de Clément (26/11)
+Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
+
+## Décision de Clément (29/11/2026)
+« Bouche-à-oreille et recommandations », déjà dans la fiche, termine le lot
+Ne pas redemander cette décision.
+
+## Décision de Clément (30/11 01:32) — tranchée par Apollon par délégation
+J'ai lu la fiche, le plan, le code concerné et les relectures ; je rends maintenant la décision.
+
+Je valide le report à L126 de la seule déclaration Drizzle de `kind` : gardez le code tel quel et la colonne dans la migration, puis notez dans les notes du lot et le rapport, sous « Décisions prises par délégation » (Apollon, par délégation de Clément), que cet écart au plan et au point 5 de la fiche est accepté (badge « Pro » reporté à L126), sans réécrire le plan approuvé, et relancez la relecture métier sur ce point si la garde le demande.
+Les tests de base de données restent **non prouvés** : écrivez en tête du rapport et de la description de PR qu'avant toute fusion, Clément doit lancer `node .claude/hooks/dfguard.mjs check L125` avec succès, puis créer une branche Neon de sauvegarde et appliquer `scripts/flow-profiles-migration.sql` sur Preview puis en prod (obligatoire, notamment pour `flow_profiles`, et avant L126) ; cette décision ne les dispense pas et n'autorise aucun contournement si la garde bloque encore la clôture.
