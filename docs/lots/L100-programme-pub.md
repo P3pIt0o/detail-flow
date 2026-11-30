@@ -35,7 +35,7 @@ On lance, on mesure chaque semaine, on ajuste **une seule chose à la fois**.
 - Viser trop large par rapport à sa zone réelle.
 
 ## Valeurs retenues dans L100 (décisions du plan, modifiables)
-- Seuil « peu / beaucoup de clics » : 30 ouvertures du lien sur la semaine (`CAMPAIGN_CLICK_THRESHOLD`), valeur proposée à confirmer.
+- Seuil « peu / beaucoup de clics » : 30 ouvertures du lien sur la semaine (`CAMPAIGN_CLICK_THRESHOLD`), repère de conseil validé par délégation, modifiable.
 - Semaine de mesure : 7 jours à partir du jour où le pro indique avoir lancé la campagne.
 - Marge : jamais calculée, saisie par le pro.
 
