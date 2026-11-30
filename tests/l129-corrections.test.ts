@@ -6,7 +6,7 @@ vi.mock("server-only", () => ({}))
 vi.mock("@/lib/db", () => ({ db: {} }))
 
 import { bucketCents, bucketPercent } from "@/lib/flow/daily/facts"
-import { doneItem } from "@/lib/flow/daily/point"
+import { doneItem, smsHeadline } from "@/lib/flow/daily/point"
 import { PASSIVE_SOURCE, pointClaim } from "@/lib/flow/daily/service"
 import type { DailyPoint } from "@/lib/flow/daily/types"
 import { getFlowDailyPack } from "@/lib/flow/packs"
@@ -124,5 +124,53 @@ describe("L129 — un affichage avant le cron ne prive pas le point de ses envoi
     for (const call of ["sendReviewRequests(", "saveMemory(", "draftWithAi(", "writePoint("]) {
       expect(body.indexOf(call)).toBeGreaterThan(stop)
     }
+  })
+})
+
+describe("L129 — SMS : rien à annoncer si le pro a déjà répondu au point", () => {
+  const p = (answers: (string | null)[], over: Partial<DailyPoint> = {}) =>
+    ({
+      day: "2026-11-30",
+      proposals: answers.map((answer, i) => ({ id: `p${i}`, topic: "review_requests", title: `Proposition ${i}`, answer })),
+      done: [],
+      calibration: null,
+      quiet: false,
+      ...over,
+    }) as unknown as DailyPoint
+
+  it("toutes les propositions déjà répondues dans l'admin : pas de SMS", () => {
+    expect(smsHeadline(p(["yes", "later"]))).toBeNull()
+    expect(smsHeadline(p(["no"], { done: [{ topic: "review_requests", text: "Fait" }] as DailyPoint["done"], calibration: "Question" }))).toBeNull()
+  })
+
+  it("réponse partielle : le SMS annonce la première proposition encore en attente", () => {
+    expect(smsHeadline(p(["yes", null]))).toBe("Proposition 1")
+  })
+
+  it("aucune réponse : comportement inchangé", () => {
+    expect(smsHeadline(p([null, null]))).toBe("Proposition 0")
+  })
+})
+
+describe("L129 — banques JSON : la copie du pack est celle de la fiche, aux seules retouches de relecture près (D10)", () => {
+  const fiche = (name: string) => read(`docs/lots/L129-medias/${name}`)
+  const pack = (name: string) => JSON.parse(read(`lib/flow/packs/detailing/${name}`))
+
+  it("conseils-techniques.json : identique", () => {
+    expect(pack("conseils-techniques.json")).toEqual(JSON.parse(fiche("conseils-techniques.json")))
+  })
+
+  it("questions-frequentes.json : seule la question « cartes cadeaux » (module absent) est retirée", () => {
+    const src = JSON.parse(fiche("questions-frequentes.json"))
+    const expected = { ...src, questions: src.questions.filter((q: { rang: number }) => q.rang !== 27) }
+    expect(src.questions.find((q: { rang: number }) => q.rang === 27)?.action).toBe("cartes cadeaux")
+    expect(pack("questions-frequentes.json")).toEqual(expected)
+  })
+
+  it("referentiel-prestations.json : seul le prix cité « 15 à 30 € » est retiré", () => {
+    const src = fiche("referentiel-prestations.json")
+    const before = "poils d'animaux (souvent 15 à 30 € cités)"
+    expect(src).toContain(before)
+    expect(pack("referentiel-prestations.json")).toEqual(JSON.parse(src.replace(before, "poils d'animaux")))
   })
 })

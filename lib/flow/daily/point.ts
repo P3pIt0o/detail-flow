@@ -179,10 +179,16 @@ export function assemblePoint(input: {
   }
 }
 
-/** Phrase courte du SMS : la première proposition, sinon ce qui a été fait, sinon la question de calibrage. */
+/**
+ * Phrase courte du SMS : la première proposition encore en attente, sinon ce qui a été fait,
+ * sinon la question de calibrage. Si le pro a déjà répondu à toutes les propositions
+ * (point vu dans l'admin), rien à annoncer : pas de SMS.
+ */
 export function smsHeadline(p: DailyPoint): string | null {
   if (p.quiet) return null
-  return p.proposals[0]?.title ?? p.done[0]?.text ?? p.calibration
+  const pending = p.proposals.filter((x) => !x.answer)
+  if (p.proposals.length > 0 && pending.length === 0) return null
+  return pending[0]?.title ?? p.done[0]?.text ?? p.calibration
 }
 
 /** Relit un point stocké (jsonb) : valeurs inconnues ignorées. */
