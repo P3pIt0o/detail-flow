@@ -27,6 +27,7 @@ export async function sendNotification({ title, message, link, env = process.env
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),
+      signal: AbortSignal.timeout(15000),
     })
     return res.ok ? { sent: true } : { sent: false, reason: `ntfy a répondu ${res.status}` }
   } catch {
@@ -42,4 +43,6 @@ function arg(name) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const r = await sendNotification({ title: arg("title"), message: arg("message"), link: arg("link") })
   console.log(r.sent ? "Notification envoyée." : `Notification non envoyée : ${r.reason}`)
+  // Code 3 : rien n'est parti (l'appelant ne doit pas croire que Clément est prévenu).
+  process.exitCode = r.sent ? 0 : 3
 }

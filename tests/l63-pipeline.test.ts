@@ -83,11 +83,17 @@ describe("C2b — lot critique", () => {
     expect(decideMerge({ ...critical, touchesHooks: true }).merge).toBe(false)
     expect(decideMerge({ ...green, touchesHooks: true }).merge).toBe(false)
   })
-  it("refuse une migration non journalisée (sans branche de sauvegarde Neon)", () => {
-    expect(decideMerge({ ...green, migration: { present: true } }).merge).toBe(false)
-    expect(
-      decideMerge({ ...green, migration: { present: true, neonBackupBranch: "backup-l63" } }).merge,
-    ).toBe(true)
+  it("refuse tout lot avec migration, avec ou sans branche de sauvegarde (migrations manuelles)", () => {
+    for (const neonBackupBranch of [undefined, "main", "backup-l63"]) {
+      expect(decideMerge({ ...green, migration: { present: true, neonBackupBranch } }).merge).toBe(false)
+    }
+  })
+  it("exige les tests d'isolation aussi sur un lot faible ou moyen touchant les données", () => {
+    for (const risk of ["faible", "moyen"]) {
+      expect(decideMerge({ ...green, risk, touchesData: true }).merge).toBe(false)
+      expect(decideMerge({ ...green, risk, touchesData: undefined }).merge).toBe(false)
+      expect(decideMerge({ ...green, risk, touchesData: true, tenantIsolationTests: true }).merge).toBe(true)
+    }
   })
   it("refuse si l'information « migration » est absente ou mal formée (fail-closed)", () => {
     const { migration: _m, ...sansMigration } = green
@@ -171,6 +177,87 @@ describe("smoke", () => {
   })
 })
 
+/** Réseau simulé : `finalUrl` imite l'adresse atteinte après redirection. */
+function fakeSite(locHost: string, finalUrl?: (url: string) => string) {
+  return (async (input: unknown) => {
+    const url = String(input)
+    const body = url.endsWith("/sitemap.xml") ? `<urlset><url><loc>https://${locHost}/a</loc></url></urlset>` : "ok"
+    return { status: 200, url: finalUrl ? finalUrl(url) : url, text: async () => body }
+  }) as unknown as typeof fetch
+}
+
+describe("smoke — hôte du sitemap et redirections", () => {
+  const sitemap = async (baseUrl: string, locHost: string, expectedHost?: string) => {
+    const r = await runSmoke({ baseUrl, expectedHost, fetchImpl: fakeSite(locHost), browser: false })
+    return r.checks.find((c: { name: string }) => c.name.startsWith("Sitemap"))!.status
+  }
+  it("apex et www sont équivalents, dans les deux sens", async () => {
+    expect(await sitemap("https://exemple.fr", "www.exemple.fr")).toBe("ok")
+    expect(await sitemap("https://www.exemple.fr", "exemple.fr")).toBe("ok")
+  })
+  it("Preview : adresses canoniques acceptées avec l'hôte attendu seulement", async () => {
+    const preview = "https://app-git-lot.vercel.app"
+    expect(await sitemap(preview, "www.exemple.fr")).toBe("ko")
+    expect(await sitemap(preview, "www.exemple.fr", "exemple.fr")).toBe("ok")
+  })
+  it("un domaine étranger reste refusé, avec ou sans l'option", async () => {
+    for (const host of ["autre.example", "exemple.fr.autre.example", "sous.exemple.fr"]) {
+      expect(await sitemap("https://exemple.fr", host)).toBe("ko")
+      expect(await sitemap("https://app.vercel.app", host, "exemple.fr")).toBe("ko")
+    }
+  })
+  it("redirection : apex vers www acceptée, autre origine ou protocole refusés", async () => {
+    const run = (finalUrl: (url: string) => string) =>
+      runSmoke({ baseUrl: "https://exemple.fr", fetchImpl: fakeSite("exemple.fr", finalUrl), browser: false })
+    expect((await run((u) => u.replace("//exemple.fr", "//www.exemple.fr"))).ok).toBe(true)
+    expect((await run((u) => u.replace("//exemple.fr", "//autre.example"))).ok).toBe(false)
+    expect((await run((u) => u.replace("https:", "http:"))).ok).toBe(false)
+  })
+  it("navigateur lancé mais page en échec = « ko » ; navigateur absent = « non configuré »", async () => {
+    const status = async (loadBrowser: () => Promise<unknown>) => {
+      const r = await runSmoke({ baseUrl: "https://exemple.fr", fetchImpl: fakeSite("exemple.fr"), loadBrowser })
+      return r.checks.find((c: { name: string }) => c.name.startsWith("Erreurs JS"))!.status
+    }
+    const failingPage = async () => ({
+      launch: async () => ({
+        newPage: async () => ({
+          on: () => {},
+          goto: async () => {
+            throw new Error("Timeout 30000ms exceeded")
+          },
+        }),
+        close: async () => {},
+      }),
+    })
+    expect(await status(failingPage)).toBe("ko")
+    expect(
+      await status(async () => {
+        throw new Error("module absent")
+      }),
+    ).toBe("non configuré")
+  })
+})
+
+describe("C4 — smoke prod en échec, de bout en bout (URL simulée)", () => {
+  it("smoke KO → revert préparé → notification envoyée", async () => {
+    const down = (async (input: unknown) => ({ status: 500, url: String(input), text: async () => "" })) as unknown as typeof fetch
+    const smoke = await runSmoke({ baseUrl: "https://exemple.fr", fetchImpl: down, browser: false })
+    const plan = buildRollbackPlan({ mergeCommit: "a1b2c3d4e5f6", smokeOk: smoke.ok })
+    expect(plan.commands).toEqual(["git revert a1b2c3d4e5f6"])
+    const sent: string[] = []
+    const r = await sendNotification({
+      ...plan.notification!,
+      env: { NTFY_TOPIC: "t" },
+      fetchImpl: async (_url: unknown, init?: RequestInit) => {
+        sent.push(String(init?.body))
+        return new Response("")
+      },
+    })
+    expect(r.sent).toBe(true)
+    expect(sent[0]).toContain("a1b2c3d")
+  })
+})
+
 describe("C4 — plan de retour arrière", () => {
   const sha = "a1b2c3d4e5f6"
   it("prépare un revert du commit de fusion, sans --force, et cite la branche Neon", () => {
@@ -201,6 +288,18 @@ describe("C4 — plan de retour arrière", () => {
   it("refuse un identifiant de commit douteux (injection)", () => {
     expect(() => buildRollbackPlan({ mergeCommit: "abc; rm -rf /", smokeOk: false })).toThrow()
   })
+  it("nom de branche mal formé : plan et notification produits, nom non recopié", () => {
+    const p = buildRollbackPlan({
+      mergeCommit: sha,
+      smokeOk: false,
+      migration: { done: true, neonBackupBranch: "x y; rm -rf" },
+    })
+    expect(p.needed).toBe(true)
+    expect(p.commands).toEqual([`git revert ${sha}`])
+    expect(p.notification).toBeTruthy()
+    expect(p.notes.join(" ")).toMatch(/mal formé/i)
+    expect(JSON.stringify(p)).not.toContain("rm -rf")
+  })
   it("migration faite sans branche de sauvegarde → signalé", () => {
     const p = buildRollbackPlan({ mergeCommit: sha, smokeOk: false, migration: { done: true } })
     expect(p.notes.join(" ")).toMatch(/aucune branche de sauvegarde/i)
@@ -221,6 +320,26 @@ describe("notify", () => {
     })
     expect(r.sent).toBe(false)
     expect(called).toBe(0)
+  })
+  it("CLI : code de sortie 3 quand rien n'est envoyé", () => {
+    const r = spawnSync("node", ["scripts/notify.mjs", "--title", "t", "--message", "m"], {
+      encoding: "utf8",
+      env: { PATH: process.env.PATH } as unknown as NodeJS.ProcessEnv,
+    })
+    expect(r.status).toBe(3)
+  })
+  it("la requête a un délai maximal", async () => {
+    let signal: unknown
+    await sendNotification({
+      title: "t",
+      message: "m",
+      env: { NTFY_TOPIC: "t" },
+      fetchImpl: async (_url: unknown, init?: RequestInit) => {
+        signal = init?.signal
+        return new Response("")
+      },
+    })
+    expect(signal).toBeInstanceOf(AbortSignal)
   })
   it("le topic n'apparaît jamais dans le résultat ni les erreurs", async () => {
     const env = { NTFY_TOPIC: "secret-topic-xyz" }
@@ -278,6 +397,9 @@ describe("CI : job build sans secret", () => {
     expect(start).toBeGreaterThan(-1)
     const part = ci.slice(start, end > start ? end : undefined)
     expect(part).not.toContain("secrets.")
+  })
+  it("le job checks ne dépend pas du build (un build rouge ne saute pas les tests)", () => {
+    expect(ci.slice(ci.indexOf("\n  checks:"))).not.toMatch(/\n\s+needs:/)
   })
   it("le job build ne définit aucune adresse de base, même factice", () => {
     const part = ci.slice(ci.indexOf("\n  build:"), ci.indexOf("\n  checks:"))

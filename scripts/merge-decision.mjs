@@ -30,20 +30,18 @@ export function decideMerge(input) {
   if (input.smokeIncomplete !== false) reasons.push("smoke incomplet ou information absente (lancer le smoke en --strict)")
   if (touchesHooks !== false) reasons.push("le lot touche .claude/hooks/** (ou l'info manque) : jamais de fusion automatique")
   if (!["faible", "moyen", "critique"].includes(risk)) reasons.push("niveau de risque inconnu")
-  // Fail-closed : l'info « migration » doit être explicite (present === false), sinon branche de sauvegarde valide.
+  // Les migrations restent manuelles : fusion automatique seulement si l'absence de migration est explicite.
   if (migration?.present !== false) {
-    const b = migration?.neonBackupBranch
-    if (migration?.present !== true || typeof b !== "string" || !/^(?!.*\.\.)[A-Za-z0-9][A-Za-z0-9._\/-]{2,99}$/.test(b)) {
-      reasons.push("migration absente/inconnue, ou sans branche de sauvegarde Neon journalisée valide")
-    }
+    reasons.push("migration présente ou information absente : migrations manuelles, pas de fusion automatique")
   }
   if (risk === "critique") {
     for (const k of REVIEWERS) {
       if (!reviewOk(reviews?.[k])) reasons.push(`relecture « ${k} » absente, non OK, ou avec BLOQUANT/MAJEUR`)
     }
-    if (touchesData !== false && tenantIsolationTests !== true) {
-      reasons.push("tests d'isolation tenant A/B absents pour un lot touchant données/API")
-    }
+  }
+  // Isolation exigée quel que soit le risque ; information absente = lot considéré comme touchant les données.
+  if (touchesData !== false && tenantIsolationTests !== true) {
+    reasons.push("tests d'isolation tenant A/B absents pour un lot touchant données/API")
   }
   return { merge: reasons.length === 0, reasons }
 }

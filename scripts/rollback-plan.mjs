@@ -13,18 +13,19 @@ const BRANCH = /^(?!.*\.\.)[A-Za-z0-9][A-Za-z0-9._\/-]{2,99}$/
  */
 export function buildRollbackPlan({ mergeCommit, smokeOk, migration }) {
   if (typeof mergeCommit !== "string" || !SHA.test(mergeCommit)) throw new Error("identifiant de commit invalide")
-  if (migration?.neonBackupBranch && !BRANCH.test(migration.neonBackupBranch)) {
-    throw new Error("nom de branche de sauvegarde invalide")
-  }
   if (smokeOk) return { needed: false, commands: [], notes: [], notification: null }
 
   // Fusion en squash = un seul parent : `git revert <sha>` (pas de `-m`). Le développeur relit et lance lui-même.
   const commands = [`git revert ${mergeCommit}`]
   const notes = ["Relire puis lancer la commande à la main : le script ne l'exécute pas."]
-  if (migration?.done) {
+  // Un nom mal formé ne doit pas faire perdre l'alerte : on avertit sans jamais le recopier.
+  const branch = migration?.neonBackupBranch
+  if (branch && !BRANCH.test(branch)) {
+    notes.push("Nom de branche de sauvegarde Neon mal formé (non recopié) : à vérifier à la main.")
+  } else if (migration?.done) {
     notes.push(
-      migration.neonBackupBranch
-        ? `Migration appliquée : branche de sauvegarde Neon « ${migration.neonBackupBranch} » à restaurer si besoin.`
+      branch
+        ? `Migration appliquée : branche de sauvegarde Neon « ${branch} » à restaurer si besoin.`
         : "Migration appliquée mais aucune branche de sauvegarde Neon journalisée : à vérifier avant tout retour arrière.",
     )
   }

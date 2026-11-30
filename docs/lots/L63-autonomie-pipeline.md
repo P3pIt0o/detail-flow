@@ -8,68 +8,87 @@ critiques passent aussi, avec des contrôles automatiques renforcés et une fen�
 « Je veux qu'il fasse tout, pour que tout soit fait rapidement. » puis « même les lots critiques, qu'il fasse tout ». Autonomie de
 bout en bout pour TOUS les lots. Clément est notifié et peut opposer un veto ; sans veto, le pipeline continue.
 
-## A. Approbation automatique (kit DFGuard)
-- [x] Nouveau mode `DFGUARD_AUTOPILOT=1` (variable d'environnement du serveur, absente par défaut → comportement actuel inchangé).
-- [x] En autopilot, `plan-ready` approuve automatiquement tous les lots, enregistré comme `auto` avec la raison et le risque.
-- [x] Lots faibles/moyens : approbation immédiate.
-- [x] Lots critiques : approbation automatique **après une fenêtre de veto de 2 h** : notification à Clément (résumé du plan,
+## État de livraison (L63b)
+Une case cochée = livré dans ce lot. « Reporté à L63a » = à faire par un humain (kit, autopilot, veto, Discord). Les briques
+livrées ne sont branchées à aucun orchestrateur : rien ne pousse, ne fusionne ni n'annule tout seul.
+
+**Aucune fusion automatique n'est possible en l'état** (voulu, prudent). `smoke --strict` échoue toujours pour deux raisons :
+1. Contrôle JavaScript « non configuré » : Playwright n'est pas dans `package.json`.
+2. « Compte admin de démo » « non configuré » : aucun compte branché ; contrôle prévu à la main par le développeur (26/11).
+
+La page de tenant testée est `/book/<slug>` (et non `/reservation`). `smoke.mjs` traite un domaine par appel ; pour une Preview,
+passer `--expected-host <domaine canonique>`. Le build CI sans variable n'a pas pu être vérifié en local : la première
+exécution CI fera foi.
+
+## A. Approbation automatique (kit DFGuard) — reporté à L63a
+- [ ] Nouveau mode `DFGUARD_AUTOPILOT=1` (variable d'environnement du serveur, absente par défaut → comportement actuel inchangé).
+- [ ] En autopilot, `plan-ready` approuve automatiquement tous les lots, enregistré comme `auto` avec la raison et le risque.
+- [ ] Lots faibles/moyens : approbation immédiate.
+- [ ] Lots critiques : approbation automatique **après une fenêtre de veto de 2 h** : notification à Clément (résumé du plan,
   fichiers critiques, commande `veto <LOT>` à taper pour annuler). Sans veto, le lot démarre. Le pipeline traite les autres lots
   pendant l'attente.
-- [x] Exception unique : une modification du kit DFGuard lui-même (`.claude/hooks/**`, règles d'autopilot) exige toujours
+- [ ] Exception unique : une modification du kit DFGuard lui-même (`.claude/hooks/**`, règles d'autopilot) exige toujours
   l'approbation humaine, pour que l'autopilot ne puisse jamais se désactiver ses propres garde-fous.
 
 ## B. Garde-fous automatiques des lots critiques (remplacent l'humain)
 - [x] Relectures obligatoires : revue-metier, revue-securite ET verificateur doivent tous rendre OK ; 0 BLOQUANT, 0 MAJEUR.
+  (Exigé par `scripts/merge-decision.mjs`.)
 - [x] Isolation multi-tenant : tests tenant A / tenant B obligatoires sur tout lot touchant données, routes API ou requêtes
-  (lecture et écriture refusées entre tenants).
-- [x] Migrations : rejouées d'abord sur une branche Neon de **dev** ; en prod, **branche de sauvegarde Neon créée juste avant**
+  (lecture et écriture refusées entre tenants). (Exigé par `scripts/merge-decision.mjs`, quel que soit le risque.)
+- [ ] Migrations : rejouées d'abord sur une branche Neon de **dev** ; en prod, **branche de sauvegarde Neon créée juste avant**
   (point de restauration instantané, nom `backup-<LOT>-<date>`) ; migration idempotente ; journal de la migration dans le rapport.
   Une migration destructive (DROP, suppression de colonne/table, DELETE massif) ajoute une seconde fenêtre de veto de 2 h juste
-  avant son exécution en prod.
-- [x] Stripe : modifications de code autorisées et testées en mode test ; aucune opération live sur le compte Stripe (remboursement,
-  changement de prix, suppression d'abonnement) par l'agent.
+  avant son exécution en prod. (Non livré, reporté à L63a : les migrations restent manuelles et tout lot avec migration est
+  refusé à la fusion automatique.)
+- [ ] Stripe : modifications de code autorisées et testées en mode test ; aucune opération live sur le compte Stripe (remboursement,
+  changement de prix, suppression d'abonnement) par l'agent. (Non livré : règle existante, rien d'ajouté par ce lot.)
 - [x] Secrets : jamais affichés, jamais commités ; lus uniquement depuis l'environnement du serveur.
 
 ## C. PR et fusion automatiques
-- [x] Après `done` : push de la branche, ouverture de la PR (`gh pr create`) avec le rapport du lot en description.
-- [x] Fusion automatique (squash) si : CI GitHub verte (typecheck sans nouvelle erreur, tests sans nouvel échec, build), contrôle de
+- [ ] Après `done` : push de la branche, ouverture de la PR (`gh pr create`) avec le rapport du lot en description. (Reporté à L63a.)
+- [ ] Fusion automatique (squash) si : CI GitHub verte (typecheck sans nouvelle erreur, tests sans nouvel échec, build), contrôle de
   la Preview Vercel OK (D), et pour les lots critiques les 3 relectures OK. Sinon la PR reste ouverte et Clément est notifié.
+  (Seul le script de décision est livré ; la fusion est reportée à L63a.)
 - [x] Workflow GitHub Actions `ci.yml` s'il n'existe pas : install, typecheck (comparé à la baseline), tests, build.
 
 ## D. Contrôles automatiques et retour arrière
-- [x] Script `scripts/smoke.mjs <url>` : pages clés en 200 (accueil DetailFlow, `/reservation` d'un tenant de démo, cleanyzer.fr,
+- [ ] Script `scripts/smoke.mjs <url>` : pages clés en 200 (accueil DetailFlow, `/reservation` d'un tenant de démo, cleanyzer.fr,
   spiritacs.com, leurs `sitemap.xml` limités à leur domaine, connexion admin de démo), aucune erreur JS bloquante (Playwright).
-- [x] Avant fusion : `smoke` sur l'URL de Preview. Après déploiement production : `smoke` sur la prod ; en cas d'échec :
+  (Partiel : accueil, robots, sitemap et `/book/<slug>` ; connexion admin et Playwright non livrés.)
+- [ ] Avant fusion : `smoke` sur l'URL de Preview. Après déploiement production : `smoke` sur la prod ; en cas d'échec :
   `git revert` du commit de fusion + push sur main (redéploiement Vercel) + notification ; si une migration a eu lieu, indiquer la
-  branche de sauvegarde Neon à restaurer. Jamais de `push --force`.
+  branche de sauvegarde Neon à restaurer. Jamais de `push --force`. (Seul le plan de retour arrière et la notification sont
+  livrés ; l'enchaînement est reporté à L63a.)
 
 ## E. Notifications et rapport
 - [x] `scripts/notify.mjs` : envoi via ntfy (`NTFY_TOPIC`), titre + texte court + lien PR.
-- [x] Un message par lot (fusionné / en veto / bloqué + raison), un message avant chaque fenêtre de veto, un récapitulatif de nuit.
-- [x] Commande `veto <LOT>` (depuis Termux) : annule l'approbation automatique ou la migration en attente.
+- [ ] Un message par lot (fusionné / en veto / bloqué + raison), un message avant chaque fenêtre de veto, un récapitulatif de nuit.
+  (Reporté à L63a.)
+- [ ] Commande `veto <LOT>` (depuis Termux) : annule l'approbation automatique ou la migration en attente. (Reporté à L63a.)
 
 ## F. Toujours interdit
 - `push --force`, accès en écriture à la base de prod hors migration encadrée (B), opérations live Stripe, modification de
   l'autopilot ou du kit sans approbation humaine, affichage de secrets.
 
-## G. Approbation et veto depuis Discord (Apollon) — ajouté le 21/11/2026
-- [x] Le bot Apollon (identifiant Discord de Clément vérifié, liste d'autorisation) peut transmettre une approbation humaine :
+## G. Approbation et veto depuis Discord (Apollon) — ajouté le 21/11/2026 — reporté à L63a
+- [ ] Le bot Apollon (identifiant Discord de Clément vérifié, liste d'autorisation) peut transmettre une approbation humaine :
   `approuve Lxx` pour un lot faible ou moyen, `CRITIQUE Lxx` pour un lot critique. Elle est enregistrée comme approbation
   humaine de source `discord` (date, identifiant), avec le même effet qu'une approbation tapée au terminal.
-- [x] `veto Lxx` depuis Discord annule une approbation automatique ou une migration en attente (même effet que la commande Termux).
-- [x] Le canal Discord ne peut jamais approuver une modification du kit DFGuard lui-même (`.claude/hooks/**`) : terminal uniquement.
-- [x] Le superviseur d'Apollon (`~/.config/apollon/superviseur.sh`) appelle ce mécanisme au lieu de demander le terminal.
-- [ ] C6 Approbation Discord acceptée seulement pour l'identifiant autorisé ; refusée pour un autre ; refusée pour un lot qui modifie le kit (tests).
+- [ ] `veto Lxx` depuis Discord annule une approbation automatique ou une migration en attente (même effet que la commande Termux).
+- [ ] Le canal Discord ne peut jamais approuver une modification du kit DFGuard lui-même (`.claude/hooks/**`) : terminal uniquement.
+- [ ] Le superviseur d'Apollon (`~/.config/apollon/superviseur.sh`) appelle ce mécanisme au lieu de demander le terminal.
+- [ ] C6 Approbation Discord acceptée seulement pour l'identifiant autorisé ; refusée pour un autre ; refusée pour un lot qui modifie le kit (tests). (Reporté à L63a.)
 
 ## Critères d'acceptation
-- [ ] C1 Sans `DFGUARD_AUTOPILOT` : comportement identique à aujourd'hui (tests du kit).
+- [ ] C1 Sans `DFGUARD_AUTOPILOT` : comportement identique à aujourd'hui (tests du kit). (Reporté à L63a.)
 - [ ] C2 Autopilot : lot moyen approuvé `auto` immédiatement ; lot critique approuvé après 2 h sans veto ; `veto` annule ; lot
-  modifiant le kit jamais auto-approuvé (tests).
-- [ ] C2b Lot critique : fusion refusée si une des 3 relectures n'est pas OK ou si les tests d'isolation manquent (tests).
+  modifiant le kit jamais auto-approuvé (tests). (Reporté à L63a.)
+- [x] C2b Lot critique : fusion refusée si une des 3 relectures n'est pas OK ou si les tests d'isolation manquent (tests).
 - [ ] C2c Migration prod : branche de sauvegarde Neon créée avant, veto supplémentaire si destructive (test du script).
-- [ ] C3 Fusion refusée si CI rouge ou smoke KO (test du script de décision).
-- [ ] C4 Échec du smoke prod → revert préparé et notification (test avec URL simulée).
-- [ ] C5 Pas plus de tests en échec ni d'erreurs TypeScript qu'avant.
+  (Reporté à L63a ; en attendant, tout lot avec migration est refusé à la fusion automatique.)
+- [x] C3 Fusion refusée si CI rouge ou smoke KO (test du script de décision).
+- [x] C4 Échec du smoke prod → revert préparé et notification (test avec URL simulée).
+- [x] C5 Pas plus de tests en échec ni d'erreurs TypeScript qu'avant.
 
 ## Après fusion (Clément)
 Ajouter les secrets du serveur (`GH_TOKEN`, `NTFY_TOPIC`, accès Neon pour créer les branches de sauvegarde et migrer), activer

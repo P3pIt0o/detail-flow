@@ -51,7 +51,6 @@ jobs:
 
   checks:
     name: Typecheck et tests
-    needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
