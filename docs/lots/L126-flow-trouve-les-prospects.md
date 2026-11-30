@@ -55,5 +55,8 @@ pour chaque canal sans champ vide ; relance proposée à J+3 ; companyId uniquem
 les prospects de A ; aucune requête Google sans clé ; angle et formule pour chaque type d'entreprise, calculés uniquement avec les prestations
 et prix du detailer, signalement d'une prestation manquante.
 
-## Délégation de Clément (26/11)
-Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
+## Décisions (30/11, 12 h 55) — réponses à la revue métier, à appliquer telles quelles
+- Nombre de passages : total mensuel affiché SEULEMENT pour le garage, avec l'exemple de la fiche (4 préparations par mois). Revendeurs, loueurs,
+  concessions et flottes : prix à l'unité seulement, aucun total ni nombre de passages proposé (aucun chiffre inventé). Clément peut changer plus tard.
+- Les trois textes reprennent MOT POUR MOT l'aperçu validé : message de visite « Je prépare les véhicules avant restitution ou avant vente… » (avec le
+  prénom du pro) ; bloc Aujourd'hui « Vous les avez contactés il y a N jours. » (N calculé, jamais faux : nombre réel de jours) ; bandeau « N y étaient déjà ».
