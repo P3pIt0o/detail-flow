@@ -1,6 +1,7 @@
 "use client"
 
-import { useState, useTransition, type ReactNode } from "react"
+import { useEffect, useState, useTransition, type ReactNode } from "react"
+import { createPortal } from "react-dom"
 import { Check } from "lucide-react"
 import { btnPrimary } from "@/components/admin/booking-hub/styles"
 import { cn } from "@/lib/utils"
@@ -111,7 +112,13 @@ export function FlowQuestionnaire({
   const primaryLabel = last ? (mode === "welcome" ? "Voir mon plan de la semaine" : "Enregistrer") : "Continuer"
   const secondaryLabel = step === 0 ? (mode === "welcome" ? "Plus tard" : "Annuler") : "Retour"
 
-  return (
+  // Rendu dans <body> : la carte Flow est animée (`flow-in`, transform), ce qui transformait le
+  // « plein écran » (position fixed) en bloc coupé à l'intérieur de la carte (questions invisibles).
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => setMounted(true), [])
+  if (!mounted) return null
+
+  return createPortal(
     <div className="fixed inset-0 z-[70] flex justify-center bg-background" role="dialog" aria-modal="true" aria-label="Questionnaire Flow">
       <div className="flex h-full w-full max-w-xl flex-col gap-4 px-4 pb-[calc(1rem+env(safe-area-inset-bottom))] pt-5 sm:pt-12">
         <div className="flex gap-1.5" aria-label={`Étape ${step + 1} sur 4`}>
@@ -200,6 +207,7 @@ export function FlowQuestionnaire({
           </button>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
