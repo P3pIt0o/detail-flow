@@ -40,10 +40,12 @@ describe("L72 — slider avant / après de l'accueil Cleanyzer", () => {
     })
   })
 
-  it("textes alternatifs non vides et tous distincts", () => {
-    const alts = AVANT_APRES_PAIRS.flatMap((p) => [p.altBefore, p.altAfter])
-    for (const a of alts) expect(a.trim().length).toBeGreaterThan(10)
-    expect(new Set(alts).size).toBe(alts.length)
+  it("textes alternatifs non vides et tous distincts (accueil et page optiques)", () => {
+    for (const list of [AVANT_APRES_PAIRS, OPTIQUES_PAIRS]) {
+      const alts = list.flatMap((p) => [p.altBefore, p.altAfter])
+      for (const a of alts) expect(a.trim().length).toBeGreaterThan(10)
+      expect(new Set(alts).size).toBe(alts.length)
+    }
   })
 
   it("aucun prix, aucune marque, aucune mention d'IA dans les paires de Tom", () => {
