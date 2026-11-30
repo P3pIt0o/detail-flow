@@ -33,10 +33,10 @@ describe("L13 — A1 : fonctions futures séparées des droits", () => {
     expect(byId.ultime.includedFeatures).not.toContain("marketing")
   })
 
-  it("PLAN_MATRIX figée (main @ 0fe7302 + droit flow ajouté par L125)", () => {
+  it("PLAN_MATRIX figée (main @ 0fe7302 + droit flow ajouté par L125 + custom_domain par L92)", () => {
     const hash = createHash("sha256").update(JSON.stringify(PLAN_MATRIX)).digest("hex")
-    // L125 : droit flow
-    expect(hash).toBe("3952acaf9897c2244cc4befb2f669aa3782b2edce449d157405bac9928a68781")
+    // L125 : droit flow ; L92 : droit custom_domain (BUSINESS, ENTERPRISE, FOUNDER)
+    expect(hash).toBe("488fa3fafa7981ab315fece58920e9fb8a08fe46a8323afc931ad60bc6122d2c")
   })
 })
 

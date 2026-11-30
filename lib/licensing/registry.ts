@@ -82,6 +82,8 @@ export const FEATURE_REGISTRY: Record<FeatureKey, FeatureDefinition> = {
   },
   // L125 — assistant Flow (ouvert à tous les plans, voir PLAN_MATRIX).
   flow: { key: "flow", label: "Assistant Flow", generation: "LIFETIME_V1" },
+  // L92 — domaine personnalisé (BUSINESS, ENTERPRISE ; voir PLAN_MATRIX).
+  custom_domain: { key: "custom_domain", label: "Domaine personnalisé", generation: "LIFETIME_V1" },
 }
 
 /* -------------------------- Registre des limites ------------------------- */
@@ -182,6 +184,8 @@ export const BUSINESS_FEATURES: readonly FeatureKey[] = [
   "customer_subscriptions",
   // L125 — assistant Flow : ouvert à tous les plans.
   "flow",
+  // L92 — domaine personnalisé : Performance (BUSINESS) et Équipe (ENTERPRISE, par héritage).
+  "custom_domain",
 ]
 
 /**

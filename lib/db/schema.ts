@@ -2850,3 +2850,38 @@ export const visitReports = pgTable(
     byCompanyBooking: uniqueIndex("visit_reports_company_booking_idx").on(t.companyId, t.bookingId),
   }),
 )
+
+/**
+ * L92 — domaine personnalisé de la page professionnelle (un par entreprise).
+ * Seul l'état ACTIVE fait afficher une entreprise sur ce domaine (lib/custom-domains).
+ * Migration : scripts/l92-domaines-migration.sql.
+ */
+export const companyDomains = pgTable(
+  "company_domains",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    domain: text("domain").notNull(),
+    // PENDING | ACTIVE | DETACHED
+    status: text("status").notNull().default("PENDING"),
+    verificationToken: text("verification_token").notNull(),
+    vercelAddedAt: timestamp("vercel_added_at"),
+    verifiedAt: timestamp("verified_at"),
+    lastCheckedAt: timestamp("last_checked_at"),
+    lastCheckError: text("last_check_error"),
+    entitlementLostAt: timestamp("entitlement_lost_at"),
+    detachedAt: timestamp("detached_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompany: uniqueIndex("company_domains_company_idx").on(t.companyId),
+    activeDomain: uniqueIndex("company_domains_active_domain_idx")
+      .on(t.domain)
+      .where(sql`${t.status} = 'ACTIVE'`),
+    byStatus: index("company_domains_status_idx").on(t.status),
+    statusCheck: check("company_domains_status_check", sql`${t.status} IN ('PENDING', 'ACTIVE', 'DETACHED')`),
+  }),
+)
