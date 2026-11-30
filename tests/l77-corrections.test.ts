@@ -284,12 +284,12 @@ describe("L77 — textes et ordre (3e relecture)", () => {
     })
   })
 
-  it("« Plus » : seuls « Mes prestations » et Flow (L125, aperçu validé) ont un sous-titre", () => {
+  it("« Plus » : seul « Mes prestations » a un sous-titre (Flow sans sous-titre : décision L127)", () => {
     const withHint = buildPlusGroups({ intent: null, customSiteKey: null })
       .flatMap((g) => g.items)
       .filter((i) => i.hint)
       .map((i) => i.label)
-    expect(withHint).toEqual(["Mes prestations", "Flow"])
+    expect(withHint).toEqual(["Mes prestations"])
     // Sans le droit `flow`, ou pour Spirit ACS : pas de ligne Flow.
     const hrefs = (o: Parameters<typeof buildPlusGroups>[0]) => buildPlusGroups(o).flatMap((g) => g.items.map((i) => i.href))
     expect(hrefs({ intent: null, customSiteKey: null, flow: false })).not.toContain("/admin/flow")

@@ -292,10 +292,8 @@ export function buildPlusGroups(opts: {
       id: "connaitre",
       label: "Me faire connaître",
       items: [
-        // L125 (aperçu validé) : sous-titre, et masqué sans le droit `flow` ou sur Spirit ACS (showFlow)
-        ...(showFlow(opts)
-          ? [{ href: "/admin/flow", label: "Flow", icon: "flow" as const, hint: "Votre plan de la semaine" }]
-          : []),
+        // L127 (décision de Clément : sans sous-titre) ; L125 : masqué sans le droit `flow` ou sur Spirit ACS (showFlow)
+        ...(showFlow(opts) ? [{ href: "/admin/flow", label: "Flow", icon: "flow" as const }] : []),
         ...fromNav(webNavItem(opts.intent).href),
         ...fromNav("/admin/offres"),
         ...settingsTab("reviews", "Avis clients", "reviews"),
