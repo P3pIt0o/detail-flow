@@ -13,6 +13,12 @@ import { formatPrice } from "@/lib/format"
 import { nextVisitMessage } from "@/lib/visits/rules"
 import { getVisitReport, visitReportsReady } from "@/lib/visits/store"
 import { VisitFlow } from "@/components/admin/visit/visit-flow"
+import { DebriefCard } from "@/components/flow/debrief-card"
+import { showFlow } from "@/lib/admin/nav"
+import { canUseFeature } from "@/lib/licensing/enforce"
+import { flowMemoryReady } from "@/lib/flow/memory/store"
+import { getDebrief } from "@/lib/flow/debrief/store"
+import { getFlowDebriefPack } from "@/lib/flow/packs"
 
 export const metadata: Metadata = { title: "Fin de visite" }
 export const dynamic = "force-dynamic"
@@ -85,6 +91,31 @@ export default async function FinishVisitPage({
   const services = Array.from(new Set(items.map((i) => i.serviceName).filter(Boolean)))
   const rootDomain = process.env.NEXT_PUBLIC_ROOT_DOMAIN
 
+  // L129 — débrief : tout membre ayant accès à cet écran (D11), droit `flow`, migration appliquée.
+  const debriefOn =
+    showFlow({ customSiteKey: company.customSiteKey ?? null }) &&
+    (await canUseFeature(companyId, "flow").catch(() => false)) &&
+    (await flowMemoryReady())
+  const dp = getFlowDebriefPack()
+  const debrief = debriefOn ? (
+    <DebriefCard
+      bookingId={booking.id}
+      tenant={tenant ?? null}
+      initial={await getDebrief(companyId, booking.id).catch(() => null)}
+      texts={{
+        title: dp.title,
+        durationLabel: dp.durationLabel,
+        issueLabel: dp.issueLabel,
+        durations: dp.durations,
+        noIssue: dp.noIssue,
+        issues: dp.issues,
+        notePlaceholder: dp.notePlaceholder,
+        save: dp.save,
+        noThanks: dp.noThanks,
+      }}
+    />
+  ) : null
+
   return (
     <VisitFlow
       bookingId={booking.id}
@@ -110,6 +141,7 @@ export default async function FinishVisitPage({
         businessName: s?.businessName ?? company.name ?? null,
       })}
       sameServices={services.join(", ")}
+      debrief={debrief}
     />
   )
 }

@@ -1,5 +1,6 @@
 "use client"
 
+import Link from "next/link"
 import { useState, useTransition, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
 import { ChevronRight } from "lucide-react"
@@ -29,6 +30,10 @@ export function FlowPageView({
   locked = null,
   settings = null,
   children = null,
+  daily = null,
+  dailySettings = null,
+  memoryHref = null,
+  practicesHref = null,
 }: {
   profile: FlowProfile | null
   /** Actions du plan de la semaine qui ne sont pas déjà dans les actions du jour. */
@@ -38,6 +43,12 @@ export function FlowPageView({
   locked?: string | null
   settings?: ReactNode
   children?: ReactNode
+  /** L129 — point du jour (ou carte d'activation), au-dessus de « Cette semaine ». */
+  daily?: ReactNode
+  /** L129 — ligne de réglage « Point du jour ». */
+  dailySettings?: ReactNode
+  memoryHref?: string | null
+  practicesHref?: string | null
 }) {
   const router = useRouter()
   const current = profile ?? defaultProfile()
@@ -72,6 +83,9 @@ export function FlowPageView({
         </section>
       ) : null}
 
+      {/* L129 — point du jour (ou carte d'activation) */}
+      {daily}
+
       {items.length > 0 ? <FlowHomeActions items={items} tenant={tenant} onAuthorize={() => setEditStep(3)} /> : null}
 
       {children}
@@ -95,6 +109,25 @@ export function FlowPageView({
                 </section>
               ) : null}
               <section aria-label="Plan de la semaine" className="flex flex-col">
+                {dailySettings}
+                {memoryHref ? (
+                  <Link href={memoryHref} className={row}>
+                    <span className="text-base text-foreground">Ce que Flow sait de moi</span>
+                    <span className="flex items-center text-sm font-semibold text-primary">
+                      Lire
+                      <ChevronRight className="size-4" aria-hidden="true" />
+                    </span>
+                  </Link>
+                ) : null}
+                {practicesHref ? (
+                  <Link href={practicesHref} className={row}>
+                    <span className="text-base text-foreground">Bonnes pratiques</span>
+                    <span className="flex items-center text-sm font-semibold text-primary">
+                      Voir
+                      <ChevronRight className="size-4" aria-hidden="true" />
+                    </span>
+                  </Link>
+                ) : null}
                 <button type="button" onClick={() => setEditStep(0)} className={row}>
                   <span className="text-base text-foreground">Mes réponses au questionnaire</span>
                   <span className="flex items-center text-sm font-semibold text-primary">

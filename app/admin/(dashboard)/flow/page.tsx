@@ -25,6 +25,11 @@ import { loadFlowPage } from "@/lib/flow/server"
 import { showFlow } from "@/lib/admin/nav"
 import { FlowPageView } from "@/components/flow/flow-page-view"
 import { FlowJournal } from "@/components/flow/flow-home"
+import { loadDailyView } from "@/lib/flow/daily/service"
+import { missingDebriefs } from "@/lib/flow/debrief/store"
+import { getFlowDailyPack, getFlowDebriefPack } from "@/lib/flow/packs"
+import { DailyBrief, DailySettingsRow } from "@/components/flow/daily-brief"
+import { DailyActivate } from "@/components/flow/daily-activate"
 
 export const metadata: Metadata = { title: "Flow" }
 export const dynamic = "force-dynamic"
@@ -51,6 +56,41 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
   const flowData = flowAllowed
     ? await loadFlowPage(company.id, { timezone: company.timezone, fallbackName: company.name ?? "" })
     : null
+  // L129 — point du jour : OWNER / ADMIN (D11), droit `flow`, migration appliquée (sinon rien).
+  // Jamais pour un super-admin en assistance : afficher le point le créerait (envois autorisés compris).
+  const canDaily = flowAllowed && !ctx.isSuperAdmin && (ctx.role === "OWNER" || ctx.role === "ADMIN")
+  const dailyView = canDaily
+    ? await loadDailyView(company.id, { timezone: company.timezone, fallbackName: company.name ?? "", phone: company.phone })
+    : null
+  const dpack = getFlowDailyPack()
+  const dailyNode = dailyView ? (
+    dailyView.memory.enabled ? (
+      <DailyBrief
+        point={dailyView.point}
+        nextAt={dailyView.nextAt}
+        tenant={tenant ?? null}
+        texts={{ openQuestion: dpack.openQuestion, quietLine: dpack.quietLine, calibrationIntro: dpack.calibrationIntro }}
+      />
+    ) : (
+      <DailyActivate intro={dpack.calibrationIntro} defaultTime={dailyView.memory.briefTime} smsPossible={dailyView.smsPossible} hideLater />
+    )
+  ) : null
+  const dailySettings = dailyView?.memory.enabled ? (
+    <DailySettingsRow enabled time={dailyView.memory.briefTime} sms={dailyView.memory.smsEnabled} smsPossible={dailyView.smsPossible} />
+  ) : null
+  const debriefPack = getFlowDebriefPack()
+  const debriefTexts = {
+    title: debriefPack.title,
+    durationLabel: debriefPack.durationLabel,
+    issueLabel: debriefPack.issueLabel,
+    durations: debriefPack.durations,
+    noIssue: debriefPack.noIssue,
+    issues: debriefPack.issues,
+    notePlaceholder: debriefPack.notePlaceholder,
+    save: debriefPack.save,
+    noThanks: debriefPack.noThanks,
+  }
+
 
   // L127 — Instagram
   const pack = getFlowSocialPack()
@@ -71,6 +111,8 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
     : null
   const hasPhone = ownerMobile(company.phone) != null
   const smsOnly = getVoiceProvider() == null
+  // L129 — point du soir : le débrief s'ajoute pour les visites qui n'en ont pas.
+  const debriefIds = calls && dailyView ? await missingDebriefs(company.id, calls[1].map((i) => i.id)) : []
 
   // L130 (proposition) + L127 (dernière publication) + journal : lectures filtrées par companyId.
   const now = new Date()
@@ -98,7 +140,13 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
   const restOfWeek = (flowData?.plan ?? []).filter((a) => !onHome.has(a.key))
 
   const checkin = calls ? (
-    <FlowCheckin items={calls[1]} photosHref={withTenant("/admin/parametres?tab=gallery", tenant ?? null)} />
+    <FlowCheckin
+      items={calls[1]}
+      photosHref={withTenant("/admin/parametres?tab=gallery", tenant ?? null)}
+      debriefIds={debriefIds}
+      debriefTexts={debriefTexts}
+      tenant={tenant ?? null}
+    />
   ) : null
 
   const settings = (
@@ -170,6 +218,10 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
         items={day.items}
         locked={locked}
         settings={settings}
+        daily={dailyNode}
+        dailySettings={dailySettings}
+        memoryHref={dailyView ? withTenant("/admin/flow/memoire", tenant ?? null) : null}
+        practicesHref={canDaily ? withTenant("/admin/flow/bonnes-pratiques", tenant ?? null) : null}
       >
         {/* L126 — Trouver des prospects (une touche pour ouvrir la recherche), masquée si « Prospection » est retirée. */}
         {flowData && flowData.profile?.permissions.prospecting !== false ? (
