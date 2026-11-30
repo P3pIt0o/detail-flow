@@ -79,5 +79,13 @@ IA simulée : point du jour généré, propositions tirées de la liste fermée,
 libre mémorisée et appliquée, action autorisée exécutée seule et rapportée, action non autorisée seulement proposée ; sans clé → règles ;
 limite quotidienne ; tenant B ne lit pas la mémoire de A.
 
-## Délégation de Clément (26/11)
-Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
+## Décisions (30/11, 15 h 40) — réponses à la revue métier, à appliquer telles quelles
+- D13 : le débrief par l'appel vocal du soir (L128) est REPORTÉ à un lot suivant ; accepté tel quel, rien à coder ici.
+- D12 : comparaison régionale affichée seulement à partir de 5 entreprises comparables (anonymat : jamais moins), valeurs arrondies par tranches
+  de 5 € / 5 points ; accepté tel quel (aucun prix ni quota commercial en jeu).
+- Tests base de données : lancés automatiquement par le contrôle BDD du superviseur (aucune action de Clément).
+
+## Décision de Clément (30/11, 17 h 33) — définitive, ne plus reposer la question
+Clément a tranché lui-même (« prends la meilleure décision », validé) :
+- D12 : comparaison entre entreprises affichée à partir de **5** entreprises comparables (pas 10) ; valeurs arrondies par tranches de 5 € / 5 points.
+- D13 : **oui**, le débrief par l'appel vocal du soir (L128) attend un lot suivant ; rien à coder ici.
