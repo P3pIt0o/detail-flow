@@ -228,6 +228,7 @@ export function TodayScreen({
   tourMap = null,
   tourShare = null,
   tourFees = null,
+  flowPlan = null,
 }: {
   model: TodayModel
   firstName: string | null
@@ -245,6 +246,8 @@ export function TodayScreen({
   dayBrief?: React.ReactNode
   /** L130 : bloc Flow (météo, relances, offre de saison), rendu côté serveur ; null = masqué. */
   automationBrief?: React.ReactNode
+  /** L125 : bloc Flow (phrase + prochaine action du plan de la semaine), rendu côté serveur ; null = masqué. */
+  flowPlan?: React.ReactNode
 }) {
   const { setup, day, week, main, todo, figures, traffic, shareUrl } = model
   const hasAside =
@@ -290,6 +293,7 @@ export function TodayScreen({
                 </section>
               ) : null}
             </Slot>
+            <Slot at={1}>{flowPlan}</Slot>
             <Slot at={2}>
               {day && model.dayTotalCents !== null ? (
                 <DaySummary vehicleCount={model.vehicleCount} dayTotalCents={model.dayTotalCents} route={route} />

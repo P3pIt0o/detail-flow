@@ -117,6 +117,17 @@ export const siteConfig = {
   },
 
   /* ----------------------------------------------------------------------- */
+  /*  ASSISTANCE DE LA PLATEFORME (aide « Ça ne m'aide pas » de Flow, L125)   */
+  /*  Surchargeables par SUPPORT_EMAIL / SUPPORT_WHATSAPP (voir .env.example). */
+  /*  Laisser vide "" pour masquer le bouton correspondant.                   */
+  /* ----------------------------------------------------------------------- */
+  support: {
+    email: "support@detailflow.fr",
+    /** Format international sans "+" ni espaces (lien wa.me). */
+    whatsapp: "33674213285",
+  },
+
+  /* ----------------------------------------------------------------------- */
   /*  RÉSEAUX SOCIAUX (laisser vide "" pour masquer un réseau)               */
   /* ----------------------------------------------------------------------- */
   social: {
@@ -193,6 +204,20 @@ export function getWhatsAppUrl(): string {
   const { whatsapp, whatsappMessage } = siteConfig.contact
   const base = `https://wa.me/${whatsapp}`
   return whatsappMessage ? `${base}?text=${encodeURIComponent(whatsappMessage)}` : base
+}
+
+/**
+ * Coordonnées d'assistance (serveur) : variables d'env si définies, sinon le
+ * module de marque. Une valeur vide masque le bouton correspondant.
+ */
+export function getSupportContacts(env: Record<string, string | undefined> = process.env): {
+  email: string
+  whatsapp: string
+} {
+  return {
+    email: (env.SUPPORT_EMAIL ?? siteConfig.support.email).trim(),
+    whatsapp: (env.SUPPORT_WHATSAPP ?? siteConfig.support.whatsapp).trim(),
+  }
 }
 
 /** Adresse complète formatée sur une ligne. */

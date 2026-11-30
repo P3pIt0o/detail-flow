@@ -7,6 +7,12 @@ import { withTenant } from "@/lib/tenant-link"
 import { requireCompanyMember, getCompanyOwnerName, getCompanyMemberContext } from "@/lib/admin"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { resolveDashboardIntent } from "@/lib/onboarding/intent"
+import type React from "react"
+import { FlowToday } from "@/components/flow/flow-today"
+import { buildWeekPlan } from "@/lib/flow/plan"
+import { contextFromRaw, profileFromRaw } from "@/lib/flow/query"
+import { getFlowPack } from "@/lib/flow/packs"
+import { defaultProfile } from "@/lib/flow/types"
 import { flowSchemaReady, getFlowSettings, ownerSmsReady } from "@/lib/flow/calls-store"
 import { flowInviteVisible } from "@/lib/flow/calls"
 import { getVoiceProvider } from "@/lib/flow/voice"
@@ -50,14 +56,15 @@ export default async function DashboardPage({
 
   // Droits (moteur central) : les chiffres ne sont calculés qu'avec
   // `business_stats`, les prospects qu'avec `leads_crm`.
-  const [canStats, canLeads, canProducts] = await Promise.all([
+  const [canStats, canLeads, canProducts, canFlow] = await Promise.all([
     canUseFeature(companyId, "business_stats"),
     canUseFeature(companyId, "leads_crm"),
     canUseFeature(companyId, PRODUCTS_FEATURE),
+    canUseFeature(companyId, "flow"),
   ])
 
   // UNE seule requête groupée pour tout l'écran, filtrée par `companyId`.
-  const data = await loadTodayData(companyId, { timezone: company.timezone, canStats, canLeads })
+  const data = await loadTodayData(companyId, { timezone: company.timezone, canStats, canLeads, canFlow })
   // L131 : point du jour Flow (tournée, produits). Ne lève jamais.
   const brief = await loadDayBrief(companyId, { day: data.today, companyCreatedAt: company.createdAt ?? null, canProducts })
 
@@ -103,6 +110,36 @@ export default async function DashboardPage({
       href: href("/admin/flow"),
     }
   })().catch(() => null)
+
+  // L125 : bloc Flow (règles, aucune IA), à partir des données de la même requête.
+  let flowPlan: React.ReactNode = null
+  if (canFlow && data.flow) {
+    const profile = profileFromRaw(data.flow)
+    const context = contextFromRaw(
+      data.flow,
+      {
+        businessName: data.settings.businessName,
+        city: data.settings.workshopCity || null,
+        serviceCount: data.serviceCount,
+        openDayCount: data.openDayCount,
+        unpaidCount: data.unpaid.count,
+        paymentsReady: Boolean(company.paymentsEnabled && company.stripeChargesEnabled && company.stripeAccountId),
+      },
+      data.today,
+      company.name ?? "",
+    )
+    const plan = buildWeekPlan(profile ?? defaultProfile(), context, getFlowPack(), new Date())
+    flowPlan = (
+      <FlowToday
+        profile={profile}
+        next={plan[0] ?? null}
+        count={plan.length}
+        tenant={tenant ?? null}
+        // Jamais d'ouverture automatique pour un super-admin en assistance.
+        autoOpen={!isSuperAdmin}
+      />
+    )
+  }
 
   // L105 : tournée du jour, seulement pour les detailers qui se déplacent et avec au moins
   // un rendez-vous à domicile déjà géolocalisé (aucun géocodage ici). Ne lève jamais.
@@ -180,6 +217,7 @@ export default async function DashboardPage({
       flow={flow}
       dayBrief={<DayBrief brief={brief} productsHref={href("/admin/produits")} />}
       automationBrief={automationBrief}
+      flowPlan={flowPlan}
       route={dayTour?.route ?? null}
       tourMap={dayTour?.map ?? null}
       tourShare={dayTour?.share ?? null}

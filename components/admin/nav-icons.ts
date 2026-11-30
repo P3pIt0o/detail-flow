@@ -20,6 +20,7 @@ import {
   Star,
   UserPlus,
   Users,
+  WandSparkles,
 } from "lucide-react"
 import type { MainNavIcon } from "@/lib/admin/nav"
 
@@ -46,4 +47,6 @@ export const NAV_ICONS: Record<MainNavIcon, ComponentType<{ className?: string }
   settings: Settings,
   billing: CreditCard,
   reviews: Star,
+  // L125 : assistant Flow.
+  flow: WandSparkles,
 }

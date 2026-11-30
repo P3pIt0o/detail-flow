@@ -51,9 +51,11 @@ function effectiveFeatures(plan: LicensePlan): Record<FeatureKey, boolean> {
 
 const SNAPSHOT: Record<Exclude<LicensePlan, "ENTERPRISE">, readonly FeatureKey[]> = {
   // `customer_subscriptions` = feature de BASE (tous plans), pas premium.
-  FREE: ["website", "online_booking", "online_payments", "customer_subscriptions", "sms"],
-  ESSENTIAL: ["business_stats", "expense_management", "customer_subscriptions"],
+  // L125 : `flow` (assistant) ouvert à tous les plans.
+  FREE: ["website", "online_booking", "online_payments", "customer_subscriptions", "sms", "flow"],
+  ESSENTIAL: ["business_stats", "expense_management", "customer_subscriptions", "flow"],
   PRO: [
+    "flow",
     "sms",
     "customer_subscriptions",
     "website",
@@ -80,6 +82,7 @@ const SNAPSHOT: Record<Exclude<LicensePlan, "ENTERPRISE">, readonly FeatureKey[]
     "marketing",
     "leads_crm",
     "customer_subscriptions",
+    "flow",
   ],
   // FOUNDER = toutes les features de sa génération (aujourd'hui : toutes).
   FOUNDER: [...FEATURE_KEYS],

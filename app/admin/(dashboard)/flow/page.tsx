@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
 import Link from "next/link"
+import { notFound } from "next/navigation"
 import { requireCompanyMember } from "@/lib/admin"
 import { FlowCallSettings } from "@/components/flow/call-settings"
 import { FlowCheckin } from "@/components/flow/checkin"
@@ -12,19 +13,37 @@ import { COMING_SOON } from "@/lib/flow/social/messages"
 import { getFlowSocialPack } from "@/lib/flow/social/pack"
 import { getAccount } from "@/lib/flow/social/store"
 import { withTenant } from "@/lib/tenant-link"
+import { canUseFeature } from "@/lib/licensing/enforce"
+import { loadFlowPage } from "@/lib/flow/server"
+import { showFlow } from "@/lib/admin/nav"
+import { FlowPageView } from "@/components/flow/flow-page-view"
+import { FlowBadge } from "@/components/flow/flow-ui"
 
 export const metadata: Metadata = { title: "Flow" }
 export const dynamic = "force-dynamic"
 
 /**
- * Page Flow : carte Instagram (L127, OWNER/ADMIN) + point après les prestations (L128, OWNER seulement).
- * companyId depuis la session uniquement (requireCompanyMember). L125 y ajoutera son plan à sa fusion.
+ * Page Flow : plan de la semaine et réglages (L125, droit `flow` vérifié côté serveur), point après les prestations
+ * (L128, OWNER seulement) et carte Instagram (L127, OWNER/ADMIN). companyId depuis la session uniquement (requireCompanyMember).
  */
 export default async function FlowPage({ searchParams }: { searchParams: Promise<{ tenant?: string }> }) {
   const ctx = await requireCompanyMember()
   const { tenant } = await searchParams
   const company = ctx.tenant
   const isOwner = ctx.isSuperAdmin || ctx.role === "OWNER"
+  if (!showFlow({ customSiteKey: company.customSiteKey ?? null })) notFound()
+
+  // L125 — plan de la semaine (questionnaire, actions)
+  const flowAllowed = await canUseFeature(company.id, "flow")
+  const flowData = flowAllowed
+    ? await loadFlowPage(company.id, { timezone: company.timezone, fallbackName: company.name ?? "" })
+    : null
+  const flowMessage = (text: string) => (
+    <div className="flex flex-col gap-2">
+      <FlowBadge />
+      <p className="text-base text-foreground">{text}</p>
+    </div>
+  )
 
   // L127 — Instagram
   const pack = getFlowSocialPack()
@@ -49,7 +68,14 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
-      <h1 className="text-2xl font-bold tracking-tight text-foreground">Flow</h1>
+      {flowData ? (
+        <FlowPageView profile={flowData.profile} plan={flowData.plan} tenant={tenant ?? null} />
+      ) : (
+        <>
+          <h1 className="text-2xl font-bold tracking-tight text-foreground">Flow</h1>
+          {flowMessage(flowAllowed ? "Flow arrive très bientôt dans votre espace." : "Flow n'est pas disponible avec votre formule.")}
+        </>
+      )}
 
       {calls ? (
         <section className="flex flex-col gap-4">
