@@ -9,7 +9,7 @@
  * `leads.kind` reste hors du schéma Drizzle (décision L125) : écrite en SQL brut.
  */
 
-import { and, desc, eq, inArray, sql } from "drizzle-orm"
+import { and, desc, eq, inArray, lte, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { flowProspectDays, leadActivities, leads } from "@/lib/db/schema"
 import { normalizePhone } from "@/lib/admin/client-crm"
@@ -32,8 +32,11 @@ export async function prospectsReady(exec: Exec = db): Promise<boolean> {
   }
 }
 
-/** Réserve atomiquement une recherche pour (entreprise, jour). true seulement si la place est prise. */
-export async function reserveProspectSearch(companyId: number, day: string, max: number, exec: Exec = db): Promise<boolean> {
+/**
+ * Réserve atomiquement une recherche pour (entreprise, jour). true si la place est
+ * prise, false si le quota est atteint, "error" sur une panne (rien consommé).
+ */
+export async function reserveProspectSearch(companyId: number, day: string, max: number, exec: Exec = db): Promise<boolean | "error"> {
   if (!(max > 0)) return false
   try {
     const rows = await exec
@@ -46,13 +49,14 @@ export async function reserveProspectSearch(companyId: number, day: string, max:
       })
       .returning({ id: flowProspectDays.id })
     return rows.length > 0
-  } catch {
-    return false
+  } catch (err) {
+    console.error("[flow] réservation de recherche impossible", err)
+    return "error"
   }
 }
 
-/** Recherches restantes aujourd'hui (0 si la table manque). */
-export async function remainingSearches(companyId: number, day: string, max: number, exec: Exec = db): Promise<number> {
+/** Recherches restantes aujourd'hui ; null si la lecture échoue (le serveur garde le dernier mot à la réservation). */
+export async function remainingSearches(companyId: number, day: string, max: number, exec: Exec = db): Promise<number | null> {
   try {
     const [r] = await exec
       .select({ n: flowProspectDays.searches })
@@ -61,7 +65,7 @@ export async function remainingSearches(companyId: number, day: string, max: num
       .limit(1)
     return Math.max(0, max - (r?.n ?? 0))
   } catch {
-    return 0
+    return null
   }
 }
 
@@ -160,7 +164,10 @@ export async function saveFoundProspects(
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null)
 
-/** Les 50 prospects Flow les plus récents du tenant, relances dues en premier. */
+/** Borne de sécurité des relances dues affichées (bien au-delà d'un usage normal). */
+const PROSPECT_DUE_LIMIT = 500
+
+/** Toutes les relances dues du tenant d'abord, puis les 50 prospects Flow les plus récents. */
 export async function listFlowProspects(
   companyId: number,
   now: Date,
@@ -168,26 +175,30 @@ export async function listFlowProspects(
   exec: Exec = db,
 ): Promise<StoredProspect[]> {
   if (o.placeIds && o.placeIds.length === 0) return []
-  const rows = await exec
-    .select({
-      id: leads.id,
-      name: leads.contactName,
-      phone: leads.phone,
-      status: leads.status,
-      contactedAt: leads.contactedAt,
-      nextFollowUpAt: leads.nextFollowUpAt,
-      meta: leads.sourceMetadata,
-    })
+  const cols = {
+    id: leads.id,
+    name: leads.contactName,
+    phone: leads.phone,
+    status: leads.status,
+    contactedAt: leads.contactedAt,
+    nextFollowUpAt: leads.nextFollowUpAt,
+    meta: leads.sourceMetadata,
+  }
+  const base = and(
+    eq(leads.companyId, companyId),
+    eq(leads.source, "FLOW"),
+    o.placeIds ? inArray(leads.sourceExternalId, o.placeIds) : undefined,
+  )
+  // Toutes les relances dues (même anciennes) : l'action « Relancez N prospects » ouvre cette liste.
+  const dueRows = await exec
+    .select(cols)
     .from(leads)
-    .where(
-      and(
-        eq(leads.companyId, companyId),
-        eq(leads.source, "FLOW"),
-        o.placeIds ? inArray(leads.sourceExternalId, o.placeIds) : undefined,
-      ),
-    )
-    .orderBy(desc(leads.createdAt), desc(leads.id))
-    .limit(PROSPECT_LIST_LIMIT)
+    .where(and(base, eq(leads.status, "CONTACTED"), lte(leads.nextFollowUpAt, now)))
+    .orderBy(leads.nextFollowUpAt, leads.id)
+    .limit(PROSPECT_DUE_LIMIT)
+  const recentRows = await exec.select(cols).from(leads).where(base).orderBy(desc(leads.createdAt), desc(leads.id)).limit(PROSPECT_LIST_LIMIT)
+  const seen = new Set<number>()
+  const rows = [...dueRows, ...recentRows].filter((r) => (seen.has(r.id) ? false : (seen.add(r.id), true)))
   const list = rows.map((r) => {
     const m = (r.meta && typeof r.meta === "object" ? r.meta : {}) as Record<string, unknown>
     const due = r.status === "CONTACTED" && !!r.nextFollowUpAt && r.nextFollowUpAt.getTime() <= now.getTime()

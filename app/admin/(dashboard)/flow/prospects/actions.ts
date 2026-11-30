@@ -5,6 +5,7 @@ import { requireCompanyMember } from "@/lib/admin"
 import { showFlow } from "@/lib/admin/nav"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { getFlowProspectsPack } from "@/lib/flow/pack"
+import { getFlowProfile } from "@/lib/flow/server"
 import { prospectView, type ProspectView } from "@/lib/flow/angles"
 import {
   PROSPECT_ERRORS,
@@ -40,11 +41,14 @@ export type ProspectMarkResult = { ok: true; message: string } | { ok: false; er
 
 type Tenant = { id: number; timezone: string; name: string; userId: string | null }
 
-async function prospectTenant(): Promise<Tenant | null> {
+/** Tenant de la session, ou le message de refus. */
+async function prospectTenant(): Promise<Tenant | string> {
   const ctx = await requireCompanyMember()
   const { tenant } = ctx
-  if (!showFlow({ customSiteKey: tenant.customSiteKey ?? null })) return null
-  if (!(await canUseFeature(tenant.id, "flow"))) return null
+  if (!showFlow({ customSiteKey: tenant.customSiteKey ?? null })) return PROSPECT_ERRORS.denied
+  if (!(await canUseFeature(tenant.id, "flow"))) return PROSPECT_ERRORS.denied
+  // Autorisation « Prospection » retirée par le pro dans ses réponses Flow : aucune recherche ni suivi.
+  if ((await getFlowProfile(tenant.id))?.permissions.prospecting === false) return PROSPECT_ERRORS.notAllowed
   const userId = ctx.user?.id
   return {
     id: tenant.id,
@@ -71,7 +75,7 @@ function refresh() {
 
 export async function searchProspectsAction(input: { category: unknown; radiusKm: unknown }): Promise<ProspectSearchResult> {
   const t = await prospectTenant()
-  if (!t) return { ok: false, error: PROSPECT_ERRORS.denied }
+  if (typeof t === "string") return { ok: false, error: t }
   const texts = getFlowProspectsPack()
   const category = texts.categories.find((c) => c.id === input?.category)
   if (!category) return { ok: false, error: PROSPECT_ERRORS.unknownCategory }
@@ -99,7 +103,7 @@ export async function searchProspectsAction(input: { category: unknown; radiusKm
     added: res.added,
     existing: res.existing,
     plural: category.plural,
-    remaining: await remainingSearches(t.id, day, maxPerDay),
+    remaining: (await remainingSearches(t.id, day, maxPerDay)) ?? maxPerDay,
     prospects: found.map((p) => prospectView(p, texts, setup)),
   }
 }
@@ -108,7 +112,7 @@ const WEEKDAYS = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi",
 
 export async function markProspectAction(leadId: unknown, status: unknown): Promise<ProspectMarkResult> {
   const t = await prospectTenant()
-  if (!t) return { ok: false, error: PROSPECT_ERRORS.denied }
+  if (typeof t === "string") return { ok: false, error: t }
   const id = Number(leadId)
   if (!Number.isInteger(id) || id <= 0 || !isProspectStatus(status)) return { ok: false, error: PROSPECT_ERRORS.notFound }
   let res: { nextFollowUpAt: Date | null } | null

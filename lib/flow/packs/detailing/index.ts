@@ -141,7 +141,7 @@ export const detailingPack: FlowPack = {
         const n = c.prospectFollowups ?? 0
         return n > 1 ? `Relancez ${n} prospects` : "Relancez 1 prospect"
       },
-      why: () => "Vous les avez contactés il y a 3 jours.",
+      why: (c) => ((c.prospectFollowups ?? 0) > 1 ? "Il est temps de les relancer." : "Il est temps de le relancer."),
       cta: "Voir les prospects",
     },
   },

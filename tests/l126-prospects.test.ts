@@ -109,6 +109,15 @@ describe("L126 — recherche (Google simulé)", () => {
     expect(f).not.toHaveBeenCalled()
   })
 
+  it("revue : panne de la base à la réservation ≠ quota atteint (message d'échec, aucun appel Google)", async () => {
+    const d = { ...baseDeps(), reserve: vi.fn(async () => "error" as const) }
+    const f = okFetch(googleBody(3))
+    const r = await runProspectSearch({ ...d, fetchImpl: f })
+    expect(r).toMatchObject({ ok: false, reason: "failed", error: PROSPECT_ERRORS.failed })
+    expect(r.ok ? "" : r.error).not.toContain("recherches du jour")
+    expect(f).not.toHaveBeenCalled()
+  })
+
   it("place réservée AVANT l'appel ; un échec Google compte et n'enregistre rien", async () => {
     const order: string[] = []
     const d = { ...baseDeps(), reserve: vi.fn(async () => (order.push("reserve"), true)) }
@@ -196,6 +205,19 @@ describe("L126 — angles et formule (vraies prestations, vrais prix)", () => {
     expect(findService([{ name: "Nettoyage complet", priceCents: 0, fromPrice: false }], ["complet"])).toBeNull()
   })
 
+  it("revue : une prestation de valorisation ne sert jamais de base à l'offre principale", () => {
+    const tricky: CatalogItem[] = [
+      { name: "Céramique complète", priceCents: 49000, fromPrice: false },
+      { name: "Préparation polissage", priceCents: 29000, fromPrice: false },
+    ]
+    const a = angleFor(texts.categories[0], texts, tricky, true)
+    expect(a.service).toBeNull()
+    expect(a.missing).toContain("Ajoutez une prestation")
+    const ok = angleFor(texts.categories[0], texts, [...tricky, { name: "Nettoyage complet", priceCents: 8900, fromPrice: false }], true)
+    expect(ok.service?.name).toBe("Nettoyage complet")
+    expect(ok.bonus).toContain("« Céramique complète » 490 €")
+  })
+
   it("classement : prestation présente et déplacement possible en premier", () => {
     const onlyMaintenance: CatalogItem[] = [{ name: "Entretien extérieur", priceCents: 4000, fromPrice: false }]
     expect(rankCategories(texts, onlyMaintenance, true)[0].category.id).toBe("fleets")
@@ -274,7 +296,10 @@ describe("L126 — relance J+3 dans le plan", () => {
     expect(FLOW_ACTION_KEYS).toContain("prospect_followup")
     const plan = buildWeekPlan(defaultProfile(), ctx({ prospectFollowups: 2 }), getFlowPack(), NOW)
     expect(plan[0]).toMatchObject({ key: "prospect_followup", title: "Relancez 2 prospects", href: "/admin/flow/prospects", cta: "Voir les prospects" })
-    expect(buildWeekPlan(defaultProfile(), ctx({ prospectFollowups: 1 }), getFlowPack(), NOW)[0].title).toBe("Relancez 1 prospect")
+    expect(plan[0].why).toBe("Il est temps de les relancer.")
+    const one = buildWeekPlan(defaultProfile(), ctx({ prospectFollowups: 1 }), getFlowPack(), NOW)[0]
+    expect(one.title).toBe("Relancez 1 prospect")
+    expect(one.why).toBe("Il est temps de le relancer.")
   })
 
   it("aucune relance due → action absente", () => {

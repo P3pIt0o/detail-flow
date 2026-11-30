@@ -22,9 +22,15 @@ export function normalizeName(s: string): string {
     .trim()
 }
 
-/** Premier mot-clé (ordre de préférence) présent dans un nom ; à égalité, la prestation la moins chère. */
-export function findService(catalog: CatalogItem[], match: string[]): CatalogItem | null {
-  const priced = catalog.filter((c) => Number.isInteger(c.priceCents) && c.priceCents > 0)
+/**
+ * Premier mot-clé (ordre de préférence) présent dans un nom ; à égalité, la prestation la moins chère.
+ * `exclude` : mots qui écartent une prestation (ex. haut de gamme pour l'offre principale).
+ */
+export function findService(catalog: CatalogItem[], match: string[], exclude: string[] = []): CatalogItem | null {
+  const ex = exclude.map(normalizeName)
+  const priced = catalog.filter(
+    (c) => Number.isInteger(c.priceCents) && c.priceCents > 0 && !ex.some((w) => normalizeName(c.name).includes(w)),
+  )
   for (const word of match) {
     const w = normalizeName(word)
     const hits = priced.filter((c) => normalizeName(c.name).includes(w))
@@ -62,7 +68,8 @@ export type ProspectAngle = {
 
 export function angleFor(cat: FlowProspectCategory, texts: FlowProspectsTexts, catalog: CatalogItem[], mobile: boolean): ProspectAngle {
   const a = cat.angle
-  const service = findService(catalog, a.match)
+  // Une prestation de valorisation (ex. « … complète » haut de gamme) ne sert jamais de base à l'offre principale.
+  const service = findService(catalog, a.match, texts.bonus.match)
   const canGo = !a.needsMobile || mobile
   const formula = service
     ? texts.formula({
@@ -82,7 +89,7 @@ export function angleFor(cat: FlowProspectCategory, texts: FlowProspectsTexts, c
     pitch: a.pitch,
     formula,
     missing: service ? null : a.missing,
-    bonus: bonusService && bonusService !== service ? texts.bonus.text(bonusService.name, priceLabel(bonusService)) : null,
+    bonus: bonusService ? texts.bonus.text(bonusService.name, priceLabel(bonusService)) : null,
     service,
     score: (service ? 2 : 0) + (canGo ? 1 : 0),
   }

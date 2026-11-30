@@ -32,7 +32,14 @@ vi.mock("@/lib/licensing/enforce", () => ({
 
 import * as schema from "@/lib/db/schema"
 import { markProspectAction, searchProspectsAction } from "@/app/admin/(dashboard)/flow/prospects/actions"
-import { listFlowProspects, loadProspectSetup, prospectCounts, prospectsReady } from "@/lib/flow/prospects-store"
+import {
+  listFlowProspects,
+  loadProspectSetup,
+  prospectCounts,
+  prospectsReady,
+  remainingSearches,
+  reserveProspectSearch,
+} from "@/lib/flow/prospects-store"
 import { prospectFollowupsSql } from "@/lib/flow/query"
 
 const A = 1
@@ -110,6 +117,11 @@ describe("L126 — avant migration", () => {
     const r = await searchProspectsAction({ category: "repair_shops", radiusKm: 20 })
     expect(r).toEqual({ ok: false, error: "Flow est en cours d'installation. Réessayez dans quelques minutes.", needsAddress: false })
     expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it("revue : panne de la base ≠ quota (réservation « error », lecture du quota inconnue)", async () => {
+    expect(await reserveProspectSearch(A, "2026-11-30", 3)).toBe("error")
+    expect(await remainingSearches(A, "2026-11-30", 3)).toBeNull()
   })
 
   it("migrations L125 + L126 rejouables", async () => {
@@ -263,5 +275,31 @@ describe("L126 — isolation entre entreprises", () => {
     expect(r).toMatchObject({ ok: true, added: 3, existing: 0 })
     expect((await rows(`SELECT count(*)::int AS n FROM leads WHERE "companyId" = 2 AND kind = 'pro'`))[0].n).toBe(3)
     expect((await rows(`SELECT count(*)::int AS n FROM leads WHERE "companyId" = 1 AND source = 'FLOW'`))[0].n).toBe(2)
+  })
+})
+
+describe("L126 — corrections de revue", () => {
+  it("une relance due ancienne reste listée même après plus de 50 prospects plus récents", async () => {
+    await pg.exec(`INSERT INTO leads ("companyId", "contactName", source, status, "nextFollowUpAt", "createdAt")
+      VALUES (1, 'Vieux à relancer', 'FLOW', 'CONTACTED', now() - interval '2 days', now() - interval '30 days')`)
+    await pg.exec(`INSERT INTO leads ("companyId", "contactName", source, "createdAt")
+      SELECT 1, 'Récent ' || g, 'FLOW', now() - (g || ' minutes')::interval FROM generate_series(1, 60) g`)
+    const list = await listFlowProspects(A, new Date())
+    expect(list[0]).toMatchObject({ name: "Vieux à relancer", due: true })
+    expect(list.filter((p) => p.due)).toHaveLength((await prospectCounts(A, new Date())).due)
+    expect(list.length).toBe(51)
+    expect(new Set(list.map((p) => p.id)).size).toBe(list.length)
+    // B ne voit toujours rien de A.
+    expect((await listFlowProspects(B, new Date())).every((p) => !p.name.startsWith("Récent"))).toBe(true)
+  })
+
+  it("autorisation « Prospection » retirée : recherche et suivi refusés, aucune requête", async () => {
+    await pg.exec(`INSERT INTO flow_profiles ("companyId", permissions) VALUES (1, '{"prospecting": false}'::jsonb)`)
+    const r = await searchProspectsAction({ category: "rentals", radiusKm: 20 })
+    expect(r).toMatchObject({ ok: false, error: expect.stringContaining("« Prospection »") })
+    const [p] = await rows<{ id: number }>(`SELECT id FROM leads WHERE "companyId" = 1 AND source = 'FLOW' LIMIT 1`)
+    expect(await markProspectAction(p.id, "CONTACTED")).toMatchObject({ ok: false })
+    expect(fetchMock).not.toHaveBeenCalled()
+    await pg.exec(`DELETE FROM flow_profiles`)
   })
 })

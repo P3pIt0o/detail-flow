@@ -34,6 +34,7 @@ export const PROSPECT_ERRORS = {
   notReady: "Flow est en cours d'installation. Réessayez dans quelques minutes.",
   failed: "La recherche n'a pas abouti. Réessayez un peu plus tard.",
   denied: "Flow n'est pas disponible avec votre formule.",
+  notAllowed: "Vous avez retiré l'autorisation « Prospection » à Flow. Réactivez-la dans vos réponses au questionnaire.",
   unknownCategory: "Choisissez un type d'entreprise.",
   notFound: "Prospect introuvable.",
 } as const
@@ -196,7 +197,8 @@ export async function runProspectSearch(d: {
   maxResults: number
   maxPerDay: number
   ready: () => Promise<boolean>
-  reserve: () => Promise<boolean>
+  /** true = place prise ; false = quota atteint ; "error" = panne (message d'échec, pas de quota). */
+  reserve: () => Promise<boolean | "error">
   save: (prospects: FoundProspect[]) => Promise<{ added: number; existing: number } | null>
   fetchImpl?: FetchLike
 }): Promise<ProspectSearchOutcome> {
@@ -204,7 +206,9 @@ export async function runProspectSearch(d: {
   if (!key || d.maxPerDay <= 0) return { ok: false, reason: "disabled", error: PROSPECT_ERRORS.disabled }
   if (!d.center) return { ok: false, reason: "no_address", error: PROSPECT_ERRORS.noAddress }
   if (!(await d.ready())) return { ok: false, reason: "not_ready", error: PROSPECT_ERRORS.notReady }
-  if (!(await d.reserve())) return { ok: false, reason: "quota", error: PROSPECT_ERRORS.quota(d.maxPerDay) }
+  const reserved = await d.reserve()
+  if (reserved === "error") return { ok: false, reason: "failed", error: PROSPECT_ERRORS.failed }
+  if (!reserved) return { ok: false, reason: "quota", error: PROSPECT_ERRORS.quota(d.maxPerDay) }
   const radius = clampRadiusKm(d.radiusKm)
   const places = await fetchPlaces({ key, query: d.query, center: d.center, radiusKm: radius, max: d.maxResults, fetchImpl: d.fetchImpl })
   if (!places) return { ok: false, reason: "failed", error: PROSPECT_ERRORS.failed }

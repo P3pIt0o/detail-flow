@@ -5,6 +5,7 @@ import { showFlow } from "@/lib/admin/nav"
 import { todayInTimezone } from "@/lib/admin/queries"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { getFlowProspectsPack } from "@/lib/flow/pack"
+import { getFlowProfile } from "@/lib/flow/server"
 import { prospectView, rankCategories } from "@/lib/flow/angles"
 import { PROSPECT_ERRORS, placesMaxPerDay } from "@/lib/flow/prospects"
 import { listFlowProspects, loadProspectSetup, prospectsReady, remainingSearches } from "@/lib/flow/prospects-store"
@@ -33,6 +34,7 @@ export default async function FlowProspectsPage({ searchParams }: { searchParams
     </div>
   )
   if (!(await canUseFeature(company.id, "flow"))) return message(PROSPECT_ERRORS.denied)
+  if ((await getFlowProfile(company.id))?.permissions.prospecting === false) return message(PROSPECT_ERRORS.notAllowed)
   if (!(await prospectsReady())) return message(PROSPECT_ERRORS.notReady)
 
   const now = new Date()
@@ -42,7 +44,8 @@ export default async function FlowProspectsPage({ searchParams }: { searchParams
     loadProspectSetup(company.id, company.name ?? ""),
     listFlowProspects(company.id, now),
   ])
-  const remaining = await remainingSearches(company.id, todayInTimezone(company.timezone, now), maxPerDay)
+  // Lecture du quota en échec : on laisse chercher, la réservation atomique garde le dernier mot.
+  const remaining = (await remainingSearches(company.id, todayInTimezone(company.timezone, now), maxPerDay)) ?? maxPerDay
   const enabled = Boolean(process.env.GOOGLE_MAPS_API_KEY?.trim()) && maxPerDay > 0
   const disabledReason = !enabled
     ? { text: PROSPECT_ERRORS.disabled }
