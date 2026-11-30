@@ -11,7 +11,8 @@ import {
   PROSPECT_ERRORS,
   type FoundPlace,
 } from "@/lib/flow/prospects"
-import { angleFor, findService, priceLabel, prospectMessages, prospectView, rankCategories, searchBanner, type CatalogItem } from "@/lib/flow/angles"
+import { contextFromRaw } from "@/lib/flow/query"
+import { angleFor, findService, firstNameOf, priceLabel, prospectMessages, prospectView, rankCategories, searchBanner, type CatalogItem } from "@/lib/flow/angles"
 import { getFlowProspectsPack, FLOW_ACTION_KEYS } from "@/lib/flow/pack"
 import { getFlowPack } from "@/lib/flow/packs"
 import { buildWeekPlan, type FlowContext } from "@/lib/flow/plan"
@@ -186,10 +187,13 @@ describe("L126 — angles et formule (vraies prestations, vrais prix)", () => {
     }
     const shop = angleFor(texts.categories[0], texts, catalog, true)
     expect(shop.formula).toBe(
-      "Préparation avant restitution, 4 par mois : 4 × votre prix « Nettoyage complet » (89 €).",
+      "Préparation avant restitution, 4 par mois : 4 × votre prix « Nettoyage complet » (89 €) = 356 € par mois.",
     )
-    // Revue : aucun total mensuel calculé (pourrait se lire comme un tarif ou un engagement).
-    expect(shop.formula).not.toMatch(/=|356/)
+    // Décision du 30/11 : total mensuel affiché SEULEMENT pour le garage (aperçu validé l.179).
+    const from = angleFor(texts.categories[0], texts, [{ name: "Nettoyage complet", priceCents: 8950, fromPrice: true }], true)
+    expect(from.formula).toBe(
+      "Préparation avant restitution, 4 par mois : 4 × votre prix « Nettoyage complet » (à partir de 89,50 €) = à partir de 358 € par mois.",
+    )
     expect(shop.bonus).toBe("Autre idée : valorisation (« Céramique » 390 €) pour les véhicules haut de gamme.")
   })
 
@@ -197,7 +201,7 @@ describe("L126 — angles et formule (vraies prestations, vrais prix)", () => {
     for (const cat of texts.categories.slice(1)) {
       const a = angleFor(cat, texts, catalog, true)
       expect(cat.angle.visits, cat.id).toBeNull()
-      expect(a.formula, cat.id).not.toMatch(/par mois|×|passage/)
+      expect(a.formula, cat.id).not.toMatch(/par mois|×|passage|=/)
       expect(a.formula, cat.id).toBe(`${cat.angle.offer} : votre prix « ${a.service!.name} » (${priceLabel(a.service!)}) par véhicule.`)
     }
     expect(texts.categories[0].angle.visits).toBe(4)
@@ -292,6 +296,24 @@ describe("L126 — messages par canal", () => {
     expect(view("repair_shops", [], "Blagnac").messages!.visit).not.toMatch(/€/)
   })
 
+  it("décision du 30/11 : message de visite avec le prénom du pro (aperçu validé l.185)", () => {
+    const v = prospectView(
+      { id: 1, name: "Garage Martin Auto", phone: null, status: "NEW", contactedAt: null, nextFollowUpAt: null, categoryId: "repair_shops", city: "Blagnac", distanceKm: 4.2, website: null, due: false },
+      texts,
+      { business: "Brillance Auto", businessCity: "Toulouse", catalog, mobile: true, firstName: "Léo" },
+    )
+    expect(v.messages!.visit).toBe(
+      "Bonjour, je suis Léo de Brillance Auto, à Toulouse. Je prépare les véhicules avant restitution ou avant vente : intérieur et extérieur. " +
+        "Je vous propose d'essayer sur un premier véhicule, au prix de mon « Nettoyage complet » (89 €). Puis-je vous laisser ma carte ?",
+    )
+    // Prénom = premier mot du nom du compte ; rien d'exploitable → formulation sans prénom.
+    expect(firstNameOf("  Léo   Martin ")).toBe("Léo")
+    expect(firstNameOf("")).toBeNull()
+    expect(firstNameOf(null)).toBeNull()
+    expect(firstNameOf("leo@garage.fr")).toBeNull()
+    expect(firstNameOf("x".repeat(41))).toBeNull()
+  })
+
   it("catégorie inconnue en base : aucune fiche inventée", () => {
     const v = view("autre", catalog, null)
     expect(v.angle).toBeNull()
@@ -331,11 +353,32 @@ describe("L126 — relance J+3 dans le plan", () => {
     expect(FLOW_ACTION_KEYS).toContain("prospect_followup")
     const plan = buildWeekPlan(defaultProfile(), ctx({ prospectFollowups: 2 }), getFlowPack(), NOW)
     expect(plan[0]).toMatchObject({ key: "prospect_followup", title: "Relancez 2 prospects", href: "/admin/flow/prospects", cta: "Voir les prospects" })
-    // Texte de l'aperçu validé ; « ou plus » car une relance due plus ancienne reste listée.
+    // Sans date de contact connue : phrase vraie sans chiffre précis.
     expect(plan[0].why).toBe("Vous les avez contactés il y a 3 jours ou plus.")
     const one = buildWeekPlan(defaultProfile(), ctx({ prospectFollowups: 1 }), getFlowPack(), NOW)[0]
     expect(one.title).toBe("Relancez 1 prospect")
     expect(one.why).toBe("Vous l'avez contacté il y a 3 jours ou plus.")
+  })
+
+  it("décision du 30/11 : « Vous les avez contactés il y a N jours. » avec N réel", () => {
+    const why = (n: number, d: FlowContext["prospectDays"]) =>
+      buildWeekPlan(defaultProfile(), ctx({ prospectFollowups: n, prospectDays: d }), getFlowPack(), NOW)[0].why
+    expect(why(2, { min: 3, max: 3 })).toBe("Vous les avez contactés il y a 3 jours.")
+    expect(why(2, { min: 3, max: 5 })).toBe("Vous les avez contactés il y a 3 à 5 jours.")
+    expect(why(1, { min: 4, max: 4 })).toBe("Vous l'avez contacté il y a 4 jours.")
+    expect(why(1, { min: 1, max: 1 })).toBe("Vous l'avez contacté il y a 1 jour.")
+    expect(why(1, null)).toBe("Vous l'avez contacté il y a 3 jours ou plus.")
+  })
+
+  it("contextFromRaw : jours de contact lus de la base, valeurs invalides ignorées", () => {
+    const counts = { businessName: "E", city: null, serviceCount: 1, openDayCount: 1, unpaidCount: 0, paymentsReady: false }
+    const raw = (prospectDays: unknown) =>
+      contextFromRaw({ profile: null, openWeekdays: [], bookedDates: [], recentClients: [], pastClients: false, prospectFollowups: 2, prospectDays } as never, counts, "2026-11-30", "x")
+    expect(raw([3, 5]).prospectDays).toEqual({ min: 3, max: 5 })
+    expect(raw([null, null]).prospectDays).toBeNull()
+    expect(raw(undefined).prospectDays).toBeNull()
+    expect(raw(["a", 2]).prospectDays).toBeNull()
+    expect(raw([-1, 2]).prospectDays).toBeNull()
   })
 
   it("aucune relance due → action absente", () => {

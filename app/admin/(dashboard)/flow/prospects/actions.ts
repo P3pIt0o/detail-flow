@@ -6,7 +6,7 @@ import { showFlow } from "@/lib/admin/nav"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { getFlowProspectsPack } from "@/lib/flow/pack"
 import { getFlowProfile } from "@/lib/flow/server"
-import { prospectView, type ProspectView } from "@/lib/flow/angles"
+import { firstNameOf, prospectView, type ProspectView } from "@/lib/flow/angles"
 import {
   PROSPECT_ERRORS,
   PROSPECT_FOLLOW_UP_DAYS,
@@ -39,7 +39,7 @@ export type ProspectSearchResult =
 
 export type ProspectMarkResult = { ok: true; message: string } | { ok: false; error: string }
 
-type Tenant = { id: number; timezone: string; name: string; userId: string | null }
+type Tenant = { id: number; timezone: string; name: string; userId: string | null; firstName: string | null }
 
 /** Tenant de la session, ou le message de refus. */
 async function prospectTenant(): Promise<Tenant | string> {
@@ -55,6 +55,8 @@ async function prospectTenant(): Promise<Tenant | string> {
     timezone: tenant.timezone || "Europe/Paris",
     name: tenant.name ?? "",
     userId: typeof userId === "string" ? userId : null,
+    // Prénom du membre connecté (session) pour le message de visite.
+    firstName: firstNameOf(ctx.user?.name),
   }
 }
 
@@ -104,7 +106,7 @@ export async function searchProspectsAction(input: { category: unknown; radiusKm
     existing: res.existing,
     plural: category.plural,
     remaining: (await remainingSearches(t.id, day, maxPerDay)) ?? maxPerDay,
-    prospects: found.map((p) => prospectView(p, texts, setup)),
+    prospects: found.map((p) => prospectView(p, texts, { ...setup, firstName: t.firstName })),
   }
 }
 

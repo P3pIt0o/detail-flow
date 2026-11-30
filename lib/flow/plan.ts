@@ -28,6 +28,8 @@ export type FlowContext = {
   paymentsReady: boolean
   /** L126 — prospects Flow « Contacté » dont la relance (J+3) est due. */
   prospectFollowups?: number
+  /** L126 — jours entiers écoulés depuis « Contacté » pour ces relances (null si inconnu). */
+  prospectDays?: { min: number; max: number } | null
 }
 
 export type FlowPlanAction = {
@@ -188,6 +190,7 @@ export function buildWeekPlan(profile: FlowProfile, ctx: FlowContext, pack: Flow
     recentClients: ctx.recentClients,
     emptyDayLabel: ctx.emptyDay?.label ?? null,
     prospectFollowups: ctx.prospectFollowups ?? 0,
+    prospectDays: ctx.prospectDays ?? null,
   }
   return ranked.map((k) => toAction(k, profile, pack, text))
 }

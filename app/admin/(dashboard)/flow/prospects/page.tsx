@@ -6,7 +6,7 @@ import { todayInTimezone } from "@/lib/admin/queries"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { getFlowProspectsPack } from "@/lib/flow/pack"
 import { getFlowProfile } from "@/lib/flow/server"
-import { prospectView, rankCategories } from "@/lib/flow/angles"
+import { firstNameOf, prospectView, rankCategories } from "@/lib/flow/angles"
 import { PROSPECT_ERRORS, placesMaxPerDay } from "@/lib/flow/prospects"
 import { listFlowProspects, loadProspectSetup, prospectsReady, remainingSearches } from "@/lib/flow/prospects-store"
 import { FlowBadge } from "@/components/flow/flow-ui"
@@ -65,7 +65,7 @@ export default async function FlowProspectsPage({ searchParams }: { searchParams
         remaining={remaining}
         quotaText={PROSPECT_ERRORS.quota(maxPerDay)}
         disabledReason={disabledReason}
-        prospects={list.map((p) => prospectView(p, texts, setup))}
+        prospects={list.map((p) => prospectView(p, texts, { ...setup, firstName: firstNameOf(ctx.user?.name) }))}
         tenant={tenant ?? null}
       />
     </div>

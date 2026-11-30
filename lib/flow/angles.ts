@@ -77,6 +77,7 @@ export function angleFor(cat: FlowProspectCategory, texts: FlowProspectsTexts, c
         visits: a.visits,
         service: service.name,
         price: priceLabel(service),
+        total: a.visits ? priceLabel(service, a.visits * service.priceCents) : null,
       })
     : null
   const bonusService = cat.bonus ? findService(catalog, texts.bonus.match) : null
@@ -127,6 +128,13 @@ export function prospectMessages(texts: FlowProspectsTexts, c: FlowProspectMessa
   }
 }
 
+/** Prénom du membre connecté pour le message de visite : premier mot du nom du compte (null si inexploitable). */
+export function firstNameOf(name: string | null | undefined): string | null {
+  const first = (name ?? "").trim().split(/\s+/)[0] ?? ""
+  if (!first || first.length > 40 || first.includes("@")) return null
+  return first
+}
+
 /** Bandeau après une recherche (aperçu validé : « 14 <pluriel> ajoutés à vos prospects. 3 y étaient déjà. »). */
 export function searchBanner(added: number, existing: number, plural: string): string {
   if (added === 0 && existing === 0) return "Aucun résultat dans ce rayon. Essayez plus loin."
@@ -160,7 +168,7 @@ export type ProspectView = StoredProspect & {
 export function prospectView(
   p: StoredProspect,
   texts: FlowProspectsTexts,
-  setup: { business: string; businessCity: string | null; catalog: CatalogItem[]; mobile: boolean },
+  setup: { business: string; businessCity: string | null; catalog: CatalogItem[]; mobile: boolean; firstName?: string | null },
 ): ProspectView {
   const cat = texts.categories.find((c) => c.id === p.categoryId) ?? null
   if (!cat) return { ...p, categoryLabel: null, angle: null, messages: null }
@@ -175,6 +183,7 @@ export function prospectView(
     intro: cat.angle.intro,
     service: angle.service?.name ?? null,
     price: angle.service ? priceLabel(angle.service) : null,
+    firstName: setup.firstName ?? null,
   })
   const { why, offer, formula, missing, bonus } = angle
   return { ...p, categoryLabel: cat.label, angle: { why, offer, formula, missing, bonus }, messages }

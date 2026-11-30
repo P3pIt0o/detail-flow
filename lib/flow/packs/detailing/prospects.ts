@@ -124,16 +124,18 @@ export const detailingProspects: FlowProspectsTexts = {
     text: (service, price) => `Autre idée : valorisation (« ${service} » ${price}) pour les véhicules haut de gamme.`,
   },
 
-  // Passages seulement quand l'angle en cite (exemple de la fiche) ; sinon prix unitaire seul. Jamais de total calculé.
-  formula: ({ offer, visits, service, price }) =>
-    visits
-      ? `${offer}, ${visits} par mois : ${visits} × votre prix « ${service} » (${price}).`
+  // Décision du 30/11 : passages et total mensuel seulement quand l'angle en cite (garage, exemple de la fiche) ;
+  // sinon prix unitaire seul, sans total.
+  formula: ({ offer, visits, service, price, total }) =>
+    visits && total
+      ? `${offer}, ${visits} par mois : ${visits} × votre prix « ${service} » (${price}) = ${total} par mois.`
       : `${offer} : votre prix « ${service} » (${price}) par véhicule.`,
 
   messages: {
-    // Aperçu validé : « Bonjour, je suis …, à Toulouse. Je prépare les véhicules … Je vous propose d'essayer … Puis-je vous laisser ma carte ? »
+    // Aperçu validé : « Bonjour, je suis Léo de Brillance Auto, à Toulouse. Je prépare les véhicules … Puis-je vous laisser ma carte ? »
     visit: (c) =>
-      `Bonjour, je suis ${c.business}${c.businessCity ? `, à ${c.businessCity}` : ""}. ${c.intro} ${trial(c)} Puis-je vous laisser ma carte ?`,
+      `Bonjour, je suis ${c.firstName ? `${c.firstName} de ${c.business}` : c.business}${c.businessCity ? `, à ${c.businessCity}` : ""}. ` +
+      `${c.intro} ${trial(c)} Puis-je vous laisser ma carte ?`,
     phone: (c) =>
       `Bonjour, ${c.business}${at(c.businessCity)}. Je vous appelle pour ${c.prospect}${at(c.city)} : je peux ${c.pitch}. ` +
       `${trial(c)} Qui puis-je contacter pour en parler ?`,

@@ -20,7 +20,7 @@ vi.mock("@/lib/db", () => ({
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }))
 vi.mock("@/lib/admin", () => ({
   requireCompanyMember: async () => ({
-    user: { id: "u1", email: "x", name: "x" },
+    user: { id: "u1", email: "x", name: "Léo Martin" },
     tenant: { id: h.companyId, timezone: "Europe/Paris", name: `Ent ${h.companyId}`, customSiteKey: null },
     role: "MEMBER",
     isSuperAdmin: false,
@@ -40,7 +40,7 @@ import {
   remainingSearches,
   reserveProspectSearch,
 } from "@/lib/flow/prospects-store"
-import { prospectFollowupsSql } from "@/lib/flow/query"
+import { prospectDaysSql, prospectFollowupsSql } from "@/lib/flow/query"
 
 const A = 1
 const B = 2
@@ -164,9 +164,10 @@ describe("L126 — recherche et ajout au CRM", () => {
     const acts = await rows(`SELECT type FROM lead_activities WHERE "companyId" = 1`)
     expect(acts.map((a) => a.type)).toEqual(["CREATED", "CREATED"])
     expect(r.prospects).toHaveLength(2)
-    expect(r.prospects[0].angle?.formula).toContain("4 × votre prix « Nettoyage complet » (89 €).")
-    expect(r.prospects[0].angle?.formula).not.toContain("par mois.")
-    expect(r.prospects[0].messages?.visit).toContain("Brillance Auto")
+    // Décision du 30/11 : total mensuel pour le garage seulement (aperçu validé).
+    expect(r.prospects[0].angle?.formula).toContain("4 × votre prix « Nettoyage complet » (89 €) = 356 € par mois.")
+    // Prénom du membre connecté (session), jamais du navigateur.
+    expect(r.prospects[0].messages?.visit).toContain("je suis Léo de Brillance Auto")
   })
 
   it("même recherche rejouée : aucun doublon (même place_id)", async () => {
@@ -239,6 +240,12 @@ describe("L126 — suivi et relance J+3", () => {
     await pg.exec(`UPDATE leads SET "nextFollowUpAt" = now() - interval '1 hour' WHERE id = ${p.id}`)
     expect(await q(A)).toBe(1)
     expect(await q(B)).toBe(0)
+    // Décision du 30/11 : « il y a N jours », N réel (jours entiers écoulés depuis « Contacté »).
+    const days = async (cid: number) =>
+      ((await (h.db as { execute: (s: unknown) => Promise<{ rows: { d: unknown }[] }> }).execute(sql`select ${prospectDaysSql(cid)} as d`)).rows[0].d)
+    await pg.exec(`UPDATE leads SET "contactedAt" = (now() at time zone 'utc') - interval '4 days 2 hours' WHERE id = ${p.id}`)
+    expect(await days(A)).toEqual([4, 4])
+    expect(await days(B)).toEqual([null, null])
     const list = await listFlowProspects(A, new Date())
     expect(list[0]).toMatchObject({ id: p.id, due: true })
     expect(await prospectCounts(A, new Date())).toEqual({ total: 2, due: 1 })
