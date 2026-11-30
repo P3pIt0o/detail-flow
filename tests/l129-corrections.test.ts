@@ -13,6 +13,15 @@ import { getFlowDailyPack } from "@/lib/flow/packs"
 import { detailingPractices } from "@/lib/flow/packs/detailing/daily"
 import { sanitizeText } from "@/lib/flow/memory/model"
 import questions from "@/lib/flow/packs/detailing/questions-frequentes.json"
+import type { DailyFacts } from "@/lib/flow/daily/types"
+
+const facts = (over: Partial<DailyFacts>): DailyFacts => ({
+  today: "2026-12-01", weekday: 2, month: 12, visits7: null, bookingClicks7: null, bookings7: 5, bookingsPrev7: 5,
+  completed7: 0, completedTotal: 30, reviewCandidates: 0, abandonedPayments30: 0, depositPercent: null,
+  regionDepositMedian: null, emptyDay: null, emptyDays7: 0, formerClients: 0, pendingFollowups: 0, followupsSent24h: 0,
+  servicePrice: null, longerService: null, surchargeIssues: 0, debriefIssues30: 0, serviceCount: 3, mobile: false,
+  stage: "regular", partnersChannel: false, city: "Lyon", businessName: "Ent A", ...over,
+})
 
 /** L129 — corrections après relecture (boucle 1). */
 
@@ -27,6 +36,19 @@ describe("L129 — médiane régionale : jamais la valeur exacte d'un concurrent
     expect(bucketCents(9340)).toBe(9500)
     expect(bucketCents(9240)).toBe(9000)
     expect(bucketCents(120)).toBe(500)
+  })
+
+  it("le texte dit « environ » devant les deux valeurs régionales (acompte, prix)", () => {
+    const f = facts({
+      abandonedPayments30: 4,
+      depositPercent: 50,
+      regionDepositMedian: 30,
+      servicePrice: { name: "Intérieur", priceEuros: 150, medianEuros: 100 },
+    })
+    const deposit = pack.topics.abandoned_payments.texts(f).detail
+    expect(deposit).toContain("environ 30 %")
+    const price = pack.topics.price_check.texts(f).detail
+    expect(price).toContain("environ 100 €")
   })
 })
 

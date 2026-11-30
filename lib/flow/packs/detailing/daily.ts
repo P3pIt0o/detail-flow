@@ -63,7 +63,7 @@ export const detailingDaily: FlowDailyPack = {
         title: `${f.abandonedPayments30} paiements en ligne abandonnés ce mois-ci.`,
         detail:
           f.depositPercent != null && f.regionDepositMedian != null && f.depositPercent > f.regionDepositMedian
-            ? `Votre acompte de ${f.depositPercent} % est au-dessus de la médiane de votre région (${f.regionDepositMedian} %). Le revoir ?`
+            ? `Votre acompte de ${f.depositPercent} % est au-dessus de la médiane de votre région (environ ${f.regionDepositMedian} %). Le revoir ?`
             : f.depositPercent != null
               ? `Votre acompte est de ${f.depositPercent} %. Le revoir ?`
               : "Vérifier votre acompte et vos prix ?",
@@ -128,7 +128,7 @@ export const detailingDaily: FlowDailyPack = {
       label: "Prix comparés à la région",
       texts: (f) => ({
         title: `${f.servicePrice?.name ?? "Une prestation"} : ${f.servicePrice?.priceEuros ?? 0} €.`,
-        detail: `La médiane de votre région est de ${f.servicePrice?.medianEuros ?? 0} €. Revoir ce prix ?`,
+        detail: `La médiane de votre région est d'environ ${f.servicePrice?.medianEuros ?? 0} €. Revoir ce prix ?`,
         cta: "Voir mes prestations",
       }),
     },
