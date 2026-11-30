@@ -7,6 +7,8 @@ vi.mock("@/lib/db", () => ({ db: {} }))
 
 import { bucketCents, bucketPercent } from "@/lib/flow/daily/facts"
 import { doneItem } from "@/lib/flow/daily/point"
+import { PASSIVE_SOURCE, pointClaim } from "@/lib/flow/daily/service"
+import type { DailyPoint } from "@/lib/flow/daily/types"
 import { getFlowDailyPack } from "@/lib/flow/packs"
 import { detailingPractices } from "@/lib/flow/packs/detailing/daily"
 import { sanitizeText } from "@/lib/flow/memory/model"
@@ -80,5 +82,47 @@ describe("L129 — cron et affichage", () => {
 
   it("l'affichage d'une page crée le point en mode passif (sans envoi ni modèle)", () => {
     expect(read("lib/flow/daily/service.ts")).toMatch(/loadDailyView[\s\S]*passive: true/)
+  })
+})
+
+describe("L129 — un affichage avant le cron ne prive pas le point de ses envois ni de sa rédaction", () => {
+  const point = (answered: boolean) =>
+    ({
+      day: "2026-11-30",
+      proposals: [{ id: "p1", topic: "review_requests", answer: answered ? "yes" : null }],
+      done: [],
+    }) as unknown as DailyPoint
+
+  it("aucun point : l'affichage comme le cron le créent", () => {
+    expect(pointClaim(null, true)).toBe("claim")
+    expect(pointClaim(null, false)).toBe("claim")
+  })
+
+  it("point provisoire (créé par un affichage) : le cron le reprend", () => {
+    expect(pointClaim({ point: point(false), source: PASSIVE_SOURCE }, false)).toBe("promote")
+  })
+
+  it("point provisoire : un nouvel affichage ne le reprend pas", () => {
+    expect(pointClaim({ point: point(false), source: PASSIVE_SOURCE }, true)).toBe("existing")
+  })
+
+  it("point provisoire auquel le pro a déjà répondu : le cron garde sa version", () => {
+    expect(pointClaim({ point: point(true), source: PASSIVE_SOURCE }, false)).toBe("existing")
+  })
+
+  it("point déjà fait par le cron (règles ou rédigé) : jamais refait", () => {
+    expect(pointClaim({ point: point(false), source: "rules" }, false)).toBe("existing")
+    expect(pointClaim({ point: point(false), source: "ai" }, false)).toBe("existing")
+    expect(pointClaim({ point: point(false), source: "rules" }, true)).toBe("existing")
+  })
+
+  it("le mode passif s'arrête avant toute écriture de mémoire, tout envoi et tout appel au modèle", () => {
+    const src = read("lib/flow/daily/service.ts")
+    const body = src.slice(src.indexOf("export async function ensureDailyPoint"), src.indexOf("export type DailyView"))
+    const stop = body.indexOf("if (o.passive) return")
+    expect(stop).toBeGreaterThan(-1)
+    for (const call of ["sendReviewRequests(", "saveMemory(", "draftWithAi(", "writePoint("]) {
+      expect(body.indexOf(call)).toBeGreaterThan(stop)
+    }
   })
 })

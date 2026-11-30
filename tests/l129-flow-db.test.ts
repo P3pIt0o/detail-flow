@@ -170,6 +170,41 @@ describe("L129 — point du jour en base", () => {
     expect(v?.point?.proposals.map((p) => p.topic)).toContain("review_requests")
   })
 
+  it("affichage avant le cron : point provisoire, mémoire intacte ; le cron le reprend (envoi autorisé + rédaction)", async () => {
+    await activate(A)
+    await setFlowPermissions(A, { suggestions: true, reviews: true })
+    const before = await getMemory(A)
+    await loadDailyView(A, { timezone: "Europe/Paris", fallbackName: "A", phone: "0612345678", now: NOW })
+    expect((await getPoint(A, "2026-12-01"))?.source).toBe("passive")
+    expect(await getMemory(A)).toEqual(before)
+
+    const ask = vi.fn(async () => null)
+    const cron = await ensureDailyPoint(A, { timezone: "Europe/Paris", fallbackName: "A", now: NOW }, { ask, requestReview: spies.review })
+    expect(cron?.created).toBe(true)
+    expect(spies.review).toHaveBeenCalledWith(A, 10)
+    expect(ask).toHaveBeenCalledTimes(1)
+    expect((await getPoint(A, "2026-12-01"))?.source).not.toBe("passive")
+    expect(cron?.point.done[0].text).toContain("1 client")
+
+    // Repris une seule fois.
+    const again = await ensureDailyPoint(A, { timezone: "Europe/Paris", fallbackName: "A", now: NOW }, { ask, requestReview: spies.review })
+    expect(again?.created).toBe(false)
+    expect(ask).toHaveBeenCalledTimes(1)
+  })
+
+  it("point provisoire auquel le pro a répondu : le cron ne le remplace pas", async () => {
+    await activate(A)
+    await loadDailyView(A, { timezone: "Europe/Paris", fallbackName: "A", phone: "0612345678", now: NOW })
+    const shown = (await getPoint(A, "2026-12-01"))!
+    const answered = { ...shown.point, proposals: shown.point.proposals.map((p, i) => (i === 0 ? { ...p, answer: "later" } : p)) }
+    await pg.query(`UPDATE flow_proposals SET point = $1 WHERE "companyId" = 1`, [JSON.stringify(answered)])
+    const ask = vi.fn(async () => null)
+    const cron = await ensureDailyPoint(A, { timezone: "Europe/Paris", fallbackName: "A", now: NOW }, { ask })
+    expect(cron?.created).toBe(false)
+    expect(ask).not.toHaveBeenCalled()
+    expect(cron?.point.proposals[0].answer).toBe("later")
+  })
+
   it("ce qui a été fait est enregistré AVANT la rédaction ; une consigne posée pendant les envois n'est pas écrasée", async () => {
     await activate(A)
     await setFlowPermissions(A, { suggestions: true, reviews: true })

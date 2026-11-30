@@ -52,26 +52,59 @@ export function localToday(now: Date, timezone: string | null | undefined): { da
 
 /* ------------------------------ Lignes du jour ------------------------------ */
 
-export async function getPoint(companyId: number, day: string): Promise<{ point: DailyPoint; smsStatus: string | null } | null> {
+export async function getPoint(
+  companyId: number,
+  day: string,
+): Promise<{ point: DailyPoint; smsStatus: string | null; source: string } | null> {
   try {
     const [row] = await db
-      .select({ point: flowProposals.point, smsStatus: flowProposals.smsStatus })
+      .select({ point: flowProposals.point, smsStatus: flowProposals.smsStatus, source: flowProposals.source })
       .from(flowProposals)
       .where(and(eq(flowProposals.companyId, companyId), eq(flowProposals.day, day)))
       .limit(1)
     const point = row ? normalizePoint(row.point, day) : null
-    return point ? { point, smsStatus: row.smsStatus } : null
+    return point ? { point, smsStatus: row.smsStatus, source: row.source } : null
   } catch (err) {
     if (isMissingRelationError(err)) return null
     throw err
   }
 }
 
-async function claimPoint(companyId: number, day: string, point: DailyPoint): Promise<boolean> {
+/** Point créé par un affichage de page : provisoire, le cron le reprend (envois autorisés + rédaction). */
+export const PASSIVE_SOURCE = "passive"
+
+export type PointClaim = "existing" | "claim" | "promote"
+
+/**
+ * Qui fait quoi sur le point du jour :
+ * - aucun point → le créer (`claim`), provisoire si c'est un affichage ;
+ * - point provisoire, passe planifiée, aucune réponse du pro → le reprendre (`promote`) ;
+ * - sinon → renvoyer le point existant tel quel.
+ */
+export function pointClaim(
+  existing: { point: DailyPoint; source: string } | null,
+  passive: boolean,
+): PointClaim {
+  if (!existing) return "claim"
+  if (passive || existing.source !== PASSIVE_SOURCE) return "existing"
+  return existing.point.proposals.some((p) => p.answer) ? "existing" : "promote"
+}
+
+async function claimPoint(companyId: number, day: string, point: DailyPoint, source: "rules" | typeof PASSIVE_SOURCE): Promise<boolean> {
   const rows = await db
     .insert(flowProposals)
-    .values({ companyId, day, point, source: "rules" })
+    .values({ companyId, day, point, source })
     .onConflictDoNothing()
+    .returning({ id: flowProposals.id })
+  return rows.length > 0
+}
+
+/** Reprise atomique d'un point provisoire : un seul passage du cron l'obtient. */
+async function promotePoint(companyId: number, day: string): Promise<boolean> {
+  const rows = await db
+    .update(flowProposals)
+    .set({ source: "rules", updatedAt: new Date() })
+    .where(and(eq(flowProposals.companyId, companyId), eq(flowProposals.day, day), eq(flowProposals.source, PASSIVE_SOURCE)))
     .returning({ id: flowProposals.id })
   return rows.length > 0
 }
@@ -112,8 +145,9 @@ async function sendReviewRequests(companyId: number, today: string, request: Req
  * `null` : migration absente ou point du jour non activé.
  *
  * `passive` (affichage d'une page) : point construit par les règles seulement,
- * sans appel au modèle ni envoi ; ce que Flow ferait seul reste une proposition
- * qui attend « Oui ». Les envois et la rédaction sont réservés au cron.
+ * sans appel au modèle, sans envoi ni écriture de mémoire ; il est enregistré
+ * comme provisoire et la passe planifiée le reprend (envois autorisés et
+ * rédaction) tant que le pro n'y a pas répondu.
  */
 export async function ensureDailyPoint(
   companyId: number,
@@ -125,8 +159,9 @@ export async function ensureDailyPoint(
   if (!memory?.enabled) return null
   const clock = localToday(now, o.timezone)
   const existing = await getPoint(companyId, clock.date)
-  if (existing) return { point: existing.point, created: false }
-  if (!o.force && clock.minutes < briefMinutes(memory.briefTime)) return null
+  const mode = pointClaim(existing, Boolean(o.passive))
+  if (mode === "existing" && existing) return { point: existing.point, created: false }
+  if (mode === "claim" && !o.force && clock.minutes < briefMinutes(memory.briefTime)) return null
 
   const d = o.passive ? { ask: null, requestReview: (async () => "skipped") as RequestReview } : { ...defaultDeps(), ...deps }
   const pack = getFlowDailyPack()
@@ -143,10 +178,16 @@ export async function ensureDailyPoint(
   const plan = planDaily(facts, memory, autonomy, pack, now)
   const question = pickQuestion(facts, memory, calibrationDay(memory, clock.date), pack)
   const draft = assemblePoint({ day: clock.date, memory, proposals: plan.proposals, done: [], question, pack })
-  if (!(await claimPoint(companyId, clock.date, draft))) {
+  const owned =
+    mode === "promote"
+      ? await promotePoint(companyId, clock.date)
+      : await claimPoint(companyId, clock.date, draft, o.passive ? PASSIVE_SOURCE : "rules")
+  if (!owned) {
     const again = await getPoint(companyId, clock.date)
     return again ? { point: again.point, created: false } : null
   }
+  // Affichage : point provisoire enregistré, rien d'autre (ni envoi, ni mémoire, ni modèle).
+  if (o.passive) return { point: draft, created: false }
 
   // Seul le créateur du point exécute ce qui est autorisé et rédige.
   const done: DailyDone[] = []
@@ -158,6 +199,11 @@ export async function ensureDailyPoint(
   // Ce qui a été fait est enregistré AVANT la rédaction (appel lent) : une coupure
   // ensuite laisse un point complet par les règles, jamais des envois non tracés.
   let point = assemblePoint({ day: clock.date, memory, proposals: plan.proposals, done, question, pack })
+  const shown = mode === "promote" ? await getPoint(companyId, clock.date) : null
+  if (shown && shown.point.proposals.some((p) => p.answer)) {
+    // Le pro a répondu au point provisoire pendant la reprise : on garde ses réponses.
+    point = { ...shown.point, done }
+  }
   await writePoint(companyId, clock.date, point, "rules")
   // Mémoire relue juste avant l'écriture : une consigne ou un réglage changé
   // entre-temps par le pro n'est pas écrasé.
