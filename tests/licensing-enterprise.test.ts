@@ -83,6 +83,8 @@ const SNAPSHOT: Record<Exclude<LicensePlan, "ENTERPRISE">, readonly FeatureKey[]
     "leads_crm",
     "customer_subscriptions",
     "flow",
+    // L92 : domaine personnalisé.
+    "custom_domain",
   ],
   // FOUNDER = toutes les features de sa génération (aujourd'hui : toutes).
   FOUNDER: [...FEATURE_KEYS],

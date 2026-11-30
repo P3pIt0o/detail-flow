@@ -44,6 +44,9 @@ export const FEATURE_KEYS = [
   // L125 — assistant Flow. Ouvert à TOUS les plans pour l'instant (décision de
   // Clément, 29/11) ; une formule « avec Flow » pourra le restreindre plus tard.
   "flow",
+  // L92 — domaine personnalisé de la page professionnelle (BUSINESS, ENTERPRISE ;
+  // FOUNDER par construction). Contrôlé côté serveur (lib/custom-domains).
+  "custom_domain",
 ] as const
 export type FeatureKey = (typeof FEATURE_KEYS)[number]
 

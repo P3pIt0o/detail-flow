@@ -3,6 +3,7 @@ import { processDueNotifications } from "@/lib/notifications/outbox"
 import { rejectUnauthorizedCron } from "@/lib/cron/auth"
 import { runFlowAutomations } from "@/lib/flow/automation/run"
 import { processFlowCalls } from "@/lib/flow/calls-store"
+import { processCustomDomains } from "@/lib/custom-domains/service"
 
 // Toujours dynamique : ne jamais mettre en cache l'exécution du cron.
 export const dynamic = "force-dynamic"
@@ -43,9 +44,19 @@ export async function GET(request: Request) {
     automations = { ran: false, reason: "error" }
   }
 
+  // L92 — domaines personnalisés (vérification, délai de 30 jours, détachement).
+  // Interrupteur CUSTOM_DOMAINS_ENABLED coupé => aucune requête. Isolée.
+  let customDomains: unknown = { ran: false }
+  try {
+    customDomains = await processCustomDomains()
+  } catch (e) {
+    console.error("[cron/notifications] custom_domains_error", { kind: e instanceof Error ? e.name : "unknown" })
+    customDomains = { ran: false, reason: "error" }
+  }
+
   try {
     const result = await processDueNotifications(now)
-    return NextResponse.json({ ok: true, ...result, flow, automations })
+    return NextResponse.json({ ok: true, ...result, flow, automations, customDomains })
   } catch (e) {
     console.error("[cron/notifications] unexpected_error", { kind: e instanceof Error ? e.name : "unknown" })
     return NextResponse.json({ ok: false, error: "internal_error" }, { status: 500 })
