@@ -2850,3 +2850,68 @@ export const visitReports = pgTable(
     byCompanyBooking: uniqueIndex("visit_reports_company_booking_idx").on(t.companyId, t.bookingId),
   }),
 )
+
+/* -------------------------------------------------------------------------- */
+/*  L111 — Boutique : offres de fournisseurs partenaires (catalogue plateforme */
+/*  géré en super-admin ; DetailFlow ne vend rien). Migration :               */
+/*  scripts/boutique-partenaires-migration.sql                                 */
+/* -------------------------------------------------------------------------- */
+
+export const shopPartners = pgTable("shop_partners", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+})
+
+export const shopProducts = pgTable(
+  "shop_products",
+  {
+    id: serial("id").primaryKey(),
+    partnerId: integer("partner_id")
+      .notNull()
+      .references(() => shopPartners.id),
+    category: text("category").notNull(),
+    name: text("name").notNull(),
+    imagePathname: text("image_pathname"),
+    /** Centimes entiers. */
+    publicPriceCents: integer("public_price_cents"),
+    /** Centimes entiers ; exclusif avec `discountBps`. */
+    memberPriceCents: integer("member_price_cents"),
+    /** Points de base (1500 = 15 %) ; aucun prix n'en est calculé. */
+    discountBps: integer("discount_bps"),
+    promoCode: text("promo_code"),
+    url: text("url").notNull(),
+    /** Dernier jour de l'offre (inclus, heure de Paris). */
+    endsOn: date("ends_on"),
+    active: boolean("active").notNull().default(true),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byPartner: index("shop_products_partner_idx").on(t.partnerId),
+  }),
+)
+
+export const shopClicks = pgTable(
+  "shop_clicks",
+  {
+    id: serial("id").primaryKey(),
+    productId: integer("product_id")
+      .notNull()
+      .references(() => shopProducts.id),
+    partnerId: integer("partner_id")
+      .notNull()
+      .references(() => shopPartners.id),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byProduct: index("shop_clicks_product_idx").on(t.productId, t.createdAt),
+    byPartnerDate: index("shop_clicks_partner_idx").on(t.partnerId, t.createdAt),
+    byCompany: index("shop_clicks_company_idx").on(t.companyId),
+  }),
+)
