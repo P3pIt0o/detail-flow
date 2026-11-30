@@ -441,6 +441,14 @@ describe("L125 — migration leads.kind : déploiement sûr", () => {
     const { leads } = await import("@/lib/db/schema")
     expect(Object.keys(getTableColumns(leads))).not.toContain("kind")
   })
+
+  it("« prospects existants = particulier » reste testé en SQL brut, sans Drizzle ; déclaration reportée à L126", () => {
+    const dbTest = readFileSync(join(process.cwd(), "tests/l125-flow-db.test.ts"), "utf8")
+    expect(dbTest).toContain("particulier")
+    expect(dbTest).not.toMatch(/leads\.kind/)
+    const schema = readFileSync(join(process.cwd(), "lib/db/schema.ts"), "utf8")
+    expect(schema).toMatch(/déclarée ici par L126/)
+  })
 })
 
 describe("L125 — droit flow et prospects pro", () => {
