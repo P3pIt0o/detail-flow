@@ -164,17 +164,28 @@ export function DomainSettings({ view, canVerify }: { view: DomainView; canVerif
   const [cname, txt] = view.records
   const check = !active && view.checked && view.lastCheckError ? CHECK_LINES[view.lastCheckError] : null
 
-  return (
-    <div className="space-y-4">
-      {view.graceEndsAt ? (
+  // Formule perdue (aperçu validé) : l'avertissement et la ligne du domaine, rien d'autre.
+  if (view.graceEndsAt) {
+    return (
+      <div className="space-y-4">
         <Card className="space-y-1 border-amber-300 bg-amber-50 p-5">
           <p className="font-semibold text-foreground">Votre formule n&apos;inclut plus le domaine personnalisé</p>
           <p className="text-sm text-muted-foreground text-pretty">
             Il reste actif jusqu&apos;au {view.graceEndsAt}, puis sera détaché. Votre page DetailFlow et vos données sont conservées.
           </p>
         </Card>
-      ) : null}
+        <Card className="p-5">
+          <div className="flex items-center justify-between gap-3">
+            <code className="break-all text-sm font-semibold">{view.domain}</code>
+            <StatusBadge active={active} />
+          </div>
+        </Card>
+      </div>
+    )
+  }
 
+  return (
+    <div className="space-y-4">
       <Card className="space-y-4 p-5">
         <div className="flex items-center justify-between gap-3">
           <code className="break-all text-sm font-semibold">{view.domain}</code>
@@ -185,14 +196,14 @@ export function DomainSettings({ view, canVerify }: { view: DomainView; canVerif
           <p className="text-sm text-muted-foreground text-pretty">
             Votre page de réservation est en ligne à cette adresse, en connexion sécurisée (HTTPS).
           </p>
+        ) : check ? (
+          // Résultat d'une vérification incomplète (aperçu validé) : le bilan ✓/✗ seul.
+          <div className="rounded-lg bg-muted p-3 text-sm">
+            {check.txt ? <p>✓ Preuve de propriété trouvée</p> : null}
+            <p>✗ {check.text}</p>
+          </div>
         ) : (
           <>
-            {check ? (
-              <div className="rounded-lg bg-muted p-3 text-sm">
-                {check.txt ? <p>✓ Preuve de propriété trouvée</p> : null}
-                <p>✗ {check.text}</p>
-              </div>
-            ) : null}
             <p className="text-sm text-muted-foreground text-pretty">
               Chez le vendeur de votre nom de domaine (OVH, IONOS, Wix…), ouvrez la zone DNS et ajoutez ces deux lignes.
             </p>

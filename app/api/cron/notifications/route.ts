@@ -44,8 +44,17 @@ export async function GET(request: Request) {
     automations = { ran: false, reason: "error" }
   }
 
+  let result: Awaited<ReturnType<typeof processDueNotifications>>
+  try {
+    result = await processDueNotifications(now)
+  } catch (e) {
+    console.error("[cron/notifications] unexpected_error", { kind: e instanceof Error ? e.name : "unknown" })
+    return NextResponse.json({ ok: false, error: "internal_error" }, { status: 500 })
+  }
+
   // L92 — domaines personnalisés (vérification, délai de 30 jours, détachement).
-  // Interrupteur CUSTOM_DOMAINS_ENABLED coupé => aucune requête. Isolée.
+  // APRÈS les notifications : un Vercel ou un DNS lent ne retarde jamais les e-mails/SMS.
+  // Interrupteur CUSTOM_DOMAINS_ENABLED coupé => aucune requête. Isolée, budget de temps.
   let customDomains: unknown = { ran: false }
   try {
     customDomains = await processCustomDomains()
@@ -54,11 +63,5 @@ export async function GET(request: Request) {
     customDomains = { ran: false, reason: "error" }
   }
 
-  try {
-    const result = await processDueNotifications(now)
-    return NextResponse.json({ ok: true, ...result, flow, automations, customDomains })
-  } catch (e) {
-    console.error("[cron/notifications] unexpected_error", { kind: e instanceof Error ? e.name : "unknown" })
-    return NextResponse.json({ ok: false, error: "internal_error" }, { status: 500 })
-  }
+  return NextResponse.json({ ok: true, ...result, flow, automations, customDomains })
 }

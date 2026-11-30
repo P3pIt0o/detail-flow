@@ -37,11 +37,29 @@ function refusedApexes(rootDomain?: string): string[] {
 const LABEL_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/
 const TLD_RE = /^[a-z]{2,63}$/
 
+/**
+ * Suffixes publics à deux niveaux les plus courants (France et clientèle proche).
+ * « monentreprise.asso.fr » est un domaine PRINCIPAL, pas un sous-domaine.
+ */
+const TWO_LEVEL_SUFFIXES = new Set([
+  "asso.fr", "com.fr", "tm.fr", "nom.fr", "prd.fr", "presse.fr", "gouv.fr",
+  "co.uk", "org.uk", "me.uk", "ltd.uk", "plc.uk", "net.uk",
+  "com.au", "net.au", "org.au", "co.nz", "co.za", "co.jp", "co.in", "co.il",
+  "com.br", "com.mx", "com.ar", "com.tr", "com.es", "com.pt", "com.pl", "com.ro", "com.cn",
+  "com.re", "co.ma", "com.tn", "com.dz", "co.ci", "com.sn",
+])
+
+/** Nombre de parties du domaine principal : 3 pour « monentreprise.asso.fr », sinon 2. */
+function registrableLabelCount(labels: string[]): number {
+  return labels.length >= 2 && TWO_LEVEL_SUFFIXES.has(labels.slice(-2).join(".")) ? 3 : 2
+}
+
 export type DomainInputResult = { ok: true; domain: string } | { ok: false; error: string }
 
 /**
  * Nettoie et valide la saisie du pro. Accepte « https://Reservation.MonEntreprise.fr/ »
- * et renvoie « reservation.monentreprise.fr ». Sous-domaine uniquement (au moins 3 parties).
+ * et renvoie « reservation.monentreprise.fr ». Sous-domaine uniquement (au moins une partie
+ * devant le domaine principal, suffixes à deux niveaux comme « asso.fr » pris en compte).
  */
 export function normalizeDomainInput(raw: unknown, rootDomain?: string): DomainInputResult {
   if (typeof raw !== "string") return { ok: false, error: "Indiquez une adresse." }
@@ -66,7 +84,7 @@ export function normalizeDomainInput(raw: unknown, rootDomain?: string): DomainI
       return { ok: false, error: "Cette adresse ne peut pas être utilisée." }
     }
   }
-  if (labels.length < 3) {
+  if (labels.length <= registrableLabelCount(labels)) {
     return {
       ok: false,
       error: "Indiquez un sous-domaine, par exemple reservation.monentreprise.fr : votre site et vos e-mails actuels ne changent pas.",
@@ -77,7 +95,8 @@ export function normalizeDomainInput(raw: unknown, rootDomain?: string): DomainI
 
 /** Nom relatif à saisir chez le vendeur du domaine (« reservation » pour reservation.monentreprise.fr). */
 export function relativeRecordName(domain: string): string {
-  return domain.split(".").slice(0, -2).join(".")
+  const labels = domain.split(".")
+  return labels.slice(0, -registrableLabelCount(labels)).join(".")
 }
 
 export type DnsRecord = { type: "CNAME" | "TXT"; name: string; fullName: string; value: string }

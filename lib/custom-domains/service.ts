@@ -40,9 +40,25 @@ export type DomainDeps = {
   rootDomain?: string
 }
 
+/** Délai maximal d'une lecture DNS TXT (un DNS lent ne doit jamais bloquer le cron). */
+export const TXT_LOOKUP_TIMEOUT_MS = 5_000
+
+/** Course entre une promesse et un délai : au-delà, renvoie `fallback`. */
+export async function withTimeout<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<T>((resolve) => {
+    timer = setTimeout(() => resolve(fallback), ms)
+  })
+  try {
+    return await Promise.race([p, timeout])
+  } finally {
+    if (timer) clearTimeout(timer)
+  }
+}
+
 async function defaultLookupTxt(name: string): Promise<string[]> {
   try {
-    const records = await resolveTxt(name)
+    const records = await withTimeout(resolveTxt(name), TXT_LOOKUP_TIMEOUT_MS, [] as string[][])
     return records.map((parts) => parts.join(""))
   } catch {
     return []
@@ -176,6 +192,11 @@ export async function removeDomain(companyId: number, deps: DomainDeps = default
 }
 
 const CRON_BATCH = 50
+/**
+ * Budget de temps de la passe domaines : au-delà, la boucle s'arrête et reprend au
+ * passage suivant (tri par lastCheckedAt). Les notifications passent avant elle.
+ */
+export const CRON_TIME_BUDGET_MS = 20_000
 
 export type CronResult =
   | { ran: false; reason: "disabled" | "migration_pending" }
@@ -196,9 +217,15 @@ export async function processCustomDomains(deps?: DomainDeps): Promise<CronResul
     throw e
   }
 
+  const startedAt = d.now().getTime()
+  const overBudget = () => d.now().getTime() - startedAt >= CRON_TIME_BUDGET_MS
+
   for (const row of active) {
+    if (overBudget()) return out
     try {
       const now = d.now()
+      // Passage noté (erreur conservée) : la ligne repart en fin de file, aucun domaine actif n'est oublié.
+      await d.store.recordCheck(row.companyId, row.lastCheckError ?? null, now)
       const right = await d.hasRight(row.companyId)
       if (right) {
         if (row.entitlementLostAt) {
@@ -224,8 +251,13 @@ export async function processCustomDomains(deps?: DomainDeps): Promise<CronResul
   }
 
   for (const row of pending) {
+    if (overBudget()) return out
     try {
-      if (!(await d.hasRight(row.companyId))) continue
+      if (!(await d.hasRight(row.companyId))) {
+        // Passage noté (erreur conservée) : ne reste pas en tête de file.
+        await d.store.recordCheck(row.companyId, row.lastCheckError ?? null, d.now())
+        continue
+      }
       out.checked++
       if ((await verifyRow(row, d)) === "active") out.activated++
     } catch (e) {

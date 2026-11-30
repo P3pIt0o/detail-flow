@@ -92,7 +92,8 @@ export async function upsertPendingDomain(companyId: number, domain: string, tok
   await db
     .insert(companyDomains)
     .values({ companyId, verificationToken: token, createdAt: now, ...reset })
-    .onConflictDoUpdate({ target: companyDomains.companyId, set: reset })
+    // Jamais d'écrasement d'un domaine devenu ACTIF entre la lecture et l'écriture (course avec le cron).
+    .onConflictDoUpdate({ target: companyDomains.companyId, set: reset, setWhere: sql`${companyDomains.status} <> 'ACTIVE'` })
 }
 
 /** Enregistre le résultat d'une vérification (null = rien à signaler). */
