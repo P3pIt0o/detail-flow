@@ -23,6 +23,7 @@ import {
   prospectsReady,
   remainingSearches,
   reserveProspectSearch,
+  releaseProspectSearch,
   saveFoundProspects,
 } from "@/lib/flow/prospects-store"
 
@@ -94,6 +95,7 @@ export async function searchProspectsAction(input: { category: unknown; radiusKm
     maxPerDay,
     ready: () => prospectsReady(),
     reserve: () => reserveProspectSearch(t.id, day, maxPerDay),
+    release: () => releaseProspectSearch(t.id, day),
     save: (found) => saveFoundProspects(t.id, category.id, found),
   })
   if (!res.ok) return { ok: false, error: res.error, needsAddress: res.reason === "no_address" }

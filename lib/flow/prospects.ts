@@ -134,7 +134,11 @@ export async function fetchPlaces(o: {
       signal: ctrl.signal,
       cache: "no-store",
     })
-    if (!res.ok) return null
+    if (!res.ok) {
+      // Diagnostic sans la clé : statut et début de la réponse de Google (API non activée, clé restreinte, facturation…).
+      console.error("[flow] recherche Google Places refusée", res.status, (await res.text().catch(() => "")).slice(0, 300))
+      return null
+    }
     const json = (await res.json()) as {
       places?: {
         id?: string
@@ -165,7 +169,8 @@ export async function fetchPlaces(o: {
       })
     }
     return out
-  } catch {
+  } catch (err) {
+    console.error("[flow] recherche Google Places en échec", err instanceof Error ? err.name : "erreur")
     return null
   } finally {
     clearTimeout(timer)
@@ -199,6 +204,8 @@ export async function runProspectSearch(d: {
   ready: () => Promise<boolean>
   /** true = place prise ; false = quota atteint ; "error" = panne (message d'échec, pas de quota). */
   reserve: () => Promise<boolean | "error">
+  /** Rend la place réservée quand Google échoue (le pro ne perd pas une recherche pour une panne). */
+  release?: () => Promise<void>
   save: (prospects: FoundProspect[]) => Promise<{ added: number; existing: number } | null>
   fetchImpl?: FetchLike
 }): Promise<ProspectSearchOutcome> {
@@ -211,7 +218,11 @@ export async function runProspectSearch(d: {
   if (!reserved) return { ok: false, reason: "quota", error: PROSPECT_ERRORS.quota(d.maxPerDay) }
   const radius = clampRadiusKm(d.radiusKm)
   const places = await fetchPlaces({ key, query: d.query, center: d.center, radiusKm: radius, max: d.maxResults, fetchImpl: d.fetchImpl })
-  if (!places) return { ok: false, reason: "failed", error: PROSPECT_ERRORS.failed }
+  if (!places) {
+    try { await d.release?.() } catch { // remise impossible : le message d'échec reste affiché
+    }
+    return { ok: false, reason: "failed", error: PROSPECT_ERRORS.failed }
+  }
   const prospects = nearbyProspects(places, d.center, radius, d.maxResults)
   const saved = await d.save(prospects)
   if (!saved) return { ok: false, reason: "not_ready", error: PROSPECT_ERRORS.notReady }
