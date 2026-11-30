@@ -39,17 +39,27 @@ export async function getFlowProfile(companyId: number): Promise<FlowProfile | n
   }
 }
 
-/** Crée ou met à jour la ligne du tenant (une seule par entreprise). */
-async function upsert(companyId: number, values: Partial<typeof flowProfiles.$inferInsert>) {
+/**
+ * Crée ou met à jour la ligne du tenant (une seule par entreprise).
+ * Renvoie false si la migration `flow_profiles` n'est pas encore appliquée
+ * (l'appelant affiche un message au lieu d'une erreur 500).
+ */
+async function upsert(companyId: number, values: Partial<typeof flowProfiles.$inferInsert>): Promise<boolean> {
   const now = new Date()
-  await db
-    .insert(flowProfiles)
-    .values({ companyId, ...values, updatedAt: now })
-    .onConflictDoUpdate({ target: flowProfiles.companyId, set: { ...values, updatedAt: now } })
+  try {
+    await db
+      .insert(flowProfiles)
+      .values({ companyId, ...values, updatedAt: now })
+      .onConflictDoUpdate({ target: flowProfiles.companyId, set: { ...values, updatedAt: now } })
+    return true
+  } catch (err) {
+    if (isMissingRelationError(err)) return false
+    throw err
+  }
 }
 
-export async function saveFlowAnswers(companyId: number, answers: FlowAnswers): Promise<void> {
-  await upsert(companyId, {
+export async function saveFlowAnswers(companyId: number, answers: FlowAnswers): Promise<boolean> {
+  return upsert(companyId, {
     stage: answers.stage,
     blockers: answers.blockers,
     channels: answers.channels,
@@ -63,14 +73,14 @@ export async function saveFlowAction(
   key: FlowActionKey,
   state: FlowActionState,
   now = new Date(),
-): Promise<void> {
+): Promise<boolean> {
   if (!isFlowActionKey(key) || !isFlowActionState(state)) throw new Error("Action Flow inconnue.")
   const current = (await getFlowProfile(companyId)) ?? defaultProfile()
-  await upsert(companyId, { actions: rememberAction(current.actions, key, state, now) })
+  return upsert(companyId, { actions: rememberAction(current.actions, key, state, now) })
 }
 
-export async function saveFlowHelpEnabled(companyId: number, enabled: boolean): Promise<void> {
-  await upsert(companyId, { helpEnabled: enabled === true })
+export async function saveFlowHelpEnabled(companyId: number, enabled: boolean): Promise<boolean> {
+  return upsert(companyId, { helpEnabled: enabled === true })
 }
 
 export type FlowPageData = {

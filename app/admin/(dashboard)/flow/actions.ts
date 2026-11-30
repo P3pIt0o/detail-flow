@@ -21,6 +21,11 @@ import { saveService } from "@/app/admin/(dashboard)/prestations/actions"
 export type FlowActionResult = { ok: true } | { ok: false; error: string }
 
 const DENIED: FlowActionResult = { ok: false, error: "Flow n'est pas disponible avec votre formule." }
+/** Migration `flow_profiles` non appliquée : message propre au lieu d'une erreur 500. */
+const TABLE_MISSING: FlowActionResult = {
+  ok: false,
+  error: "Flow est en cours d'installation. Réessayez dans quelques minutes.",
+}
 
 async function flowTenant(): Promise<number | null> {
   const { tenant } = await requireCompanyMember()
@@ -39,7 +44,7 @@ export async function saveFlowAnswersAction(input: FlowAnswersInput): Promise<Fl
   if (companyId === null) return DENIED
   const parsed = parseFlowAnswers(input ?? ({} as FlowAnswersInput))
   if (!parsed.ok) return { ok: false, error: parsed.error }
-  await saveFlowAnswers(companyId, parsed.value)
+  if (!(await saveFlowAnswers(companyId, parsed.value))) return TABLE_MISSING
   refresh()
   return { ok: true }
 }
@@ -48,7 +53,7 @@ export async function markFlowActionAction(key: unknown, state: unknown): Promis
   const companyId = await flowTenant()
   if (companyId === null) return DENIED
   if (!isFlowActionKey(key) || !isFlowActionState(state)) return { ok: false, error: "Action inconnue." }
-  await saveFlowAction(companyId, key, state)
+  if (!(await saveFlowAction(companyId, key, state))) return TABLE_MISSING
   refresh()
   return { ok: true }
 }
@@ -57,7 +62,7 @@ export async function setFlowHelpAction(enabled: unknown): Promise<FlowActionRes
   const companyId = await flowTenant()
   if (companyId === null) return DENIED
   if (typeof enabled !== "boolean") return { ok: false, error: "Valeur inconnue." }
-  await saveFlowHelpEnabled(companyId, enabled)
+  if (!(await saveFlowHelpEnabled(companyId, enabled))) return TABLE_MISSING
   refresh()
   return { ok: true }
 }
