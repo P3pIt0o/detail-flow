@@ -94,6 +94,19 @@ const stripeProvider: PaymentProvider = {
     )
     return { externalRefundId: refund.id, providerStatus: refund.status ?? null }
   },
+
+  async listSucceededRefunds(paymentIntentId, connectedAccountId) {
+    const stripe = getStripe()
+    // Lecture seule, dans le contexte du compte connecté (Direct Charges).
+    const out: { externalRefundId: string; amountCents: number }[] = []
+    for await (const r of stripe.refunds.list(
+      { payment_intent: paymentIntentId, limit: 100 },
+      { stripeAccount: connectedAccountId },
+    )) {
+      if (r.status === "succeeded") out.push({ externalRefundId: r.id, amountCents: r.amount })
+    }
+    return out
+  },
 }
 
 const registry: Partial<Record<PaymentProviderId, PaymentProvider>> = {

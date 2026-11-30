@@ -216,6 +216,8 @@ export async function fulfillGiftCardPurchase(input: {
   externalId: string
   paymentIntentId: string | null
   amountTotalCents: number | null
+  /** Devise de la session Stripe (insensible à la casse). Absente = refus. */
+  currency: string | null
   now?: Date
 }): Promise<FulfillResult> {
   const now = input.now ?? new Date()
@@ -229,10 +231,15 @@ export async function fulfillGiftCardPurchase(input: {
     `)
     const p = sel.rows[0] as Row | undefined
     if (!p) return { outcome: "unknown" as const }
-    if (input.amountTotalCents != null && input.amountTotalCents !== Number(p.amountCents)) {
+    // Montant ET devise exigés et identiques à l'achat relu en base : sinon aucune carte.
+    if (input.amountTotalCents == null || input.amountTotalCents !== Number(p.amountCents)) {
       return { outcome: "amount_mismatch" as const }
     }
-    if (p.status === "paid" && p.cardId != null) {
+    if (!input.currency || input.currency.toLowerCase() !== String(p.currency).toLowerCase()) {
+      return { outcome: "amount_mismatch" as const }
+    }
+    // Carte déjà créée (y compris remboursée depuis) : rejeu sans effet.
+    if ((p.status === "paid" && p.cardId != null) || (p.status === "refunded" && p.cardId != null)) {
       return { outcome: "already" as const, cardId: Number(p.cardId), purchaseId: input.purchaseId }
     }
     if (p.status !== "pending") return { outcome: "ignored" as const }
@@ -846,26 +853,64 @@ export async function recreditGiftCardsForBooking(
 /*  Incidents « paiement à régulariser »                                      */
 /* -------------------------------------------------------------------------- */
 
-/** Trace durable, unique par session de paiement. */
-export async function recordGiftCardIncident(input: {
-  companyId: number
-  bookingId: number
-  externalId: string
-  kind: "not_debited" | "double_payment"
-  redemptionId?: number | null
-}): Promise<void> {
+/** Vrai si l'achat (borné au tenant) est remboursé en totalité. */
+export async function isPurchaseFullyRefunded(companyId: number, purchaseId: number): Promise<boolean> {
+  const res = await db.execute(sql`
+    SELECT status FROM gift_card_purchases WHERE id = ${purchaseId} AND "companyId" = ${companyId} LIMIT 1
+  `)
+  return (res.rows[0] as Row | undefined)?.status === "refunded"
+}
+
+/** Pro propriétaire d'un compte Stripe connecté (événement signé), ou null. */
+export async function findCompanyIdByStripeAccount(accountId: string | null): Promise<number | null> {
+  if (!accountId) return null
+  const res = await db.execute(sql`SELECT id FROM companies WHERE "stripeAccountId" = ${accountId} LIMIT 1`)
+  const r = res.rows[0] as Row | undefined
+  return r ? Number(r.id) : null
+}
+
+/**
+ * Trace durable, unique par session de paiement.
+ * - not_debited / double_payment : paiement de réservation (bookingId requis).
+ * - purchase_not_applied : achat de carte encaissé sans carte créée (bookingId null).
+ */
+export async function recordGiftCardIncident(
+  input:
+    | {
+        companyId: number
+        bookingId: number
+        externalId: string
+        kind: "not_debited" | "double_payment"
+        redemptionId?: number | null
+      }
+    | {
+        companyId: number
+        bookingId: null
+        externalId: string
+        kind: "purchase_not_applied"
+        amountCents: number | null
+      },
+): Promise<void> {
   await tolerateMissingTable(async () => {
-    const red = await db.execute(sql`
-      SELECT "cardId", "amountCents" FROM gift_card_redemptions
-      WHERE "companyId" = ${input.companyId} AND "bookingId" = ${input.bookingId}
-        AND (id = ${input.redemptionId ?? 0} OR status = 'consumed')
-      ORDER BY (id = ${input.redemptionId ?? 0}) DESC LIMIT 1
-    `)
-    const r = red.rows[0] as Row | undefined
+    let cardId: number | null = null
+    let amountCents: number | null = null
+    if (input.kind === "purchase_not_applied") {
+      amountCents = input.amountCents
+    } else {
+      const red = await db.execute(sql`
+        SELECT "cardId", "amountCents" FROM gift_card_redemptions
+        WHERE "companyId" = ${input.companyId} AND "bookingId" = ${input.bookingId}
+          AND (id = ${input.redemptionId ?? 0} OR status = 'consumed')
+        ORDER BY (id = ${input.redemptionId ?? 0}) DESC LIMIT 1
+      `)
+      const r = red.rows[0] as Row | undefined
+      cardId = r ? Number(r.cardId) : null
+      amountCents = r ? Number(r.amountCents) : null
+    }
     await db.execute(sql`
       INSERT INTO gift_card_incidents ("companyId", "bookingId", "cardId", "externalPaymentId", kind, "amountCents")
-      VALUES (${input.companyId}, ${input.bookingId}, ${r ? Number(r.cardId) : null}, ${input.externalId},
-        ${input.kind}, ${r ? Number(r.amountCents) : null})
+      VALUES (${input.companyId}, ${input.bookingId}, ${cardId}, ${input.externalId},
+        ${input.kind}, ${amountCents})
       ON CONFLICT ("companyId", "externalPaymentId") DO NOTHING
     `)
   }, undefined)

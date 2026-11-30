@@ -25,7 +25,8 @@ const { holder, mocks } = vi.hoisted(() => ({
     consumeFee: vi.fn(async () => {}),
     reserveFee: vi.fn(async () => ({ reservationId: 1, feeCents: 0, created: true })),
     defaultBps: vi.fn(async () => 0),
-    provider: null as null | { createPayment: ReturnType<typeof vi.fn> },
+    provider: null as null | { createPayment: ReturnType<typeof vi.fn>; listSucceededRefunds?: ReturnType<typeof vi.fn> },
+    listRefunds: vi.fn(async (): Promise<{ externalRefundId: string; amountCents: number }[]> => []),
   },
 }))
 
@@ -112,7 +113,9 @@ beforeEach(() => {
   mocks.consumeFee.mockClear()
   mocks.reserveFee.mockClear()
   mocks.defaultBps.mockImplementation(async () => 0)
-  mocks.provider = null
+  mocks.listRefunds.mockReset()
+  mocks.listRefunds.mockImplementation(async () => [])
+  mocks.provider = { createPayment: vi.fn(), listSucceededRefunds: mocks.listRefunds }
 })
 
 describe("L74 — D5 : montants", () => {
@@ -136,7 +139,7 @@ describe("L74 — D5 : montants", () => {
 describe("L74 — webhook d'achat", () => {
   const paid = async (companyId: number, purchaseId: number, session: string, account: string | null, amount = 5000) =>
     processGiftCardCheckoutPaid(
-      { id: session, payment_status: "paid", payment_intent: `pi_${session}`, amount_total: amount, metadata: { kind: "gift_card_purchase", companyId: String(companyId), purchaseId: String(purchaseId) } },
+      { id: session, payment_status: "paid", payment_intent: `pi_${session}`, amount_total: amount, currency: "eur", metadata: { kind: "gift_card_purchase", companyId: String(companyId), purchaseId: String(purchaseId) } },
       account,
     )
   const pending = async (companyId = A, amountCents = 5000) => {
@@ -413,7 +416,7 @@ async function onlineCard(companyId = A, cents = 10_000) {
   const pid = (await q.createPendingPurchase({ companyId, amountCents: cents, currency: "EUR", buyerName: "Paul", buyerEmail: "p@x.fr", recipientName: "Léa", recipientEmail: "l@x.fr", message: null }))!
   await q.attachPurchaseSession(companyId, pid, session)
   const r = await processGiftCardCheckoutPaid(
-    { id: session, payment_status: "paid", payment_intent: `pi_${session}`, amount_total: cents, metadata: { kind: "gift_card_purchase", companyId: String(companyId), purchaseId: String(pid) } },
+    { id: session, payment_status: "paid", payment_intent: `pi_${session}`, amount_total: cents, currency: "eur", metadata: { kind: "gift_card_purchase", companyId: String(companyId), purchaseId: String(pid) } },
     `acct_${companyId}`,
   )
   expect(r.outcome).toBe("created")
@@ -430,7 +433,7 @@ describe("L74 — aucune commission sur la vente d'une carte", () => {
   it("achat : application_fee à 0, aucune réservation ni consommation au registre, même avec un taux par défaut", async () => {
     mocks.defaultBps.mockImplementation(async () => 500)
     const createPayment = vi.fn(async () => ({ externalId: "cs_nofee", clientSecret: "sec" }))
-    mocks.provider = { createPayment }
+    mocks.provider = { createPayment, listSucceededRefunds: mocks.listRefunds }
     await q.saveGiftCardSettings(A, { enabled: true, fixedAmountsCents: [5000], allowCustom: false })
     const buy = await startGiftCardPurchase({ companyId: A, amountCents: 5000, buyerName: "P", buyerEmail: "p@x.fr", recipientName: "L", recipientEmail: "", message: "", returnUrl: "https://x" })
     expect(buy.ok).toBe(true)
@@ -441,7 +444,7 @@ describe("L74 — aucune commission sur la vente d'une carte", () => {
     expect(mocks.reserveFee).not.toHaveBeenCalled()
     // Paiement confirmé : aucune écriture au registre de commission.
     const r = await processGiftCardCheckoutPaid(
-      { id: "cs_nofee", payment_status: "paid", payment_intent: "pi_nofee", amount_total: 5000, metadata: { kind: "gift_card_purchase", companyId: String(A), purchaseId: arg.metadata.purchaseId } },
+      { id: "cs_nofee", payment_status: "paid", payment_intent: "pi_nofee", amount_total: 5000, currency: "eur", metadata: { kind: "gift_card_purchase", companyId: String(A), purchaseId: arg.metadata.purchaseId } },
       "acct_1",
     )
     expect(r.outcome).toBe("created")
@@ -559,3 +562,161 @@ async function dbExec(s: SQL) {
   const r = new PgDialect().sqlToQuery(s)
   return holder.pg!.query(r.sql, r.params as unknown[])
 }
+
+/* ------------------------------------------------------------------------ */
+/*  Revue @6d2ba668 : incident d'achat, montant/devise, remboursement précoce */
+/* ------------------------------------------------------------------------ */
+
+let revSeq = 0
+async function pendingWithSession(companyId = A, amountCents = 5000) {
+  const session = `cs_rev_${++revSeq}`
+  const pid = (await q.createPendingPurchase({ companyId, amountCents, currency: "EUR", buyerName: "Paul", buyerEmail: "p@x.fr", recipientName: "Léa", recipientEmail: "l@x.fr", message: null }))!
+  await q.attachPurchaseSession(companyId, pid, session)
+  return { pid, session, pi: `pi_${session}` }
+}
+type SessionOver = { amount_total?: number | null; currency?: string | null; payment_status?: string; companyId?: string; purchaseId?: string }
+const paidSession = (p: { pid: number; session: string; pi: string }, companyId: number, over: SessionOver = {}) => ({
+  id: p.session,
+  payment_status: over.payment_status ?? "paid",
+  payment_intent: p.pi,
+  amount_total: "amount_total" in over ? over.amount_total : 5000,
+  currency: "currency" in over ? over.currency : "eur",
+  metadata: { kind: "gift_card_purchase", companyId: over.companyId ?? String(companyId), purchaseId: over.purchaseId ?? String(p.pid) },
+})
+const incidents = (session: string) =>
+  pg.query<{ companyId: number; kind: string; bookingId: number | null; amountCents: number | null }>(
+    `SELECT "companyId", kind, "bookingId", "amountCents" FROM gift_card_incidents WHERE "externalPaymentId" = $1`,
+    [session],
+  ).then((r) => r.rows)
+const cardsOf = (pid: number) => n(`SELECT count(*)::int AS n FROM gift_cards WHERE "purchaseId" = $1`, [pid])
+const releasePending = () => pg.query(`UPDATE gift_card_purchases SET status = 'cancelled' WHERE status = 'pending' AND "externalPaymentId" IS NULL`)
+
+describe("L74 — revue : paiement encaissé sans carte → incident durable", () => {
+  beforeEach(async () => {
+    await releasePending()
+  })
+
+  it("achat déjà annulé (ignored) : un seul incident chez le pro, même rejoué, réponse sans erreur", async () => {
+    const p = await pendingWithSession()
+    await pg.query(`UPDATE gift_card_purchases SET status = 'cancelled' WHERE id = $1`, [p.pid])
+    expect((await processGiftCardCheckoutPaid(paidSession(p, A), "acct_1")).outcome).toBe("ignored")
+    expect((await processGiftCardCheckoutPaid(paidSession(p, A), "acct_1")).outcome).toBe("ignored")
+    expect(await incidents(p.session)).toEqual([{ companyId: A, kind: "purchase_not_applied", bookingId: null, amountCents: 5000 }])
+    expect(await cardsOf(p.pid)).toBe(0)
+    const listed = (await q.listOpenGiftCardIncidents(A)).filter((i) => i.kind === "purchase_not_applied")
+    expect(listed.length).toBeGreaterThanOrEqual(1)
+  })
+
+  it("métadonnées du tenant A, compte Stripe de B : incident chez B, rien chez A", async () => {
+    const p = await pendingWithSession(A)
+    expect((await processGiftCardCheckoutPaid(paidSession(p, A), "acct_2")).outcome).toBe("account_mismatch")
+    expect((await processGiftCardCheckoutPaid(paidSession(p, A), "acct_2")).outcome).toBe("account_mismatch")
+    const rows = await incidents(p.session)
+    expect(rows).toHaveLength(1)
+    expect(rows[0].companyId).toBe(B)
+    expect(await cardsOf(p.pid)).toBe(0)
+  })
+
+  it("compte inconnu ou absent : aucune ligne d'incident (alerte dans les journaux seulement)", async () => {
+    const p = await pendingWithSession(A)
+    expect((await processGiftCardCheckoutPaid(paidSession(p, A), "acct_inconnu")).outcome).toBe("account_mismatch")
+    expect((await processGiftCardCheckoutPaid(paidSession(p, A), null)).outcome).toBe("account_mismatch")
+    expect(await incidents(p.session)).toEqual([])
+  })
+
+  it("achat introuvable (unknown) : incident puis erreur (Stripe réessaie)", async () => {
+    const p = await pendingWithSession(A)
+    await expect(processGiftCardCheckoutPaid(paidSession(p, A, { purchaseId: "999999" }), "acct_1")).rejects.toThrow(/unknown/)
+    expect((await incidents(p.session)).map((i) => i.companyId)).toEqual([A])
+  })
+
+  it("non payé : aucun incident", async () => {
+    const p = await pendingWithSession(A)
+    expect((await processGiftCardCheckoutPaid(paidSession(p, A, { payment_status: "unpaid" }), "acct_1")).outcome).toBe("ignored")
+    expect(await incidents(p.session)).toEqual([])
+  })
+
+  it("carte entièrement remboursée puis webhook rejoué : « already », aucun incident, aucun e-mail", async () => {
+    const p = await pendingWithSession(A)
+    expect((await processGiftCardCheckoutPaid(paidSession(p, A), "acct_1")).outcome).toBe("created")
+    await q.applyGiftPurchaseRefund({ connectedAccountId: "acct_1", paymentIntentId: p.pi, refundId: `re_all_${p.pid}`, amountCents: 5000 })
+    expect((await processGiftCardCheckoutPaid(paidSession(p, A), "acct_1")).outcome).toBe("already")
+    expect(await incidents(p.session)).toEqual([])
+  })
+})
+
+describe("L74 — revue : montant et devise exigés", () => {
+  beforeEach(async () => {
+    await releasePending()
+  })
+
+  for (const [label, over] of [
+    ["montant absent", { amount_total: null }],
+    ["devise absente", { currency: null }],
+    ["devise différente", { currency: "usd" }],
+    ["montant différent", { amount_total: 4999 }],
+  ] as const) {
+    it(`${label} : aucune carte, incident, erreur`, async () => {
+      const p = await pendingWithSession(A)
+      await expect(processGiftCardCheckoutPaid(paidSession(p, A, over), "acct_1")).rejects.toThrow(/amount_mismatch/)
+      expect(await cardsOf(p.pid)).toBe(0)
+      expect((await incidents(p.session)).map((i) => i.kind)).toEqual(["purchase_not_applied"])
+    })
+  }
+
+  it("devise en majuscules acceptée", async () => {
+    const p = await pendingWithSession(A)
+    expect((await processGiftCardCheckoutPaid(paidSession(p, A, { currency: "EUR" }), "acct_1")).outcome).toBe("created")
+  })
+})
+
+describe("L74 — revue : remboursement reçu avant la création de la carte", () => {
+  beforeEach(async () => {
+    await releasePending()
+  })
+  const cardOf = (pid: number) =>
+    one<{ id: number; balanceCents: number; status: string }>(`SELECT id, "balanceCents", status FROM gift_cards WHERE "purchaseId" = $1`, [pid])
+
+  it("partiel : solde baissé une seule fois, même si l'événement de remboursement arrive ensuite", async () => {
+    const p = await pendingWithSession(A, 5000)
+    // refund.created arrivé AVANT checkout.session.completed : rien à appliquer encore.
+    expect(await q.applyGiftPurchaseRefund({ connectedAccountId: "acct_1", paymentIntentId: p.pi, refundId: `re_early_${p.pid}`, amountCents: 2000 })).toBe("ignored")
+    mocks.listRefunds.mockImplementation(async () => [{ externalRefundId: `re_early_${p.pid}`, amountCents: 2000 }])
+    expect((await processGiftCardCheckoutPaid(paidSession(p, A), "acct_1")).outcome).toBe("created")
+    expect(mocks.listRefunds).toHaveBeenCalledWith(p.pi, "acct_1")
+    expect(await cardOf(p.pid)).toMatchObject({ balanceCents: 3000, status: "active" })
+    // Événement rejoué ensuite et webhook d'achat rejoué : aucun second débit.
+    expect(await q.applyGiftPurchaseRefund({ connectedAccountId: "acct_1", paymentIntentId: p.pi, refundId: `re_early_${p.pid}`, amountCents: 2000 })).toBe("already")
+    expect((await processGiftCardCheckoutPaid(paidSession(p, A), "acct_1")).outcome).toBe("already")
+    expect(await cardOf(p.pid)).toMatchObject({ balanceCents: 3000 })
+    expect(mocks.sendGiftCardEmails).toHaveBeenCalled()
+  })
+
+  it("total : carte désactivée, aucun e-mail, pas d'erreur", async () => {
+    const p = await pendingWithSession(A, 5000)
+    mocks.listRefunds.mockImplementation(async () => [{ externalRefundId: `re_tot_${p.pid}`, amountCents: 5000 }])
+    expect((await processGiftCardCheckoutPaid(paidSession(p, A), "acct_1")).outcome).toBe("created")
+    expect(await cardOf(p.pid)).toMatchObject({ balanceCents: 0, status: "disabled" })
+    expect(mocks.sendGiftCardEmails).not.toHaveBeenCalled()
+  })
+
+  it("lecture des remboursements en échec : erreur (Stripe réessaie), puis rejeu correct", async () => {
+    const p = await pendingWithSession(A, 5000)
+    mocks.listRefunds.mockImplementationOnce(async () => {
+      throw new Error("stripe_down")
+    })
+    await expect(processGiftCardCheckoutPaid(paidSession(p, A), "acct_1")).rejects.toThrow(/stripe_down/)
+    expect(mocks.sendGiftCardEmails).not.toHaveBeenCalled()
+    mocks.listRefunds.mockImplementation(async () => [{ externalRefundId: `re_retry_${p.pid}`, amountCents: 1000 }])
+    expect((await processGiftCardCheckoutPaid(paidSession(p, A), "acct_1")).outcome).toBe("already")
+    expect(await cardOf(p.pid)).toMatchObject({ balanceCents: 4000, status: "active" })
+    expect(mocks.sendGiftCardEmails).toHaveBeenCalledTimes(1)
+  })
+
+  it("fournisseur sans lecture des remboursements : erreur, jamais d'e-mail", async () => {
+    const p = await pendingWithSession(A, 5000)
+    mocks.provider = { createPayment: vi.fn() }
+    await expect(processGiftCardCheckoutPaid(paidSession(p, A), "acct_1")).rejects.toThrow(/refund_check/)
+    expect(mocks.sendGiftCardEmails).not.toHaveBeenCalled()
+  })
+})

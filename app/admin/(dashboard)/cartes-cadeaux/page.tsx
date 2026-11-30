@@ -17,14 +17,22 @@ export default async function CartesCadeauxAdminPage() {
   ])
   return (
     <div className="space-y-6">
-      {incidents.map((i) => (
-        <p key={i.id} role="alert" className="rounded-xl border border-amber-600 bg-amber-500/10 px-4 py-3 text-sm">
-          <strong>Paiement à régulariser</strong> : réservation {i.reference ?? "supprimée"}
-          {i.kind === "double_payment"
-            ? ", payée en ligne alors qu'elle était déjà réglée par carte cadeau."
-            : `, carte ${i.code ?? "inconnue"} non débitée${i.amountCents ? ` de ${formatPrice(i.amountCents)}` : ""}.`}
-        </p>
-      ))}
+      {incidents.map((i) =>
+        i.kind === "purchase_not_applied" ? (
+          <p key={i.id} role="alert" className="rounded-xl border border-amber-600 bg-amber-500/10 px-4 py-3 text-sm">
+            <strong>Paiement à régulariser</strong> : un achat de carte cadeau
+            {i.amountCents ? ` de ${formatPrice(i.amountCents)}` : ""} a été encaissé, mais il n&apos;a pas pu être
+            enregistré normalement. Vérifiez ce paiement dans Stripe et contactez DetailFlow.
+          </p>
+        ) : (
+          <p key={i.id} role="alert" className="rounded-xl border border-amber-600 bg-amber-500/10 px-4 py-3 text-sm">
+            <strong>Paiement à régulariser</strong> : réservation {i.reference ?? "supprimée"}
+            {i.kind === "double_payment"
+              ? ", payée en ligne alors qu'elle était déjà réglée par carte cadeau."
+              : `, carte ${i.code ?? "inconnue"} non débitée${i.amountCents ? ` de ${formatPrice(i.amountCents)}` : ""}.`}
+          </p>
+        ),
+      )}
       {cards
         .filter((c) => c.refundDueCents > 0)
         .map((c) => (

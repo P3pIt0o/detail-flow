@@ -13,11 +13,15 @@ import {
   validatePurchaseAmount,
 } from "./logic"
 import {
+  applyGiftPurchaseRefund,
   attachPurchaseSession,
   cancelPurchaseBySession,
   createPendingPurchase,
+  findCompanyIdByStripeAccount,
   fulfillGiftCardPurchase,
   getGiftCardSettings,
+  isPurchaseFullyRefunded,
+  recordGiftCardIncident,
 } from "./queries"
 import { sendGiftCardEmails } from "./email"
 
@@ -158,7 +162,47 @@ type GiftSession = {
   payment_status?: string
   payment_intent?: string | null
   amount_total?: number | null
+  currency?: string | null
   metadata?: Record<string, string> | null
+}
+
+/**
+ * Achat PAYÉ mais aucune carte créée : incident durable (unique par session),
+ * rattaché au pro propriétaire du compte Stripe de l'événement SIGNÉ, jamais au
+ * `companyId` des métadonnées. Compte inconnu : alerte dans les journaux seulement.
+ */
+async function recordPurchaseNotApplied(session: GiftSession, eventAccount: string | null, outcome: string): Promise<void> {
+  console.error("[ALERTE] webhook gift: paiement encaissé sans carte créée", { outcome, session: session.id })
+  const ownerId = await findCompanyIdByStripeAccount(eventAccount)
+  if (ownerId == null) return
+  await recordGiftCardIncident({
+    companyId: ownerId,
+    bookingId: null,
+    externalId: session.id,
+    kind: "purchase_not_applied",
+    amountCents: typeof session.amount_total === "number" ? session.amount_total : null,
+  })
+}
+
+/**
+ * Remboursements faits AVANT la création de la carte (l'achat en attente n'avait
+ * pas encore d'identifiant de paiement) : relus chez Stripe sur le compte du pro
+ * et appliqués, chacun une seule fois par identifiant. Échec de lecture → erreur
+ * (Stripe rejoue l'événement ; la carte n'est pas recréée).
+ */
+async function applyRefundsReceivedBeforeCard(accountId: string, paymentIntentId: string | null): Promise<void> {
+  if (!paymentIntentId) return
+  const provider = getPaymentProvider("stripe")
+  if (!provider?.listSucceededRefunds) throw new Error("gift_card_refund_check_unavailable")
+  const refunds = await provider.listSucceededRefunds(paymentIntentId, accountId)
+  for (const r of refunds) {
+    await applyGiftPurchaseRefund({
+      connectedAccountId: accountId,
+      paymentIntentId,
+      refundId: r.externalRefundId,
+      amountCents: r.amountCents,
+    })
+  }
 }
 
 export function isGiftCardSession(session: { metadata?: Record<string, string> | null }): boolean {
@@ -174,34 +218,43 @@ export async function processGiftCardCheckoutPaid(
   session: GiftSession,
   eventAccount: string | null,
 ): Promise<{ outcome: string }> {
+  // Non payé : rien n'a été encaissé, aucun incident.
+  if (session.payment_status !== "paid") return { outcome: "ignored" }
   const companyId = Number.parseInt(session.metadata?.companyId ?? "", 10)
   const purchaseId = Number.parseInt(session.metadata?.purchaseId ?? "", 10)
-  if (session.payment_status !== "paid" || !Number.isInteger(companyId) || !Number.isInteger(purchaseId)) {
+  if (!Number.isInteger(companyId) || !Number.isInteger(purchaseId)) {
+    await recordPurchaseNotApplied(session, eventAccount, "ignored")
     return { outcome: "ignored" }
   }
   const tenantAccountId = await getStripeAccountIdForCompany(companyId)
   // Égalité exigée : un événement sans compte n'est PAS accepté pour un achat de carte.
   if (!tenantAccountId || eventAccount !== tenantAccountId) {
-    console.log("[v0] webhook gift: event.account ne correspond pas au tenant", { companyId })
+    await recordPurchaseNotApplied(session, eventAccount, "account_mismatch")
     return { outcome: "account_mismatch" }
   }
+  const paymentIntentId = typeof session.payment_intent === "string" ? session.payment_intent : null
   const res = await fulfillGiftCardPurchase({
     companyId,
     purchaseId,
     externalId: session.id,
-    paymentIntentId: typeof session.payment_intent === "string" ? session.payment_intent : null,
+    paymentIntentId,
     amountTotalCents: typeof session.amount_total === "number" ? session.amount_total : null,
+    currency: typeof session.currency === "string" ? session.currency : null,
   })
   if (res.outcome === "unknown" || res.outcome === "amount_mismatch") {
-    // Paiement reçu mais aucune carte créée : on lève l'erreur (500 → Stripe
-    // réessaie et l'incident reste visible) au lieu d'un 200 silencieux.
-    console.error("[ALERTE] webhook gift: paiement encaissé sans carte créée", { outcome: res.outcome, companyId, purchaseId })
+    // Paiement reçu mais aucune carte créée : incident durable, puis erreur
+    // (500 → Stripe réessaie) au lieu d'un 200 silencieux.
+    await recordPurchaseNotApplied(session, eventAccount, res.outcome)
     throw new Error("gift_card_purchase_not_applied:" + res.outcome)
   }
   if (res.outcome === "ignored") {
-    console.log("[v0] webhook gift: achat non appliqué", { outcome: res.outcome, companyId, purchaseId })
+    await recordPurchaseNotApplied(session, eventAccount, res.outcome)
     return { outcome: res.outcome }
   }
+  // Remboursements arrivés avant la carte : appliqués AVANT tout e-mail. Une carte
+  // remboursée en totalité n'est plus envoyée (l'envoi exige un achat « payé »).
+  await applyRefundsReceivedBeforeCard(tenantAccountId, paymentIntentId)
+  if (await isPurchaseFullyRefunded(companyId, purchaseId)) return { outcome: res.outcome }
   // E-mails : état durable par destinataire → jamais renvoyés. Un envoi échoué lève
   // (500 → Stripe rejoue l'événement, la carte n'est pas recréée) pour être retenté.
   if (!(await sendGiftCardEmails(companyId, purchaseId))) throw new Error("gift_card_email_not_sent")

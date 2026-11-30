@@ -102,6 +102,7 @@ describe.skipIf(!hasDb)("L74 — tenant B ne voit/modifie pas les cartes du tena
     await q.attachPurchaseSession(idA, pid!, `cs_l74_${suffix}`)
     const f = await q.fulfillGiftCardPurchase({
       companyId: idA, purchaseId: pid!, externalId: `cs_l74_${suffix}`, paymentIntentId: `pi_l74_${suffix}`, amountTotalCents: 10_000,
+      currency: "eur",
     })
     if (f.outcome !== "created") throw new Error(f.outcome)
     const refund = (refundId: string, amountCents: number) =>

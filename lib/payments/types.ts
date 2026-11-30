@@ -97,6 +97,14 @@ export interface PaymentProvider {
     connectedAccountId: string,
     options?: RefundOptions,
   ): Promise<RefundResult>
+  /**
+   * L74 — Remboursements RÉUSSIS d'un paiement, lus sur le compte connecté
+   * (lecture seule). Une erreur est propagée à l'appelant (jamais une liste vide).
+   */
+  listSucceededRefunds?(
+    paymentIntentId: string,
+    connectedAccountId: string,
+  ): Promise<{ externalRefundId: string; amountCents: number }[]>
 }
 
 /** Calcule la commission plateforme (centimes) à partir d'un taux en bps. */

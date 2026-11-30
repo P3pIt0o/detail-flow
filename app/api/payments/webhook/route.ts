@@ -144,6 +144,7 @@ export async function POST(req: NextRequest) {
           payment_status?: string
           payment_intent?: string | null
           amount_total?: number | null
+          currency?: string | null
           metadata?: Record<string, string> | null
         }
         // L74 — achat de carte cadeau : branche dédiée et prioritaire ; le flux
