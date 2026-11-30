@@ -3,6 +3,7 @@ import { processDueNotifications } from "@/lib/notifications/outbox"
 import { rejectUnauthorizedCron } from "@/lib/cron/auth"
 import { runFlowAutomations } from "@/lib/flow/automation/run"
 import { processFlowCalls } from "@/lib/flow/calls-store"
+import { runFlowDailyPass } from "@/lib/flow/daily/service"
 
 // Toujours dynamique : ne jamais mettre en cache l'exécution du cron.
 export const dynamic = "force-dynamic"
@@ -43,9 +44,19 @@ export async function GET(request: Request) {
     automations = { ran: false, reason: "error" }
   }
 
+  // L129 — point du jour de Flow (une rédaction par jour et par entreprise, SMS du matin),
+  // même garde NOTIFICATIONS_ENABLED. Isolée : une erreur ne touche pas les notifications.
+  let daily: unknown = { ran: false }
+  try {
+    daily = await runFlowDailyPass(now)
+  } catch (e) {
+    console.error("[cron/notifications] flow_error", { kind: e instanceof Error ? e.name : "unknown" })
+    daily = { ran: false, reason: "error" }
+  }
+
   try {
     const result = await processDueNotifications(now)
-    return NextResponse.json({ ok: true, ...result, flow, automations })
+    return NextResponse.json({ ok: true, ...result, flow, automations, daily })
   } catch (e) {
     console.error("[cron/notifications] unexpected_error", { kind: e instanceof Error ? e.name : "unknown" })
     return NextResponse.json({ ok: false, error: "internal_error" }, { status: 500 })

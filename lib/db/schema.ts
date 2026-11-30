@@ -2811,6 +2811,86 @@ export const flowOptOuts = pgTable(
   }),
 )
 
+/* ---------------------------------------------------------------------------
+ * L129 — Flow propose chaque jour et apprend (scripts/flow-memoire-migration.sql).
+ * Lues et écrites UNIQUEMENT via lib/flow/memory, lib/flow/daily, lib/flow/debrief
+ * (companyId résolu côté serveur, lectures tolérantes à l'absence des tables).
+ * ------------------------------------------------------------------------- */
+
+/** Mémoire de Flow : réglages du point du jour, consignes, réponses, cerveau Markdown. */
+export const flowMemory = pgTable(
+  "flow_memory",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    enabled: boolean("enabled").notNull().default(false),
+    activatedAt: timestamp("activated_at"),
+    briefTime: text("brief_time").notNull().default("08:00"),
+    smsEnabled: boolean("sms_enabled").notNull().default(true),
+    rules: jsonb("rules").notNull().default([]),
+    topics: jsonb("topics").notNull().default({}),
+    asked: jsonb("asked").notNull().default([]),
+    outcomes: jsonb("outcomes").notNull().default([]),
+    notes: text("notes").notNull().default(""),
+    brain: text("brain").notNull().default(""),
+    summarizedAt: timestamp("summarized_at"),
+    turnsDay: text("turns_day"),
+    turnsCount: integer("turns_count").notNull().default(0),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompany: uniqueIndex("flow_memory_companyId_idx").on(t.companyId),
+  }),
+)
+
+/** Point du jour : une ligne par entreprise et par jour local (garantit 1 rédaction par jour). */
+export const flowProposals = pgTable(
+  "flow_proposals",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    day: text("day").notNull(),
+    point: jsonb("point").notNull().default({}),
+    // rules | ai
+    source: text("source").notNull().default("rules"),
+    // null | sent | skipped | failed
+    smsStatus: text("sms_status"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompanyDay: uniqueIndex("flow_proposals_companyId_day_idx").on(t.companyId, t.day),
+  }),
+)
+
+/** Débrief de fin de visite (durée, soucis, note) : un par réservation. */
+export const flowDebriefs = pgTable(
+  "flow_debriefs",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    bookingId: integer("bookingId")
+      .notNull()
+      .references(() => bookings.id, { onDelete: "cascade" }),
+    // as_planned | longer | shorter
+    duration: text("duration").notNull(),
+    issues: jsonb("issues").$type<string[]>().notNull().default([]),
+    note: text("note"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompanyBooking: uniqueIndex("flow_debriefs_companyId_bookingId_idx").on(t.companyId, t.bookingId),
+  }),
+)
+
 /**
  * L105 — compte rendu de fin de visite (interne, jamais envoyé au client ni publié).
  * Un par réservation ; `photos` = chemins Blob PRIVÉS `visit-photos/company-<id>/booking-<id>/…`.

@@ -13,9 +13,42 @@ import { btnOutline, btnPrimary } from "@/components/admin/booking-hub/styles"
 import type { FlowQuestion } from "@/lib/flow/calls"
 import type { CheckinItem } from "@/lib/flow/calls-store"
 import { getFlowPack } from "@/lib/flow/pack"
+import { DebriefCard, type DebriefTexts } from "./debrief-card"
+
+/**
+ * L129 — Point du soir : sous les questions, le débrief des visites qui n'en ont pas
+ * encore (même carte que l'écran Fin de visite). Sans migration : `debriefIds` vide.
+ */
+export function FlowCheckin({
+  items,
+  photosHref,
+  debriefIds = [],
+  debriefTexts = null,
+  tenant = null,
+}: {
+  items: CheckinItem[]
+  photosHref: string
+  debriefIds?: number[]
+  debriefTexts?: DebriefTexts | null
+  tenant?: string | null
+}) {
+  const missing = debriefTexts ? items.filter((i) => debriefIds.includes(i.id)) : []
+  return (
+    <>
+      <CheckinQuestions items={items} photosHref={photosHref} />
+      {debriefTexts && missing.length ? (
+        <div className="flex flex-col gap-3">
+          {missing.map((i) => (
+            <DebriefCard key={i.id} bookingId={i.id} texts={debriefTexts} tenant={tenant} heading={[i.customerName, i.label].filter(Boolean).join(" · ")} />
+          ))}
+        </div>
+      ) : null}
+    </>
+  )
+}
 
 /** Le point, une question par écran ; chaque touche enregistre et passe à la suivante. */
-export function FlowCheckin({ items, photosHref }: { items: CheckinItem[]; photosHref: string }) {
+function CheckinQuestions({ items, photosHref }: { items: CheckinItem[]; photosHref: string }) {
   const t = getFlowPack().calls
   const [list] = useState(items)
   const [idx, setIdx] = useState(0)

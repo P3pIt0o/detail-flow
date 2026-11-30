@@ -18,6 +18,11 @@ import { loadFlowPage } from "@/lib/flow/server"
 import { showFlow } from "@/lib/admin/nav"
 import { FlowPageView } from "@/components/flow/flow-page-view"
 import { FlowBadge } from "@/components/flow/flow-ui"
+import { loadDailyView } from "@/lib/flow/daily/service"
+import { missingDebriefs } from "@/lib/flow/debrief/store"
+import { getFlowDailyPack, getFlowDebriefPack } from "@/lib/flow/packs"
+import { DailyBrief, DailySettingsRow } from "@/components/flow/daily-brief"
+import { DailyActivate } from "@/components/flow/daily-activate"
 
 export const metadata: Metadata = { title: "Flow" }
 export const dynamic = "force-dynamic"
@@ -38,6 +43,41 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
   const flowData = flowAllowed
     ? await loadFlowPage(company.id, { timezone: company.timezone, fallbackName: company.name ?? "" })
     : null
+  // L129 — point du jour : OWNER / ADMIN (D11), droit `flow`, migration appliquée (sinon rien).
+  // Jamais pour un super-admin en assistance : afficher le point le créerait (envois autorisés compris).
+  const canDaily = flowAllowed && !ctx.isSuperAdmin && (ctx.role === "OWNER" || ctx.role === "ADMIN")
+  const dailyView = canDaily
+    ? await loadDailyView(company.id, { timezone: company.timezone, fallbackName: company.name ?? "", phone: company.phone })
+    : null
+  const dpack = getFlowDailyPack()
+  const dailyNode = dailyView ? (
+    dailyView.memory.enabled ? (
+      <DailyBrief
+        point={dailyView.point}
+        nextAt={dailyView.nextAt}
+        tenant={tenant ?? null}
+        texts={{ openQuestion: dpack.openQuestion, quietLine: dpack.quietLine, calibrationIntro: dpack.calibrationIntro }}
+      />
+    ) : (
+      <DailyActivate intro={dpack.calibrationIntro} defaultTime={dailyView.memory.briefTime} smsPossible={dailyView.smsPossible} hideLater />
+    )
+  ) : null
+  const dailySettings = dailyView?.memory.enabled ? (
+    <DailySettingsRow enabled time={dailyView.memory.briefTime} sms={dailyView.memory.smsEnabled} smsPossible={dailyView.smsPossible} />
+  ) : null
+  const debriefPack = getFlowDebriefPack()
+  const debriefTexts = {
+    title: debriefPack.title,
+    durationLabel: debriefPack.durationLabel,
+    issueLabel: debriefPack.issueLabel,
+    durations: debriefPack.durations,
+    noIssue: debriefPack.noIssue,
+    issues: debriefPack.issues,
+    notePlaceholder: debriefPack.notePlaceholder,
+    save: debriefPack.save,
+    noThanks: debriefPack.noThanks,
+  }
+
   const flowMessage = (text: string) => (
     <div className="flex flex-col gap-2">
       <FlowBadge />
@@ -65,11 +105,21 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
     : null
   const hasPhone = ownerMobile(company.phone) != null
   const smsOnly = getVoiceProvider() == null
+  // L129 — point du soir : le débrief s'ajoute pour les visites qui n'en ont pas.
+  const debriefIds = calls && dailyView ? await missingDebriefs(company.id, calls[1].map((i) => i.id)) : []
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
       {flowData ? (
-        <FlowPageView profile={flowData.profile} plan={flowData.plan} tenant={tenant ?? null} />
+        <FlowPageView
+          profile={flowData.profile}
+          plan={flowData.plan}
+          tenant={tenant ?? null}
+          daily={dailyNode}
+          dailySettings={dailySettings}
+          memoryHref={dailyView ? withTenant("/admin/flow/memoire", tenant ?? null) : null}
+          practicesHref={canDaily ? withTenant("/admin/flow/bonnes-pratiques", tenant ?? null) : null}
+        />
       ) : (
         <>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Flow</h1>
@@ -93,7 +143,13 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
               <p className="mt-1 text-sm text-muted-foreground">{t.checkin.smsOnly}</p>
             ) : null}
           </header>
-          <FlowCheckin items={calls[1]} photosHref={withTenant("/admin/parametres?tab=gallery", tenant ?? null)} />
+          <FlowCheckin
+            items={calls[1]}
+            photosHref={withTenant("/admin/parametres?tab=gallery", tenant ?? null)}
+            debriefIds={debriefIds}
+            debriefTexts={debriefTexts}
+            tenant={tenant ?? null}
+          />
           <FlowCallSettings settings={calls[0]} eachAvailable={calls[3]} />
         </section>
       ) : isOwner ? (

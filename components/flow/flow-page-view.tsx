@@ -1,6 +1,7 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import Link from "next/link"
+import { useState, useTransition, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
 import { ChevronRight } from "lucide-react"
 import { btnPrimary } from "@/components/admin/booking-hub/styles"
@@ -18,10 +19,20 @@ export function FlowPageView({
   profile,
   plan,
   tenant,
+  daily = null,
+  dailySettings = null,
+  memoryHref = null,
+  practicesHref = null,
 }: {
   profile: FlowProfile | null
   plan: FlowPlanAction[]
   tenant: string | null
+  /** L129 — point du jour (ou carte d'activation), au-dessus de « Cette semaine ». */
+  daily?: ReactNode
+  /** L129 — ligne de réglage « Point du jour ». */
+  dailySettings?: ReactNode
+  memoryHref?: string | null
+  practicesHref?: string | null
 }) {
   const router = useRouter()
   const current = profile ?? defaultProfile()
@@ -49,11 +60,17 @@ export function FlowPageView({
     <div className="mx-auto flex max-w-5xl flex-col gap-5">
       <header className="flex flex-col gap-1">
         <FlowBadge />
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">Cette semaine</h1>
+        {daily ? null : <h1 className="text-2xl font-bold tracking-tight text-foreground">Cette semaine</h1>}
       </header>
 
       <div className="grid grid-cols-1 gap-7 lg:grid-cols-[1.4fr_1fr] lg:items-start lg:gap-9">
         <div className="flex min-w-0 flex-col gap-3">
+          {daily ? (
+            <>
+              {daily}
+              <h2 className="mt-2 text-2xl font-bold tracking-tight text-foreground">Cette semaine</h2>
+            </>
+          ) : null}
           {profile?.answeredAt ? null : (
             <section className={cn(flowCardClass, "flex flex-col gap-2")}>
               <p className="text-base text-foreground">{getFlowPack().intro}</p>
@@ -69,6 +86,25 @@ export function FlowPageView({
           <h2 id="flow-settings" className="text-base font-semibold text-foreground">
             Réglages de Flow
           </h2>
+          {dailySettings}
+          {memoryHref ? (
+            <Link href={memoryHref} className={row}>
+              <span className="text-base text-foreground">Ce que Flow sait de moi</span>
+              <span className="flex items-center text-sm font-semibold text-primary">
+                Lire
+                <ChevronRight className="size-4" aria-hidden="true" />
+              </span>
+            </Link>
+          ) : null}
+          {practicesHref ? (
+            <Link href={practicesHref} className={row}>
+              <span className="text-base text-foreground">Bonnes pratiques</span>
+              <span className="flex items-center text-sm font-semibold text-primary">
+                Voir
+                <ChevronRight className="size-4" aria-hidden="true" />
+              </span>
+            </Link>
+          ) : null}
           <button type="button" onClick={() => setEditStep(0)} className={row}>
             <span className="text-base text-foreground">Mes réponses au questionnaire</span>
             <span className="flex items-center text-sm font-semibold text-primary">

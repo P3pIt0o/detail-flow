@@ -25,6 +25,10 @@ import { TourMap, TravelFees } from "@/components/admin/today/tour-map"
 import { ShareTour } from "@/components/admin/today/share-tour"
 import { planTour, shareText, shouldShowTour, tourStops, travelFeesLabel } from "@/lib/admin/day-tour"
 import { beforePhotosFor } from "@/lib/visits/store"
+import { loadDailyView } from "@/lib/flow/daily/service"
+import { getFlowDailyPack } from "@/lib/flow/packs"
+import { DailyBrief } from "@/components/flow/daily-brief"
+import { DailyActivate } from "@/components/flow/daily-activate"
 
 export const dynamic = "force-dynamic"
 
@@ -111,6 +115,27 @@ export default async function DashboardPage({
     }
   })().catch(() => null)
 
+  // L129 : point du jour (OWNER / ADMIN, droit `flow`, migration appliquée ; sinon rien).
+  // Jamais pour un super-admin en assistance : afficher le point le créerait (envois autorisés compris).
+  const dailyView =
+    canFlow && !isSuperAdmin && (role === "OWNER" || role === "ADMIN")
+      ? await loadDailyView(companyId, { timezone: company.timezone, fallbackName: company.name ?? "", phone: company.phone })
+      : null
+  const dpack = getFlowDailyPack()
+  const daily = dailyView ? (
+    dailyView.memory.enabled ? (
+      <DailyBrief
+        compact
+        point={dailyView.point}
+        nextAt={dailyView.nextAt}
+        tenant={tenant ?? null}
+        texts={{ openQuestion: dpack.openQuestion, quietLine: dpack.quietLine, calibrationIntro: dpack.calibrationIntro }}
+      />
+    ) : (
+      <DailyActivate intro={dpack.calibrationIntro} defaultTime={dailyView.memory.briefTime} smsPossible={dailyView.smsPossible} />
+    )
+  ) : null
+
   // L125 : bloc Flow (règles, aucune IA), à partir des données de la même requête.
   let flowPlan: React.ReactNode = null
   if (canFlow && data.flow) {
@@ -130,14 +155,17 @@ export default async function DashboardPage({
     )
     const plan = buildWeekPlan(profile ?? defaultProfile(), context, getFlowPack(), new Date())
     flowPlan = (
-      <FlowToday
-        profile={profile}
-        next={plan[0] ?? null}
-        count={plan.length}
-        tenant={tenant ?? null}
-        // Jamais d'ouverture automatique pour un super-admin en assistance.
-        autoOpen={!isSuperAdmin}
-      />
+      <>
+        {daily}
+        <FlowToday
+          profile={profile}
+          next={plan[0] ?? null}
+          count={plan.length}
+          tenant={tenant ?? null}
+          // Jamais d'ouverture automatique pour un super-admin en assistance.
+          autoOpen={!isSuperAdmin}
+        />
+      </>
     )
   }
 
