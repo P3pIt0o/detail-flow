@@ -300,7 +300,9 @@ describe("L126 — sécurité et réutilisation (lecture du code)", () => {
     const page = read("app/admin/(dashboard)/flow/prospects/page.tsx")
     expect(page).toContain("requireCompanyMember()")
     expect(page).toContain('canUseFeature(company.id, "flow")')
-    expect(page).not.toContain("GOOGLE_MAPS_API_KEY")
+    // La page ne lit la clé que pour savoir si la recherche est activée (un booléen).
+    expect(page.match(/GOOGLE_MAPS_API_KEY/g)).toHaveLength(1)
+    expect(page).toContain("Boolean(process.env.GOOGLE_MAPS_API_KEY?.trim())")
     for (const f of ["components/flow/prospects-finder.tsx", "components/flow/prospect-card.tsx"]) {
       expect(read(f)).not.toContain("GOOGLE_MAPS_API_KEY")
       expect(read(f)).toContain('"use client"')

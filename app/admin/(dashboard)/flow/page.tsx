@@ -6,7 +6,8 @@ import { FlowCallSettings } from "@/components/flow/call-settings"
 import { FlowCheckin } from "@/components/flow/checkin"
 import { eachModeAvailable, flowSchemaReady, getFlowSettings, listPendingCheckins, ownerSmsReady } from "@/lib/flow/calls-store"
 import { ownerMobile } from "@/lib/flow/calls"
-import { getFlowPack } from "@/lib/flow/pack"
+import { getFlowPack, getFlowProspectsPack } from "@/lib/flow/pack"
+import { prospectCounts } from "@/lib/flow/prospects-store"
 import { getVoiceProvider } from "@/lib/flow/voice"
 import { isSocialPublishingConfigured } from "@/lib/flow/social/config"
 import { COMING_SOON } from "@/lib/flow/social/messages"
@@ -38,6 +39,7 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
   const flowData = flowAllowed
     ? await loadFlowPage(company.id, { timezone: company.timezone, fallbackName: company.name ?? "" })
     : null
+  const prospects = flowData ? await prospectCounts(company.id, new Date()) : null
   const flowMessage = (text: string) => (
     <div className="flex flex-col gap-2">
       <FlowBadge />
@@ -69,7 +71,26 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
       {flowData ? (
-        <FlowPageView profile={flowData.profile} plan={flowData.plan} tenant={tenant ?? null} />
+        <>
+          <FlowPageView profile={flowData.profile} plan={flowData.plan} tenant={tenant ?? null} />
+          {/* L126 — Trouver des prospects (une touche pour ouvrir la recherche). */}
+          <div className="flex flex-col gap-3 rounded-xl border-2 border-primary bg-card p-4">
+            <b className="text-foreground">Trouver des prospects</b>
+            <p className="text-sm text-muted-foreground">{getFlowProspectsPack().cardHint}</p>
+            {prospects && prospects.total > 0 ? (
+              <p className="text-sm text-muted-foreground">
+                {prospects.total} prospect{prospects.total > 1 ? "s" : ""}
+                {prospects.due > 0 ? ` · ${prospects.due} à relancer` : ""}
+              </p>
+            ) : null}
+            <Link
+              href={withTenant("/admin/flow/prospects", tenant ?? null)}
+              className="flex min-h-[52px] w-full items-center justify-center rounded-xl bg-primary px-4 font-semibold text-primary-foreground"
+            >
+              Chercher autour de moi
+            </Link>
+          </div>
+        </>
       ) : (
         <>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Flow</h1>
