@@ -49,6 +49,8 @@ exécution CI fera foi.
 - [ ] Fusion automatique (squash) si : CI GitHub verte (typecheck sans nouvelle erreur, tests sans nouvel échec, build), contrôle de
   la Preview Vercel OK (D), et pour les lots critiques les 3 relectures OK. Sinon la PR reste ouverte et Clément est notifié.
   (Seul le script de décision est livré ; la fusion est reportée à L63a.)
+  Le script refuse aussi tout lot qui modifie un garde-fou (`.claude/**`, `CLAUDE.md`, `.github/**`, scripts de décision,
+  de contrôle et de CI, `tests/known-failures.json`, `package.json`, `tsconfig.json`, `vitest.config.ts`).
 - [x] Workflow GitHub Actions `ci.yml` s'il n'existe pas : install, typecheck (comparé à la baseline), tests, build.
 
 ## D. Contrôles automatiques et retour arrière
@@ -91,6 +93,7 @@ exécution CI fera foi.
 - [x] C5 Pas plus de tests en échec ni d'erreurs TypeScript qu'avant.
 
 ## Après fusion (Clément)
+Valable seulement une fois L63a livré : d'ici là, `DFGUARD_AUTOPILOT` n'a aucun effet.
 Ajouter les secrets du serveur (`GH_TOKEN`, `NTFY_TOPIC`, accès Neon pour créer les branches de sauvegarde et migrer), activer
 `DFGUARD_AUTOPILOT=1` sur le serveur uniquement.
 

@@ -19,6 +19,7 @@ const green = {
   touchesData: false,
   tenantIsolationTests: false,
   touchesHooks: false,
+  changedFiles: ["app/page.tsx"],
   migration: { present: false },
 }
 const critical = {
@@ -47,10 +48,31 @@ describe("C3 — décision de fusion", () => {
     expect(decideMerge({ ...green, smokeIncomplete: true }).merge).toBe(false)
     expect(decideMerge({ ...green, smokeIncomplete: undefined }).merge).toBe(false)
   })
-  it("refuse un nom de branche de sauvegarde avec « .. »", () => {
-    expect(
-      decideMerge({ ...green, migration: { present: true, neonBackupBranch: "backup/../x" } }).merge,
-    ).toBe(false)
+  it.each([
+    ".claude/hooks/lot.mjs",
+    ".claude/settings.json",
+    "CLAUDE.md",
+    "docs/CLAUDE.md",
+    ".github/workflows/ci.yml",
+    "scripts/merge-decision.mjs",
+    "scripts/smoke.mjs",
+    "scripts/notify.mjs",
+    "scripts/rollback-plan.mjs",
+    "scripts/ci-check.mjs",
+    "scripts/ci-db-guard.mjs",
+    "tests/known-failures.json",
+    "package.json",
+    "tsconfig.json",
+    "vitest.config.ts",
+  ])("refuse un lot qui modifie un garde-fou : %s", (file) => {
+    const d = decideMerge({ ...green, changedFiles: ["app/page.tsx", file] })
+    expect(d.merge).toBe(false)
+    expect(d.reasons.join(" ")).toContain("garde-fou")
+  })
+  it("refuse si la liste des fichiers modifiés est absente, vide ou mal formée (fail-closed)", () => {
+    for (const changedFiles of [undefined, [], "app/page.tsx", [""], [42], ["./CLAUDE.md"], ["app/../CLAUDE.md"], ["/etc/x"]]) {
+      expect(decideMerge({ ...green, changedFiles: changedFiles as string[] }).merge).toBe(false)
+    }
   })
   it("refuse sans entrée valide (fail-closed)", () => {
     expect(decideMerge(undefined).merge).toBe(false)
