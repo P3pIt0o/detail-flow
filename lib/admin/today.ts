@@ -166,7 +166,8 @@ export type MainCard = { key: string; title: string; detail: string | null; acti
 
 export type WeekDay = { date: string; weekday: string; day: string; count: number; label: string; href: string }
 
-export type Figure = { label: string; value: string; previous: string; hint: string }
+/** `label` : clé courte ; `caption` : libellé affiché sous le grand chiffre (L132). */
+export type Figure = { label: string; caption: string; value: string; previous: string; hint: string }
 
 export type TodayModel = {
   dateLabel: string
@@ -511,8 +512,8 @@ function figures(f: TodayFigures, ctx: TodayContext): { figures: Figure[] | null
       .collectedNetCents
   const paid = collected(f.monthStart, f.monthEnd)
   const prevPaid = collected(f.prevStart, f.prevEnd)
-  const lastDay = frDay(f.prevEnd, { day: "numeric", month: "short" })
-  const period = f.prevEnd === f.prevStart ? lastDay : `1–${lastDay}`
+  // L132 : plus de plage brute ; bornes inchangées (`samePeriod`).
+  const before = (v: string) => `${v} le mois dernier à la même date`
   const traffic =
     f.visits30 > 0 || f.onlineBookings30 > 0
       ? `${f.visits30.toLocaleString("fr-FR")} ${f.visits30 > 1 ? "visites" : "visite"} · ${plural(f.onlineBookings30, "réservation", "réservations")} sur 30 jours`
@@ -525,23 +526,26 @@ function figures(f: TodayFigures, ctx: TodayContext): { figures: Figure[] | null
   const list: Figure[] = [
     {
       label: "Facturé",
+      caption: "facturé ce mois-ci",
       value: money(f.revenueCents),
-      previous: `${period} : ${money(f.prevRevenueCents)}`,
+      previous: before(money(f.prevRevenueCents)),
       hint: "Factures payées dont la prestation (à défaut l'émission) date du 1er du mois à aujourd'hui, moins les avoirs.",
     },
   ]
   if (ctx.paymentsEnabled || paid !== 0 || prevPaid !== 0) {
     list.push({
       label: "Encaissé",
+      caption: "encaissé ce mois-ci",
       value: money(paid),
-      previous: `${period} : ${money(prevPaid)}`,
+      previous: before(money(prevPaid)),
       hint: "Paiements en ligne reçus du 1er du mois à aujourd'hui, avant frais Stripe, moins les remboursements.",
     })
   }
   list.push({
     label: "RDV",
+    caption: "rendez-vous ce mois-ci",
     value: String(f.bookings),
-    previous: `${period} : ${f.prevBookings}`,
+    previous: before(String(f.prevBookings)),
     hint: "Rendez-vous du 1er du mois à aujourd'hui, hors annulés.",
   })
   return { figures: list, traffic }

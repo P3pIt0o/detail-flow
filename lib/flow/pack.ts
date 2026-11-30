@@ -140,4 +140,29 @@ export type FlowPack = {
   firstService: { name: string; durationMin: number }
   /** Phrase d'accueil du bloc tant que le questionnaire n'est pas rempli. */
   intro: string
+  /** L132 — page d'accueil de Flow. */
+  home: FlowHomeTexts
+}
+
+/** L132 — ce que Flow a fait (journal) : clés neutres. */
+export type FlowJournalKind = "review" | "weather" | "followup" | "season"
+
+export type FlowHomeTexts = {
+  hello: (firstName: string | null) => string
+  sayActions: string
+  sayNothing: string
+  later: string
+  send: string
+  see: string
+  publish: string
+  sent: string
+  gone: string
+  checkin: (count: number) => { title: string; detail: string }
+  instagram: { title: string; detail: string }
+  journalTitle: string
+  yesterday: string
+  someone: string
+  journal: Record<FlowJournalKind, (name: string) => string>
+  settingsTitle: string
+  automationLink: string
 }
