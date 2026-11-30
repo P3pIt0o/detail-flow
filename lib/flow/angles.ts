@@ -77,7 +77,6 @@ export function angleFor(cat: FlowProspectCategory, texts: FlowProspectsTexts, c
         visits: a.visits,
         service: service.name,
         price: priceLabel(service),
-        total: a.visits ? priceLabel(service, a.visits * service.priceCents) : null,
       })
     : null
   const bonusService = cat.bonus ? findService(catalog, texts.bonus.match) : null

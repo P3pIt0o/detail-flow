@@ -186,12 +186,14 @@ describe("L126 — angles et formule (vraies prestations, vrais prix)", () => {
     }
     const shop = angleFor(texts.categories[0], texts, catalog, true)
     expect(shop.formula).toBe(
-      "Préparation avant restitution, 4 par mois : 4 × votre prix « Nettoyage complet » (89 €) = 356 € par mois.",
+      "Préparation avant restitution, 4 par mois : 4 × votre prix « Nettoyage complet » (89 €).",
     )
+    // Revue : aucun total mensuel calculé (pourrait se lire comme un tarif ou un engagement).
+    expect(shop.formula).not.toMatch(/=|356/)
     expect(shop.bonus).toBe("Autre idée : valorisation (« Céramique » 390 €) pour les véhicules haut de gamme.")
   })
 
-  it("revue : passages et total mensuel seulement pour le garage (exemple de la fiche) ; ailleurs, prix unitaire seul", () => {
+  it("revue : passages seulement pour le garage (exemple de la fiche) ; ailleurs, prix unitaire seul", () => {
     for (const cat of texts.categories.slice(1)) {
       const a = angleFor(cat, texts, catalog, true)
       expect(cat.angle.visits, cat.id).toBeNull()

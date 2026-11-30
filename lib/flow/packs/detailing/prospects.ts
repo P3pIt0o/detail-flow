@@ -124,10 +124,10 @@ export const detailingProspects: FlowProspectsTexts = {
     text: (service, price) => `Autre idée : valorisation (« ${service} » ${price}) pour les véhicules haut de gamme.`,
   },
 
-  // Passages et total mensuel seulement quand l'angle en cite (exemple de la fiche) ; sinon prix unitaire seul.
-  formula: ({ offer, visits, service, price, total }) =>
+  // Passages seulement quand l'angle en cite (exemple de la fiche) ; sinon prix unitaire seul. Jamais de total calculé.
+  formula: ({ offer, visits, service, price }) =>
     visits
-      ? `${offer}, ${visits} par mois : ${visits} × votre prix « ${service} » (${price})${total ? ` = ${total} par mois` : ""}.`
+      ? `${offer}, ${visits} par mois : ${visits} × votre prix « ${service} » (${price}).`
       : `${offer} : votre prix « ${service} » (${price}) par véhicule.`,
 
   messages: {
