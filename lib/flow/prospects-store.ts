@@ -55,6 +55,18 @@ export async function reserveProspectSearch(companyId: number, day: string, max:
   }
 }
 
+/** Rend une recherche réservée (échec de Google) : jamais sous zéro, filtré par entreprise et par jour. */
+export async function releaseProspectSearch(companyId: number, day: string, exec: Exec = db): Promise<void> {
+  try {
+    await exec
+      .update(flowProspectDays)
+      .set({ searches: sql`greatest(${flowProspectDays.searches} - 1, 0)`, updatedAt: new Date() })
+      .where(and(eq(flowProspectDays.companyId, companyId), eq(flowProspectDays.day, day)))
+  } catch (err) {
+    console.error("[flow] remise de recherche impossible", err)
+  }
+}
+
 /** Recherches restantes aujourd'hui ; null si la lecture échoue (le serveur garde le dernier mot à la réservation). */
 export async function remainingSearches(companyId: number, day: string, max: number, exec: Exec = db): Promise<number | null> {
   try {
