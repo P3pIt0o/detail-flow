@@ -92,3 +92,8 @@ Clément a tranché lui-même (« prends la meilleure décision », validé) :
 
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
+
+## Résultat du contrôle BDD (30/11 20:41) : à corriger
+```
+ERREUR : verify L129 en échec : colle la sortie à Claude (rien d'autre n'a été lancé)
+```
