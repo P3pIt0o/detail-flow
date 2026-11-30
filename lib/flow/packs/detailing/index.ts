@@ -217,7 +217,7 @@ export const detailingPack: FlowPack = {
       faq: [
         { q: "Comment ajouter un prospect ?", a: "Touchez « Nouveau prospect »." },
         { q: "Que veut dire « À relancer » ?", a: "La date de relance que vous avez choisie est arrivée." },
-        { q: "Que veut dire le badge « Pro » ?", a: "C'est une entreprise, pas un particulier." },
+        { q: "Comment indiquer qu'un prospect est devenu client ?", a: "Ouvrez sa fiche et touchez « Marquer comme client »." },
       ],
     },
     flow: {

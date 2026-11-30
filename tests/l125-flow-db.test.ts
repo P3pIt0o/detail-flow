@@ -54,8 +54,10 @@ const answers = { stage: "regular" as const, blockers: ["reviews" as const], cha
 beforeAll(async () => {
   pg = new PGlite()
   await pg.exec(`
-    CREATE TABLE companies (id serial PRIMARY KEY, name text);
-    INSERT INTO companies (id, name) VALUES (1, 'A'), (2, 'B');
+    CREATE TABLE companies (id serial PRIMARY KEY, name text, "stripeAccountId" text,
+      "stripeChargesEnabled" boolean NOT NULL DEFAULT false, "paymentsEnabled" boolean NOT NULL DEFAULT false);
+    INSERT INTO companies (id, name) VALUES (1, 'A');
+    INSERT INTO companies (id, name, "stripeAccountId", "stripeChargesEnabled", "paymentsEnabled") VALUES (2, 'B', 'acct_b', true, true);
     CREATE TABLE leads (id serial PRIMARY KEY, "companyId" int NOT NULL, "contactName" text NOT NULL);
     INSERT INTO leads ("companyId", "contactName") VALUES (1, 'Ancien A'), (2, 'Ancien B');
     CREATE TABLE settings ("companyId" int, "businessName" text, workshop_city text);
@@ -133,6 +135,10 @@ describe("L125 — isolation entre entreprises", () => {
     expect(data?.context.recentClients).toEqual(["Marc D."])
     expect(data?.context.businessName).toBe("Ent A")
     expect(data?.context.city).toBe("Lyon")
+    // A sans Stripe Connect : jamais d'acompte, même si B (paiements actifs) en a.
+    expect(data?.context.paymentsReady).toBe(false)
+    const dataB = await loadFlowPage(B, { timezone: "Europe/Paris", fallbackName: "B", now: new Date("2026-11-29T10:00:00Z") })
+    expect(dataB?.context.paymentsReady).toBe(true)
     // Mardi 1er décembre : ouvert pour A, le rendez-vous de B ne compte pas.
     expect(data?.context.emptyDay).toEqual({ date: "2026-12-01", label: "Mardi" })
     expect(JSON.stringify(data)).not.toContain("Voisin")

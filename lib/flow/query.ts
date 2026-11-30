@@ -25,6 +25,7 @@ export type FlowCountsRaw = {
   serviceCount: number
   openDayCount: number
   unpaidCount: number
+  paymentsReady: boolean
 }
 
 function addDaysSql(today: string, days: number): string {
@@ -58,7 +59,9 @@ export function flowCountsSql(cid: number): SQL {
     'city', (select nullif(to_jsonb(s)->>'workshop_city', '') from settings s where s."companyId" = ${cid} limit 1),
     'serviceCount', (select count(*)::int from services where "companyId" = ${cid} and visible = true),
     'openDayCount', (select count(*)::int from business_hours where "companyId" = ${cid} and "isOpen" = true),
-    'unpaidCount', (select count(*)::int from invoices where "companyId" = ${cid} and "documentType" = 'invoice' and status = 'issued')
+    'unpaidCount', (select count(*)::int from invoices where "companyId" = ${cid} and "documentType" = 'invoice' and status = 'issued'),
+    'paymentsReady', coalesce((select c."paymentsEnabled" and c."stripeChargesEnabled" and c."stripeAccountId" is not null
+                               from companies c where c.id = ${cid} limit 1), false)
   )`
 }
 
@@ -78,5 +81,6 @@ export function contextFromRaw(raw: FlowRaw, counts: FlowCountsRaw, today: strin
     hasPastClients: Boolean(raw.pastClients),
     emptyDay: findEmptyDay(today, raw.openWeekdays ?? [], raw.bookedDates ?? []),
     unpaidCount: counts.unpaidCount,
+    paymentsReady: counts.paymentsReady === true,
   }
 }

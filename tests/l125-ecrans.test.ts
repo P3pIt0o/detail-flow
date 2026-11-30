@@ -30,6 +30,7 @@ const ctx: FlowContext = {
   hasPastClients: true,
   emptyDay: { date: "2026-12-01", label: "Mardi" },
   unpaidCount: 0,
+  paymentsReady: true,
 }
 const answered = { ...defaultProfile(), stage: "regular" as const, answeredAt: NOW.toISOString() }
 const plan = buildWeekPlan(answered, ctx, getFlowPack(), NOW)

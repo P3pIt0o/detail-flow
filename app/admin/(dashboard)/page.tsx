@@ -87,6 +87,7 @@ export default async function DashboardPage({
         serviceCount: data.serviceCount,
         openDayCount: data.openDayCount,
         unpaidCount: data.unpaid.count,
+        paymentsReady: Boolean(company.paymentsEnabled && company.stripeChargesEnabled && company.stripeAccountId),
       },
       data.today,
       company.name ?? "",

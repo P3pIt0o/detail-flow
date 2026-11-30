@@ -24,6 +24,8 @@ export type FlowContext = {
   /** Premier jour ouvert sans rendez-vous dans les 7 prochains jours. */
   emptyDay: { date: string; label: string } | null
   unpaidCount: number
+  /** Paiement en ligne possible (Stripe Connect actif ET paiements activés) : condition de l'acompte. */
+  paymentsReady: boolean
 }
 
 export type FlowPlanAction = {
@@ -152,7 +154,14 @@ function scores(profile: FlowProfile, ctx: FlowContext): Map<FlowActionKey, numb
   if (ctx.recentClients.length === 0) s.delete("review_requests")
   if (ctx.openDayCount > 0) s.delete("setup_hours")
   if (ctx.serviceCount > 0) s.delete("setup_service")
+  // Pas d'acompte proposé tant que le paiement en ligne n'est pas possible.
+  if (!ctx.paymentsReady) s.delete("no_show_deposit")
   return s
+}
+
+/** Action applicable dans ce contexte (règles d'éligibilité hors score). */
+function eligible(key: FlowActionKey, ctx: FlowContext): boolean {
+  return key !== "no_show_deposit" || ctx.paymentsReady
 }
 
 function toAction(key: FlowActionKey, profile: FlowProfile, pack: FlowPack, text: FlowTextContext): FlowPlanAction {
@@ -188,7 +197,7 @@ export function buildWeekPlan(profile: FlowProfile, ctx: FlowContext, pack: Flow
     .slice(0, FLOW_PLAN_MAX)
   for (const k of FILLERS) {
     if (ranked.length >= FLOW_PLAN_MIN) break
-    if (!ranked.includes(k) && !isActionSnoozed(profile.actions, k, now)) ranked.push(k)
+    if (!ranked.includes(k) && eligible(k, ctx) && !isActionSnoozed(profile.actions, k, now)) ranked.push(k)
   }
 
   const text: FlowTextContext = {

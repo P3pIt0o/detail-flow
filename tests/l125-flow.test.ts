@@ -44,6 +44,7 @@ const ctx = (over: Partial<FlowContext> = {}): FlowContext => ({
   hasPastClients: true,
   emptyDay: { date: "2026-12-01", label: "Mardi" },
   unpaidCount: 0,
+  paymentsReady: true,
   ...over,
 })
 
@@ -340,6 +341,38 @@ describe("L125 — pack métier et réutilisation", () => {
       expect(pack.help[s].intro.length, s).toBeLessThan(140)
     }
     expect(pack.firstService.durationMin).toBeGreaterThan(0)
+  })
+
+  it("revue : sans Stripe Connect / paiements désactivés, Flow ne propose jamais l'acompte", () => {
+    const p = profile({ blockers: ["no_shows"] })
+    expect(buildWeekPlan(p, ctx(), pack, NOW).map((a) => a.key)).toContain("no_show_deposit")
+    const off = buildWeekPlan(p, ctx({ paymentsReady: false }), pack, NOW)
+    expect(off.map((a) => a.key)).not.toContain("no_show_deposit")
+    expect(off.length).toBeGreaterThanOrEqual(FLOW_PLAN_MIN)
+    // Même en complément (actions toujours applicables mises en pause).
+    let snoozed = p
+    for (const k of FLOW_ACTION_KEYS) if (k !== "no_show_deposit") snoozed = { ...snoozed, actions: rememberAction(snoozed.actions, k, "dismissed", NOW) }
+    expect(buildWeekPlan(snoozed, ctx({ paymentsReady: false }), pack, NOW).map((a) => a.key)).not.toContain("no_show_deposit")
+  })
+
+  it("revue : paymentsReady exige Stripe Connect actif ET paiements activés (lecture tenant)", () => {
+    const src = readFileSync(join(process.cwd(), "lib/flow/query.ts"), "utf8")
+    expect(src).toMatch(/c\."paymentsEnabled" and c\."stripeChargesEnabled" and c\."stripeAccountId" is not null\s+from companies c where c\.id = \$\{cid\}/)
+  })
+
+  it("revue : aucune aide ne décrit le badge « Pro » (kind reporté à L126)", () => {
+    for (const s of FLOW_SCREEN_KEYS) {
+      for (const { q, a } of pack.help[s].faq) {
+        expect(`${q} ${a}`.includes("« Pro »"), s).toBe(false)
+      }
+    }
+  })
+
+  it("revue : le délai de relance cité dans l'aide suit RELAUNCH_AFTER_DAYS", () => {
+    const src = readFileSync(join(process.cwd(), "lib/admin/today.ts"), "utf8")
+    const days = Number(/RELAUNCH_AFTER_DAYS = (\d+)/.exec(src)?.[1])
+    const relaunch = pack.help.today.faq.find((f) => f.q.includes("relance"))
+    expect(relaunch?.a).toContain(`${days} jours`)
   })
 
   it("le pack ne promet ni parrainage ni cartes cadeaux (libellés compris)", () => {
