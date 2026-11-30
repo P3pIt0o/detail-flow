@@ -294,6 +294,15 @@ export function TodayScreen({
               ) : null}
             </Slot>
             <Slot at={1}>{flowPlan}</Slot>
+            {/* L132 : « Réglages Flow » seulement sous le bloc Flow affiché, jamais seul. */}
+            <Slot at={1} className="-mt-4">
+              {flow && !flow.invite && flowPlan ? (
+                <Link href={flow.href} className="flex min-h-11 items-center gap-1 text-sm font-semibold text-primary">
+                  {getFlowPack().calls.invite.settingsLink}
+                  <ChevronRight className="size-4" aria-hidden="true" />
+                </Link>
+              ) : null}
+            </Slot>
             <Slot at={2}>
               {day && model.dayTotalCents !== null ? (
                 <DaySummary vehicleCount={model.vehicleCount} dayTotalCents={model.dayTotalCents} route={route} />
@@ -305,14 +314,6 @@ export function TodayScreen({
             <Slot at={9}>{main ? <MainAction card={main} quiet={Boolean(day?.next) || main.key === "relaunch"} /> : null}</Slot>
             <Slot at={10}>{automationBrief}</Slot>
             <Slot at={11}>{flow?.invite ? <FlowInviteCard callTime={flow.callTime} voice={flow.voice} /> : null}</Slot>
-            <Slot at={11} className="-mt-4">
-              {flow && !flow.invite ? (
-                <Link href={flow.href} className="flex min-h-11 items-center gap-1 text-sm font-semibold text-primary">
-                  {getFlowPack().calls.invite.settingsLink}
-                  <ChevronRight className="size-4" aria-hidden="true" />
-                </Link>
-              ) : null}
-            </Slot>
             <Slot at={12}>{dayBrief}</Slot>
           </div>
 
@@ -349,7 +350,7 @@ export function TodayScreen({
                     <dl className={cn("grid gap-3", figures.length === 3 ? "grid-cols-3" : "grid-cols-2")}>
                       {figures.map((f) => (
                         <div key={f.label} className="flex min-w-0 flex-col" title={f.hint}>
-                          <dt className="order-2 text-sm text-muted-foreground">{f.label}</dt>
+                          <dt className="order-2 text-sm text-muted-foreground">{f.caption}</dt>
                           <dd className="order-1 text-xl font-bold tabular-nums text-foreground">{f.value}</dd>
                           <dd className="order-3 text-sm text-muted-foreground">{f.previous}</dd>
                         </div>

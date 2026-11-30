@@ -52,6 +52,35 @@ export const detailingPack: FlowPack = {
 
   firstService: { name: "Lavage intérieur et extérieur", durationMin: 120 },
 
+  home: {
+    hello: (firstName) => (firstName ? `Bonjour ${firstName}` : "Bonjour"),
+    sayActions: "Voici ce que je vous propose aujourd'hui.",
+    sayNothing: "Tout est à jour. Je vous préviens dès qu'il y a quelque chose.",
+    sayReadOnly: "Mes propositions sont réservées au responsable de l'entreprise.",
+    later: "Plus tard",
+    send: "Envoyer",
+    see: "Voir",
+    publish: "Publier",
+    sent: "Message envoyé",
+    gone: "Ce message n'est plus disponible.",
+    checkin: (count) => ({
+      title: count > 1 ? `Faire le point sur ${count} prestations` : "Faire le point sur 1 prestation",
+      detail: "Quelques questions rapides, une réponse suffit.",
+    }),
+    instagram: { title: "Publier votre dernier avant/après", detail: "Rien de publié sur Instagram depuis 7 jours." },
+    journalTitle: "Ce que j'ai fait pour vous",
+    yesterday: "hier",
+    someone: "un client",
+    journal: {
+      review: (name) => `Demande d'avis envoyée à ${name}`,
+      weather: (name) => `Autre créneau proposé à ${name} (météo)`,
+      followup: (name) => `Relance envoyée à ${name}`,
+      season: (name) => `Offre de saison envoyée à ${name}`,
+    },
+    settingsTitle: "Réglages de Flow",
+    automationLink: "Météo et relances",
+  },
+
   actions: {
     setup_hours: {
       title: () => "Indiquez vos horaires",

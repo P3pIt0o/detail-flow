@@ -63,7 +63,7 @@ export const detailingCalls: FlowCallsTexts = {
   },
   checkin: {
     title: "Le point avec Flow",
-    empty: "Rien à faire le point pour l'instant.",
+    empty: "Aucune prestation à passer en revue pour l'instant.",
     done: "C'est noté",
     already: "Déjà répondu",
     notFound: "Prestation introuvable.",

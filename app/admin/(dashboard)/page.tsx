@@ -21,6 +21,7 @@ import { loadDayBrief, PRODUCTS_FEATURE } from "@/lib/flow/store"
 import { DayBrief } from "@/components/admin/flow/day-brief"
 import { getFlowBrief } from "@/lib/flow/automation/run"
 import { AutomationBrief } from "@/components/flow/automation-brief"
+import { briefHasContent } from "@/lib/flow/home"
 import { TourMap, TravelFees } from "@/components/admin/today/tour-map"
 import { ShareTour } from "@/components/admin/today/share-tour"
 import { planTour, shareText, shouldShowTour, tourStops, travelFeesLabel } from "@/lib/admin/day-tour"
@@ -95,7 +96,8 @@ export default async function DashboardPage({
   // (rôle relu à part : la ligne de contexte ci-dessus est verrouillée par tests/l77-corrections.test.ts)
   const { role } = await requireCompanyMember()
   const flowBrief = role !== "EMPLOYEE" || isSuperAdmin ? await getFlowBrief(companyId) : null
-  const automationBrief = flowBrief ? <AutomationBrief brief={flowBrief} settingsHref={href("/admin/flow/automatisations")} /> : null
+  // L132 : bloc vide (seulement son lien de réglages) → non rendu.
+  const automationBrief = briefHasContent(flowBrief) ? <AutomationBrief brief={flowBrief} settingsHref={href("/admin/flow/automatisations")} /> : null
 
   // L128 : encart / lien Flow, propriétaire seulement ; sans migration ou en erreur : rien.
   const flow = await (async () => {
