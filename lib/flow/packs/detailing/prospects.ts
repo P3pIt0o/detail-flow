@@ -14,6 +14,10 @@ const trial = (c: C) =>
     ? `Je vous propose d'essayer sur un premier véhicule, au prix de ma prestation « ${c.service} » (${c.price}).`
     : "Je vous propose d'essayer sur un premier véhicule, sans engagement."
 
+/** Sujet court de l'objet d'e-mail selon l'offre. */
+const subjectTopic = (offer: string) =>
+  offer.startsWith("Remise en état") ? "Remise en état" : offer.startsWith("Entretien") ? "Entretien" : "Préparation"
+
 /** Prestations « intérieur + extérieur » (préparation complète). */
 const FULL = ["preparation", "prepa", "complet", "interieur et exterieur", "interieur/exterieur", "interieur + exterieur", "integral"]
 
@@ -131,7 +135,8 @@ export const detailingProspects: FlowProspectsTexts = {
     phone: (c) =>
       `Bonjour, ${c.business}${at(c.businessCity)}. Je vous appelle pour ${c.prospect}${at(c.city)} : je peux ${c.pitch}. ` +
       `${trial(c)} Qui puis-je contacter pour en parler ?`,
-    emailSubject: (c) => `${c.offer} pour ${c.prospect}`,
+    // Aperçu validé : « Préparation de vos véhicules à Blagnac ».
+    emailSubject: (c) => `${subjectTopic(c.offer)} de vos véhicules${at(c.city)}`,
     emailBody: (c) =>
       `Bonjour,\n\nJe suis ${c.business}${at(c.businessCity)}. Je vous écris pour ${c.prospect}${at(c.city)} : ` +
       `je peux ${c.pitch}.\n\n${trial(c)}\n\nSeriez-vous disponible pour en parler cette semaine ?\n\n` +

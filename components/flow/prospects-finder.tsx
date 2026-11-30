@@ -58,7 +58,8 @@ export function ProspectsFinder({
       setError(null)
       setLeft(r.remaining)
       const head = r.added === 1 ? `1 ajouté à vos prospects.` : `${r.added} ${r.plural} ajoutés à vos prospects.`
-      const tail = r.existing > 0 ? ` ${r.existing} y étaient déjà.` : ""
+      // « déjà là » inclut un contact existant du CRM (même téléphone), qui n'est pas recréé ici.
+      const tail = r.existing > 0 ? ` ${r.existing} ${r.existing > 1 ? "étaient" : "était"} déjà dans vos contacts.` : ""
       setResult({ banner: r.added === 0 && r.existing === 0 ? "Aucun résultat dans ce rayon. Essayez plus loin." : head + tail, prospects: r.prospects })
       router.refresh()
     })

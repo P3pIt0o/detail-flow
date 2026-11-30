@@ -262,6 +262,12 @@ describe("L126 — messages par canal", () => {
     }
   })
 
+  it("revue : objet de l'e-mail conforme à l'aperçu validé", () => {
+    expect(view("repair_shops", catalog, "Blagnac").messages!.email.subject).toBe("Préparation de vos véhicules à Blagnac")
+    expect(view("rentals", catalog, null).messages!.email.subject).toBe("Remise en état de vos véhicules")
+    expect(view("fleets", catalog, "Colomiers").messages!.email.subject).toBe("Entretien de vos véhicules à Colomiers")
+  })
+
   it("essai sur un premier véhicule au prix réel de la prestation", () => {
     const m = view("repair_shops", catalog, "Blagnac").messages!
     expect(m.visit).toContain("au prix de ma prestation « Nettoyage complet » (89 €)")
