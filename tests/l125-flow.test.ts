@@ -439,7 +439,7 @@ describe("L125 — pack métier et réutilisation", () => {
         const p = join(dir, f)
         if (statSync(p).isDirectory()) {
           if (f !== "packs") walk(p)
-        } else files.push(p)
+        } else if (f !== "pack.ts") files.push(p) // pack.ts = sélecteur du pack actif (importe packs/<métier>) : seul endroit autorisé
       }
     }
     walk(join(process.cwd(), "lib/flow"))
