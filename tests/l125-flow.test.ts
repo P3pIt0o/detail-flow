@@ -166,56 +166,59 @@ describe("L125 — plan de la semaine", () => {
     expect(buildWeekPlan(dismissed, ctx(), pack, at(14)).map((a) => a.key)).toContain("review_requests")
   })
 
-  it("« faite », « plus tard » et « pas pour moi » : absente à 13 jours, de retour à 14 (fiche)", () => {
+  it("délais de pause (fiche) : « faite » 7 jours, « plus tard » 1 jour, « pas pour moi » 14 jours", () => {
     const at = (days: number) => new Date(NOW.getTime() + days * 86_400_000)
-    for (const state of ["done", "later", "dismissed"] as const) {
+    const cases = [
+      ["done", 7],
+      ["later", 1],
+      ["dismissed", 14],
+    ] as const
+    for (const [state, days] of cases) {
       const mem = rememberAction({}, "share_work", state, NOW)
-      expect(isActionSnoozed(mem, "share_work", at(13)), state).toBe(true)
-      expect(isActionSnoozed(mem, "share_work", new Date(at(14).getTime() - 1000)), state).toBe(true)
-      expect(isActionSnoozed(mem, "share_work", at(14)), state).toBe(false)
+      expect(isActionSnoozed(mem, "share_work", new Date(at(days).getTime() - 1000)), state).toBe(true)
+      expect(isActionSnoozed(mem, "share_work", at(days)), state).toBe(false)
       const p = profile({ channels: ["instagram"], actions: mem })
-      expect(buildWeekPlan(p, ctx(), pack, at(13)).map((a) => a.key), state).not.toContain("share_work")
-      expect(buildWeekPlan(p, ctx(), pack, at(14)).map((a) => a.key), state).toContain("share_work")
+      expect(buildWeekPlan(p, ctx(), pack, new Date(at(days).getTime() - 1000)).map((a) => a.key), state).not.toContain("share_work")
+      expect(buildWeekPlan(p, ctx(), pack, at(days)).map((a) => a.key), state).toContain("share_work")
     }
+    // Cas cités par la fiche : « faite » absente à 6 jours, « pas pour moi » absente à 13.
+    expect(isActionSnoozed(rememberAction({}, "share_work", "done", NOW), "share_work", at(6))).toBe(true)
+    expect(isActionSnoozed(rememberAction({}, "share_work", "dismissed", NOW), "share_work", at(13))).toBe(true)
+    expect(isActionSnoozed(rememberAction({}, "share_work", "later", NOW), "share_work", at(0.5))).toBe(true)
   })
 
-  it("au moins 3 actions même avec plusieurs actions en pause (complété par les actions toujours applicables)", () => {
+  it("plusieurs actions en pause : moins de 3 actions, sans action de remplissage", () => {
+    const paused = ["partners_outreach", "share_work", "word_of_mouth"] as const
     let actions = {}
-    for (const k of ["partners_outreach", "share_work", "word_of_mouth", "quick_replies"] as const) {
-      actions = rememberAction(actions, k, "later", NOW)
-    }
-    const plan = buildWeekPlan(
+    for (const k of paused) actions = rememberAction(actions, k, "later", NOW)
+    const keys = buildWeekPlan(
       profile({ blockers: ["find_clients"], channels: [], actions }),
       ctx({ recentClients: [], hasPastClients: false, emptyDay: null }),
       pack,
       NOW,
-    )
-    const keys = plan.map((a) => a.key)
-    expect(keys.length).toBeGreaterThanOrEqual(FLOW_PLAN_MIN)
-    expect(keys.length).toBeLessThanOrEqual(FLOW_PLAN_MAX)
-    for (const k of ["partners_outreach", "share_work", "word_of_mouth", "quick_replies"]) expect(keys).not.toContain(k)
-    expect(new Set(keys).size).toBe(keys.length)
+    ).map((a) => a.key)
+    // Seule action restante du classement : « quick_replies » (score de base). Aucun complément.
+    expect(keys).toEqual(["quick_replies"])
+    for (const k of paused) expect(keys).not.toContain(k)
   })
 
-  it("tout épuisé : moins de 3 actions, aucune action en pause réaffichée", () => {
-    const fallback = [
-      "pricing_check",
-      "no_show_deposit",
-      "quick_replies",
-      "invoices_followup",
-      "linkedin_post",
-      "companies_outreach",
-      "partners_outreach",
-      "share_work",
-    ] as const
+  it("deux actions disponibles : le plan en montre deux", () => {
     let actions = {}
-    for (const k of fallback) actions = rememberAction(actions, k, "dismissed", NOW)
+    for (const k of ["partners_outreach", "share_work"] as const) actions = rememberAction(actions, k, "dismissed", NOW)
+    const keys = buildWeekPlan(
+      profile({ blockers: ["find_clients"], channels: [], actions }),
+      ctx({ recentClients: [], hasPastClients: false, emptyDay: null }),
+      pack,
+      NOW,
+    ).map((a) => a.key)
+    expect(keys).toEqual(["word_of_mouth", "quick_replies"])
+  })
+
+  it("tout en pause : liste vide, aucune action en pause réaffichée", () => {
+    let actions = {}
+    for (const k of FLOW_ACTION_KEYS) actions = rememberAction(actions, k, "dismissed", NOW)
     const p = profile({ blockers: ["find_clients"], channels: [], actions })
-    const c = ctx({ recentClients: [], hasPastClients: false, emptyDay: null })
-    const keys = buildWeekPlan(p, c, pack, NOW).map((a) => a.key)
-    expect(keys).toEqual(["word_of_mouth"])
-    const all = { ...p, actions: rememberAction(actions, "word_of_mouth", "done", NOW) }
-    expect(buildWeekPlan(all, c, pack, NOW)).toEqual([])
+    expect(buildWeekPlan(p, ctx(), pack, NOW)).toEqual([])
   })
 
   it("liste vide : message « Vous êtes à jour »", () => {
@@ -373,6 +376,10 @@ describe("L125 — pack métier et réutilisation", () => {
     const days = Number(/RELAUNCH_AFTER_DAYS = (\d+)/.exec(src)?.[1])
     const relaunch = pack.help.today.faq.find((f) => f.q.includes("relance"))
     expect(relaunch?.a).toContain(`${days} jours`)
+  })
+
+  it("écran 3 : libellé exact « Bouche-à-oreille et recommandations » (décision du 29/11)", () => {
+    expect(pack.channels.word_of_mouth).toBe("Bouche-à-oreille et recommandations")
   })
 
   it("le pack ne promet ni parrainage ni cartes cadeaux (libellés compris)", () => {

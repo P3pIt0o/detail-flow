@@ -36,10 +36,10 @@ export type FlowPermissions = Record<FlowPermission, boolean>
 export const FLOW_ACTION_STATES = ["done", "later", "dismissed"] as const
 export type FlowActionState = (typeof FLOW_ACTION_STATES)[number]
 
-/** Délai avant qu'une action revienne dans le plan : 2 semaines pour les trois réponses (fiche). */
+/** Délai avant qu'une action revienne dans le plan (fiche, décision du 29/11) : « faite » 7 jours, « plus tard » 1 jour, « pas pour moi » 14 jours. */
 export const FLOW_ACTION_COOLDOWN_DAYS: Record<FlowActionState, number> = {
-  done: 14,
-  later: 14,
+  done: 7,
+  later: 1,
   dismissed: 14,
 }
 
