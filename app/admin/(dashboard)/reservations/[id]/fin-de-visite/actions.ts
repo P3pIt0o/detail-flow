@@ -20,6 +20,10 @@ import { addInvoicePayment, createInvoiceFromBooking, issueInvoice } from "@/lib
 import { capToBalance, cleanNote, isPaymentMethod, isVisitPhotoKind, parseVisitPhotoPath } from "@/lib/visits/rules"
 import { addVisitPhoto, claimPayment, ownedBooking, releasePayment, removeVisitPhoto, saveVisitNote } from "@/lib/visits/store"
 import { todayInTimezone } from "@/lib/admin/queries"
+import { debriefFollowUp, parseDebrief, type DebriefFollowUp } from "@/lib/flow/debrief/model"
+import { saveDebrief } from "@/lib/flow/debrief/store"
+import { getFlowDebriefPack } from "@/lib/flow/packs"
+import { canUseFeature } from "@/lib/licensing/enforce"
 
 type Result = { ok: true } | { ok: false; error: string }
 
@@ -73,6 +77,31 @@ export async function deleteVisitPhotoAction(bookingId: number, pathname: string
   }
   refresh(booking.id)
   return { ok: true }
+}
+
+export type DebriefResult =
+  | { ok: true; title: string; tip: { title: string; text: string } | null; manufacturer: string; suggestions: DebriefFollowUp["suggestions"] }
+  | { ok: false; error: string }
+
+/**
+ * L129 — « Débrief en 20 secondes » : ouvert à tout membre qui accède à Fin de visite (D11).
+ * Réservation re-vérifiée (tenant courant, hors démonstration) ; valeurs validées contre le pack.
+ */
+export async function saveDebriefAction(
+  bookingId: number,
+  input: { duration?: unknown; issues?: unknown; note?: unknown },
+): Promise<DebriefResult> {
+  const { companyId, booking } = await visitOf(Number(bookingId))
+  if (!booking) return { ok: false, error: NOT_FOUND }
+  if (booking.status !== "confirmed" && booking.status !== "completed") return { ok: false, error: NOT_FOUND }
+  if (!(await canUseFeature(companyId, "flow"))) return { ok: false, error: "Flow n'est pas disponible avec votre formule." }
+  const pack = getFlowDebriefPack()
+  const parsed = parseDebrief(input, pack.issues.map((i) => i.key))
+  if (!parsed.ok) return { ok: false, error: parsed.error }
+  if (!(await saveDebrief(companyId, booking.id, parsed.value))) return { ok: false, error: "Débrief bientôt disponible." }
+  revalidatePath("/admin/flow")
+  const follow = debriefFollowUp(parsed.value, pack)
+  return { ok: true, title: pack.saved, tip: follow.tip, manufacturer: pack.manufacturer, suggestions: follow.suggestions }
 }
 
 export type FinishVisitInput = {

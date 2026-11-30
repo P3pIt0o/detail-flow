@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState, useTransition } from "react"
+import { useEffect, useRef, useState, useTransition, type ReactNode } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { ArrowLeft, Camera, Check, Copy, Loader2, Trash2 } from "lucide-react"
@@ -71,6 +71,8 @@ export function VisitFlow(p: {
   notes?: string[]
   message: string
   sameServices: string
+  /** L129 — « Débrief en 20 secondes » (absent sans migration ou sans Flow). */
+  debrief?: ReactNode
 }) {
   const router = useRouter()
   const [photos, setPhotos] = useState(p.photos)
@@ -286,6 +288,8 @@ export function VisitFlow(p: {
       ) : (
         <p className={cn(card, "text-sm text-muted-foreground")}>Photos et compte rendu bientôt disponibles.</p>
       )}
+
+      {p.debrief ?? null}
 
       <section aria-labelledby="pay-title" className={card}>
         <h2 id="pay-title" className="text-base font-semibold text-foreground">
