@@ -79,7 +79,7 @@ describe("L129 — propositions tirées des chiffres", () => {
     expect(plan.proposals[0].topic).toBe("abandoned_payments")
     expect(plan.proposals[0].detail).toContain("50 %")
     expect(plan.proposals[0].detail).toContain("(environ 30 %)")
-    expect(plan.proposals.map((p) => p.id)).toEqual(["p1", "p2", "p3"])
+    expect(plan.proposals.map((p) => p.id)).toEqual(plan.proposals.map((p) => p.topic))
   })
 
   it("« Oui » sur l'acompte ou les horaires ouvre l'écran : aucune modification de réglage", () => {

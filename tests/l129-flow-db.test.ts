@@ -125,7 +125,7 @@ describe("L129 — point du jour en base", () => {
     const ask = vi.fn(async () => null)
     const first = await ensureDailyPoint(A, { timezone: "Europe/Paris", fallbackName: "A", now: NOW }, { ask })
     expect(first?.created).toBe(true)
-    expect(first?.point.proposals[0]).toMatchObject({ topic: "abandoned_payments", id: "p1" })
+    expect(first?.point.proposals[0]).toMatchObject({ topic: "abandoned_payments", id: "abandoned_payments" })
     expect(first?.point.proposals[0].title).toContain("3 paiements")
     const second = await ensureDailyPoint(A, { timezone: "Europe/Paris", fallbackName: "A", now: new Date(NOW.getTime() + 3600_000) }, { ask })
     expect(second?.created).toBe(false)
@@ -153,7 +153,7 @@ describe("L129 — point du jour en base", () => {
   it("« Jamais » enregistré dans la mémoire du tenant ; la proposition ne revient pas", async () => {
     await activate(A)
     await ensureDailyPoint(A, { timezone: "Europe/Paris", fallbackName: "A", now: new Date(), force: true }, { ask: null })
-    const res = await answerProposalAction("p1", "never")
+    const res = await answerProposalAction("abandoned_payments", "never")
     expect(res.ok).toBe(true)
     expect((await getMemory(A))?.topics.abandoned_payments.state).toBe("never")
     await pg.exec(`DELETE FROM flow_proposals`)
@@ -309,7 +309,7 @@ describe("L129 — isolation entre entreprises", () => {
     expect(await saveDebriefAction(10, { duration: "longer", issues: ["hair"], note: "ok" })).toMatchObject({ ok: true })
 
     holder.companyId = B
-    expect(await answerProposalAction("p1", "never")).toEqual({ ok: false, error: "Proposition introuvable." })
+    expect(await answerProposalAction("abandoned_payments", "never")).toEqual({ ok: false, error: "Proposition introuvable." })
     expect(await removeRuleAction(ruleId)).toEqual({ ok: false, error: "Règle inconnue." })
     expect(await saveDebriefAction(10, { duration: "as_planned", issues: [] })).toEqual({ ok: false, error: "Réservation introuvable." })
     expect((await getMemory(B))?.rules).toEqual([])

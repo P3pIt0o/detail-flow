@@ -70,6 +70,7 @@ export function DebriefCard({
         <p className="font-bold text-foreground">{done.title}</p>
         {done.tip ? (
           <>
+            <p className="text-sm text-muted-foreground">{done.tipPrefix}</p>
             <p className="text-foreground">
               {done.tip.title} : {done.tip.text}
             </p>

@@ -145,6 +145,7 @@ export type FlowDailyPack = {
     tooShort: string
   }
   /** Types de prestation reconnus par mots-clés (comparaison régionale). */
-  serviceTypes: Array<{ key: string; words: string[] }>
+  /** `exclude` : un nom qui contient l'un de ces mots n'est pas de ce type. */
+  serviceTypes: Array<{ key: string; words: string[]; exclude?: string[] }>
   brainLabels: { profile: string; rules: string; never: string; worked: string; notes: string }
 }

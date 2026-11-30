@@ -16,6 +16,7 @@ import { getFlowProfile } from "@/lib/flow/server"
 import { isTopicAnswer, parseBriefTime, removeRule, restoreTopic, NOTES_MAX_LENGTH, type FlowMemory } from "@/lib/flow/memory/model"
 import { getMemory, saveMemory } from "@/lib/flow/memory/store"
 import { answerDailyProposal, sendFreeText, type AnswerResult } from "@/lib/flow/daily/service"
+import { FLOW_DAILY_TOPICS } from "@/lib/flow/daily/types"
 
 export type PointResult = { ok: true; message?: string } | { ok: false; error: string }
 
@@ -71,7 +72,7 @@ export async function updateDailySettingsAction(input: { enabled: unknown; time:
 export async function answerProposalAction(id: unknown, answer: unknown): Promise<AnswerResult> {
   const t = await flowTenant()
   if (!t) return { ok: false, error: DENIED }
-  if (typeof id !== "string" || !/^p[1-9]$/.test(id) || !isTopicAnswer(answer)) return { ok: false, error: "Réponse inconnue." }
+  if (typeof id !== "string" || !(FLOW_DAILY_TOPICS as readonly string[]).includes(id) || !isTopicAnswer(answer)) return { ok: false, error: "Réponse inconnue." }
   const res = await answerDailyProposal(t.id, { id, answer, timezone: t.timezone })
   refresh()
   return res

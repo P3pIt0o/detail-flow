@@ -30,6 +30,8 @@ export type FlowDebriefPack = {
   durationCta: string
   noThanks: string
   manufacturer: string
+  /** Un conseil est présenté comme une pratique courante, jamais comme une consigne. */
+  tipPrefix: string
   tips: DebriefTip[]
   missingTitle: string
 }

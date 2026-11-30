@@ -111,7 +111,7 @@ export const detailingDaily: FlowDailyPack = {
     duration: {
       label: "Durée des prestations",
       texts: (f) => ({
-        title: `${f.longerService?.name ?? "Une prestation"} : ${f.longerService?.count ?? 0} fois plus longue que prévu ce mois-ci.`,
+        title: `${f.longerService?.name ?? "Une prestation"} : plus longue que prévu ${f.longerService?.count ?? 0} fois ces 30 derniers jours.`,
         detail: "Ajuster sa durée ?",
         cta: "Voir mes prestations",
       }),
@@ -209,7 +209,7 @@ export const detailingDaily: FlowDailyPack = {
   serviceTypes: [
     { key: "interior", words: ["intérieur", "interieur"] },
     { key: "exterior", words: ["extérieur", "exterieur"] },
-    { key: "full", words: ["complet", "complète", "complete", "intégral", "integral"] },
+    { key: "full", words: ["complet", "complète", "complete", "intégral", "integral"], exclude: ["intérieur", "interieur", "extérieur", "exterieur"] },
     { key: "polish", words: ["polissage", "lustrage"] },
     { key: "ceramic", words: ["céramique", "ceramique"] },
   ],
@@ -245,6 +245,7 @@ export const detailingDebrief: FlowDebriefPack = {
   durationCta: "Ajuster la durée",
   noThanks: "Non merci",
   manufacturer: "Toujours vérifier l'étiquette du fabricant.",
+  tipPrefix: "Ce que font beaucoup de detailers : ",
   tips: conseils.conseils,
   missingTitle: "Débrief des visites",
 }

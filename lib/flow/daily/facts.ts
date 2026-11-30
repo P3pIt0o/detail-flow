@@ -81,15 +81,21 @@ export async function regionDepositMedian(cid: number, region: { country: string
 }
 
 /** Médiane du prix le plus bas par entreprise pour un type de prestation (centimes, tranche de 5 € ; null sous 5). */
-export async function regionPriceMedian(cid: number, region: { country: string; dep: string } | null, pattern: string): Promise<number | null> {
+export async function regionPriceMedian(
+  cid: number,
+  region: { country: string; dep: string } | null,
+  pattern: string,
+  exclude = "",
+): Promise<number | null> {
   if (!region || !pattern) return null
+  const without = exclude ? sql`AND sv.name !~* ${exclude}` : sql``
   return tolerant(null, async () => {
     const res = await db.execute(sql`
       SELECT round(percentile_cont(0.5) WITHIN GROUP (ORDER BY m.price))::int AS median
       FROM (
         SELECT c.id, min(sv."basePriceCents") AS price
         FROM companies c JOIN services sv ON sv."companyId" = c.id
-        WHERE ${peers(cid, region)} AND sv.visible = true AND sv."basePriceCents" > 0 AND sv.name ~* ${pattern}
+        WHERE ${peers(cid, region)} AND sv.visible = true AND sv."basePriceCents" > 0 AND sv.name ~* ${pattern} ${without}
         GROUP BY c.id
       ) m
       HAVING count(*) >= ${MIN_PEERS}`)
@@ -218,9 +224,11 @@ export async function loadFacts(
   if (region && core.services?.length) {
     for (const t of o.pack.serviceTypes) {
       const re = new RegExp(wordsPattern(t.words), "i")
-      const mine = core.services.filter((s) => s.price > 0 && re.test(s.name)).sort((a, b) => a.price - b.price)[0]
+      const exclude = t.exclude?.length ? wordsPattern(t.exclude) : ""
+      const not = exclude ? new RegExp(exclude, "i") : null
+      const mine = core.services.filter((s) => s.price > 0 && re.test(s.name) && !not?.test(s.name)).sort((a, b) => a.price - b.price)[0]
       if (!mine) continue
-      const median = await regionPriceMedian(cid, region, wordsPattern(t.words))
+      const median = await regionPriceMedian(cid, region, wordsPattern(t.words), exclude)
       if (median == null || median <= 0) continue
       const ratio = mine.price / median
       if (!servicePrice || ratio > servicePrice.priceEuros / servicePrice.medianEuros) {

@@ -30,11 +30,11 @@ export type TopicState = {
   until: string | null
 }
 
-/** Consigne du pro. `no_sms_day` et `no_topic` sont appliquées par les règles ; `note` est relue telle quelle. */
+/** Consigne du pro. Les `no_*` sont appliquées par les règles ; `note` est relue telle quelle. */
 export type FlowRule = {
   id: string
   text: string
-  kind: "no_sms_day" | "no_topic" | "note"
+  kind: "no_sms" | "no_sms_weekend" | "no_sms_day" | "no_topic" | "note"
   /** 0 = dimanche … 6 = samedi (no_sms_day). */
   day?: number
   /** Sujet refusé (no_topic). */
@@ -99,7 +99,7 @@ export function normalizeMemory(row: Partial<Record<keyof FlowMemory, unknown>> 
   if (Array.isArray(row.rules)) {
     for (const r of row.rules as Array<Partial<FlowRule> | null>) {
       if (!r || typeof r.id !== "string" || typeof r.text !== "string") continue
-      const kind = r.kind === "no_sms_day" || r.kind === "no_topic" ? r.kind : "note"
+      const kind = r.kind === "no_sms" || r.kind === "no_sms_weekend" || r.kind === "no_sms_day" || r.kind === "no_topic" ? r.kind : "note"
       const day = Number.isInteger(r.day) && (r.day as number) >= 0 && (r.day as number) <= 6 ? (r.day as number) : undefined
       if (kind === "no_sms_day" && day === undefined) continue
       if (kind === "no_topic" && typeof r.topic !== "string") continue
@@ -204,22 +204,42 @@ export type TopicWords = Record<string, string[]>
 export type ParsedRule = Omit<FlowRule, "id" | "at">
 
 /**
- * Reconnaît une consigne simple par règles : « pas de SMS le dimanche » →
- * aucun SMS ce jour-là ; « pas de <sujet> » / « plus de <sujet> » → sujet écarté.
+ * Refus EXPLICITE seulement (texte déjà « plié »). « Plus » seul est ambigu
+ * (« je veux plus d'avis ») : dans le doute, la phrase reste une note.
+ */
+function isRefusal(f: string): boolean {
+  if (f.trim().endsWith("?") || /\b(pas|plus) (assez|encore|rater|manquer|perdre|oublier)\b/.test(f)) return false
+  return (
+    /^\s*(pas|plus jamais|jamais|aucun|aucune|stop|sans|arrete[zr]?)\b/.test(f) ||
+    /\bpas de (sms|messages?|textos?)\b/.test(f) ||
+    /\b(ne|n) (veux|veut|voulons|souhaite|desire) (pas|plus|jamais)\b/.test(f) ||
+    /\b(veux|souhaite) (pas|plus jamais)\b/.test(f) ||
+    /\b(ne|n) (me |m )?(propose[sz]?|envoie[sz]?|envoyez|parle[sz]?|contacte[sz]?|fais|faites)( (moi|nous))? (pas|plus|jamais)\b/.test(f)
+  )
+}
+
+/** Mot entier, pluriel admis : « pub » ne capte pas « publication ». */
+const wordRe = (w: string) => new RegExp(`\\b${fold(w).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[sx]?\\b`)
+
+/**
+ * Reconnaît une consigne simple par règles : « pas de SMS » (toujours, le
+ * week-end ou un jour donné) ; « pas de <sujet> » → sujet écarté.
  * Toute autre phrase est gardée telle quelle comme note.
  */
 export function parseRule(raw: string, words: TopicWords): ParsedRule | null {
   const text = sanitizeText(raw).slice(0, RULE_MAX_LENGTH)
   if (text.length < 3) return null
   const f = fold(text)
-  const negative = /\b(pas|plus|jamais|aucun|aucune|sans|ne\s+\w+\s+pas)\b/.test(f)
-  if (negative && /\bsms|message|texto|prevenir|previens\b/.test(f)) {
+  if (!isRefusal(f)) return { text, kind: "note" }
+  if (/\b(sms|messages?|textos?|prevenir|previens)\b/.test(f)) {
+    if (/\bweek[- ]?ends?\b/.test(f)) return { text, kind: "no_sms_weekend" }
     for (const [re, day] of DAYS) if (re.test(f)) return { text, kind: "no_sms_day", day }
+    // Arrêt total seulement s'il s'agit bien des SMS, sans moment précisé qu'on ne sait pas lire.
+    if (/\b(sms|textos?)\b/.test(f) && !/\b(matin|midi|soir|nuit|avant|apres|pendant|quand|vacances)\b/.test(f)) return { text, kind: "no_sms" }
+    return { text, kind: "note" }
   }
-  if (negative) {
-    for (const [topic, list] of Object.entries(words)) {
-      if (list.some((w) => new RegExp(`\\b${fold(w).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}`).test(f))) return { text, kind: "no_topic", topic }
-    }
+  for (const [topic, list] of Object.entries(words)) {
+    if (list.some((w) => wordRe(w).test(f))) return { text, kind: "no_topic", topic }
   }
   return { text, kind: "note" }
 }
@@ -242,7 +262,8 @@ export function removeRule(m: FlowMemory, id: string): FlowMemory {
 
 /** SMS autorisé ce jour de semaine (0 = dimanche) ? */
 export function smsAllowedOn(m: FlowMemory, weekday: number): boolean {
-  return !m.rules.some((r) => r.kind === "no_sms_day" && r.day === weekday)
+  const weekend = weekday === 0 || weekday === 6
+  return !m.rules.some((r) => r.kind === "no_sms" || (r.kind === "no_sms_weekend" && weekend) || (r.kind === "no_sms_day" && r.day === weekday))
 }
 
 export function addOutcome(m: FlowMemory, o: FlowOutcome): FlowMemory {

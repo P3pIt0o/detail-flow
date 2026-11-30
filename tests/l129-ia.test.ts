@@ -30,7 +30,7 @@ describe("L129 — rédaction du point du jour", () => {
       pack,
     )
     expect(out).toHaveLength(1)
-    expect(out![0]).toMatchObject({ id: "p1", topic: "low_conversion", href: "/admin/parametres?tab=hours" })
+    expect(out![0]).toMatchObject({ id: "low_conversion", topic: "low_conversion", href: "/admin/parametres?tab=hours" })
   })
 
   it("action hors liste → rejet (repli sur les règles)", async () => {

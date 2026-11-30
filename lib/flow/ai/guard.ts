@@ -72,7 +72,7 @@ export function validateDraft(raw: unknown, candidates: DailyCandidate[], allowe
     seen.add(c.topic)
     out.push({ ...c, title, detail })
   }
-  return out.map((c, idx) => ({ ...c, id: `p${idx + 1}` }))
+  return out.map((c) => ({ ...c, id: c.topic }))
 }
 
 /** Réponse libre : refusée si elle cite un chiffre inconnu, un fournisseur, ou dépasse la longueur. */

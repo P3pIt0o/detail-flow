@@ -46,7 +46,7 @@ describe("L129 — actions du point du jour refusées en assistance super-admin"
     member.isSuperAdmin = true
     expect((await activateDailyAction({ time: "08:00", sms: true })).ok).toBe(false)
     expect((await updateDailySettingsAction({ enabled: true, time: "08:00", sms: false })).ok).toBe(false)
-    expect((await answerProposalAction("p1", "yes")).ok).toBe(false)
+    expect((await answerProposalAction("review_requests", "yes")).ok).toBe(false)
     expect((await sendFreeTextAction("bonjour")).ok).toBe(false)
     expect((await saveNotesAction("note")).ok).toBe(false)
     expect(getMemory).not.toHaveBeenCalled()

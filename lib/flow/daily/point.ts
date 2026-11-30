@@ -103,7 +103,9 @@ export function planDaily(f: DailyFacts, m: FlowMemory, autonomy: DailyAutonomy,
     if (!numbers || numbers.length === 0) continue
     const t = pack.topics[topic].texts(f)
     all.push({
-      id: "",
+      // L'identifiant EST le sujet : un point remplacé entre l'affichage et le clic
+      // ne peut pas faire exécuter une autre action que celle affichée.
+      id: topic,
       topic,
       action: rule.action,
       numbers,
@@ -120,7 +122,12 @@ export function planDaily(f: DailyFacts, m: FlowMemory, autonomy: DailyAutonomy,
   const proposals = all
     .filter((c) => !isAuto(c))
     .slice(0, MAX_DAILY_PROPOSALS)
-    .map((c, i) => ({ ...c, id: `p${i + 1}` }))
+  // Relances parties seules (envoi automatique) : elles ne sont plus « en attente »,
+  // mais doivent quand même être rapportées.
+  if (autonomy.followups && f.followupsSent24h > 0 && !auto.some((c) => c.topic === "followups")) {
+    const t = pack.topics.followups.texts(f)
+    auto.push({ id: "followups", topic: "followups", action: RULES.followups.action, numbers: [f.followupsSent24h], title: t.title, detail: t.detail, cta: t.cta, href: null, message: null, mapsUrl: null })
+  }
   return { proposals, auto, all }
 }
 

@@ -80,7 +80,7 @@ export async function deleteVisitPhotoAction(bookingId: number, pathname: string
 }
 
 export type DebriefResult =
-  | { ok: true; title: string; tip: { title: string; text: string } | null; manufacturer: string; suggestions: DebriefFollowUp["suggestions"] }
+  | { ok: true; title: string; tip: { title: string; text: string } | null; tipPrefix: string; manufacturer: string; suggestions: DebriefFollowUp["suggestions"] }
   | { ok: false; error: string }
 
 /**
@@ -101,7 +101,7 @@ export async function saveDebriefAction(
   if (!(await saveDebrief(companyId, booking.id, parsed.value))) return { ok: false, error: "Débrief bientôt disponible." }
   revalidatePath("/admin/flow")
   const follow = debriefFollowUp(parsed.value, pack)
-  return { ok: true, title: pack.saved, tip: follow.tip, manufacturer: pack.manufacturer, suggestions: follow.suggestions }
+  return { ok: true, title: pack.saved, tip: follow.tip, tipPrefix: pack.tipPrefix, manufacturer: pack.manufacturer, suggestions: follow.suggestions }
 }
 
 export type FinishVisitInput = {
