@@ -207,8 +207,8 @@ describe("L127 corrections (boucle 2)", () => {
     expect(read("app/admin/(dashboard)/flow/instagram/page.tsx")).toMatch(/reconnectHref=\{connectHref\(cfg\.siteUrl, tenant \?\? null\)\}/)
   })
 
-  it("aperçu : indice « glisser pour voir l'après » sur mobile, comme la maquette", () => {
-    expect(read("components/flow/social/new-post-wizard.tsx")).toMatch(/md:hidden"> — glisser pour voir l&apos;après/)
+  it("aperçu : bandeau « glisse pour voir l'après » (texte du pack, L134) sur la 1re image du format Glisser", () => {
+    expect(read("components/flow/social/new-post-wizard.tsx")).toMatch(/\{texts\.swipeHint\}/)
   })
 })
 
