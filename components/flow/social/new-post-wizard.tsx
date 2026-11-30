@@ -4,19 +4,28 @@ import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
 import { upload } from "@vercel/blob/client"
 import { cancelSocialPostAction, createSocialPostAction } from "@/app/admin/(dashboard)/flow/instagram/actions"
-import { SOCIAL_FORMATS, type SocialFormat } from "@/lib/flow/social/config"
+import { SOCIAL_FORMATS } from "@/lib/flow/social/config"
+import type { PostLayout } from "@/lib/flow/social/library"
 import { mediaPrefix } from "@/lib/flow/social/media-path"
 import { failureMessage } from "@/lib/flow/social/messages"
 
 type Slot = "before" | "after"
 type Picked = { file: File; url: string }
-type Done = { postId: number; status: "scheduled" | "published" | "failed"; errorCode?: string | null }
+type Done = { postId: number; status: "scheduled" | "published" | "failed"; errorCode?: string | null; layoutFallback?: boolean }
+export type WizardTexts = {
+  before: string
+  after: string
+  swipeHint: string
+  reminder: string
+  sideBySide: string
+  swipe: string
+}
 
 const LABELS: Record<Slot, string> = { before: "Avant", after: "Après" }
 
-/** Recadre au centre et exporte en JPEG au format choisi (1080×1080 ou 1080×1350). */
-async function toJpeg(file: File, format: SocialFormat): Promise<Blob> {
-  const { width, height } = SOCIAL_FORMATS[format]
+/** Recadre au centre et exporte en JPEG portrait 4:5 (1080×1350). */
+async function toJpeg(file: File): Promise<Blob> {
+  const { width, height } = SOCIAL_FORMATS.portrait
   const bitmap = await createImageBitmap(file)
   const canvas = document.createElement("canvas")
   canvas.width = width
@@ -37,10 +46,15 @@ async function toJpeg(file: File, format: SocialFormat): Promise<Blob> {
  * L127 — « Nouvelle publication » : une question par écran, gros boutons en bas.
  * Écran 1 : les photos · Écran 2 : aperçu + légende · Écran 3 : retour immédiat.
  * Avec « Publier sans me demander » : écran 2 sauté, publication au créneau du soir.
+ * L134 — format « côte à côte » ou « glisser » (image rendue par le serveur), légende de la
+ * bibliothèque, rappel avant publication ; toujours en portrait 4:5.
  */
 export function NewPostWizard({
   companyId,
   suggestedCaption,
+  defaultLayout,
+  texts,
+  labelColors = null,
   eveningLabel,
   autoPublish,
   bookingId,
@@ -48,6 +62,10 @@ export function NewPostWizard({
 }: {
   companyId: number
   suggestedCaption: string
+  defaultLayout: PostLayout
+  texts: WizardTexts
+  /** Couleur de la marque des étiquettes (comme l'image serveur) ; null : pastille sombre. */
+  labelColors?: { background: string; color: string } | null
   eveningLabel: string
   autoPublish: boolean
   bookingId: number | null
@@ -55,7 +73,7 @@ export function NewPostWizard({
 }) {
   const [step, setStep] = useState<1 | 2 | 3>(1)
   const [photos, setPhotos] = useState<Partial<Record<Slot, Picked>>>({})
-  const [format, setFormat] = useState<SocialFormat>("portrait")
+  const [layout, setLayout] = useState<PostLayout>(defaultLayout)
   const [caption, setCaption] = useState(suggestedCaption)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -78,7 +96,7 @@ export function NewPostWizard({
     setPhotos((prev) => ({ ...prev, [slot]: { file, url: URL.createObjectURL(file) } }))
   }
 
-  async function send(when: "now" | "evening", fmt: SocialFormat, text: string) {
+  async function send(when: "now" | "evening", lay: PostLayout, text: string) {
     setBusy(true)
     setError(null)
     try {
@@ -86,7 +104,7 @@ export function NewPostWizard({
       for (const slot of chosen) {
         let jpeg: Blob
         try {
-          jpeg = await toJpeg(photos[slot]!.file, fmt)
+          jpeg = await toJpeg(photos[slot]!.file)
         } catch {
           throw new Error("Photo illisible. Choisissez une photo JPEG ou PNG.")
         }
@@ -97,9 +115,9 @@ export function NewPostWizard({
         })
         paths.push(sent.pathname)
       }
-      const res = await createSocialPostAction({ mediaPaths: paths, format: fmt, caption: text, when, bookingId })
+      const res = await createSocialPostAction({ mediaPaths: paths, format: "portrait", layout: lay, caption: text, when, bookingId })
       if (!res.ok) throw new Error(res.error)
-      setDone({ postId: res.postId, status: res.status, errorCode: res.errorCode })
+      setDone({ postId: res.postId, status: res.status, errorCode: res.errorCode, layoutFallback: res.layoutFallback === true })
       setStep(3)
     } catch (e) {
       setError(e instanceof Error && e.message ? e.message : "Envoi impossible. Vérifiez votre connexion puis réessayez.")
@@ -120,7 +138,18 @@ export function NewPostWizard({
   const big = "flex min-h-[52px] w-full items-center justify-center rounded-xl px-4 font-semibold disabled:opacity-45"
   const primary = `${big} bg-primary text-primary-foreground`
   const outline = `${big} border border-border text-foreground`
-  const ratio = format === "square" ? "aspect-square" : "aspect-[4/5]"
+  const ratio = "aspect-[4/5]"
+  const pair = chosen.length === 2
+  const pill = `absolute left-2.5 top-3 rounded-full px-2.5 py-0.5 text-[11px] font-semibold tracking-[0.12em] ${
+    labelColors ? "" : "bg-slate-900/80 text-white"
+  }`
+  const pillStyle = labelColors ? { backgroundColor: labelColors.background, color: labelColors.color } : undefined
+  const swipePair = pair && layout === "swipe"
+  const reminder = (
+    <p className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-foreground dark:border-amber-800 dark:bg-amber-950/40">
+      {texts.reminder}
+    </p>
+  )
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-3 pb-40 md:pb-0">
@@ -161,11 +190,12 @@ export function NewPostWizard({
             ))}
           </div>
           <p className="text-sm text-muted-foreground">Touchez une case : appareil photo ou galerie.</p>
+          {autoPublish && reminder}
           <div className="fixed inset-x-0 bottom-16 z-20 bg-background/95 px-4 pb-3 pt-2 md:static md:bg-transparent md:p-0">
             <button
               type="button"
               disabled={chosen.length === 0 || busy}
-              onClick={() => (autoPublish ? send("evening", "portrait", suggestedCaption) : setStep(2))}
+              onClick={() => (autoPublish ? send("evening", defaultLayout, suggestedCaption) : setStep(2))}
               className={primary}
             >
               {busy ? "Envoi…" : "Continuer"}
@@ -177,46 +207,85 @@ export function NewPostWizard({
       {step === 2 && (
         <>
           <h1 className="text-2xl font-bold text-foreground">C&apos;est bon ?</h1>
-          <div className="grid grid-cols-2 overflow-hidden rounded-xl border border-border text-center text-sm">
-            {(["square", "portrait"] as SocialFormat[]).map((f) => (
-              <button
-                key={f}
-                type="button"
-                onClick={() => setFormat(f)}
-                className={`min-h-[44px] ${format === f ? "bg-primary font-semibold text-primary-foreground" : "text-foreground"}`}
-              >
-                {f === "square" ? "Carré" : "Portrait"}
-              </button>
-            ))}
-          </div>
-          <div className="flex snap-x snap-mandatory gap-2 overflow-x-auto md:grid md:grid-cols-2">
-            {chosen.map((slot, i) => (
-              <div key={slot} className={`relative w-full flex-none snap-center overflow-hidden rounded-xl md:flex-auto ${ratio}`}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img src={photos[slot]!.url} alt={LABELS[slot]} className="h-full w-full object-cover" />
-                <span className="absolute left-2 top-2 rounded-md bg-black/60 px-2 py-0.5 text-xs text-white">
-                  {LABELS[slot]}
-                  {chosen.length > 1 ? ` · ${i + 1}/${chosen.length}` : ""}
-                  {/* Indice de la maquette, sur mobile seulement (sur ordinateur les deux photos sont côte à côte). */}
-                  {chosen.length > 1 && i === 0 ? <span className="md:hidden"> — glisser pour voir l&apos;après</span> : null}
-                </span>
+          {pair && (
+            <div className="grid grid-cols-2 overflow-hidden rounded-xl border border-border text-center text-sm" role="group" aria-label="Format">
+              {(
+                [
+                  ["side-by-side", texts.sideBySide],
+                  ["swipe", texts.swipe],
+                ] as Array<[PostLayout, string]>
+              ).map(([value, label]) => (
+                <button
+                  key={value}
+                  type="button"
+                  aria-pressed={layout === value}
+                  onClick={() => setLayout(value)}
+                  className={`min-h-[44px] ${layout === value ? "bg-primary font-semibold text-primary-foreground" : "text-foreground"}`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+          <div className="flex flex-col gap-3 md:grid md:grid-cols-2">
+            {pair && layout === "side-by-side" ? (
+              // Aperçu de l'image unique générée par le serveur (avant à gauche, après à droite).
+              <div className={`grid grid-cols-2 gap-0.5 overflow-hidden rounded-xl bg-white ${ratio}`}>
+                {(["before", "after"] as Slot[]).map((slot) => (
+                  <div key={slot} className="relative overflow-hidden">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={photos[slot]!.url} alt={LABELS[slot]} className="h-full w-full object-cover" />
+                    <span className={pill} style={pillStyle}>
+                      {slot === "before" ? texts.before : texts.after}
+                    </span>
+                  </div>
+                ))}
               </div>
-            ))}
+            ) : (
+              // « Glisser » : carrousel sur mobile ; sur ordinateur, les deux images côte à côte sur toute
+              // la largeur (texte incrusté sur la 1re), la légende en dessous, comme l'aperçu validé.
+              <div
+                className={`flex snap-x snap-mandatory gap-2 overflow-x-auto ${
+                  swipePair ? "md:col-span-2 md:grid md:grid-cols-2 md:overflow-visible" : ""
+                }`}
+              >
+                {chosen.map((slot, i) => (
+                  <div
+                    key={slot}
+                    className={`relative flex-none snap-center overflow-hidden rounded-xl ${pair ? "w-[88%] md:w-auto" : "w-full"} ${ratio}`}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={photos[slot]!.url} alt={LABELS[slot]} className="h-full w-full object-cover" />
+                    {pair && (
+                      <span className="absolute left-2 top-2 rounded-md bg-black/60 px-2 py-0.5 text-xs text-white">
+                        {i + 1}/{chosen.length}
+                      </span>
+                    )}
+                    {pair && i === 0 && (
+                      <div className="absolute inset-x-0 bottom-0 bg-gradient-to-b from-transparent to-black/70 p-3.5 text-center text-sm font-semibold text-white">
+                        {texts.swipeHint}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+            <textarea
+              value={caption}
+              onChange={(e) => setCaption(e.target.value)}
+              rows={12}
+              maxLength={2200}
+              aria-label="Légende"
+              className={`rounded-xl border border-border bg-card p-3 text-sm leading-relaxed text-foreground ${swipePair ? "md:col-span-2" : ""}`}
+            />
           </div>
-          <textarea
-            value={caption}
-            onChange={(e) => setCaption(e.target.value)}
-            rows={5}
-            maxLength={2200}
-            aria-label="Légende"
-            className="rounded-xl border border-border bg-card p-3 text-sm leading-relaxed text-foreground"
-          />
           <p className="text-sm text-muted-foreground">Touchez la légende pour la modifier.</p>
+          {reminder}
           <div className="fixed inset-x-0 bottom-16 z-20 flex flex-col gap-2 bg-background/95 px-4 pb-3 pt-2 md:static md:bg-transparent md:p-0">
-            <button type="button" disabled={busy} onClick={() => send("evening", format, caption)} className={primary}>
+            <button type="button" disabled={busy} onClick={() => send("evening", pair ? layout : defaultLayout, caption)} className={primary}>
               {busy ? "Envoi…" : `Publier ${eveningLabel}`}
             </button>
-            <button type="button" disabled={busy} onClick={() => send("now", format, caption)} className={outline}>
+            <button type="button" disabled={busy} onClick={() => send("now", pair ? layout : defaultLayout, caption)} className={outline}>
               Publier maintenant
             </button>
           </div>
@@ -246,6 +315,11 @@ export function NewPostWizard({
                   : `C'est prévu ${eveningLabel}`}
           </h1>
           {done.status === "failed" && <p className="text-sm text-muted-foreground">{failureMessage(done.errorCode)}</p>}
+          {done.layoutFallback && (
+            <p role="status" className="rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-foreground dark:border-amber-800 dark:bg-amber-950/40">
+              Mise en page indisponible : vos photos sont publiées telles quelles, sans les étiquettes.
+            </p>
+          )}
           {chosen.length > 0 && (
             <div className={`relative overflow-hidden rounded-xl ${ratio}`}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
