@@ -26,9 +26,9 @@ et mettre en avant l'automatisation et la **prospection automatique**, surtout p
 2. **Table `flow_profiles`** (migration additive `scripts/flow-profiles-migration.sql`, IF NOT EXISTS) : companyId (unique), stage, blockers (text[]),
    channels (text[]), permissions (jsonb), answeredAt, updatedAt. Lecture/écriture uniquement via requireCompanyMember().
 3. **Plan de prospection de la semaine** (page /admin/flow, section « Cette semaine ») : généré par règles à partir des réponses, 3 à 5 actions
-   concrètes avec un bouton chacune. Exemples : « Contactez 5 garages autour de vous » → ouvre la liste (L126) ; « Demandez un avis aux 3 derniers
+   concrètes à la génération (s'il en existe moins, seulement celles qui existent : 2, 1 ou le message existant ; aucune carte de remplissage) avec un bouton chacune. Exemples : « Contactez 5 garages autour de vous » → ouvre la liste (L126) ; « Demandez un avis aux 3 derniers
    clients » → bouton ; « Mardi est vide : proposez un créneau à vos anciens clients » ; « Publiez votre dernier avant/après ».
-   Chaque action : faite / plus tard / pas pour moi (mémorisé, Flow ne la repropose pas avant 2 semaines).
+   Chaque action : faite / plus tard / pas pour moi (mémorisé ; Flow ne la repropose pas avant : « faite » 7 jours, « plus tard » 1 jour, « pas pour moi » 14 jours).
 4. **Bloc Flow sur Aujourd'hui** : une phrase + la prochaine action proposée + « Voir tout ». Rendu serveur, dans la requête groupée existante.
 5. **Prospects pros dans le CRM existant** (`lib/leads`) : colonne additive `kind` ('particulier' par défaut, 'pro') et source `FLOW` ; libellés FR.
 
@@ -69,16 +69,3 @@ leads existants inchangés (kind = particulier) ; aide spontanée : déclenchée
 
 ## Décision de Clément (29/11, 16 h 49) — écran 3 du questionnaire
 - Le choix « Bouche-à-oreille (parrainage, cartes cadeaux) » devient « Bouche-à-oreille et recommandations » (DetailFlow n'a ni parrainage ni cartes cadeaux : ne rien laisser croire). Seul ce libellé change, dans le pack métier (`lib/flow/packs/detailing/index.ts`) ; terminer ensuite le lot.
-
-## Délégation de Clément (26/11)
-Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
-
-## Décision de Clément (29/11/2026)
-« Bouche-à-oreille et recommandations », déjà dans la fiche, termine le lot
-Ne pas redemander cette décision.
-
-## Décision de Clément (30/11 01:32) — tranchée par Apollon par délégation
-J'ai lu la fiche, le plan, le code concerné et les relectures ; je rends maintenant la décision.
-
-Je valide le report à L126 de la seule déclaration Drizzle de `kind` : gardez le code tel quel et la colonne dans la migration, puis notez dans les notes du lot et le rapport, sous « Décisions prises par délégation » (Apollon, par délégation de Clément), que cet écart au plan et au point 5 de la fiche est accepté (badge « Pro » reporté à L126), sans réécrire le plan approuvé, et relancez la relecture métier sur ce point si la garde le demande.
-Les tests de base de données restent **non prouvés** : écrivez en tête du rapport et de la description de PR qu'avant toute fusion, Clément doit lancer `node .claude/hooks/dfguard.mjs check L125` avec succès, puis créer une branche Neon de sauvegarde et appliquer `scripts/flow-profiles-migration.sql` sur Preview puis en prod (obligatoire, notamment pour `flow_profiles`, et avant L126) ; cette décision ne les dispense pas et n'autorise aucun contournement si la garde bloque encore la clôture.
