@@ -170,13 +170,18 @@ export function computeOnSiteCoverage(input: { balanceCents: number; totalCents:
 }
 
 /**
- * Expiration de TOUTES les sessions Stripe ouvertes d'une réservation : seulement
- * quand un code de carte est saisi (B1 : la session plein tarif ne doit plus être
- * payable). Sans code, seules les sessions liées à un hold sont expirées : un
- * appel public anonyme ne coupe jamais le paiement en cours d'un autre client.
+ * Expiration de TOUTES les sessions Stripe ouvertes d'une réservation (B1 : la
+ * session plein tarif ne doit plus être payable) : seulement pour une carte
+ * TROUVÉE chez ce pro, active et non expirée, lue AVANT toute expiration. Un faux
+ * code au bon format, ou l'absence de code, ne coupe jamais le paiement en cours
+ * d'un autre client. Le solde n'est pas regardé ici (il peut être réservé sur
+ * cette réservation au rechargement) : `holdGiftCard` le contrôle sous verrou.
  */
-export function shouldExpireAllPendingSessions(giftCardCode: string | null | undefined): boolean {
-  return typeof giftCardCode === "string" && giftCardCode.trim().length > 0
+export function shouldExpireAllPendingSessions(
+  card: { status: string; expiresAt: Date } | null | undefined,
+  now: Date,
+): boolean {
+  return Boolean(card) && card!.status === "active" && !isExpired(card!.expiresAt, now)
 }
 
 /** Reste à encaisser : total − payé en ligne − part carte (jamais négatif). */

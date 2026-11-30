@@ -713,6 +713,24 @@ describe("L74 — revue : remboursement reçu avant la création de la carte", (
     expect(mocks.sendGiftCardEmails).toHaveBeenCalledTimes(1)
   })
 
+  it("payé sans payment_intent : aucune carte, incident, erreur (Stripe réessaie)", async () => {
+    const p = await pendingWithSession(A, 5000)
+    const s = { ...paidSession(p, A), payment_intent: null }
+    await expect(processGiftCardCheckoutPaid(s, "acct_1")).rejects.toThrow(/payment_intent/)
+    expect(await cardOf(p.pid)).toBeUndefined()
+    expect(await incidents(p.session)).toEqual([expect.objectContaining({ companyId: A, kind: "purchase_not_applied" })])
+    expect(mocks.sendGiftCardEmails).not.toHaveBeenCalled()
+  })
+
+  it("payment_intent développé en objet : identifiant lu, remboursements rapprochés", async () => {
+    const p = await pendingWithSession(A, 5000)
+    mocks.listRefunds.mockImplementation(async () => [{ externalRefundId: `re_obj_${p.pid}`, amountCents: 1500 }])
+    const s = { ...paidSession(p, A), payment_intent: { id: p.pi } as unknown as string }
+    expect((await processGiftCardCheckoutPaid(s, "acct_1")).outcome).toBe("created")
+    expect(mocks.listRefunds).toHaveBeenCalledWith(p.pi, "acct_1")
+    expect(await cardOf(p.pid)).toMatchObject({ balanceCents: 3500 })
+  })
+
   it("fournisseur sans lecture des remboursements : erreur, jamais d'e-mail", async () => {
     const p = await pendingWithSession(A, 5000)
     mocks.provider = { createPayment: vi.fn() }

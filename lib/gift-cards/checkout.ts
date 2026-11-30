@@ -160,7 +160,7 @@ async function failPurchase(companyId: number, purchaseId: number): Promise<void
 type GiftSession = {
   id: string
   payment_status?: string
-  payment_intent?: string | null
+  payment_intent?: string | { id?: string | null } | null
   amount_total?: number | null
   currency?: string | null
   metadata?: Record<string, string> | null
@@ -205,6 +205,13 @@ async function applyRefundsReceivedBeforeCard(accountId: string, paymentIntentId
   }
 }
 
+/** Identifiant du paiement Stripe, que `payment_intent` soit une chaîne ou un objet développé. */
+function readPaymentIntentId(pi: GiftSession["payment_intent"]): string | null {
+  if (typeof pi === "string" && pi.length > 0) return pi
+  if (pi && typeof pi === "object" && typeof pi.id === "string" && pi.id.length > 0) return pi.id
+  return null
+}
+
 export function isGiftCardSession(session: { metadata?: Record<string, string> | null }): boolean {
   return session.metadata?.kind === GIFT_PURCHASE_KIND
 }
@@ -232,7 +239,13 @@ export async function processGiftCardCheckoutPaid(
     await recordPurchaseNotApplied(session, eventAccount, "account_mismatch")
     return { outcome: "account_mismatch" }
   }
-  const paymentIntentId = typeof session.payment_intent === "string" ? session.payment_intent : null
+  const paymentIntentId = readPaymentIntentId(session.payment_intent)
+  if (!paymentIntentId) {
+    // Payé sans identifiant de paiement : un remboursement ne pourrait jamais être
+    // rapproché de la carte. Aucune carte, incident durable, erreur (Stripe réessaie).
+    await recordPurchaseNotApplied(session, eventAccount, "missing_payment_intent")
+    throw new Error("gift_card_purchase_not_applied:missing_payment_intent")
+  }
   const res = await fulfillGiftCardPurchase({
     companyId,
     purchaseId,

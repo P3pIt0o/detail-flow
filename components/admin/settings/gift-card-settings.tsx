@@ -53,7 +53,7 @@ export function GiftCardSettings({ settings, canEdit }: { settings: Settings; ca
         Autoriser un montant libre (20 à 500 €)
       </label>
       <p className="text-xs text-muted-foreground">
-        Le paiement passe par votre compte Stripe (paiements en ligne activés), avec la même commission que vos autres paiements en ligne.
+        Le paiement passe par votre compte Stripe (paiements en ligne activés). Aucune commission DetailFlow n&apos;est prélevée sur la vente des cartes cadeaux. Sans paiements en ligne, ni vente ni ajout manuel de carte.
       </p>
       {canEdit ? (
         <button

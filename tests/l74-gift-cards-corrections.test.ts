@@ -96,6 +96,14 @@ describe("L74 — limite d'achat (M4)", () => {
       false,
     )
   })
+
+  it("la règle Firewall à créer à la main est documentée avec son identifiant exact (mise en production)", async () => {
+    const { readFileSync } = await import("node:fs")
+    const { GIFT_PURCHASE_RATE_LIMIT_ID } = await import("@/lib/booking/rate-limit")
+    const envDoc = readFileSync(`${process.cwd()}/.env.example`, "utf8")
+    expect(envDoc).toContain(`« ${GIFT_PURCHASE_RATE_LIMIT_ID} »`)
+    expect(envDoc).toMatch(/vente en ligne est refusée en Production/)
+  })
 })
 
 describe("L74 — menu admin (M9)", () => {

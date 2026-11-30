@@ -22,12 +22,14 @@ import {
   confirmBookingWithGiftCard,
   getBookingGiftState,
   getBookingGiftSummary,
+  getCardByCode,
   holdGiftCard,
   listHeldRedemptionSessions,
   releaseHeldRedemptionsForBooking,
   releaseRedemption,
 } from "@/lib/gift-cards/queries"
 import {
+  GIFT_CARD_GENERIC_ERROR,
   GIFT_PAYMENT_BUSY_ERROR,
   GIFT_STRIPE_MIN_CENTS,
   computeRemainingCents,
@@ -303,8 +305,18 @@ export async function createBookingCheckout(input: {
   // facture que le reste. Sans code, d'éventuels holds précédents sont rendus.
   let giftRedemptionId: number | null = null
   let stripeAmountCents = amountCents
-  // Sans code : seules les sessions liées à un hold sont expirées (appel public).
-  const expired = await expireHeldGiftSessions(companyId, bookingId, cfg.stripeAccountId, shouldExpireAllPendingSessions(input.giftCardCode))
+  // Avec un code : la carte est lue (bornée au tenant) AVANT toute expiration ; un
+  // faux code est refusé sans rien expirer. Sans code : seules les sessions liées
+  // à un hold sont expirées (appel public).
+  let expireAll = false
+  if (input.giftCardCode) {
+    const card = await getCardByCode(companyId, input.giftCardCode).catch(() => null)
+    if (!shouldExpireAllPendingSessions(card, new Date())) {
+      return { ok: false, error: GIFT_CARD_GENERIC_ERROR }
+    }
+    expireAll = true
+  }
+  const expired = await expireHeldGiftSessions(companyId, bookingId, cfg.stripeAccountId, expireAll)
   if (expired === null) return { ok: false, error: GIFT_PAYMENT_BUSY_ERROR }
   if (input.giftCardCode) {
     const hold = await holdGiftCard({
