@@ -223,7 +223,7 @@ export function buildAdminNavGroups(opts: {
 /*  Les liens métier viennent toujours de `buildAdminNav` (mêmes règles).     */
 /* ------------------------------------------------------------------------- */
 
-export type MainNavIcon = AdminNavIcon | "today" | "more" | "export" | "reviews" | "flow"
+export type MainNavIcon = AdminNavIcon | "today" | "more" | "export" | "reviews" | "flow" | "shop"
 
 /** L125 : assistant Flow — jamais pour Spirit ACS (écran d'accueil à part). */
 export function showFlow(opts: { customSiteKey: string | null; flow?: boolean }): boolean {
@@ -259,6 +259,8 @@ export function buildPlusGroups(opts: {
   canExport?: boolean
   /** L125 : droit `flow` lu côté serveur. Défaut : oui (la page /admin/flow revérifie le droit). */
   flow?: boolean
+  /** L111 : au moins une offre partenaire visible (lu côté serveur). Défaut : non (pas d'entrée sans catalogue). */
+  shop?: boolean
 }): PlusGroup[] {
   const byHref = new Map(buildAdminNav(opts).map((i) => [i.href, i] as const))
   const fromNav = (href: string, label?: string, hint?: string): PlusItem[] => {
@@ -277,6 +279,8 @@ export function buildPlusGroups(opts: {
       items: [
         ...fromNav("/admin/prestations", "Mes prestations", "Vos prestations et leurs prix"),
         ...fromNav("/admin/produits"),
+        // L111 : toutes formules et tous rôles, seulement s'il existe une offre visible.
+        ...(opts.shop === true ? [{ href: "/admin/boutique", label: "Boutique", icon: "shop" as const }] : []),
         ...fromNav("/admin/factures", "Devis & factures"),
         ...(opts.canExport === false
           ? []

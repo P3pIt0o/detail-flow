@@ -16,6 +16,7 @@ import {
   Package,
   Repeat,
   Settings,
+  ShoppingBag,
   Sparkles,
   Star,
   UserPlus,
@@ -49,4 +50,6 @@ export const NAV_ICONS: Record<MainNavIcon, ComponentType<{ className?: string }
   reviews: Star,
   // L125 : assistant Flow.
   flow: WandSparkles,
+  // L111 : boutique des offres partenaires.
+  shop: ShoppingBag,
 }

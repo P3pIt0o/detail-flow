@@ -20,6 +20,8 @@ import { isBookingLinkAccessible } from "@/lib/company/publication-shared"
 import { buildEmbedScriptSnippet } from "@/lib/embed/snippet"
 import { getVapidPublicKey } from "@/lib/push/web-push"
 import { isCompanyMember } from "@/lib/push/store"
+import { hasVisibleOffers } from "@/lib/shop/store"
+import { shopToday } from "@/lib/shop/types"
 
 export const metadata = {
   title: "Espace pro",
@@ -56,6 +58,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
     bookingDistributionMode,
     canExport: canExportData(ctx),
     flow: canFlow,
+    // L111 : « Boutique » seulement s'il existe une offre visible (ne lève jamais : table absente → false).
+    shop: await hasVisibleOffers(shopToday()),
   }
   const mainNav = buildMainNav()
   const groups = buildPlusGroups(navOpts)
