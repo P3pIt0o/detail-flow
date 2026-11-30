@@ -165,6 +165,23 @@ export const detailingPack: FlowPack = {
       why: () => "Deux minutes pour récupérer ce qui vous est dû.",
       cta: "Voir mes factures",
     },
+    prospect_followup: {
+      title: (c) => {
+        const n = c.prospectFollowups ?? 0
+        return n > 1 ? `Relancez ${n} prospects` : "Relancez 1 prospect"
+      },
+      // Décision du 30/11 : « Vous les avez contactés il y a N jours. », N réel (jours entiers depuis « Contacté »).
+      // Dates différentes : « il y a N à M jours » ; date inconnue : phrase vraie sans chiffre précis.
+      why: (c) => {
+        const many = (c.prospectFollowups ?? 0) > 1
+        const head = many ? "Vous les avez contactés" : "Vous l'avez contacté"
+        const d = c.prospectDays
+        if (!d) return `${head} il y a 3 jours ou plus.`
+        const days = (n: number) => `${n} jour${n > 1 ? "s" : ""}`
+        return d.min === d.max ? `${head} il y a ${days(d.min)}.` : `${head} il y a ${d.min} à ${days(d.max)}.`
+      },
+      cta: "Voir les prospects",
+    },
   },
 
   help: {

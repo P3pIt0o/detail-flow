@@ -17,6 +17,10 @@ export type FlowRaw = {
   bookedDates: string[]
   recentClients: string[]
   pastClients: boolean
+  /** L126 — prospects Flow « Contacté » dont la relance est due. */
+  prospectFollowups?: number
+  /** L126 — [min, max] des jours entiers écoulés depuis « Contacté » (relances dues). */
+  prospectDays?: unknown
 }
 
 export type FlowCountsRaw = {
@@ -48,8 +52,41 @@ export function flowDataSql(cid: number, today: string): SQL {
                         select "customerName" as name, max(date) as last_date from bookings
                         where "companyId" = ${cid} and "isDemoData" = false and status = 'completed'
                         group by "customerName" order by max(date) desc limit 3) r),
-    'pastClients', exists (select 1 from bookings where "companyId" = ${cid} and "isDemoData" = false and status = 'completed')
+    'pastClients', exists (select 1 from bookings where "companyId" = ${cid} and "isDemoData" = false and status = 'completed'),
+    'prospectFollowups', ${prospectFollowupsSql(cid)},
+    'prospectDays', ${prospectDaysSql(cid)}
   )`
+}
+
+/** Relances dues du tenant `cid` (colonnes lues via to_jsonb : une base de test réduite ne casse pas la page). */
+function dueFollowupsWhere(cid: number): SQL {
+  return sql`l."companyId" = ${cid}
+    and to_jsonb(l)->>'source' = 'FLOW' and to_jsonb(l)->>'status' = 'CONTACTED'
+    and (to_jsonb(l)->>'nextFollowUpAt')::timestamp <= (now() at time zone 'utc')`
+}
+
+/** L126 — nombre de prospects Flow « Contacté » dont la relance est due (tenant `cid`). */
+export function prospectFollowupsSql(cid: number): SQL {
+  return sql`(select count(*)::int from leads l where ${dueFollowupsWhere(cid)})`
+}
+
+/**
+ * L126 — [min, max] des jours entiers écoulés depuis « Contacté » pour ces relances (horodatages UTC,
+ * indépendant du fuseau : « il y a N jours » n'est jamais faux). [null, null] sans date connue.
+ */
+export function prospectDaysSql(cid: number): SQL {
+  return sql`(select jsonb_build_array(min(x.d), max(x.d)) from (
+    select floor(extract(epoch from ((now() at time zone 'utc') - (to_jsonb(l)->>'contactedAt')::timestamp)) / 86400)::int as d
+    from leads l where ${dueFollowupsWhere(cid)} and to_jsonb(l)->>'contactedAt' is not null) x)`
+}
+
+/** [min, max] lus de la base → plage de jours, null si absente ou invalide. */
+function prospectDaysFromRaw(v: unknown): { min: number; max: number } | null {
+  if (!Array.isArray(v) || v.length !== 2) return null
+  const [min, max] = v as unknown[]
+  if (typeof min !== "number" || typeof max !== "number") return null
+  if (!Number.isInteger(min) || !Number.isInteger(max) || min < 0 || max < min) return null
+  return { min, max }
 }
 
 /** Compteurs utiles à la page Flow (l'accueil les lit déjà par ailleurs). */
@@ -82,5 +119,7 @@ export function contextFromRaw(raw: FlowRaw, counts: FlowCountsRaw, today: strin
     emptyDay: findEmptyDay(today, raw.openWeekdays ?? [], raw.bookedDates ?? []),
     unpaidCount: counts.unpaidCount,
     paymentsReady: counts.paymentsReady === true,
+    prospectFollowups: Math.max(0, Number(raw.prospectFollowups) || 0),
+    prospectDays: prospectDaysFromRaw(raw.prospectDays),
   }
 }

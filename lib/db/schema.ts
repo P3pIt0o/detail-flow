@@ -1241,6 +1241,21 @@ export const flowRouteDays = pgTable(
   }),
 )
 
+/** L126 — recherches de prospects : quota d'appels payants par entreprise et par jour (scripts/flow-prospects-migration.sql). */
+export const flowProspectDays = pgTable(
+  "flow_prospect_days",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId").notNull(),
+    day: date("day").notNull(),
+    searches: integer("searches").notNull().default(0),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompanyDay: uniqueIndex("flow_prospect_days_company_day_idx").on(t.companyId, t.day),
+  }),
+)
+
 /* -------------------------------------------------------------------------- */
 /*  Demandes personnalisées / Prestations sur mesure (fonctionnalité          */
 /*  facultative par entreprise ; l'activation et les textes/catégories sont   */

@@ -8,7 +8,8 @@ import { FlowCallSettings } from "@/components/flow/call-settings"
 import { FlowCheckin } from "@/components/flow/checkin"
 import { eachModeAvailable, flowSchemaReady, getFlowSettings, listPendingCheckins, ownerSmsReady } from "@/lib/flow/calls-store"
 import { ownerMobile } from "@/lib/flow/calls"
-import { getFlowPack } from "@/lib/flow/pack"
+import { getFlowPack, getFlowProspectsPack } from "@/lib/flow/pack"
+import { prospectCounts } from "@/lib/flow/prospects-store"
 import { getFlowPack as getFlowPlanPack } from "@/lib/flow/packs"
 import { getVoiceProvider } from "@/lib/flow/voice"
 import { isSocialPublishingConfigured } from "@/lib/flow/social/config"
@@ -91,6 +92,8 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
     },
     getFlowPlanPack(),
   )
+  // L126 : compteurs de prospects (filtrés par companyId).
+  const prospects = flowData ? await prospectCounts(company.id, now) : null
   const onHome = new Set(day.items.flatMap((i) => (i.kind === "plan" ? [i.action.key] : [])))
   const restOfWeek = (flowData?.plan ?? []).filter((a) => !onHome.has(a.key))
 
@@ -168,6 +171,25 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
         locked={locked}
         settings={settings}
       >
+        {/* L126 — Trouver des prospects (une touche pour ouvrir la recherche), masquée si « Prospection » est retirée. */}
+        {flowData && flowData.profile?.permissions.prospecting !== false ? (
+          <section aria-labelledby="flow-prospects-title" className="flex flex-col gap-3 rounded-xl border-2 border-primary bg-card p-4">
+            <h2 id="flow-prospects-title" className="text-base font-semibold text-foreground">Trouver des prospects</h2>
+            <p className="text-sm text-muted-foreground">{getFlowProspectsPack().cardHint}</p>
+            {prospects && prospects.total > 0 ? (
+              <p className="text-sm text-muted-foreground">
+                {prospects.total} prospect{prospects.total > 1 ? "s" : ""}
+                {prospects.due > 0 ? ` · ${prospects.due} à relancer` : ""}
+              </p>
+            ) : null}
+            <Link
+              href={withTenant("/admin/flow/prospects", tenant ?? null)}
+              className="flex min-h-[52px] w-full items-center justify-center rounded-xl bg-primary px-4 font-semibold text-primary-foreground"
+            >
+              Chercher autour de moi
+            </Link>
+          </section>
+        ) : null}
         {calls && calls[1].length > 0 ? (
           <section id="flow-points" aria-labelledby="flow-points-title" className="flex scroll-mt-20 flex-col gap-3">
             <h2 id="flow-points-title" className="text-base font-semibold text-foreground">
