@@ -121,6 +121,7 @@ export const TOM_PAIRS: ClzPair[] = [
     title: "Rénovation des optiques",
     detail: "",
     kind: "exterieur",
+    service: "optiques",
   },
   {
     before: `${TOM}/habitacle-beige-avant.webp`,
@@ -143,8 +144,13 @@ export const TOM_PAIRS: ClzPair[] = [
 ]
 
 /** Accueil (L72, décision de Clément 23/11/2026) : RS3 en premier puis les 5 paires de Tom.
-    ISUZU_PAIR et PAIRS restent dans le code (PAIRS sert aux pages prestations). */
+    ISUZU_PAIR et PAIRS restent dans le code (PAIRS sert aux pages prestations ; la page optiques
+    ajoute la paire optiques de Tom via OPTIQUES_PAIRS). */
 export const AVANT_APRES_PAIRS: ClzPair[] = [RS3_PAIR, ...TOM_PAIRS]
+
+/** Page « rénovation des optiques » (L72, décision de Clément 23/11/2026) : les 2 paires phares
+    de PAIRS, puis la paire optiques de Tom. PAIRS n'est pas modifié (page extérieur inchangée). */
+export const OPTIQUES_PAIRS: ClzPair[] = [...PAIRS, ...TOM_PAIRS].filter((p) => p.service === "optiques")
 
 /** Nom de fichier de `realisations/`, ou chemin absolu (paire ISUZU). */
 export const pairSrc = (name: string) => (name.startsWith("/") ? name : `${BASE}/${name}.webp`)

@@ -26,7 +26,7 @@ import { PageHero, DirectAnswer } from "./page-primitives"
 import { CleanyzerFaq } from "./faq"
 import { CLZ_SITE_NAV_ITEMS } from "./nav"
 import { FormulaCard, CrossCta } from "./prestations"
-import { ClzPairCard, PAIRS } from "./realisations-tom"
+import { ClzPairCard, OPTIQUES_PAIRS, PAIRS } from "./realisations-tom"
 import { ZoneSection } from "./zone-section"
 import { JOURNEY_ZONES, filmDeepLink, visitDeepLink, zonesForSide } from "./journey"
 import { ZONE_COMMUNES, ZONE_SECTORS, joinNames } from "./zones"
@@ -378,7 +378,7 @@ const OPTIQUES_BENEFITS = [
 ]
 
 function OptiquesBody() {
-  const pairs = PAIRS.filter((p) => p.service === "optiques")
+  const pairs = OPTIQUES_PAIRS
   return (
     <>
       <section>
