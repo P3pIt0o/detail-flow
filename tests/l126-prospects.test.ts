@@ -11,7 +11,7 @@ import {
   PROSPECT_ERRORS,
   type FoundPlace,
 } from "@/lib/flow/prospects"
-import { angleFor, findService, priceLabel, prospectMessages, prospectView, rankCategories, type CatalogItem } from "@/lib/flow/angles"
+import { angleFor, findService, priceLabel, prospectMessages, prospectView, rankCategories, searchBanner, type CatalogItem } from "@/lib/flow/angles"
 import { getFlowProspectsPack, FLOW_ACTION_KEYS } from "@/lib/flow/pack"
 import { getFlowPack } from "@/lib/flow/packs"
 import { buildWeekPlan, type FlowContext } from "@/lib/flow/plan"
@@ -181,14 +181,24 @@ describe("L126 — angles et formule (vraies prestations, vrais prix)", () => {
       expect(a.formula, cat.id).toContain(priceLabel(a.service!))
       // Tout montant cité vient du catalogue (prix ou passages × prix).
       const allowed = new Set<string>()
-      for (const c of catalog) for (const n of [1, cat.angle.visits]) allowed.add(priceLabel(c, n * c.priceCents).replace("à partir de ", ""))
+      for (const c of catalog) for (const n of [1, cat.angle.visits ?? 1]) allowed.add(priceLabel(c, n * c.priceCents).replace("à partir de ", ""))
       for (const m of a.formula!.match(/\d[\d\s ]*(,\d+)? €/g) ?? []) expect(allowed.has(m), `${cat.id} ${m}`).toBe(true)
     }
     const shop = angleFor(texts.categories[0], texts, catalog, true)
     expect(shop.formula).toBe(
-      "Préparation avant vente ou restitution, 4 par mois : 4 × votre prix « Nettoyage complet » (89 €) = 356 € par mois.",
+      "Préparation avant restitution, 4 par mois : 4 × votre prix « Nettoyage complet » (89 €) = 356 € par mois.",
     )
     expect(shop.bonus).toBe("Autre idée : valorisation (« Céramique » 390 €) pour les véhicules haut de gamme.")
+  })
+
+  it("revue : passages et total mensuel seulement pour le garage (exemple de la fiche) ; ailleurs, prix unitaire seul", () => {
+    for (const cat of texts.categories.slice(1)) {
+      const a = angleFor(cat, texts, catalog, true)
+      expect(cat.angle.visits, cat.id).toBeNull()
+      expect(a.formula, cat.id).not.toMatch(/par mois|×|passage/)
+      expect(a.formula, cat.id).toBe(`${cat.angle.offer} : votre prix « ${a.service!.name} » (${priceLabel(a.service!)}) par véhicule.`)
+    }
+    expect(texts.categories[0].angle.visits).toBe(4)
   })
 
   it("prix « à partir de » quand la prestation a plusieurs prix", () => {
@@ -250,11 +260,12 @@ describe("L126 — messages par canal", () => {
             expect(s, cat.id).not.toMatch(/\btu\b|\bton\b|\bta\b|\btes\b/i)
           }
           for (const s of [m.visit, m.phone, m.email.body, m.linkedin.text]) {
-            expect(s).toContain("Garage Martin Auto")
             expect(s).toContain("Brillance Auto")
             expect(s).toMatch(/\bvous\b|\bvos\b/i)
           }
-          if (city) for (const s of [m.visit, m.phone, m.email.body]) expect(s).toContain(city)
+          // Visite = sur place, face au prospect (aperçu validé) : son nom n'est pas répété.
+          for (const s of [m.phone, m.email.body, m.linkedin.text]) expect(s).toContain("Garage Martin Auto")
+          if (city) for (const s of [m.phone, m.email.body]) expect(s).toContain(city)
           expect(m.email.href.startsWith("mailto:?subject=")).toBe(true)
           expect(m.linkedin.href).toBe("https://www.linkedin.com/search/results/companies/?keywords=Garage%20Martin%20Auto")
         }
@@ -271,9 +282,11 @@ describe("L126 — messages par canal", () => {
   it("essai sur un premier véhicule au prix réel de la prestation", () => {
     const m = view("repair_shops", catalog, "Blagnac").messages!
     // Formulation de l'aperçu validé.
-    expect(m.visit).toContain("Je vous propose d'essayer sur un premier véhicule, au prix de mon « Nettoyage complet » (89 €).")
-    expect(m.visit.startsWith("Bonjour, je suis Brillance Auto à Toulouse.")).toBe(true)
-    expect(m.visit.endsWith("Puis-je vous laisser ma carte ?")).toBe(true)
+    expect(m.visit).toBe(
+      "Bonjour, je suis Brillance Auto, à Toulouse. Je prépare les véhicules avant restitution ou avant vente : intérieur et extérieur. " +
+        "Je vous propose d'essayer sur un premier véhicule, au prix de mon « Nettoyage complet » (89 €). Puis-je vous laisser ma carte ?",
+    )
+    for (const cat of texts.categories) expect(cat.angle.intro, cat.id).toMatch(/^J(e |')/)
     expect(view("repair_shops", [], "Blagnac").messages!.visit).not.toMatch(/€/)
   })
 
@@ -281,8 +294,19 @@ describe("L126 — messages par canal", () => {
     const v = view("autre", catalog, null)
     expect(v.angle).toBeNull()
     expect(v.messages).toBeNull()
-    const msgs = prospectMessages(texts, { prospect: "X", city: null, business: "B", businessCity: null, offer: "O", pitch: "p", service: null, price: null })
-    expect(msgs.visit).toContain("X")
+    const msgs = prospectMessages(texts, { prospect: "X", city: null, business: "B", businessCity: null, offer: "O", pitch: "p", intro: "Je fais i.", service: null, price: null })
+    expect(msgs.phone).toContain("X")
+    expect(msgs.visit).toContain("Je fais i.")
+  })
+})
+
+describe("L126 — bandeau après recherche (aperçu validé)", () => {
+  it("« 14 garages ajoutés à vos prospects. 3 y étaient déjà. »", () => {
+    expect(searchBanner(14, 3, "garages")).toBe("14 garages ajoutés à vos prospects. 3 y étaient déjà.")
+    expect(searchBanner(1, 1, "garages")).toBe("1 ajouté à vos prospects. 1 y était déjà.")
+    expect(searchBanner(5, 0, "loueurs")).toBe("5 loueurs ajoutés à vos prospects.")
+    expect(searchBanner(0, 2, "garages")).toBe("0 garages ajoutés à vos prospects. 2 y étaient déjà.")
+    expect(searchBanner(0, 0, "garages")).toBe("Aucun résultat dans ce rayon. Essayez plus loin.")
   })
 })
 
@@ -305,10 +329,11 @@ describe("L126 — relance J+3 dans le plan", () => {
     expect(FLOW_ACTION_KEYS).toContain("prospect_followup")
     const plan = buildWeekPlan(defaultProfile(), ctx({ prospectFollowups: 2 }), getFlowPack(), NOW)
     expect(plan[0]).toMatchObject({ key: "prospect_followup", title: "Relancez 2 prospects", href: "/admin/flow/prospects", cta: "Voir les prospects" })
-    expect(plan[0].why).toBe("Il est temps de les relancer.")
+    // Texte de l'aperçu validé ; « ou plus » car une relance due plus ancienne reste listée.
+    expect(plan[0].why).toBe("Vous les avez contactés il y a 3 jours ou plus.")
     const one = buildWeekPlan(defaultProfile(), ctx({ prospectFollowups: 1 }), getFlowPack(), NOW)[0]
     expect(one.title).toBe("Relancez 1 prospect")
-    expect(one.why).toBe("Il est temps de le relancer.")
+    expect(one.why).toBe("Vous l'avez contacté il y a 3 jours ou plus.")
   })
 
   it("aucune relance due → action absente", () => {

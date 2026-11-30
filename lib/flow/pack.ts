@@ -161,10 +161,13 @@ export type FlowProspectAngle = {
   offer: string
   /** Ce que le pro propose, à l'infinitif (ex. « préparer vos … avant vente »), repris dans les messages. */
   pitch: string
-  /** Passages proposés par mois (exemple de la fiche, ni un prix ni une remise). */
-  visits: number
-  /** Vrai : `visits` par unité suivie par le prospect (et non au total). */
-  perUnit: boolean
+  /** Phrase de présentation à la 1re personne pour la visite sur place (ex. « Je prépare les véhicules … »). */
+  intro: string
+  /**
+   * Passages par mois cités dans la formule : uniquement là où la fiche donne l'exemple
+   * (« 4 préparations par mois »). null = prix unitaire seul, sans total.
+   */
+  visits: number | null
   /** Angle qui suppose que le pro se déplace. */
   needsMobile: boolean
   /** Phrase quand le pro ne se déplace pas (remplace `why`). */
@@ -195,6 +198,7 @@ export type FlowProspectMessageContext = {
   businessCity: string | null
   offer: string
   pitch: string
+  intro: string
   service: string | null
   price: string | null
 }
@@ -203,7 +207,7 @@ export type FlowProspectsTexts = {
   categories: FlowProspectCategory[]
   /** Idée « valorisation » (prestations haut de gamme). */
   bonus: { match: string[]; text: (service: string, price: string) => string }
-  formula: (o: { offer: string; visits: number; perUnit: boolean; service: string; price: string; total: string | null }) => string
+  formula: (o: { offer: string; visits: number | null; service: string; price: string; total: string | null }) => string
   messages: {
     visit: (c: FlowProspectMessageContext) => string
     phone: (c: FlowProspectMessageContext) => string

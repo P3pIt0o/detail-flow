@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation"
 import { btnOutline, btnPrimary } from "@/components/admin/booking-hub/styles"
 import { cn } from "@/lib/utils"
 import { withTenant } from "@/lib/tenant-link"
-import type { ProspectView } from "@/lib/flow/angles"
+import { searchBanner, type ProspectView } from "@/lib/flow/angles"
 import { DEFAULT_RADIUS_KM, PROSPECT_RADII_KM } from "@/lib/flow/prospects"
 import { searchProspectsAction } from "@/app/admin/(dashboard)/flow/prospects/actions"
 import { FlowBadge } from "./flow-ui"
@@ -57,10 +57,7 @@ export function ProspectsFinder({
       }
       setError(null)
       setLeft(r.remaining)
-      const head = r.added === 1 ? `1 ajouté à vos prospects.` : `${r.added} ${r.plural} ajoutés à vos prospects.`
-      // « déjà là » inclut un contact existant du CRM (même téléphone), qui n'est pas recréé ici.
-      const tail = r.existing > 0 ? ` ${r.existing} ${r.existing > 1 ? "étaient" : "était"} déjà dans vos contacts.` : ""
-      setResult({ banner: r.added === 0 && r.existing === 0 ? "Aucun résultat dans ce rayon. Essayez plus loin." : head + tail, prospects: r.prospects })
+      setResult({ banner: searchBanner(r.added, r.existing, r.plural), prospects: r.prospects })
       router.refresh()
     })
   }

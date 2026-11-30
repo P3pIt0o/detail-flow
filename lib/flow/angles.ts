@@ -75,10 +75,9 @@ export function angleFor(cat: FlowProspectCategory, texts: FlowProspectsTexts, c
     ? texts.formula({
         offer: a.offer,
         visits: a.visits,
-        perUnit: a.perUnit,
         service: service.name,
         price: priceLabel(service),
-        total: a.perUnit ? null : priceLabel(service, a.visits * service.priceCents),
+        total: a.visits ? priceLabel(service, a.visits * service.priceCents) : null,
       })
     : null
   const bonusService = cat.bonus ? findService(catalog, texts.bonus.match) : null
@@ -129,6 +128,14 @@ export function prospectMessages(texts: FlowProspectsTexts, c: FlowProspectMessa
   }
 }
 
+/** Bandeau après une recherche (aperçu validé : « 14 <pluriel> ajoutés à vos prospects. 3 y étaient déjà. »). */
+export function searchBanner(added: number, existing: number, plural: string): string {
+  if (added === 0 && existing === 0) return "Aucun résultat dans ce rayon. Essayez plus loin."
+  const head = added === 1 ? "1 ajouté à vos prospects." : `${added} ${plural} ajoutés à vos prospects.`
+  // « déjà là » inclut un contact existant du CRM (même téléphone), qui n'est pas recréé.
+  return existing > 0 ? `${head} ${existing} y ${existing > 1 ? "étaient" : "était"} déjà.` : head
+}
+
 /** Prospect tel que lu en base (déjà filtré par companyId). */
 export type StoredProspect = {
   id: number
@@ -166,6 +173,7 @@ export function prospectView(
     businessCity: setup.businessCity,
     offer: angle.offer,
     pitch: angle.pitch,
+    intro: cat.angle.intro,
     service: angle.service?.name ?? null,
     price: angle.service ? priceLabel(angle.service) : null,
   })

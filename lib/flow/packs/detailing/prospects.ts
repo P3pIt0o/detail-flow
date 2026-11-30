@@ -35,10 +35,11 @@ export const detailingProspects: FlowProspectsTexts = {
       angle: {
         match: FULL,
         why: "Un garage rend des véhicules à ses clients chaque semaine : un véhicule propre fait bonne impression.",
-        offer: "Préparation avant vente ou restitution",
+        offer: "Préparation avant restitution",
         pitch: "préparer vos véhicules avant vente ou restitution, intérieur et extérieur",
+        intro: "Je prépare les véhicules avant restitution ou avant vente : intérieur et extérieur.",
+        // Seul exemple chiffré de la fiche : « 4 préparations par mois ».
         visits: 4,
-        perUnit: false,
         needsMobile: false,
         missing: "Ajoutez une prestation « Préparation avant vente » pour démarcher les garages.",
       },
@@ -55,8 +56,8 @@ export const detailingProspects: FlowProspectsTexts = {
         why: "Une voiture d'occasion bien préparée se vend plus vite et plus cher.",
         offer: "Préparation avant vente",
         pitch: "préparer vos voitures avant la vente, intérieur et extérieur",
-        visits: 4,
-        perUnit: false,
+        intro: "Je prépare les voitures avant la vente : intérieur et extérieur.",
+        visits: null,
         needsMobile: false,
         missing: "Ajoutez une prestation « Préparation avant vente » pour démarcher les revendeurs.",
       },
@@ -73,8 +74,8 @@ export const detailingProspects: FlowProspectsTexts = {
         why: "Entre deux locations, chaque véhicule doit être rendu propre, vite.",
         offer: "Remise en état entre deux locations",
         pitch: "remettre en état vos véhicules entre deux locations",
-        visits: 4,
-        perUnit: false,
+        intro: "Je remets en état les véhicules entre deux locations.",
+        visits: null,
         needsMobile: false,
         missing: "Ajoutez une prestation « Remise en état » pour démarcher les loueurs.",
       },
@@ -91,8 +92,8 @@ export const detailingProspects: FlowProspectsTexts = {
         why: "Chaque voiture livrée doit être impeccable le jour de la remise des clés.",
         offer: "Préparation avant livraison",
         pitch: "préparer vos véhicules avant leur livraison au client",
-        visits: 4,
-        perUnit: false,
+        intro: "Je prépare les véhicules avant leur livraison au client.",
+        visits: null,
         needsMobile: false,
         missing: "Ajoutez une prestation « Préparation avant livraison » pour démarcher les concessions.",
       },
@@ -109,8 +110,8 @@ export const detailingProspects: FlowProspectsTexts = {
         why: "Leurs véhicules portent leur image : un passage chaque mois, sur place, sans immobiliser leur activité.",
         offer: "Entretien mensuel sur place",
         pitch: "entretenir vos véhicules de service chaque mois, sur place",
-        visits: 1,
-        perUnit: true,
+        intro: "J'entretiens les véhicules de service chaque mois, sur place.",
+        visits: null,
         needsMobile: true,
         noMobile: "Proposez-leur de déposer les véhicules à votre atelier.",
         missing: "Ajoutez une prestation « Entretien de véhicule » pour démarcher les entreprises.",
@@ -123,16 +124,16 @@ export const detailingProspects: FlowProspectsTexts = {
     text: (service, price) => `Autre idée : valorisation (« ${service} » ${price}) pour les véhicules haut de gamme.`,
   },
 
-  formula: ({ offer, visits, perUnit, service, price, total }) =>
-    perUnit
-      ? `${offer} : ${visits} passage par véhicule et par mois, à votre prix « ${service} » (${price}) par véhicule.`
-      : `${offer}, ${visits} par mois : ${visits} × votre prix « ${service} » (${price})${total ? ` = ${total} par mois` : ""}.`,
+  // Passages et total mensuel seulement quand l'angle en cite (exemple de la fiche) ; sinon prix unitaire seul.
+  formula: ({ offer, visits, service, price, total }) =>
+    visits
+      ? `${offer}, ${visits} par mois : ${visits} × votre prix « ${service} » (${price})${total ? ` = ${total} par mois` : ""}.`
+      : `${offer} : votre prix « ${service} » (${price}) par véhicule.`,
 
   messages: {
+    // Aperçu validé : « Bonjour, je suis …, à Toulouse. Je prépare les véhicules … Je vous propose d'essayer … Puis-je vous laisser ma carte ? »
     visit: (c) =>
-      // Aperçu validé : « Bonjour, je suis …, à Toulouse. Je prépare les véhicules … Je vous propose d'essayer … Puis-je vous laisser ma carte ? »
-      `Bonjour, je suis ${c.business}${at(c.businessCity)}. Pour ${c.prospect}${at(c.city)}, je peux ${c.pitch}. ` +
-      `${trial(c)} Puis-je vous laisser ma carte ?`,
+      `Bonjour, je suis ${c.business}${c.businessCity ? `, à ${c.businessCity}` : ""}. ${c.intro} ${trial(c)} Puis-je vous laisser ma carte ?`,
     phone: (c) =>
       `Bonjour, ${c.business}${at(c.businessCity)}. Je vous appelle pour ${c.prospect}${at(c.city)} : je peux ${c.pitch}. ` +
       `${trial(c)} Qui puis-je contacter pour en parler ?`,
