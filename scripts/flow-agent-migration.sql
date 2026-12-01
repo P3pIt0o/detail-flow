@@ -33,3 +33,33 @@ CREATE TABLE IF NOT EXISTS "flow_week_plans" (
   "updated_at" timestamp NOT NULL DEFAULT now()
 );
 CREATE UNIQUE INDEX IF NOT EXISTS "flow_week_plans_company_week_idx" ON "flow_week_plans" ("companyId", "week");
+
+-- E-mails de prospection : au plus un premier envoi (step 1) et une relance (step 2) par prospect.
+CREATE TABLE IF NOT EXISTS "flow_outreach" (
+  "id" serial PRIMARY KEY,
+  "companyId" integer NOT NULL REFERENCES "companies"("id") ON DELETE CASCADE,
+  "leadId" integer NOT NULL,
+  "planId" integer,
+  "angle" text NOT NULL,
+  "email" text,
+  "email_hash" text,
+  "step" integer NOT NULL,
+  -- pending | sending | sent | failed | dismissed | no_address
+  "status" text NOT NULL DEFAULT 'pending',
+  "approved" boolean NOT NULL DEFAULT false,
+  "reason" text,
+  "sent_day" date,
+  "sent_at" timestamp,
+  "replied_at" timestamp,
+  "created_at" timestamp NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "flow_outreach_company_lead_step_idx" ON "flow_outreach" ("companyId", "leadId", "step");
+CREATE INDEX IF NOT EXISTS "flow_outreach_hash_idx" ON "flow_outreach" ("email_hash");
+CREATE INDEX IF NOT EXISTS "flow_outreach_company_status_idx" ON "flow_outreach" ("companyId", "status");
+
+-- Désinscriptions de la prospection, COMMUNES à toute la plateforme. Seule table L137
+-- sans "companyId" : elle ne contient qu'une empreinte d'adresse, aucune donnée d'un pro.
+CREATE TABLE IF NOT EXISTS "flow_outreach_opt_outs" (
+  "email_hash" text PRIMARY KEY,
+  "created_at" timestamp NOT NULL DEFAULT now()
+);

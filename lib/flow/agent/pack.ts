@@ -21,6 +21,8 @@ export type AgentAngle = {
   noun?: string
   /** « les loueurs » dans « j'essaie les loueurs ». */
   tryLabel?: string
+  /** Ce que le pro propose, dans l'e-mail de prospection (« je peux … »). */
+  pitch?: string
 }
 
 export type AgentPack = {
@@ -28,6 +30,7 @@ export type AgentPack = {
   goals: { business: string; bookings: string }
   priceLine: (service: string, price: string, from: boolean) => string
   review: (c: ReviewCounts) => string
+  outreach: (c: { business: string; city: string | null; pitch: string; followUp: boolean }) => { subject: string; lines: string[] }
 }
 
 /** Seul point de choix du pack pour ce dépôt. */

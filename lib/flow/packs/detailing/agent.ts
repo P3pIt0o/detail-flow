@@ -37,6 +37,7 @@ export const detailingAgentPack: AgentPack = {
       kind: "prospect",
       idea: true,
       category: "repair_shops",
+      pitch: "préparer vos véhicules avant vente ou restitution, intérieur et extérieur",
       title: "Contacter des garages par e-mail",
       gain: "Peut vous apporter des préparations régulières avant restitution.",
       services: ["preparation", "complet", "integral"],
@@ -48,6 +49,7 @@ export const detailingAgentPack: AgentPack = {
       kind: "prospect",
       idea: true,
       category: "rentals",
+      pitch: "remettre en état vos véhicules entre deux locations",
       title: "Contacter des loueurs de véhicules par e-mail",
       gain: "Peut vous apporter des remises en état entre deux locations.",
       services: ["remise en etat", "preparation", "complet"],
@@ -59,6 +61,7 @@ export const detailingAgentPack: AgentPack = {
       kind: "prospect",
       idea: true,
       category: "dealerships",
+      pitch: "préparer vos véhicules avant leur livraison au client",
       title: "Contacter des concessions par e-mail",
       gain: "Peut vous apporter des préparations avant livraison.",
       services: ["livraison", "preparation", "complet"],
@@ -70,6 +73,7 @@ export const detailingAgentPack: AgentPack = {
       kind: "prospect",
       idea: true,
       category: "fleets",
+      pitch: "entretenir vos véhicules de service sur place",
       title: "Contacter des entreprises avec des véhicules de service",
       gain: "Peut vous apporter un entretien régulier sur place.",
       services: ["entretien", "lavage", "complet"],
@@ -81,6 +85,7 @@ export const detailingAgentPack: AgentPack = {
       kind: "prospect",
       idea: true,
       category: "used_dealers",
+      pitch: "préparer vos voitures avant la vente, intérieur et extérieur",
       title: "Proposer la préparation avant vente aux revendeurs d'occasion",
       gain: "Peut vous apporter des préparations avant mise en vente.",
       services: ["preparation", "complet"],
@@ -122,6 +127,28 @@ export const detailingAgentPack: AgentPack = {
     },
   ],
   goals: { business: "2 nouveaux clients pros", bookings: "2 rendez-vous de plus" },
+  outreach: ({ business, city, pitch, followUp }) => {
+    const at = city ? ` à ${city}` : ""
+    return followUp
+      ? {
+          subject: `Re : vos véhicules — ${business}`,
+          lines: [
+            "Bonjour,",
+            `Je me permets de revenir vers vous : je peux ${pitch}.`,
+            "Si le sujet vous intéresse, répondez simplement à cet e-mail. Sinon, je ne vous relancerai plus.",
+            `Bien cordialement, ${business}`,
+          ],
+        }
+      : {
+          subject: `Vos véhicules : une proposition de ${business}`,
+          lines: [
+            "Bonjour,",
+            `Je suis ${business}${at}. Je peux ${pitch}.`,
+            "Seriez-vous disponible pour en parler ? Répondez simplement à cet e-mail.",
+            `Bien cordialement, ${business}`,
+          ],
+        }
+  },
   priceLine: (service, price, from) => `Chez vous, « ${service} » : ${from ? "à partir de " : ""}${price}.`,
   review: ({ sent, target, replies, meetings, clients, next }) => {
     const done = sent > 0 ? `${sent} ${target ?? "contacts"} contactés` : "aucun e-mail de prospection envoyé"
