@@ -23,7 +23,7 @@ import { FlowOffer } from "@/components/flow/flow-intro"
 import { lastSocialPostAt, loadFlowJournal } from "@/lib/flow/home-store"
 import { withTenant } from "@/lib/tenant-link"
 import { canUseFeature } from "@/lib/licensing/enforce"
-import { loadFlowPage } from "@/lib/flow/server"
+import { getFlowProfile, loadFlowPage } from "@/lib/flow/server"
 import { showFlow } from "@/lib/admin/nav"
 import { FlowPageView } from "@/components/flow/flow-page-view"
 import { FlowJournal } from "@/components/flow/flow-home"
@@ -99,6 +99,8 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
   const configured = isSocialPublishingConfigured()
   const account = configured && canAct ? await getAccount(company.id) : null
   const status = !configured ? COMING_SOON : account ? `Connecté : @${account.username}` : "Pas encore connecté."
+  // L136 : la présentation ne promet pas Instagram tant que la publication n'est pas activée.
+  const instagramNote = configured ? null : COMING_SOON
 
   // L128 — point après les prestations (propriétaire, migration appliquée)
   const t = getFlowPack().calls
@@ -133,7 +135,8 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
       checkinCount: calls?.[1].length ?? 0,
       instagram: { connected: Boolean(account), lastPostAt },
       now,
-      memory: flowData?.profile?.actions,
+      // Sans le droit `flow`, les reports des lignes affichées sont quand même relus.
+      memory: flowData ? flowData.profile?.actions : (await getFlowProfile(company.id))?.actions,
     },
     getFlowPlanPack(),
   )
@@ -230,8 +233,13 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
       <FlowPageView
         profile={flowData?.profile ?? null}
         plan={search.week}
-        intro={showIntro ? { storageKey: `flow_intro_seen:${company.id}` } : null}
-        offer={flowAllowed ? null : <FlowOffer plansHref={canAct ? withTenant("/admin/abonnement", tenant ?? null) : null} />}
+        intro={showIntro ? { storageKey: `flow_intro_seen:${company.id}`, note: instagramNote } : null}
+        offer={
+          flowAllowed ? null : (
+            <FlowOffer plansHref={canAct ? withTenant("/admin/abonnement", tenant ?? null) : null} instagramNote={instagramNote} />
+          )
+        }
+        canSnooze={!ctx.isSuperAdmin}
         tenant={tenant ?? null}
         items={day.items}
         locked={locked}

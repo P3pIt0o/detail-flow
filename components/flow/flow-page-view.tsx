@@ -37,6 +37,7 @@ export function FlowPageView({
   practicesHref = null,
   intro = null,
   offer = null,
+  canSnooze = true,
 }: {
   profile: FlowProfile | null
   /** Actions du plan de la semaine qui ne sont pas déjà dans les actions du jour. */
@@ -53,9 +54,11 @@ export function FlowPageView({
   memoryHref?: string | null
   practicesHref?: string | null
   /** L136 — présentation en 3 écrans (null : déjà vue ou non proposée). */
-  intro?: { storageKey: string } | null
+  intro?: { storageKey: string; note?: string | null } | null
   /** L136 — formule sans Flow : présentation à la place du message de refus. */
   offer?: ReactNode
+  /** L136 — false en assistance : le report des lignes hors plan y est refusé. */
+  canSnooze?: boolean
 }) {
   const router = useRouter()
   const current = profile ?? defaultProfile()
@@ -93,13 +96,19 @@ export function FlowPageView({
       {offer}
 
       {intro ? (
-        <FlowIntro storageKey={intro.storageKey} onTry={() => (profile?.answeredAt ? undefined : setEditStep(0))} />
+        <FlowIntro
+          storageKey={intro.storageKey}
+          instagramNote={intro.note}
+          onTry={() => (profile?.answeredAt ? undefined : setEditStep(0))}
+        />
       ) : null}
 
       {/* L129 — point du jour (ou carte d'activation) */}
       {daily}
 
-      {items.length > 0 ? <FlowHomeActions items={items} tenant={tenant} onAuthorize={() => setEditStep(3)} /> : null}
+      {items.length > 0 ? (
+        <FlowHomeActions items={items} tenant={tenant} onAuthorize={() => setEditStep(3)} canSnooze={canSnooze} />
+      ) : null}
 
       {children}
 

@@ -109,6 +109,6 @@ export const detailingCalls: FlowCallsTexts = {
   explain: ({ mode, smsOnly }) =>
     `${mode === "each" ? "Après chaque prestation" : "En fin de journée"}, vous (pas vos clients) recevez ${
       smsOnly ? "un SMS" : "un appel ou un SMS"
-    } sur le numéro de votre entreprise pour faire le point sur vos prestations.`,
+    } sur le numéro de votre entreprise pour faire le point sur vos prestations. Selon vos réponses, votre client peut ensuite recevoir une demande d'avis ou une proposition de rendez-vous.`,
   seeMessage: "Voir le message",
 }

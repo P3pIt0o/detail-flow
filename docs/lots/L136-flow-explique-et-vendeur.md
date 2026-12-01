@@ -51,6 +51,3 @@ Les noms de clients visibles sur ses captures sont des données fictives : ne pa
 - Salutation : nom complet, un seul mot (« Durant »), vide.
 - Formule sans Flow : présentation + « Voir les formules », aucun prix affiché.
 - Tenant B ne voit ni ne modifie les réglages du tenant A.
-
-## Délégation de Clément (26/11)
-Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.

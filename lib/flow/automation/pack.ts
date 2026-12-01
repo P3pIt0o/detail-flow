@@ -32,6 +32,9 @@ export type FlowAutomationPack = {
     weather: string
     followups: (autoSend: boolean) => string
     autoSend: string
+    /** Délai proposé d'office jamais choisi (envoi automatique activé) et son bouton. */
+    proposed: string
+    confirm: string
     see: string
     previewService: string
   }

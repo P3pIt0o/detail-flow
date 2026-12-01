@@ -1,6 +1,6 @@
 import { requireCompanyMember, type Role } from "@/lib/admin"
 import { getAutomationPack } from "@/lib/flow/automation/pack"
-import { flowSchemaReady, getFlowCompany, getFlowSettings, listServiceFollowups } from "@/lib/flow/automation/store"
+import { flowSchemaReady, getFlowCompany, getFlowSettings, getFollowupOverrides, listServiceFollowups } from "@/lib/flow/automation/store"
 import { buildClientPreviews } from "@/lib/flow/automation/previews"
 import { AutomationSettings } from "@/components/flow/automation-settings"
 
@@ -15,6 +15,8 @@ export default async function FlowAutomationsPage() {
   const companyId = tenant.id
   const ready = await flowSchemaReady()
   const [company, services] = ready ? await Promise.all([getFlowCompany(companyId), listServiceFollowups(companyId)]) : [null, []]
+  const chosen = ready ? await getFollowupOverrides(companyId) : new Map<number, number | null>()
+  const pack = getAutomationPack()
   // L136 : « Voir le message » avec une vraie prestation relancée de l'entreprise, sinon l'exemple du pack.
   const previews = company
     ? buildClientPreviews({ company, serviceName: services.find((s) => s.months !== null)?.name })
@@ -27,9 +29,14 @@ export default async function FlowAutomationsPage() {
         <div className="mt-4">
           <AutomationSettings
             initial={await getFlowSettings(companyId)}
-            services={services.map((s) => ({ id: s.id, name: s.name, months: s.months }))}
+            services={services.map((s) => ({
+              id: s.id,
+              name: s.name,
+              months: s.months,
+              proposed: !chosen.has(s.id) && pack.defaultFollowupNeedsApproval(s.name),
+            }))}
             previews={previews}
-            choices={[...getAutomationPack().followupChoices]}
+            choices={[...pack.followupChoices]}
           />
         </div>
       ) : (

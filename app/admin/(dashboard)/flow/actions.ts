@@ -174,24 +174,26 @@ export async function setFlowHelpAction(enabled: unknown): Promise<FlowPlanResul
   return { ok: true }
 }
 
-/** L136 — propriétaire / admin seulement, jamais un super-admin en assistance. */
-async function flowManagerTenant(): Promise<number | null | "role"> {
+/**
+ * L136 — propriétaire / admin seulement, jamais un super-admin en assistance.
+ * `needsFlow: false` : les lignes reportables (proposition, point, Instagram) sont
+ * aussi affichées sans le droit `flow` ; les masquer 24 h ne donne aucun droit.
+ */
+async function rememberForManager(key: string, state: "done" | "later", needsFlow: boolean): Promise<FlowPlanResult> {
   const ctx = await requireCompanyMember()
-  if (ctx.isSuperAdmin || (ctx.role !== "OWNER" && ctx.role !== "ADMIN")) return "role"
-  return flowTenant()
-}
-
-async function rememberForManager(key: string, state: "done" | "later"): Promise<FlowPlanResult> {
-  const companyId = await flowManagerTenant()
-  if (companyId === "role") return { ok: false, error: "Réservé au responsable de l'entreprise." }
-  if (companyId === null) return DENIED
+  if (ctx.isSuperAdmin || (ctx.role !== "OWNER" && ctx.role !== "ADMIN")) {
+    return { ok: false, error: "Réservé au responsable de l'entreprise." }
+  }
+  if (!showFlow({ customSiteKey: ctx.tenant.customSiteKey ?? null })) return DENIED
+  const companyId = ctx.tenant.id
+  if (needsFlow && !(await canUseFeature(companyId, "flow"))) return DENIED
   if (!(await rememberFlowEntry(companyId, key, state))) return TABLE_MISSING
   return { ok: true }
 }
 
 /** L136 — présentation vue (« Passer » ou « Essayer Flow »). */
 export async function markFlowIntroSeenAction(): Promise<FlowPlanResult> {
-  const res = await rememberForManager(FLOW_INTRO_KEY, "done")
+  const res = await rememberForManager(FLOW_INTRO_KEY, "done", true)
   if (res.ok) refresh()
   return res
 }
@@ -199,7 +201,7 @@ export async function markFlowIntroSeenAction(): Promise<FlowPlanResult> {
 /** L136 — « Me le reproposer demain » pour une proposition, le point ou Instagram. */
 export async function snoozeFlowHomeAction(itemKey: unknown): Promise<FlowPlanResult> {
   if (!isHomeSnoozeTarget(itemKey)) return { ok: false, error: "Action inconnue." }
-  const res = await rememberForManager(homeSnoozeKey(itemKey), "later")
+  const res = await rememberForManager(homeSnoozeKey(itemKey), "later", false)
   if (res.ok) refresh()
   return res
 }

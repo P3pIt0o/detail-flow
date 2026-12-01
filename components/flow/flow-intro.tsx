@@ -10,12 +10,22 @@ import { markFlowIntroSeenAction } from "@/app/admin/(dashboard)/flow/actions"
 
 /** Une illustration au trait par écran, dans l'ordre des écrans du pack. */
 const ICONS = [Building2, BellRing, Camera]
+/** Écran des publications (3e) : porte la mention « bientôt » tant qu'elles ne sont pas activées. */
+const SOCIAL_SLIDE = 2
 
 /**
  * L136 — Présentation en 3 écrans plein écran, affichée une seule fois par entreprise.
  * « Vu » est enregistré en base ; si l'écriture échoue, repli sur cet appareil.
  */
-export function FlowIntro({ storageKey, onTry }: { storageKey: string; onTry: () => void }) {
+export function FlowIntro({
+  storageKey,
+  onTry,
+  instagramNote = null,
+}: {
+  storageKey: string
+  onTry: () => void
+  instagramNote?: string | null
+}) {
   const t = getFlowPack().presentation
   const [step, setStep] = useState(0)
   const [closed, setClosed] = useState(false)
@@ -69,6 +79,7 @@ export function FlowIntro({ storageKey, onTry }: { storageKey: string; onTry: ()
             {slide.title}
           </h2>
           <p className="text-base text-muted-foreground text-balance">{slide.text}</p>
+          {instagramNote && step === SOCIAL_SLIDE ? <p className="text-sm font-semibold text-foreground">{instagramNote}</p> : null}
         </div>
         <button
           type="button"
@@ -91,15 +102,16 @@ export function FlowIntro({ storageKey, onTry }: { storageKey: string; onTry: ()
 }
 
 /** L136 — Formule sans Flow : les 3 bénéfices, puis la page d'abonnement. Aucun prix. */
-export function FlowOffer({ plansHref }: { plansHref: string | null }) {
+export function FlowOffer({ plansHref, instagramNote = null }: { plansHref: string | null; instagramNote?: string | null }) {
   const t = getFlowPack().presentation
   return (
     <section aria-label="Flow" className="flex flex-col gap-3">
       <ul className="flex flex-col divide-y divide-border border-y border-border">
-        {t.slides.map((s) => (
+        {t.slides.map((s, i) => (
           <li key={s.title} className="flex flex-col gap-1 py-4">
             <p className="text-base font-semibold text-foreground text-balance">{s.title}</p>
             <p className="text-sm text-muted-foreground">{s.text}</p>
+            {instagramNote && i === SOCIAL_SLIDE ? <p className="text-sm font-semibold text-foreground">{instagramNote}</p> : null}
           </li>
         ))}
       </ul>

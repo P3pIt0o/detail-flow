@@ -136,6 +136,10 @@ describe("L136 — délais de relance proposés", () => {
     ["Extérieur seul", 1, true],
     ["Formule Premium", 1, true],
     ["Pose de film", null, false],
+    // Noms mixtes : le délai qui existait avant le lot (3 mois) ne change pas.
+    ["Nettoyage complet + protection", 3, false],
+    ["Nettoyage complet avec rénovation des plastiques", 3, false],
+    ["Nettoyage complet + polissage", 3, false],
   ]
   it.each(cases)("%s → %s mois (accord exigé : %s)", (name, months, approval) => {
     expect(p.defaultFollowupMonths(name)).toBe(months)
@@ -171,6 +175,58 @@ describe("L136 — délais de relance proposés", () => {
     const t = getCallsPack().calls
     expect(t.explain({ mode: "each", smsOnly: true })).toMatch(/^Après chaque prestation/)
     expect(t.explain({ mode: "daily", smsOnly: false })).toContain("un appel ou un SMS")
+  })
+})
+
+describe("L136 — corrections de relecture", () => {
+  const p = getAutomationPack()
+
+  it("envoi automatique : dit lesquels partent sans accord", () => {
+    expect(p.explain.autoSend).toContain("Céramique et nettoyage complet partent ainsi.")
+    expect(p.explain.autoSend).toContain("attendent votre accord tant que vous ne les avez pas confirmés")
+    expect(p.explain.followups(true)).toContain("offre pour vos anciens clients")
+  })
+
+  it("un délai proposé d'office se confirme tel quel, seulement en envoi automatique", () => {
+    const render = (autoSend: boolean, proposed: boolean) =>
+      html(
+        createElement(AutomationSettings, {
+          initial: { weatherEnabled: true, followupsEnabled: true, followupsAutoSend: autoSend },
+          services: [{ id: 1, name: "Lavage premium", months: 1, proposed }],
+          choices: [1, 3, 6],
+        }),
+      )
+    expect(render(true, true)).toContain("Confirmer ce délai")
+    expect(render(true, false)).not.toContain("Confirmer ce délai")
+    expect(render(false, true)).not.toContain("Confirmer ce délai")
+    const page = readFileSync("app/admin/(dashboard)/flow/automatisations/page.tsx", "utf8")
+    expect(page).toContain("getFollowupOverrides(companyId)")
+  })
+
+  it("point après prestation : le client peut ensuite recevoir un message", () => {
+    expect(getCallsPack().calls.explain({ mode: "daily", smsOnly: true })).toContain(
+      "votre client peut ensuite recevoir une demande d'avis ou une proposition de rendez-vous",
+    )
+  })
+
+  it("Instagram pas encore activé : la présentation le dit", () => {
+    const note = "La publication Instagram arrive bientôt."
+    expect(html(createElement(FlowOffer, { plansHref: null, instagramNote: note }))).toContain(note)
+    expect(html(createElement(FlowOffer, { plansHref: null }))).not.toContain(note)
+    const page = readFileSync("app/admin/(dashboard)/flow/page.tsx", "utf8")
+    expect(page).toContain("instagramNote={instagramNote}")
+    expect(page).toContain("note: instagramNote")
+  })
+
+  it("assistance : pas de « Me le reproposer demain » sur les lignes qu'elle ne peut pas reporter", () => {
+    const { items } = buildFlowHome(input({ plan: [action("share_work")], checkinCount: 1 }), pack)
+    const out = html(createElement(FlowHomeActions, { items, tenant: null, onAuthorize: () => {}, canSnooze: false }))
+    expect(out.match(/Me le reproposer demain/g)).toHaveLength(1)
+  })
+
+  it("les reports sont relus même sans le droit Flow", () => {
+    const page = readFileSync("app/admin/(dashboard)/flow/page.tsx", "utf8")
+    expect(page).toContain("getFlowProfile(company.id)")
   })
 })
 

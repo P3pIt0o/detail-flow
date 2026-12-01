@@ -25,10 +25,13 @@ export function FlowHomeActions({
   items,
   tenant,
   onAuthorize,
+  canSnooze = true,
 }: {
   items: FlowHomeItem[]
   tenant: string | null
   onAuthorize: () => void
+  /** false (assistance) : seules les actions du plan peuvent être reportées. */
+  canSnooze?: boolean
 }) {
   const t = getFlowPack().home
   const router = useRouter()
@@ -92,9 +95,11 @@ export function FlowHomeActions({
                   {item.cta}
                 </Link>
               )}
-              <button type="button" disabled={pending} onClick={() => later(item)} className={cn(btnOutline, btnLater)}>
-                {t.later}
-              </button>
+              {canSnooze || item.kind === "plan" ? (
+                <button type="button" disabled={pending} onClick={() => later(item)} className={cn(btnOutline, btnLater)}>
+                  {t.later}
+                </button>
+              ) : null}
             </div>
           </li>
         ))}

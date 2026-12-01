@@ -9,7 +9,7 @@ import { drizzle } from "drizzle-orm/pglite"
  * texte « Voir le message » identique à l'envoi. SMS et e-mails simulés.
  */
 const { holder, smsMock, emailMock } = vi.hoisted(() => ({
-  holder: { db: null as unknown, companyId: 1, role: "OWNER" as string, superAdmin: false },
+  holder: { db: null as unknown, companyId: 1, role: "OWNER" as string, superAdmin: false, flow: true },
   smsMock: vi.fn(),
   emailMock: vi.fn(),
 }))
@@ -23,7 +23,7 @@ vi.mock("@/lib/db", () => ({
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }))
 vi.mock("@/lib/sms/send", () => ({ sendSms: smsMock }))
 vi.mock("@/lib/email/send", () => ({ sendEmail: emailMock }))
-vi.mock("@/lib/licensing/enforce", () => ({ canUseFeature: async () => true }))
+vi.mock("@/lib/licensing/enforce", () => ({ canUseFeature: async () => holder.flow }))
 vi.mock("@/lib/admin", () => ({
   requireCompanyMember: async () => ({ tenant: { id: holder.companyId, customSiteKey: null }, role: holder.role, isSuperAdmin: holder.superAdmin }),
 }))
@@ -96,6 +96,7 @@ beforeEach(async () => {
   holder.companyId = A
   holder.role = "OWNER"
   holder.superAdmin = false
+  holder.flow = true
   smsMock.mockReset()
   smsMock.mockResolvedValue({ ok: true, id: "sms-1" })
   emailMock.mockReset()
@@ -146,6 +147,15 @@ describe("L136 — présentation vue et reports", () => {
     expect(await getFlowProfile(A)).toBeNull()
     Object.assign(holder, { role: "ADMIN", superAdmin: false })
     expect((await markFlowIntroSeenAction()).ok).toBe(true)
+  })
+
+  it("formule sans Flow : le report des lignes affichées est enregistré, pas la présentation", async () => {
+    holder.flow = false
+    expect(await snoozeFlowHomeAction("checkin")).toEqual({ ok: true })
+    expect((await markFlowIntroSeenAction()).ok).toBe(false)
+    expect(Object.keys(await seen(A))).toEqual(["home:checkin"])
+    holder.role = "EMPLOYEE"
+    expect((await snoozeFlowHomeAction("instagram")).ok).toBe(false)
   })
 
   it("clé inconnue refusée (jamais une valeur libre du navigateur)", async () => {

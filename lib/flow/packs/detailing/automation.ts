@@ -17,11 +17,17 @@ function normalize(name: string): string {
     .toLowerCase()
 }
 
+/** Délais qui existaient avant L136 : évalués en premier (un nom mixte garde le sien). */
+const FORMER_DELAYS: Array<[RegExp, number]> = [
+  [/cerami/, 6],
+  [/nettoyage\s+complet/, 3],
+]
+
 /** Délais par défaut : le premier motif qui correspond gagne. */
 const DEFAULT_DELAYS: Array<[RegExp, number]> = [
-  [/cerami|protection/, 6],
+  ...FORMER_DELAYS,
+  [/protection/, 6],
   [/poliss|renovation|correction/, 6],
-  [/nettoyage\s+complet/, 3],
   [/nettoyage\s+interieur/, 3],
   [/lavage|exterieur|premium/, 1],
 ]
@@ -36,8 +42,8 @@ export const detailingAutomationPack: FlowAutomationPack = {
   followupChoices: [1, 2, 3, 4, 6, 9, 12],
   defaultFollowupMonths: defaultDelay,
   defaultFollowupNeedsApproval(serviceName: string): boolean {
-    // Avant L136 : seuls « céramique » et « nettoyage complet » avaient un délai.
-    return defaultDelay(serviceName) !== null && !/cerami|nettoyage\s+complet/.test(normalize(serviceName))
+    const n = normalize(serviceName)
+    return defaultDelay(serviceName) !== null && !FORMER_DELAYS.some(([re]) => re.test(n))
   },
   explain: {
     weather:
@@ -45,9 +51,11 @@ export const detailingAutomationPack: FlowAutomationPack = {
     followups: (autoSend) =>
       `6 mois après une céramique, par exemple, votre client reçoit un SMS (ou un e-mail) avec votre lien de réservation${
         autoSend ? "." : ", après votre accord."
-      }`,
+      } En saison, je vous propose aussi une offre pour vos anciens clients : elle ne part qu'avec votre accord.`,
     autoSend:
-      "Sur « Oui », vos clients reçoivent la relance par SMS ou e-mail sans que vous ayez à valider. Les délais proposés d'office (lavage, polissage…) attendent votre accord tant que vous ne les avez pas choisis.",
+      "Sur « Oui », vos clients reçoivent la relance par SMS ou e-mail sans que vous ayez à valider. Céramique et nettoyage complet partent ainsi. Les autres délais proposés d'office attendent votre accord tant que vous ne les avez pas confirmés.",
+    proposed: "Délai proposé, à confirmer",
+    confirm: "Confirmer ce délai",
     see: "Voir le message",
     previewService: "protection céramique",
   },
