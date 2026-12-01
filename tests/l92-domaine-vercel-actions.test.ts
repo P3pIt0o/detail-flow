@@ -27,6 +27,7 @@ vi.mock("@/lib/custom-domains/service", () => ({
 }))
 
 import { createVercelDomainsClient } from "@/lib/custom-domains/vercel"
+import { ALL_IN_PLAN } from "@/lib/pricing/plans"
 import {
   removeCustomDomainAction,
   saveCustomDomainAction,
@@ -176,9 +177,9 @@ describe("L92 — branchements (lecture du code)", () => {
     expect(settings).toMatch(/customDomainsEnabled\(\) &&/)
   })
 
-  it("textes de vente inchangés : « Domaine personnalisé » reste « Prochainement »", () => {
-    const plans = read("lib/pricing/plans.ts")
-    expect(plans).not.toMatch(/"custom_domain"/)
+  it("L138 : l'offre unique annonce « Domaine personnalisé » comme inclus, plus « arrive bientôt »", () => {
+    expect(ALL_IN_PLAN.includedFeatures).toContain("custom_domain")
+    expect(ALL_IN_PLAN.upcomingFeatures).not.toContain("Domaine personnalisé")
   })
 
   it(".env.example documente les variables (sans valeur secrète)", () => {
