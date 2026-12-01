@@ -63,3 +63,6 @@ Aperçu à produire d'abord (`.lot-state/L137.apercu.html`), approuvé automatiq
 - Autorisations : rien ne part sans l'interrupteur ; plafond de 10 e-mails par jour ; relance unique à J+5 ; arrêt sur réponse ou désinscription ;
   liste des désinscrits commune ; adresse nominative jamais utilisée.
 - Coût mensuel par entreprise sous le plafond ; tenant B ne voit ni ne déclenche rien du tenant A.
+
+## Délégation de Clément (26/11)
+Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
