@@ -24,6 +24,12 @@ type VehicleType = {
   active: boolean
 }
 
+/** Refus du serveur reformulé : ce qui s'est passé + quoi faire. */
+export function vehicleErrorMessage(error?: string): string {
+  if (error === "Le nom est requis.") return "Le nom est vide : saisissez un nom puis enregistrez."
+  return error ?? "Le type de véhicule n'a pas été enregistré. Vérifiez les champs puis réessayez."
+}
+
 export function VehicleTypesManager({ vehicleTypes }: { vehicleTypes: VehicleType[] }) {
   const [editing, setEditing] = useState<VehicleType | null>(null)
   const [open, setOpen] = useState(false)
@@ -130,7 +136,7 @@ function VehicleDialog({
         active: formData.get("active") === "on",
       })
       if (res.ok) onOpenChange(false)
-      else setError(res.error ?? "Le type de véhicule n'a pas été enregistré. Vérifiez les champs puis réessayez.")
+      else setError(vehicleErrorMessage(res.error))
     })
   }
 

@@ -27,10 +27,10 @@ vi.mock("@/components/ui/dialog", () => {
   return { Dialog: Pass, DialogContent: Content, DialogFooter: Pass, DialogHeader: Pass, DialogTitle: Pass }
 })
 
-import { ServicesManager } from "@/components/admin/services-manager"
-import { OptionsManager } from "@/components/admin/options-manager"
-import { VehicleTypesManager } from "@/components/admin/vehicle-types-manager"
-import { PriceMatrixEditor } from "@/components/admin/price-matrix-editor"
+import { ServicesManager, serviceErrorMessage } from "@/components/admin/services-manager"
+import { OptionsManager, optionErrorMessage } from "@/components/admin/options-manager"
+import { VehicleTypesManager, vehicleErrorMessage } from "@/components/admin/vehicle-types-manager"
+import { PriceMatrixEditor, priceErrorMessage } from "@/components/admin/price-matrix-editor"
 import { ClientsTable } from "@/components/admin/clients-table"
 
 const render = (el: Parameters<typeof renderToStaticMarkup>[0]) => renderToStaticMarkup(el)
@@ -66,6 +66,43 @@ describe("L114 — fenêtres plus hautes que l'écran du téléphone", () => {
     const fenetre = render(element()).match(/<div data-fenetre=""[^>]*>/)?.[0] ?? ""
     expect(fenetre).toContain("max-h-[calc(100dvh-2rem)]")
     expect(fenetre).toContain("overflow-y-auto")
+  })
+})
+
+describe("L114 — messages d'erreur : ce qui s'est passé + quoi faire", () => {
+  const nomVide = "Le nom est vide : saisissez un nom puis enregistrez."
+  it.each([
+    ["prestation sans nom", serviceErrorMessage, "Le nom est requis.", nomVide],
+    ["prestation disparue", serviceErrorMessage, "Prestation introuvable.", "Cette prestation n'existe plus : rechargez la page."],
+    ["option sans nom", optionErrorMessage, "Le nom est requis.", nomVide],
+    ["type sans nom", vehicleErrorMessage, "Le nom est requis.", nomVide],
+    [
+      "tarif sur un élément disparu",
+      priceErrorMessage,
+      "Prestation ou type de véhicule introuvable.",
+      "Cette prestation ou ce type de véhicule n'existe plus : rechargez la page.",
+    ],
+  ])("%s", (_nom, message, refus, attendu) => {
+    // Le texte du refus est bien celui que renvoie encore le serveur.
+    expect(source("app/admin/(dashboard)/prestations/actions.ts")).toContain(`"${refus}"`)
+    expect(message(refus)).toBe(attendu)
+  })
+
+  it("un refus déjà clair est gardé tel quel ; sans message, le repli s'affiche", () => {
+    const clair = "La mise en avant sera disponible plus tard. Enregistrez sans badge pour le moment."
+    for (const message of [serviceErrorMessage, optionErrorMessage, vehicleErrorMessage, priceErrorMessage]) {
+      expect(message(clair)).toBe(clair)
+      expect(message(undefined)).toContain("puis réessayez.")
+    }
+  })
+
+  it.each([
+    ["components/admin/services-manager.tsx", "serviceErrorMessage"],
+    ["components/admin/options-manager.tsx", "optionErrorMessage"],
+    ["components/admin/vehicle-types-manager.tsx", "vehicleErrorMessage"],
+    ["components/admin/price-matrix-editor.tsx", "priceErrorMessage"],
+  ])("%s affiche le message réécrit", (path, nom) => {
+    expect(source(path)).toContain(`setError(${nom}(res.error))`)
   })
 })
 

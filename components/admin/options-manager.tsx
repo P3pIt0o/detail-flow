@@ -26,6 +26,12 @@ type Option = {
   visible: boolean
 }
 
+/** Refus du serveur reformulé : ce qui s'est passé + quoi faire. */
+export function optionErrorMessage(error?: string): string {
+  if (error === "Le nom est requis.") return "Le nom est vide : saisissez un nom puis enregistrez."
+  return error ?? "L'option n'a pas été enregistrée. Vérifiez les champs puis réessayez."
+}
+
 export function OptionsManager({ options }: { options: Option[] }) {
   const [editing, setEditing] = useState<Option | null>(null)
   const [open, setOpen] = useState(false)
@@ -140,7 +146,7 @@ function OptionDialog({
         visible: formData.get("visible") === "on",
       })
       if (res.ok) onOpenChange(false)
-      else setError(res.error ?? "L'option n'a pas été enregistrée. Vérifiez les champs puis réessayez.")
+      else setError(optionErrorMessage(res.error))
     })
   }
 

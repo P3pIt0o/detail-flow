@@ -38,6 +38,13 @@ type Service = {
   highlightLabel: string | null
 }
 
+/** Refus du serveur reformulé : ce qui s'est passé + quoi faire. */
+export function serviceErrorMessage(error?: string): string {
+  if (error === "Le nom est requis.") return "Le nom est vide : saisissez un nom puis enregistrez."
+  if (error === "Prestation introuvable.") return "Cette prestation n'existe plus : rechargez la page."
+  return error ?? "La prestation n'a pas été enregistrée. Vérifiez les champs puis réessayez."
+}
+
 export function ServicesManager({
   services,
   companyId,
@@ -353,7 +360,7 @@ function ServiceDialog({
         highlightLabel: highlightKind === "custom" ? highlightLabel : null,
       })
       if (res.ok) onOpenChange(false)
-      else setError(res.error ?? "La prestation n'a pas été enregistrée. Vérifiez les champs puis réessayez.")
+      else setError(serviceErrorMessage(res.error))
     })
   }
 

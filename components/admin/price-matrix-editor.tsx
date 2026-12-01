@@ -22,6 +22,14 @@ type Props = {
   prices: PriceCell[]
 }
 
+/** Refus du serveur reformulé : ce qui s'est passé + quoi faire. */
+export function priceErrorMessage(error?: string): string {
+  if (error === "Prestation ou type de véhicule introuvable.") {
+    return "Cette prestation ou ce type de véhicule n'existe plus : rechargez la page."
+  }
+  return error ?? "Le tarif n'a pas été enregistré. Vérifiez le prix et la durée puis réessayez."
+}
+
 /**
  * Éditeur de la matrice tarifaire : chaque cellule = (prestation × type de
  * véhicule). Une cellule vide hérite du prix/durée de base de la prestation.
@@ -63,7 +71,7 @@ export function PriceMatrixEditor({ services, vehicleTypes, prices }: Props) {
           durationMin,
         })
         if (res && !res.ok) {
-          setError(res.error ?? "Le tarif n'a pas été enregistré. Vérifiez le prix et la durée puis réessayez.")
+          setError(priceErrorMessage(res.error))
           return
         }
         setEditing(null)
