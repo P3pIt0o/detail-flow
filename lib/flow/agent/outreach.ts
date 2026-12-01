@@ -120,7 +120,7 @@ export async function canSendOutreach(companyId: number): Promise<boolean> {
 /** Geste du pro « Envoyer ces e-mails » (relance à J+5 comprise). */
 export async function approveOutreach(companyId: number, planId: number): Promise<number> {
   const res = await db.execute(sql`
-    UPDATE flow_outreach SET approved = true WHERE "companyId" = ${companyId} AND ("planId" = ${planId} OR step = 2) AND status = 'pending' AND NOT approved
+    UPDATE flow_outreach SET approved = true WHERE "companyId" = ${companyId} AND ("planId" = ${planId} OR (step = 2 AND created_at > now() - interval '14 days')) AND status = 'pending' AND NOT approved
     RETURNING id`)
   return rowsOf(res).length
 }

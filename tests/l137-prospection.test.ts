@@ -246,6 +246,16 @@ describe("L137 — envois", () => {
     expect(sent).toHaveLength(2)
   })
 
+  it("une relance vieille de plus de 14 jours n'est plus approuvée par le geste du pro", async () => {
+    await addLeads(A, 1)
+    await saveMode(A, "prospecting", "auto")
+    await prepare(A)
+    await runCompanyOutreach(A, NOW, deps)
+    await runCompanyOutreach(A, day(6), deps)
+    await pg.exec(`UPDATE flow_outreach SET created_at = now() - interval '20 days' WHERE step = 2`)
+    expect(await approveOutreach(A, 99)).toBe(0)
+  })
+
   it("SMS météo court : le lien seul, sans liste de créneaux", () => {
     const m = weatherMessage({
       name: "Léa Martin", companyName: "Clean Auto", kind: "rain", whenLabel: "mardi 9 décembre à 10:00",
