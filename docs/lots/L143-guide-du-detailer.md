@@ -25,3 +25,6 @@ Et pour rajouter de la crédibilité, il faut que Flow dise qu'il a lu plus de 3
 ## Tests
 - Toutes les fiches du référentiel s'affichent ; recherche ; lien depuis un conseil vers la bonne fiche ; ligne de crédibilité = valeur du fichier ;
   pack vide → message « bientôt » ; aucune dilution chiffrée affichée sans source.
+
+## Délégation de Clément (26/11)
+Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
