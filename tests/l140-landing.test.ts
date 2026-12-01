@@ -78,9 +78,22 @@ describe("L140 — section Flow", () => {
     "Relance prête pour Camille",
     "Voici ce que je vous propose aujourd'hui.",
     "Voir",
+    "C'est bon ?",
+    "Légende",
+    "Publier ce soir à 18 h 30",
     "Publier maintenant",
   ])("maquettes, libellé exact : %s", (t) => {
     expect(today).toContain(`>${t}<`)
+  })
+
+  it("bloc 4 : créneau du soir en bouton principal, puis « Publier maintenant » à contour", () => {
+    const evening = today.match(/<span class="([^"]*)">Publier ce soir à 18 h 30</)
+    const now = today.match(/<span class="([^"]*)">Publier maintenant</)
+    expect(evening?.[1]).toContain("bg-primary")
+    expect(now?.[1]).toContain("border-border")
+    expect(now?.[1]).not.toContain("bg-primary")
+    expect(evening!.index!).toBeLessThan(now!.index!)
+    expect(today).not.toMatch(/>Instagram<|>Description</)
   })
 
   it("maquettes : aucun libellé absent de l'application", () => {

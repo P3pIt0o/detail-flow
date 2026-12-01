@@ -71,10 +71,10 @@ function blocks(l137: boolean): readonly Block[] {
       answer: "Flow prépare la publication et rédige la description à votre place.",
       icon: Bell,
       notification: "Publication prête",
-      screen: "Instagram",
+      screen: "C'est bon ?",
       photo: true,
-      rows: [["Description", "Intérieur remis à neuf aujourd'hui."]],
-      actions: ["Publier maintenant"],
+      rows: [["Légende", "Intérieur remis à neuf aujourd'hui."]],
+      actions: ["Publier ce soir à 18 h 30", "Publier maintenant"],
     },
   ]
 }
@@ -126,14 +126,15 @@ export function FlowSection({ l137 = FLOW_L137_EN_LIGNE }: { l137?: boolean }) {
                             <p className="mt-0.5 text-[10.5px] text-muted-foreground">{detail}</p>
                           </div>
                         ))}
+                        {/* Publication (photo) : boutons empilés, principal en premier ; ailleurs en ligne, principal à droite. */}
                         {b.actions && (
-                          <div className="mt-1 flex justify-end gap-2">
+                          <div className={cn("mt-1 flex gap-2", b.photo ? "flex-col text-center" : "justify-end")}>
                             {b.actions.map((a, j) => (
                               <span
                                 key={a}
                                 className={cn(
                                   "rounded-lg px-3 py-1.5 text-[11px] font-semibold",
-                                  j === b.actions!.length - 1
+                                  j === (b.photo ? 0 : b.actions!.length - 1)
                                     ? "bg-primary text-primary-foreground"
                                     : "border border-border text-muted-foreground",
                                 )}
