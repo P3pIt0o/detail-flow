@@ -11,14 +11,15 @@ import "server-only"
  * 4. SMS débité seulement APRÈS un envoi réussi. Échec = « failed », aucun débit.
  * Logs : identifiants et codes seulement.
  */
-import { isPaused } from "@/lib/flow/agent/settings-store"
+import { agentSchemaReady, getAgentSettings, isPaused } from "@/lib/flow/agent/settings-store"
+import { formatDateLong } from "@/lib/format"
 import { sendSms } from "@/lib/sms/send"
 import { sendEmail } from "@/lib/email/send"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { humanReservationUrl } from "@/lib/admin/public-link"
 import { tenantPublicPathUrl } from "@/lib/tenant-shared"
 import { formatInTenantTimeZone, tenantLocalToInstant } from "@/lib/notifications/schedule"
-import { followupMessage, seasonMessage, weatherMessage, type FlowMessage } from "./messages"
+import { followupMessage, idleMessage, seasonMessage,weatherMessage, type FlowMessage } from "./messages"
 import { MIN_DAYS_BETWEEN_FOLLOWUPS, isProposalExpired, pickChannel } from "./rules"
 import { buildFlowUnsubscribeUrl } from "./unsubscribe"
 import {
@@ -38,6 +39,7 @@ export type DeliverResult = { ok: boolean; status: "sent" | "failed" | "dismisse
 
 const REASON_LABELS: Record<string, string> = {
   paused: "Flow est en pause : rien n'est envoyé.",
+  already_proposed: "Ce client a déjà reçu une proposition de nouveaux créneaux pour ce rendez-vous.",
   opted_out: "Ce client ne souhaite plus recevoir de messages.",
   recent_followup: "Ce client a déjà reçu une relance il y a moins de 30 jours.",
   booking_changed: "Le rendez-vous a changé : message non envoyé.",
@@ -105,7 +107,23 @@ async function deliverClaimed(row: FlowMessageRow, now: Date): Promise<DeliverRe
       minute: "2-digit",
       timeZone: company.timezone,
     })
+    // L137 : un seul message de décalage par rendez-vous ; sans créneau libre, message L130.
+    let reschedule: { url: string; slotLabels: string[] } | null = null
+    if (await agentSchemaReady()) {
+      // Chargé à la demande : le moteur de réservation dépend du contexte tenant (et de l'authentification).
+      const { hasReschedule, proposeReschedule } = await import("@/lib/booking/reschedule")
+      if (await hasReschedule(companyId, row.bookingId!)) return stop(row, "dismissed", "already_proposed")
+      const { knobs } = await getAgentSettings(companyId, true)
+      const offer = await proposeReschedule(companyId, row.bookingId!, now, knobs.slots)
+      if (offer) {
+        reschedule = {
+          url: tenantPublicPathUrl(`/reservation/deplacer/${offer.token}`, company.slug, rootDomain),
+          slotLabels: offer.slots.map((s) => `${formatDateLong(s.date)} à ${s.time}`),
+        }
+      }
+    }
     message = weatherMessage({
+      reschedule,
       name,
       companyName: company.name,
       kind: row.payload.weather === "frost" ? "frost" : "rain",
@@ -123,7 +141,9 @@ async function deliverClaimed(row: FlowMessageRow, now: Date): Promise<DeliverRe
     }
     const unsubscribeUrl = buildFlowUnsubscribeUrl(companyId, contact)
     if (!unsubscribeUrl) return stop(row, "failed", "unsubscribe_unavailable")
-    if (row.kind === "followup") {
+    if (row.kind === "followup" && row.payload.idle === true) {
+      message = idleMessage({ name, companyName: company.name, bookingUrl, unsubscribeUrl })
+    } else if (row.kind === "followup") {
       message = followupMessage({ name, companyName: company.name, serviceName: str(row.payload.serviceName), bookingUrl, unsubscribeUrl })
     } else if (row.kind === "season") {
       const discount = Number(row.payload.discountCents)

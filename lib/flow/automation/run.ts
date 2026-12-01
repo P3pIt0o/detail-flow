@@ -35,6 +35,7 @@ import {
   todayInTz,
   withinSendHours,
 } from "./rules"
+import { agentSchemaReady, getAgentSettings } from "@/lib/flow/agent/settings-store"
 import { fetchCityForecast, type FetchLike } from "./weather"
 import { deliverErrorLabel, deliverFlowMessage } from "./send"
 import {
@@ -87,7 +88,10 @@ export async function runFlowAutomations(now: Date, deps: Deps = {}): Promise<Fl
       // Relances en file : seulement si l'envoi automatique est TOUJOURS autorisé (relu à chaque passe).
       // Les offres de saison en file ont été validées par le gérant : elles partent.
       const kinds: Array<"followup" | "season"> = c.followupsEnabled && c.followupsAutoSend ? ["followup", "season"] : ["season"]
-      if (withinSendHours(now, c.timezone)) sent += await sendQueued(c.id, kinds, now, AUTO_SEND_LIMIT)
+      if (withinSendHours(now, c.timezone)) {
+        sent += await sendQueued(c.id, kinds, now, AUTO_SEND_LIMIT)
+        if (c.weatherEnabled && hasLocation) sent += await sendWeatherAuto(c, now)
+      }
     } catch (e) {
       void e
       console.error("[flow] company_pass_error", { companyId: c.id })
@@ -158,6 +162,51 @@ async function prepareFollowups(c: FlowCompany & FlowSettings, now: Date): Promi
       payload: { serviceName: d.serviceName, months, dueBy: addDaysYmd(addMonthsYmd(d.date, months), FOLLOWUP_CATCHUP_DAYS) },
     })
     if (id) n++
+  }
+  return n + (await prepareIdleFollowups(c, now, optedOut))
+}
+
+/**
+ * L137 — client pas revenu depuis N mois (3 par défaut). Même file et même délai
+ * de 30 jours que les relances L130. Jamais de rattrapage des absences anciennes.
+ */
+async function prepareIdleFollowups(c: FlowCompany & FlowSettings, now: Date, optedOut: Set<string>): Promise<number> {
+  if (!(await agentSchemaReady())) return 0
+  const { knobs } = await getAgentSettings(c.id, true)
+  const today = todayInTz(now, c.timezone)
+  const idleDays = knobs.idleMonths * 30
+  const oldest = addDaysYmd(today, -(idleDays + FOLLOWUP_CATCHUP_DAYS))
+  let n = 0
+  for (const cl of await listFormerClients(c.id, addDaysYmd(today, -idleDays))) {
+    const contact = contactKey(cl.email, cl.phone)
+    if (cl.lastVisit < oldest || !contact || optedOut.has(contact)) continue
+    if (await hasRecentFollowup(c.id, contact, now, MIN_DAYS_BETWEEN_FOLLOWUPS)) continue
+    const id = await insertFlowMessage(c.id, {
+      eventKey: `idle:${contact}:${cl.lastVisit}`,
+      kind: "followup",
+      status: c.followupsAutoSend ? "queued" : "proposed",
+      contact,
+      recipientName: cl.name,
+      recipientEmail: cl.email,
+      recipientPhone: cl.phone,
+      payload: { idle: true, months: knobs.idleMonths, dueBy: addDaysYmd(cl.lastVisit, idleDays + FOLLOWUP_CATCHUP_DAYS) },
+    })
+    if (id) n++
+  }
+  return n
+}
+
+/**
+ * L137 — « Flow s'en occupe » pour la météo : les messages des rendez-vous du
+ * LENDEMAIN partent seuls (pause revérifiée à l'envoi).
+ */
+async function sendWeatherAuto(c: FlowCompany, now: Date): Promise<number> {
+  if (!(await agentSchemaReady())) return 0
+  if ((await getAgentSettings(c.id, true)).modes.weather !== "auto") return 0
+  const tomorrow = addDaysYmd(todayInTz(now, c.timezone), 1)
+  let n = 0
+  for (const p of await listProposed(c.id, ["weather"])) {
+    if (p.payload.date === tomorrow && (await deliverFlowMessage(c.id, p.id, ["proposed"], ["weather"], now)).ok) n++
   }
   return n
 }
@@ -324,7 +373,9 @@ export async function getFlowBrief(companyId: number, now: Date = new Date()): P
         id: first.id,
         kind: "followup",
         title: `Relancer ${first.recipientName ?? "ce client"} ?`,
-        detail: `${String(first.payload.serviceName ?? "Prestation")} faite il y a ${months} mois. Message avec votre lien de réservation.`,
+        detail: first.payload.idle
+          ? `Pas revenu depuis ${months} mois. Message avec votre lien de réservation.`
+          : `${String(first.payload.serviceName ?? "Prestation")} faite il y a ${months} mois. Message avec votre lien de réservation.`,
       }
     }
 

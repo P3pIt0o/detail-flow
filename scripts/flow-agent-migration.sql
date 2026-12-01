@@ -57,6 +57,26 @@ CREATE UNIQUE INDEX IF NOT EXISTS "flow_outreach_company_lead_step_idx" ON "flow
 CREATE INDEX IF NOT EXISTS "flow_outreach_hash_idx" ON "flow_outreach" ("email_hash");
 CREATE INDEX IF NOT EXISTS "flow_outreach_company_status_idx" ON "flow_outreach" ("companyId", "status");
 
+-- Décalage météo : au plus une proposition par rendez-vous ; seul le jeton haché est stocké.
+CREATE TABLE IF NOT EXISTS "flow_reschedules" (
+  "id" serial PRIMARY KEY,
+  "companyId" integer NOT NULL REFERENCES "companies"("id") ON DELETE CASCADE,
+  "bookingId" integer NOT NULL,
+  "token_hash" text NOT NULL,
+  "old_date" date NOT NULL,
+  "old_time" text NOT NULL,
+  "slots" jsonb NOT NULL,
+  -- proposed | chosen
+  "status" text NOT NULL DEFAULT 'proposed',
+  "new_date" date,
+  "new_time" text,
+  "chosen_at" timestamp,
+  "expires_at" timestamp NOT NULL,
+  "created_at" timestamp NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "flow_reschedules_company_booking_idx" ON "flow_reschedules" ("companyId", "bookingId");
+CREATE UNIQUE INDEX IF NOT EXISTS "flow_reschedules_token_idx" ON "flow_reschedules" ("token_hash");
+
 -- Désinscriptions de la prospection, COMMUNES à toute la plateforme. Seule table L137
 -- sans "companyId" : elle ne contient qu'une empreinte d'adresse, aucune donnée d'un pro.
 CREATE TABLE IF NOT EXISTS "flow_outreach_opt_outs" (

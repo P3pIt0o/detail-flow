@@ -46,17 +46,27 @@ export function weatherMessage(input: {
   whenLabel: string
   manageUrl: string | null
   bookingUrl: string
+  /** L137 — créneaux libres proposés et lien pour en choisir un (le rendez-vous est alors déplacé). */
+  reschedule?: { url: string; slotLabels: string[] } | null
 }): FlowMessage {
   const what = input.kind === "rain" ? "de la pluie forte est prévue" : "du gel est prévu"
+  const next: Line[] = input.reschedule
+    ? [`Créneaux libres : ${input.reschedule.slotLabels.join(", ")}.`, { label: "Pour déplacer votre rendez-vous", link: input.reschedule.url }]
+    : [
+        input.manageUrl
+          ? { label: "Pour annuler et choisir un autre créneau", link: input.manageUrl }
+          : { label: "Pour choisir un autre créneau", link: input.bookingUrl },
+      ]
+  return build(`Votre rendez-vous du ${input.whenLabel}`, [`${hello(input.name)}, ${what} pour votre rendez-vous du ${input.whenLabel}.`, ...next], input.companyName)
+}
+
+/** L137 — client pas revenu depuis plusieurs mois. */
+export function idleMessage(input: { name: string; companyName: string; bookingUrl: string; unsubscribeUrl: string }): FlowMessage {
   return build(
-    `Votre rendez-vous du ${input.whenLabel}`,
-    [
-      `${hello(input.name)}, ${what} pour votre rendez-vous du ${input.whenLabel}.`,
-      input.manageUrl
-        ? { label: "Pour annuler et choisir un autre créneau", link: input.manageUrl }
-        : { label: "Pour choisir un autre créneau", link: input.bookingUrl },
-    ],
+    `Des nouvelles de ${input.companyName}`,
+    [`${hello(input.name)}, cela fait un moment que nous ne nous sommes pas vus.`, { label: "Réservez", link: input.bookingUrl }],
     input.companyName,
+    input.unsubscribeUrl,
   )
 }
 
