@@ -10,7 +10,7 @@ import { getAgentPack } from "@/lib/flow/agent/pack"
 import { AUTOMATIONS, KNOB_CHOICES, type AutomationKey, type KnobKey } from "@/lib/flow/agent/settings"
 import { agentSchemaReady } from "@/lib/flow/agent/settings-store"
 import { listOutreach } from "@/lib/flow/agent/outreach"
-import { loadSettings, recentFollowups } from "@/lib/flow/agent/service"
+import { currentPlan, loadSettings, recentFollowups } from "@/lib/flow/agent/service"
 import { getLotDSettings } from "@/lib/notifications/settings-store"
 import { REVIEW_OFFSET_CHOICES } from "@/lib/notifications/schedule"
 import { AgentSettingsScreen } from "@/components/flow/agent-settings"
@@ -45,6 +45,8 @@ export default async function FlowSettingsPage() {
     listOutreach(companyId),
     recentFollowups(companyId),
   ])
+  const plan = await currentPlan(companyId, new Date(), company?.timezone).catch(() => null)
+  const noPlan = settings.modes.prospecting !== "off" && plan?.status !== "validated"
   const pack = getAgentPack()
   const examples = automationExamples({ business: company?.name ?? "", city: company?.city ?? null, serviceName: services[0]?.name ?? "prestation" })
 
@@ -68,7 +70,12 @@ export default async function FlowSettingsPage() {
             knob: knob ? settings.knobs[knob] : lotD.reviewRequestOffsetHours,
             options: values.map((value) => ({ value, label: row.knobOption(value) })),
             example: examples[key],
-            note: key === "prospecting" && !outreachDomain() ? "L'envoi des e-mails de prospection n'est pas encore disponible : rien ne part." : null,
+            note:
+              key === "prospecting" && !outreachDomain()
+                ? "L'envoi des e-mails de prospection n'est pas encore disponible : rien ne part."
+                : key === "prospecting" && noPlan
+                  ? "Aucun plan de la semaine validé : Flow ne prépare pas de nouveaux e-mails tant que vous n'avez pas validé le plan."
+                  : null,
           }
         })}
         followups={followups.map((f) => ({

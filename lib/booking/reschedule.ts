@@ -173,7 +173,11 @@ export async function chooseRescheduleSlot(companyId: number, token: string, ind
     .execute(sql`DELETE FROM notification_outbox WHERE "companyId" = ${companyId} AND "bookingId" = ${view.bookingId} AND type = 'pro_reminder'`)
     .catch(() => {})
   await sendBookingUpdatedEmail(view.bookingId).catch(() => {})
-  const to = settings.businessEmail?.trim()
+  // Repli sur l'e-mail du propriétaire du compte si l'e-mail professionnel n'est pas renseigné.
+  const owner = settings.businessEmail?.trim()
+    ? null
+    : rowsOf(await db.execute(sql`SELECT email FROM companies WHERE id = ${companyId}`).catch(() => ({ rows: [] })))[0]
+  const to = settings.businessEmail?.trim() || String((owner as { email?: string } | undefined)?.email ?? "").trim()
   if (!to) console.error("[flow] reschedule_pro_not_notified", { companyId, reason: "no_business_email" })
   else {
     const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")

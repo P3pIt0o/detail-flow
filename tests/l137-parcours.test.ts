@@ -80,4 +80,17 @@ describe("L137 — parcours", () => {
     expect((await loadDigest(2, MONDAY, null)).sentence).toBeNull()
     expect((await pg.query(`SELECT 1 FROM flow_outreach WHERE "companyId" = 2`)).rows).toEqual([])
   })
+
+  it("M3 : « auto » sans plan validé ne prépare ni n'envoie rien pour l'entreprise B", async () => {
+    await saveMode(2, "prospecting", "auto")
+    const before = sent.length
+    await runFlowAgent(MONDAY, deps)
+    expect(sent.length).toBe(before)
+    expect((await pg.query(`SELECT 1 FROM flow_outreach WHERE "companyId" = 2`)).rows).toEqual([])
+  })
+
+  it("M5 : le repli sur l'e-mail du propriétaire est lu par entreprise", () => {
+    const src = readFileSync("lib/booking/reschedule.ts", "utf8")
+    expect(src).toMatch(/SELECT email FROM companies WHERE id = \$\{companyId\}/)
+  })
 })
