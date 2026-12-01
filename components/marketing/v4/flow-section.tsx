@@ -1,98 +1,162 @@
 import Link from "next/link"
-import { ArrowRight } from "lucide-react"
+import { ArrowRight, Bell, CloudRain, ImageIcon, Send, Users, type LucideIcon } from "lucide-react"
 import { Reveal } from "@/components/ui/reveal"
+import { cn } from "@/lib/utils"
 import { Container, PhoneFrame, SectionIntro } from "./primitives"
 
 /**
- * L138 — section Flow, juste après le haut de page. Textes de la fiche, sauf « beau temps » (aucune relance de ce type).
- * Les téléphones montrent des aperçus HTML aux données inventées (ce ne sont pas des captures de l'application).
+ * L140 — section « Flow s'occupe de tout » : 4 douleurs, 4 réponses.
+ * Les téléphones montrent des aperçus HTML aux données inventées (libellés des vrais écrans, pas des captures).
  */
+
+/**
+ * L137 (prospection envoyée par Flow, nouveau créneau en cas de pluie) : passer à `true` quand il est en ligne.
+ * Seuls les textes des blocs 1 et 3 changent.
+ */
+export const FLOW_L137_EN_LIGNE: boolean = false
 
 type Row = readonly [title: string, detail: string]
 
-const BENEFITS: readonly { title: string; text: string; screen: string; rows: readonly Row[] }[] = [
-  {
-    title: "Il s'adapte à vous",
-    text: "Chaque matin, 1 à 3 actions choisies pour votre activité. Ce que vous acceptez ou refusez, Flow le retient : plus vous l'utilisez, plus il vise juste.",
-    screen: "Point du jour",
-    rows: [
-      ["Relancer Julie", "Entretien à prévoir ce mois-ci"],
-      ["Contacter un garage", "À quelques minutes de chez vous"],
-      ["Publier vos photos", "Prestation d'hier"],
-    ],
-  },
-  {
-    title: "Il vous écoute",
-    text: "Après chaque prestation, il vous demande comment ça s'est passé. Une remarque, un client difficile, une durée sous-estimée : il en tient compte pour la suite.",
-    screen: "Après la prestation",
-    rows: [
-      ["Comment ça s'est passé ?", "Nettoyage intérieur · Thomas"],
-      ["Votre remarque", "Plus long que prévu : poils d'animaux"],
-    ],
-  },
-  {
-    title: "Il vous trouve des clients pros",
-    text: "Garages, concessions, loueurs autour de chez vous : Flow vous dit qui contacter et prépare le message. Vous n'avez plus qu'à l'envoyer.",
-    screen: "Prospects",
-    rows: [
-      ["Garage des Tilleuls", "Message prêt à envoyer"],
-      ["Concession du Parc", "À contacter cette semaine"],
-      ["Location Horizon", "À contacter"],
-    ],
-  },
-  {
-    title: "Vos clients reviennent",
-    text: "Entretien qui approche : vos clients reçoivent un message de votre part au bon moment.",
-    screen: "Relances",
-    rows: [["Entretien qui approche", "Message à Camille"]],
-  },
-  {
-    title: "Votre Instagram ne dort plus",
-    text: "Vos photos de prestations deviennent des publications prêtes à partir.",
-    screen: "Instagram",
-    rows: [
-      ["Publication prête", "Avant et après : berline"],
-      ["Légende", "Intérieur remis à neuf aujourd'hui."],
-    ],
-  },
-]
+type Block = {
+  question: string
+  answer: string
+  icon: LucideIcon
+  notification: string
+  screen: string
+  photo?: boolean
+  rows: readonly Row[]
+  actions?: readonly string[]
+}
 
-export function FlowSection() {
+function blocks(l137: boolean): readonly Block[] {
+  return [
+    {
+      question: "Vous ne trouvez pas de clients ?",
+      answer: l137
+        ? "Flow trouve les garages, concessions et loueurs autour de vous, et les contacte pour vous."
+        : "Flow trouve les garages, concessions et loueurs autour de vous et prépare le message à envoyer.",
+      icon: Users,
+      notification: "2 prospects à contacter",
+      screen: "Mes prospects Flow",
+      rows: [
+        ["Garage des Tilleuls", "Nouveau"],
+        ["Concession du Parc", "Contacté"],
+        ["Location Horizon", "Nouveau"],
+      ],
+    },
+    {
+      question: "Vous perdez du temps à relancer, vous êtes perdu dans vos prospects ?",
+      answer:
+        "Flow prépare vos relances clients et vous signale les prospects à relancer. Vous voyez tout au même endroit.",
+      icon: Send,
+      notification: "Relance prête pour Camille",
+      screen: "Flow · relance",
+      rows: [["Relancer Camille ?", "Céramique faite il y a 6 mois. Message avec votre lien de réservation."]],
+      actions: ["Pas cette fois", "Envoyer"],
+    },
+    {
+      question: "Il pleut demain ?",
+      answer: l137
+        ? "Pour vos rendez-vous chez le client, Flow a déjà prévenu vos clients et leur propose un autre créneau."
+        : "Pour vos rendez-vous chez le client, Flow vous prévient et prépare le message pour les décaler.",
+      icon: CloudRain,
+      notification: "Pluie demain 9 h",
+      screen: "Voici ce que je vous propose aujourd'hui.",
+      // La question « autre créneau » du vrai détail reste coupée tant que L137 n'est pas en ligne.
+      rows: [["Pluie forte prévue demain pour le rendez-vous de 09:00", "Thomas, chez le client."]],
+      actions: ["Voir"],
+    },
+    {
+      question: "Pas le temps de publier sur vos réseaux ?",
+      answer: "Flow prépare la publication et rédige la description à votre place.",
+      icon: Bell,
+      notification: "Publication prête",
+      screen: "C'est bon ?",
+      photo: true,
+      rows: [["Légende", "Intérieur remis à neuf aujourd'hui."]],
+      actions: ["Publier ce soir à 18 h 30", "Publier maintenant"],
+    },
+  ]
+}
+
+export function FlowSection({ l137 = FLOW_L137_EN_LIGNE }: { l137?: boolean }) {
   return (
     <section aria-labelledby="flow-title" className="overflow-hidden border-t border-border py-24 sm:py-32">
       <Container>
-        <SectionIntro
-          titleId="flow-title"
-          eyebrow="Flow"
-          title="Pendant que vous travaillez, Flow remplit votre agenda."
-          lead="Votre assistant intégré à DetailFlow. Il apprend votre façon de travailler et vous dit chaque matin quoi faire pour gagner des clients."
-          align="center"
-        />
-        <ul className="mt-14 flex flex-wrap justify-center gap-x-8 gap-y-14 xl:grid xl:grid-cols-5 xl:gap-x-4">
-          {BENEFITS.map((b) => (
-            <li key={b.title} className="flex w-full max-w-[300px] flex-col items-center gap-6">
-              <div className="flex flex-col gap-2 text-center">
-                <h3 className="text-lg font-semibold text-foreground">{b.title}</h3>
-                <p className="text-pretty text-sm leading-relaxed text-muted-foreground">{b.text}</p>
-              </div>
-              <Reveal className="mt-auto w-full">
-                <PhoneFrame className="mx-auto w-full max-w-[260px]">
-                  <div className="flex min-h-[260px] flex-col gap-2 px-3.5 pb-5">
-                    <p className="text-[13px] font-bold">{b.screen}</p>
-                    {b.rows.map(([title, detail]) => (
-                      <div key={title} className="rounded-xl border border-border bg-card px-3 py-2.5">
-                        <p className="text-[12px] font-semibold leading-snug">{title}</p>
-                        <p className="mt-0.5 text-[10.5px] text-muted-foreground">{detail}</p>
+        <SectionIntro titleId="flow-title" title="Flow s'occupe de tout" align="center" />
+        <div className="mt-6">
+          {blocks(l137).map((b, i) => {
+            const reversed = i % 2 === 1
+            return (
+              <div
+                key={b.question}
+                className={cn(
+                  "flex flex-col items-center gap-10 border-b border-border py-16 lg:min-h-[80vh] lg:flex-row lg:gap-20",
+                  reversed && "lg:flex-row-reverse",
+                )}
+              >
+                <div className="flex flex-col gap-5 text-center lg:flex-1 lg:text-left">
+                  <h3 className="text-balance text-3xl font-semibold leading-[1.1] tracking-tight text-foreground sm:text-4xl lg:text-5xl">
+                    {b.question}
+                  </h3>
+                  <p className="text-pretty text-base leading-relaxed text-muted-foreground sm:text-xl">{b.answer}</p>
+                </div>
+
+                <div className="flex w-full flex-col items-center gap-4 rounded-[1.75rem] bg-muted px-4 py-8 lg:flex-1">
+                  {/* Une seule animation : l'écran glisse, puis la notification apparaît au-dessus. */}
+                  <Reveal direction="none" delay={0.45} className="w-full max-w-[260px]">
+                    <p className="flex items-center gap-3 rounded-xl border border-l-4 border-border border-l-primary bg-card px-3.5 py-3 text-[13px] font-semibold text-foreground shadow-sm">
+                      <b.icon className="size-4 shrink-0 text-primary" aria-hidden="true" />
+                      {b.notification}
+                    </p>
+                  </Reveal>
+                  <Reveal direction={reversed ? "right" : "left"} className="w-full max-w-[260px]">
+                    <PhoneFrame className="w-full">
+                      <div className="flex min-h-[300px] flex-col gap-2 px-3.5 pb-5">
+                        <p className="text-[13px] font-bold">{b.screen}</p>
+                        {b.photo && (
+                          <div className="flex h-32 flex-col items-center justify-center gap-2 rounded-xl border border-border bg-muted text-[11px] text-muted-foreground">
+                            <ImageIcon className="size-6" aria-hidden="true" />
+                            Photo avant / après
+                          </div>
+                        )}
+                        {b.rows.map(([title, detail]) => (
+                          <div key={title} className="rounded-xl border border-border bg-card px-3 py-2.5">
+                            <p className="text-[12px] font-semibold leading-snug">{title}</p>
+                            <p className="mt-0.5 text-[10.5px] text-muted-foreground">{detail}</p>
+                          </div>
+                        ))}
+                        {/* Publication (photo) : boutons empilés, principal en premier ; ailleurs en ligne, principal à droite. */}
+                        {b.actions && (
+                          <div className={cn("mt-1 flex gap-2", b.photo ? "flex-col text-center" : "justify-end")}>
+                            {b.actions.map((a, j) => (
+                              <span
+                                key={a}
+                                className={cn(
+                                  "rounded-lg px-3 py-1.5 text-[11px] font-semibold",
+                                  j === (b.photo ? 0 : b.actions!.length - 1)
+                                    ? "bg-primary text-primary-foreground"
+                                    : "border border-border text-muted-foreground",
+                                )}
+                              >
+                                {a}
+                              </span>
+                            ))}
+                          </div>
+                        )}
                       </div>
-                    ))}
-                  </div>
-                </PhoneFrame>
-              </Reveal>
-            </li>
-          ))}
-        </ul>
+                    </PhoneFrame>
+                  </Reveal>
+                </div>
+              </div>
+            )
+          })}
+        </div>
         <p className="mt-6 text-center text-xs text-muted-foreground">Aperçu illustratif</p>
-        <div className="mt-12 flex justify-center">
+        <div className="mt-14 flex flex-col items-center gap-8 text-center">
+          <p className="max-w-2xl text-balance text-3xl font-semibold leading-[1.1] tracking-tight text-foreground sm:text-4xl">
+            Vous faites ce que vous aimez. Flow fait le reste.
+          </p>
           <Link
             href="/demarrer?plan=PRO"
             className="inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-foreground px-6 py-3 text-center text-sm font-semibold text-background transition hover:-translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
