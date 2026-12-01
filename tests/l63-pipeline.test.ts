@@ -74,6 +74,29 @@ describe("C3 — décision de fusion", () => {
       expect(decideMerge({ ...green, changedFiles: changedFiles as string[] }).merge).toBe(false)
     }
   })
+  // La déclaration de l'appelant ne suffit pas : les fichiers modifiés font foi.
+  it.each(["scripts/x-migration.sql", "scripts/X.SQL", "lib/db/schema.ts", "drizzle/0001_init.sql", "drizzle/meta/_journal.json"])(
+    "refuse une migration ou un schéma modifié, même déclaré absent : %s",
+    (file) => {
+      const d = decideMerge({ ...critical, changedFiles: ["app/page.tsx", file], migration: { present: false } })
+      expect(d.merge).toBe(false)
+      expect(d.reasons.join(" ")).toContain("schéma")
+    },
+  )
+  it.each([
+    "app/api/stripe/webhook/route.ts",
+    "lib/db/index.ts",
+    "app/admin/(dashboard)/actions.ts",
+    "app/admin/(dashboard)/parametres/sms-actions.ts",
+    "lib/billing/lifetime-checkout-action.ts",
+  ])("exige les tests d'isolation d'après les fichiers, même avec touchesData: false : %s", (file) => {
+    const input = { ...green, changedFiles: [file], touchesData: false }
+    expect(decideMerge(input).merge).toBe(false)
+    expect(decideMerge({ ...input, tenantIsolationTests: true }).merge).toBe(true)
+  })
+  it("refuse un chemin entre guillemets (git échappe les noms non ASCII)", () => {
+    expect(decideMerge({ ...green, changedFiles: ['".claude/hooks/\\303\\251.mjs"'] }).merge).toBe(false)
+  })
   it("refuse sans entrée valide (fail-closed)", () => {
     expect(decideMerge(undefined).merge).toBe(false)
     expect(decideMerge({}).merge).toBe(false)

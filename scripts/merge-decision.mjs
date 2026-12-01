@@ -17,9 +17,20 @@ const GUARD_PATTERNS = [
   /^(package\.json|tsconfig\.json|vitest\.config\.ts)$/,
 ]
 
-// Chemin relatif à la racine du dépôt, tel que le donne git (ni « ./ », ni « .. », ni chemin absolu).
+// Migrations et schéma : jamais de fusion automatique, quoi que déclare l'appelant.
+const SCHEMA_PATTERNS = [/\.sql$/i, /^lib\/db\/schema\.ts$/, /^drizzle\//]
+
+// Données/API déduites des chemins : routes, accès base, actions serveur.
+const DATA_PATTERNS = [/^app\/api\//, /^lib\/db\//, /(^|\/|-)actions?\.tsx?$/]
+
+// Chemin relatif à la racine du dépôt, tel que le donne git (ni « ./ », ni « .. », ni chemin absolu,
+// ni guillemets : git les ajoute quand il échappe un nom non ASCII, et les motifs ne le reconnaîtraient plus).
 function repoPath(f) {
-  return typeof f === "string" && f.split("/").every((part) => part !== "" && part !== "." && part !== "..")
+  return (
+    typeof f === "string" &&
+    !f.startsWith('"') &&
+    f.split("/").every((part) => part !== "" && part !== "." && part !== "..")
+  )
 }
 
 function reviewOk(r) {
@@ -46,11 +57,16 @@ export function decideMerge(input) {
   if (touchesHooks !== false) reasons.push("le lot touche .claude/hooks/** (ou l'info manque) : jamais de fusion automatique")
   // changedFiles : sortie de « git diff --name-only --no-renames base...HEAD » (un renommage donne les deux chemins).
   const files = input.changedFiles
+  let filesTouchData = false
   if (!Array.isArray(files) || files.length === 0 || !files.every(repoPath)) {
     reasons.push("liste des fichiers modifiés absente ou mal formée : garde-fous non vérifiables")
   } else {
-    const guards = files.filter((f) => GUARD_PATTERNS.some((p) => p.test(f)))
+    const matching = (patterns) => files.filter((f) => patterns.some((p) => p.test(f)))
+    const guards = matching(GUARD_PATTERNS)
     if (guards.length) reasons.push(`le lot modifie un garde-fou (${guards.join(", ")}) : validation humaine`)
+    const schema = matching(SCHEMA_PATTERNS)
+    if (schema.length) reasons.push(`le lot modifie une migration ou le schéma (${schema.join(", ")}) : validation humaine`)
+    filesTouchData = matching(DATA_PATTERNS).length > 0
   }
   if (!["faible", "moyen", "critique"].includes(risk)) reasons.push("niveau de risque inconnu")
   // Les migrations restent manuelles : fusion automatique seulement si l'absence de migration est explicite.
@@ -63,7 +79,7 @@ export function decideMerge(input) {
     }
   }
   // Isolation exigée quel que soit le risque ; information absente = lot considéré comme touchant les données.
-  if (touchesData !== false && tenantIsolationTests !== true) {
+  if ((touchesData !== false || filesTouchData) && tenantIsolationTests !== true) {
     reasons.push("tests d'isolation tenant A/B absents pour un lot touchant données/API")
   }
   return { merge: reasons.length === 0, reasons }
