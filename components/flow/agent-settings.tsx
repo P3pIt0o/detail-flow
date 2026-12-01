@@ -89,7 +89,7 @@ export function AgentSettingsScreen({
               <label
                 key={mode}
                 className={cn(
-                  "flex min-h-11 cursor-pointer items-center rounded-lg border border-border px-3 text-sm font-medium text-foreground",
+                  "flex min-h-11 cursor-pointer items-center rounded-lg border border-border px-3 text-sm font-medium text-foreground focus-within:ring-2 focus-within:ring-ring",
                   row.mode === mode && "border-primary bg-primary text-primary-foreground",
                 )}
               >

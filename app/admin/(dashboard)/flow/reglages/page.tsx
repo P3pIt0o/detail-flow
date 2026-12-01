@@ -50,7 +50,7 @@ export default async function FlowSettingsPage() {
   const mail = pack.outreach({ business: name, city: company?.city ?? null, pitch: pack.angles.find((a) => a.pitch)?.pitch ?? "", followUp: false })
   const examples: Record<AutomationKey, string> = {
     prospecting: [`Objet : ${mail.subject}`, ...mail.lines].join("\n"),
-    followups: followupMessage({ ...example, serviceName: services[0]?.name ?? "véhicule" }).text,
+    followups: followupMessage({ ...example, serviceName: services[0]?.name ?? "prestation" }).text,
     weather: weatherMessage({
       ...example,
       kind: "rain",

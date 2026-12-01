@@ -14,6 +14,7 @@ vi.mock("@/lib/db", () => ({
 
 import { resolveModes, normalizeKnobs, DEFAULT_KNOBS } from "@/lib/flow/agent/settings"
 import { deliverFlowMessage } from "@/lib/flow/automation/send"
+import { sendSeasonOffer } from "@/lib/flow/automation/run"
 import { agentGate, agentSchemaReady,getAgentSettings, pausedCompanyIds, saveKnob, saveMode, setPaused } from "@/lib/flow/agent/settings-store"
 
 const A = 1
@@ -118,6 +119,15 @@ describe("L137 — enregistrement", () => {
       const row = await pg.query<{ status: string }>(`SELECT status FROM flow_messages WHERE id = 900`)
       expect(row.rows[0].status).toBe("queued")
       expect((await agentGate(B)).paused).toBe(false)
+    })
+
+    it("en pause, l'offre de saison n'est pas annoncée comme envoyée et reste à valider", async () => {
+      await pg.exec(`DELETE FROM flow_messages;
+        INSERT INTO flow_messages (id, "companyId", event_key, kind, status) VALUES (901, 1, 's', 'season_offer', 'proposed')`)
+      await setPaused(A, true)
+      expect(await sendSeasonOffer(A, 901, 1, "")).toEqual({ ok: false, message: "Flow est en pause : rien n'est envoyé." })
+      const row = await pg.query<{ status: string }>(`SELECT status FROM flow_messages WHERE id = 901`)
+      expect(row.rows[0].status).toBe("proposed")
     })
 
     it("refuse un mode, un réglage ou une valeur inconnus", async () => {

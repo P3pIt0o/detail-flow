@@ -102,14 +102,6 @@ export const detailingAgentPack: AgentPack = {
       tryLabel: "les chauffeurs VTC",
     },
     {
-      key: "corporate_gifts",
-      kind: "manual",
-      idea: true,
-      title: "Proposer des cartes cadeaux d'entreprise",
-      gain: "Peut vous apporter des commandes groupées.",
-      tryLabel: "les cartes cadeaux d'entreprise",
-    },
-    {
       key: "neighbour_shops",
       kind: "manual",
       idea: true,

@@ -35,7 +35,7 @@ import {
   todayInTz,
   withinSendHours,
 } from "./rules"
-import { agentSchemaReady, getAgentSettings } from "@/lib/flow/agent/settings-store"
+import { agentSchemaReady, getAgentSettings, isPaused } from "@/lib/flow/agent/settings-store"
 import { fetchCityForecast, type FetchLike } from "./weather"
 import { deliverErrorLabel, deliverFlowMessage } from "./send"
 import {
@@ -272,6 +272,7 @@ export async function answerProposal(companyId: number, id: number, accept: bool
 export async function sendSeasonOffer(companyId: number, id: number, serviceId: number, discountRaw: string, now: Date = new Date()): Promise<ActionResult> {
   const invalid = { ok: false, message: "Choix invalide." }
   if (!Number.isInteger(id) || id <= 0) return invalid
+  if (await isPaused(companyId)) return { ok: false, message: deliverErrorLabel("paused") }
   const proposal = await getFlowMessage(companyId, id)
   if (!proposal || proposal.kind !== "season_offer" || proposal.status !== "proposed") {
     return { ok: false, message: deliverErrorLabel(undefined) }
