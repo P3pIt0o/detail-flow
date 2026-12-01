@@ -1,6 +1,6 @@
 # L112 — Une seule offre payante : 39 €/mois tout compris (décision de Clément, 27/11 13 h 20)
 
-Risque : critique (prix, droits par plan, Stripe Billing). Après L109, avant L103. Décisions déléguées par Clément (« fais au mieux, prends les
+Risque : critique (prix, droits par plan, Stripe Billing). Prioritaire : vente le vendredi 04/12 (Clément, 01/12 5 h 20) ; ne dépend d'aucun autre lot. Décisions déléguées par Clément (« fais au mieux, prends les
 décisions nécessaires ») : ne pas les redemander. Il reste « si ça marche » : tout doit pouvoir revenir aux anciennes formules sans perte (rien supprimé).
 
 ## Décisions
@@ -48,5 +48,7 @@ décisions nécessaires ») : ne pas les redemander. Il reste « si ça marche �
 - **L101** (annuel) : un seul prix annuel, 390 €/an ; le reste de L101 est inchangé. S'il est fait par ce lot, L101 se limite au rappel 15 jours avant
   l'échéance et aux règles de résiliation.
 
-## Délégation de Clément (26/11)
-Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
+## Décision de Clément (27/11/2026, 17 h 30)
+Les deux prix Stripe sont **déjà créés** (mode réel, produit « DetailFlow » : 39 €/mois et 390 €/an) et les variables `STRIPE_PRICE_ALL_IN_MONTHLY`
+et `STRIPE_PRICE_ALL_IN_YEARLY` sont **déjà renseignées dans Vercel** (projet DetailFlow). Utiliser exactement ces deux noms de variables ; ne pas
+demander de nouveaux prix. Le rapport n'a plus à demander leur création.
