@@ -21,9 +21,9 @@ import type { SubscriptionCheckoutStripeClient } from "@/lib/billing/subscriptio
 import { getAllInOfferDisplay, isLegacyPriceSubscriber, startSaasAdminCheckout } from "@/lib/billing/saas-admin"
 import { getLandingFaq } from "@/components/marketing/v4/faq-data"
 import { Pricing } from "@/components/marketing/v4/pricing"
-import { OfferCountdown, formatCountdown } from "@/components/marketing/v4/offer-clock"
+import { OfferCountdown, formatCountdown, shouldReloadAtDeadline } from "@/components/marketing/v4/offer-clock"
 import { FlowSection } from "@/components/marketing/v4/flow-section"
-import { generateMetadata, revalidate } from "@/app/marketing/layout"
+import { dynamic, generateMetadata } from "@/app/marketing/layout"
 
 const EVE = new Date("2027-01-30T12:00:00Z")
 const LAST_MINUTE = new Date("2027-01-31T22:59:00Z") // 31/01 23 h 59 à Paris
@@ -180,7 +180,16 @@ describe("L138 — date de bascule (heure de Paris)", () => {
     expect(out).not.toMatch(/39 €|Prix garanti|Ensuite 49/)
   })
 
-  it("FAQ et titre Google suivent la date ; page revalidée au plus toutes les 60 s", () => {
+  it.each([
+    ["passage à zéro pendant la visite", 800, -200, true],
+    ["déjà passé au chargement", null, -200, false],
+    ["après le rechargement demandé", -200, -1200, false],
+    ["encore en cours", 2000, 1000, false],
+  ] as const)("rechargement : %s → %s", (_label, previous, left, expected) => {
+    expect(shouldReloadAtDeadline(previous, left)).toBe(expected)
+  })
+
+  it("FAQ et titre Google suivent la date ; page calculée à chaque visite", () => {
     for (const [name, value] of Object.entries(ENV)) vi.stubEnv(name, value)
     expect(JSON.stringify(getLandingFaq(EVE))).toContain("39 €/mois")
     const later = JSON.stringify(getLandingFaq(AFTER))
@@ -189,7 +198,7 @@ describe("L138 — date de bascule (heure de Paris)", () => {
     expect(later).not.toContain("39 €")
     vi.useFakeTimers({ now: AFTER })
     expect(JSON.stringify(generateMetadata())).toContain("49 €/mois tout compris")
-    expect(revalidate).toBeLessThanOrEqual(60)
+    expect(dynamic).toBe("force-dynamic")
   })
 })
 
@@ -318,12 +327,16 @@ describe("L138 — section Flow", () => {
     "Il vous trouve des clients pros",
     "Garages, concessions, loueurs autour de chez vous : Flow vous dit qui contacter et prépare le message. Vous n'avez plus qu'à l'envoyer.",
     "Vos clients reviennent",
-    "Entretien qui approche, beau temps annoncé : vos clients reçoivent un message de votre part au bon moment.",
+    "Entretien qui approche : vos clients reçoivent un message de votre part au bon moment.",
     "Votre Instagram ne dort plus",
     "Vos photos de prestations deviennent des publications prêtes à partir.",
     "Essayer Flow 30 jours gratuitement",
   ])("texte exact : %s", (text) => {
     expect(out).toContain(text)
+  })
+
+  it("aucune promesse « beau temps » (le code ne connaît que la pluie forte et le gel)", () => {
+    expect(out).not.toMatch(/beau temps/i)
   })
 
   it("bouton vers l'inscription, aucun emoji, aucune mention d'IA", () => {

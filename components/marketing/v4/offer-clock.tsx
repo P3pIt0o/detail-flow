@@ -11,6 +11,11 @@ export function formatCountdown(ms: number): string {
   return `${Math.floor(s / 86_400)} j ${two(Math.floor(s / 3600) % 24)} h ${two(Math.floor(s / 60) % 60)} min ${two(s % 60)} s`
 }
 
+/** Échéance franchie sous les yeux du visiteur (jamais si déjà passée au 1er affichage : pas de boucle). */
+export function shouldReloadAtDeadline(previousLeft: number | null, left: number): boolean {
+  return previousLeft !== null && previousLeft > 0 && left <= 0
+}
+
 /**
  * Compte à rebours du prix de lancement. Le premier rendu utilise l'heure du serveur (`nowMs`, aucun saut à
  * l'hydratation), puis celle du navigateur. Échéance passée : tout disparaît, `children` compris (mentions liées).
@@ -31,11 +36,19 @@ export function OfferCountdown({
 }) {
   const [now, setNow] = useState(nowMs)
   useEffect(() => {
-    const tick = () => setNow(Date.now())
+    let previousLeft: number | null = null
+    const tick = () => {
+      const current = Date.now()
+      setNow(current)
+      const left = endsAtMs - current
+      // Les prix affichés autour sont rendus côté serveur : on recharge pour les mettre à jour.
+      if (shouldReloadAtDeadline(previousLeft, left)) window.location.reload()
+      previousLeft = left
+    }
     tick()
     const id = setInterval(tick, 1000)
     return () => clearInterval(id)
-  }, [])
+  }, [endsAtMs])
   const left = endsAtMs - now
   if (left <= 0) return null
   return (

@@ -11,8 +11,8 @@ const baseDescription =
   "Site internet, réservation en ligne, planning, clients et véhicules, acomptes, facturation : DetailFlow réunit la gestion de votre centre de detailing dans une seule plateforme."
 const marketingDescription = OFFRE_UNIQUE ? `${baseDescription} Gratuit pour commencer.` : baseDescription
 
-// L138 : la page (et les CGV) suivent la bascule de prix à 60 s près.
-export const revalidate = 60
+// L138 : prix et minuteur calculés à chaque visite (aucune page en cache à l'ancien prix après la bascule).
+export const dynamic = "force-dynamic"
 
 export function generateMetadata(): Metadata {
   // L112 : prix lu dans la source unique (aucun montant en dur).

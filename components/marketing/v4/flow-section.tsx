@@ -4,7 +4,7 @@ import { Reveal } from "@/components/ui/reveal"
 import { Container, PhoneFrame, SectionIntro } from "./primitives"
 
 /**
- * L138 — section Flow, juste après le haut de page. Textes de la fiche, tels quels.
+ * L138 — section Flow, juste après le haut de page. Textes de la fiche, sauf « beau temps » (aucune relance de ce type).
  * Les téléphones montrent des aperçus HTML aux données inventées (ce ne sont pas des captures de l'application).
  */
 
@@ -42,12 +42,9 @@ const BENEFITS: readonly { title: string; text: string; screen: string; rows: re
   },
   {
     title: "Vos clients reviennent",
-    text: "Entretien qui approche, beau temps annoncé : vos clients reçoivent un message de votre part au bon moment.",
+    text: "Entretien qui approche : vos clients reçoivent un message de votre part au bon moment.",
     screen: "Relances",
-    rows: [
-      ["Entretien qui approche", "Message à Camille"],
-      ["Beau temps annoncé", "Message à Nicolas"],
-    ],
+    rows: [["Entretien qui approche", "Message à Camille"]],
   },
   {
     title: "Votre Instagram ne dort plus",
