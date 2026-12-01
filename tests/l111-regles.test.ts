@@ -138,9 +138,7 @@ describe("L111 — rubriques et photos", () => {
     expect(isShopImagePath(null)).toBe(false)
   })
   it("texte d'écran validé", () => {
-    expect(SHOP_INTRO).toBe(
-      "Offres de nos fournisseurs partenaires. La commande, le paiement et la livraison se font chez le partenaire.",
-    )
+    expect(SHOP_INTRO).toBe("Prix négociés pour les pros DetailFlow. Vous commandez directement chez le fournisseur.")
   })
 })
 

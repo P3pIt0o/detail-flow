@@ -1,29 +1,45 @@
-import { ExternalLink } from "lucide-react"
 import { formatPrice } from "@/lib/format"
 import type { VisibleOffer } from "@/lib/shop/store"
-import { SHOP_BADGE, formatDiscount, formatEndsOn } from "@/lib/shop/types"
+import { offerBadge } from "@/lib/shop/types"
 
 /**
- * L111 — carte d'une offre partenaire (sans état : rendue côté serveur).
+ * L144 — vignette d'une offre : photo carrée, produit entier, pastille d'économie.
  * Les montants affichés sont ceux saisis au catalogue : aucun prix n'est calculé
- * à partir d'une remise. Le bouton passe par la route de comptage (lien classique,
- * jamais préchargé), qui redirige vers le site du partenaire.
+ * à partir d'une remise. Un toucher ouvre la fiche (feuille).
  */
-export function OfferCard({ offer, orderHref, imageSrc }: { offer: VisibleOffer; orderHref: string; imageSrc: string | null }) {
+export function OfferCard({
+  offer,
+  imageSrc,
+  onOpen,
+}: {
+  offer: VisibleOffer
+  imageSrc: string | null
+  onOpen: () => void
+}) {
+  const badge = offerBadge(offer)
   return (
-    <article className="flex flex-col overflow-hidden rounded-2xl border border-border bg-card">
-      {imageSrc ? (
-        // Photo privée servie par /api/shop/image (compte connecté) : pas d'optimisation Next.
-        // eslint-disable-next-line @next/next/no-img-element
-        <img src={imageSrc} alt="" loading="lazy" className="h-40 w-full bg-muted object-cover" />
-      ) : null}
-      <div className="flex flex-1 flex-col gap-2 p-4">
-        <span className="self-start rounded-md bg-primary/10 px-2 py-0.5 text-xs font-bold text-primary">{SHOP_BADGE}</span>
-        <h3 className="text-base font-semibold text-foreground">{offer.name}</h3>
+    <button
+      type="button"
+      onClick={onOpen}
+      className="flex min-h-11 flex-col overflow-hidden rounded-2xl border border-border bg-card text-left transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:outline-primary"
+    >
+      <div className="relative aspect-square w-full bg-white">
+        {imageSrc ? (
+          // Photo privée servie par /api/shop/image (compte connecté) : pas d'optimisation Next.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={imageSrc} alt="" loading="lazy" className="size-full object-contain p-2" />
+        ) : null}
+        {badge ? (
+          <span className="absolute left-2 top-2 rounded-md bg-primary px-2 py-0.5 text-sm font-bold text-primary-foreground">
+            {badge}
+          </span>
+        ) : null}
+      </div>
+      <div className="flex flex-1 flex-col gap-1 p-3">
         <p className="text-sm text-muted-foreground">{offer.partnerName}</p>
-
+        <h3 className="line-clamp-2 text-sm font-semibold text-foreground">{offer.name}</h3>
         {offer.memberPriceCents !== null ? (
-          <p className="text-xl font-bold text-foreground">
+          <p className="mt-auto text-base font-bold text-foreground">
             {formatPrice(offer.memberPriceCents)}
             {offer.publicPriceCents !== null ? (
               <span className="ml-2 text-sm font-normal text-muted-foreground line-through">
@@ -31,30 +47,10 @@ export function OfferCard({ offer, orderHref, imageSrc }: { offer: VisibleOffer;
               </span>
             ) : null}
           </p>
+        ) : offer.discountBps !== null || offer.promoCode ? (
+          <p className="mt-auto text-sm font-semibold text-foreground">{offerBadge({ ...offer, publicPriceCents: null })}</p>
         ) : null}
-        {offer.discountBps !== null ? (
-          <p className="text-xl font-bold text-foreground">{formatDiscount(offer.discountBps)}</p>
-        ) : null}
-        {offer.memberPriceCents === null && offer.publicPriceCents !== null ? (
-          <p className="text-sm text-muted-foreground">Prix public : {formatPrice(offer.publicPriceCents)}</p>
-        ) : null}
-        {offer.promoCode ? (
-          <p className="rounded-lg border border-dashed border-border px-3 py-2 font-mono text-sm text-foreground">
-            Code : <span className="select-all font-semibold">{offer.promoCode}</span>
-          </p>
-        ) : null}
-        {offer.endsOn ? <p className="text-sm text-muted-foreground">Jusqu&apos;au {formatEndsOn(offer.endsOn)}</p> : null}
-
-        <a
-          href={orderHref}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-auto inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
-        >
-          Commander chez le partenaire
-          <ExternalLink className="size-4" aria-hidden="true" />
-        </a>
       </div>
-    </article>
+    </button>
   )
 }

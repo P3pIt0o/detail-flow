@@ -25,9 +25,9 @@ export function shopCategoryLabel(key: string): string {
   return SHOP_CATEGORIES.find((c) => c.key === key)?.label ?? "Autre"
 }
 
-export const SHOP_INTRO =
-  "Offres de nos fournisseurs partenaires. La commande, le paiement et la livraison se font chez le partenaire."
-export const SHOP_BADGE = "Offre partenaire"
+export const SHOP_INTRO = "Prix négociés pour les pros DetailFlow. Vous commandez directement chez le fournisseur."
+/** La barre de recherche n'apparaît qu'au-delà de ce nombre d'offres visibles. */
+export const SHOP_SEARCH_THRESHOLD = 12
 
 /* ----------------------------- Photos ------------------------------------ */
 
@@ -206,6 +206,50 @@ export function bpsToInput(bps: number | null): string {
 /** 1500 → « −15 % » ; 1250 → « −12,5 % ». */
 export function formatDiscount(bps: number): string {
   return `−${bpsToInput(bps)} %`
+}
+
+/** Pastille « −N % » : N arrondi vers le bas, calcul en entiers ; null si N < 1. */
+export function discountPercentBadge(publicCents: number, memberCents: number): string | null {
+  if (publicCents <= 0 || memberCents >= publicCents) return null
+  const n = Math.floor(((publicCents - memberCents) * 100) / publicCents)
+  return n >= 1 ? `−${n} %` : null
+}
+
+type BadgeOffer = {
+  publicPriceCents: number | null
+  memberPriceCents: number | null
+  discountBps: number | null
+  promoCode: string | null
+}
+
+/** Pastille de la vignette : prix saisis, sinon remise saisie, sinon « Code promo ». */
+export function offerBadge(o: BadgeOffer): string | null {
+  if (o.memberPriceCents !== null && o.publicPriceCents !== null) {
+    return discountPercentBadge(o.publicPriceCents, o.memberPriceCents)
+  }
+  if (o.discountBps !== null) return formatDiscount(o.discountBps)
+  if (o.promoCode) return "Code promo"
+  return null
+}
+
+/** « Vous économisez » en centimes (public − DetailFlow) ; null si l'un des prix manque ou si nul. */
+export function savingsCents(publicCents: number | null, memberCents: number | null): number | null {
+  if (publicCents === null || memberCents === null || memberCents >= publicCents) return null
+  return publicCents - memberCents
+}
+
+/** Filtre la grille : rubrique (« tout » = toutes) puis recherche sur le nom ou le fournisseur. */
+export function filterOffers<T extends { name: string; partnerName: string; category: string }>(
+  offers: T[],
+  category: string,
+  query: string,
+): T[] {
+  const q = query.trim().toLowerCase()
+  return offers.filter(
+    (o) =>
+      (category === "tout" || (isShopCategory(o.category) ? o.category : "autre") === category) &&
+      (!q || o.name.toLowerCase().includes(q) || o.partnerName.toLowerCase().includes(q)),
+  )
 }
 
 /** « 2026-12-31 » → « 31/12/2026 » (aucune conversion de fuseau). */

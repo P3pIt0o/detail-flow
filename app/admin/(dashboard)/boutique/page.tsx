@@ -4,13 +4,13 @@ import { requireCompanyMember } from "@/lib/admin"
 import { listVisibleOffers, type VisibleOffer } from "@/lib/shop/store"
 import { SHOP_INTRO, groupOffersByCategory, shopToday } from "@/lib/shop/types"
 import { withTenant } from "@/lib/tenant-link"
-import { OfferCard } from "@/components/admin/shop/offer-card"
+import { ShopGrid } from "@/components/admin/shop/shop-grid"
 
 export const metadata: Metadata = { title: "Boutique" }
 export const dynamic = "force-dynamic"
 
 /**
- * L111 — Boutique : offres de fournisseurs partenaires, rangées par rubrique.
+ * L111/L144 — Boutique : offres de fournisseurs partenaires.
  * Toutes formules, tous rôles. Aucune offre visible (ou tables absentes) → 404.
  */
 export default async function BoutiquePage({ searchParams }: { searchParams: Promise<{ tenant?: string }> }) {
@@ -25,54 +25,23 @@ export default async function BoutiquePage({ searchParams }: { searchParams: Pro
   }
   if (offers.length === 0) notFound()
 
-  const groups = groupOffersByCategory(offers)
+  const categories = groupOffersByCategory(offers).map((g) => ({ key: g.key, label: g.label }))
   const tenant = tenantParam ?? null
+  const items = offers.map((offer) => ({
+    offer,
+    orderHref: withTenant(`/admin/boutique/commander/${offer.id}`, tenant),
+    imageSrc: offer.imagePathname
+      ? withTenant(`/api/shop/image?p=${encodeURIComponent(offer.imagePathname)}`, tenant)
+      : null,
+  }))
 
   return (
-    <div className="mx-auto flex max-w-5xl flex-col gap-4">
+    <div className="mx-auto flex max-w-5xl flex-col gap-3">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-foreground">Boutique</h1>
         <p className="mt-1 text-sm text-muted-foreground">{SHOP_INTRO}</p>
       </div>
-
-      {groups.length > 1 ? (
-        <nav aria-label="Rubriques" className="flex flex-wrap gap-2">
-          {groups.map((g) => (
-            <a
-              key={g.key}
-              href={`#boutique-${g.key}`}
-              className="rounded-full border border-border px-3 py-1.5 text-sm text-foreground transition-colors hover:bg-muted"
-            >
-              {g.label}
-            </a>
-          ))}
-        </nav>
-      ) : null}
-
-      {groups.map((g) => (
-        <section key={g.key} id={`boutique-${g.key}`} aria-labelledby={`boutique-${g.key}-titre`} className="scroll-mt-20">
-          <h2
-            id={`boutique-${g.key}-titre`}
-            className="px-1 pb-2 text-xs font-bold uppercase tracking-wider text-muted-foreground"
-          >
-            {g.label}
-          </h2>
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {g.offers.map((offer) => (
-              <OfferCard
-                key={offer.id}
-                offer={offer}
-                orderHref={withTenant(`/admin/boutique/commander/${offer.id}`, tenant)}
-                imageSrc={
-                  offer.imagePathname
-                    ? withTenant(`/api/shop/image?p=${encodeURIComponent(offer.imagePathname)}`, tenant)
-                    : null
-                }
-              />
-            ))}
-          </div>
-        </section>
-      ))}
+      <ShopGrid items={items} categories={categories} />
     </div>
   )
 }
