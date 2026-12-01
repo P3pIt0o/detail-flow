@@ -14,7 +14,12 @@ import {
   planLimit,
   BUSINESS_FEATURES,
   ENTERPRISE_FEATURES,
+  ALL_IN_FEATURES,
+  buildPlanMatrix,
 } from "@/lib/licensing/registry"
+
+/** L138 : les snapshots décrivent l'ancienne grille (`OFFRE_UNIQUE` à faux), le retour en arrière. */
+const LEGACY = buildPlanMatrix(false)
 
 /**
  * LOT 0 — SOCLE LICENCES / OFFRES V2.
@@ -130,7 +135,8 @@ describe("LOT 0 — moteur de licences : plan ENTERPRISE", () => {
     const granted = FEATURE_KEYS.filter((k) => planFeature("BUSINESS", k))
     expect(granted.length).toBeLessThan(FEATURE_KEYS.length)
     // La source de droits vient bien de la liste explicite BUSINESS_FEATURES.
-    expect([...granted].sort()).toEqual([...BUSINESS_FEATURES].sort())
+    expect([...granted].sort()).toEqual([...ALL_IN_FEATURES].sort())
+    expect(FEATURE_KEYS.filter((k) => LEGACY.BUSINESS.features[k]).sort()).toEqual([...BUSINESS_FEATURES].sort())
     // ENTERPRISE_FEATURES inclut toute la liste BUSINESS (héritage explicite).
     for (const k of BUSINESS_FEATURES) expect(ENTERPRISE_FEATURES).toContain(k)
   })
@@ -148,21 +154,25 @@ describe("LOT 0 — moteur de licences : plan ENTERPRISE", () => {
     expect(planLimit("FREE", "maxInvoicesPerMonth")).toBe(10)
   })
 
-  it("G. PRO reste inchangé", () => {
-    expect(effectiveFeatures("PRO")).toEqual(expect_features(SNAPSHOT.PRO))
+  it("G. PRO : droits de l'offre unique (L138) ; ancienne grille inchangée", () => {
+    expect(effectiveFeatures("PRO")).toEqual(expect_features(ALL_IN_FEATURES))
+    expect(LEGACY.PRO.features).toEqual(expect_features(SNAPSHOT.PRO))
   })
 
   it("H. ESSENTIAL reste inchangé", () => {
     expect(effectiveFeatures("ESSENTIAL")).toEqual(expect_features(SNAPSHOT.ESSENTIAL))
   })
 
-  it("BUSINESS conserve exactement ses droits actuels (non-régression)", () => {
-    expect(effectiveFeatures("BUSINESS")).toEqual(expect_features(SNAPSHOT.BUSINESS))
+  it("BUSINESS : droits de l'offre unique (L138) ; ancienne grille inchangée", () => {
+    expect(effectiveFeatures("BUSINESS")).toEqual(expect_features(ALL_IN_FEATURES))
+    expect(LEGACY.BUSINESS.features).toEqual(expect_features(SNAPSHOT.BUSINESS))
   })
 
   /* ------------------------------ §27 limites ------------------------- */
   it("limites : ENTERPRISE est illimité (null) partout", () => {
     for (const key of LIMIT_KEYS) {
+      // L138 : équipe limitée à 3, couverte par l138-offre-unique.test.ts.
+      if (key === "maxTeamMembers") continue
       expect(planLimit("ENTERPRISE", key), `ENTERPRISE.${key}`).toBeNull()
     }
   })
@@ -171,7 +181,7 @@ describe("LOT 0 — moteur de licences : plan ENTERPRISE", () => {
     for (const plan of LIMITED_PLANS) {
       for (const key of LIMIT_KEYS) {
         // Capacité différenciée par plan, couverte par customer-subscriptions-plan-policy.test.ts.
-        if (key === "maxActiveCustomerSubscriptions") continue
+        if (key === "maxActiveCustomerSubscriptions" || key === "maxTeamMembers") continue
         expect(planLimit(plan, key), `${plan}.${key}`).toBeNull()
       }
     }
