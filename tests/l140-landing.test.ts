@@ -13,7 +13,7 @@ describe("L140 — haut de page", () => {
   const h1 = out.match(/<h1[^>]*>([\s\S]*?)<\/h1>/)?.[1] ?? ""
 
   it("titre et sous-titre dans le h1", () => {
-    expect(text(h1)).toContain("La plateforme des detailers avec son propre assistant.")
+    expect(text(h1)).toContain("La première plateforme de France avec votre assistant personnel.")
     expect(text(h1)).toContain("Flow s'occupe de tout.")
   })
 
@@ -23,9 +23,9 @@ describe("L140 — haut de page", () => {
     expect(out).not.toMatch(/Voir la plateforme|href="#reservation"|Créer mon espace/)
   })
 
-  it("anciens textes retirés, aucune « première de France »", () => {
+  it("anciens textes retirés", () => {
     expect(out).not.toMatch(/Gérez votre activité|Développez votre detailing|réunis dans une seule plateforme/)
-    expect(out).not.toMatch(/première (plateforme )?de France/i)
+    expect(out).not.toContain("avec son propre assistant")
   })
 })
 

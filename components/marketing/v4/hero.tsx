@@ -69,7 +69,7 @@ export function Hero() {
           id="hero-title"
           className="df-rise mt-5 max-w-4xl text-balance text-[2.35rem] font-semibold leading-[1.04] tracking-[-0.035em] text-foreground [animation-delay:80ms] sm:mt-7 sm:text-6xl sm:leading-[1.02] lg:text-7xl"
         >
-          La plateforme des detailers avec son propre assistant.
+          La première plateforme de France avec votre assistant personnel.
           <span className="block text-muted-foreground/70">Flow s&apos;occupe de tout.</span>
         </h1>
 
