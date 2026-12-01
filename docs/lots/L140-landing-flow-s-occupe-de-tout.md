@@ -12,6 +12,8 @@ Tout ce que L138 a mis en ligne (offre unique 39 €, minuteur jusqu'au 31/01, 4
 - Titre : **« La plateforme des detailers avec son propre assistant. »** — sous-titre : **« Flow s'occupe de tout. »**
   (Clément a proposé « la première plateforme de France avec votre assistant personnel » : « la première de France » est une affirmation qu'on ne
   peut pas prouver ; elle n'est utilisée QUE si la fiche reçoit plus bas la mention « Titre "première de France" confirmé par Clément ».)
+  **Titre "première de France" confirmé par Clément (01/12, 16 h 24 : « Il n'y a personne qui fait ça encore, aucune plateforme n'a d'assistant
+  comme Flow »)** → titre : « La première plateforme de France avec votre assistant personnel. » — sous-titre : « Flow s'occupe de tout. »
 - Un seul bouton : « Essayer Flow 30 jours gratuitement ». Le minuteur de L138 reste visible.
 
 ## 2. Section « Flow s'occupe de tout » : 4 douleurs, 4 réponses (une par écran, grand format, alternées gauche / droite)
