@@ -31,7 +31,10 @@ export async function loadAgentView(
     const clock = localNow(now, timezone)
     const plan = readOnly ? await getWeekPlan(companyId, clock.week) : await currentPlan(companyId, now, timezone)
     const [settings, outreach, digest] = await Promise.all([loadSettings(companyId), listOutreach(companyId), loadDigest(companyId, now, plan)])
-    const waiting = settings.modes.prospecting === "ask" ? outreach.filter((o) => o.status === "pending" && !o.approved && o.planId === plan?.id).length : 0
+    const waiting =
+      settings.modes.prospecting === "off"
+        ? 0
+        : outreach.filter((o) => o.status === "pending" && !o.approved && (o.step === 2 || (settings.modes.prospecting === "ask" && o.planId === plan?.id))).length
     const mode = settings.modes.prospecting
     const followUpsDue = mode === "off" ? [] : dueFollowUps(outreach, clock.date, timezone || "Europe/Paris", mode === "auto")
     // Prospection validée sans personne à contacter : on le dit, au lieu de ne rien faire en silence.

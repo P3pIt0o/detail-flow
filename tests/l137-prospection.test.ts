@@ -15,6 +15,7 @@ vi.mock("@/lib/licensing/enforce", () => ({ canUseFeature: async () => holder.fl
 vi.mock("@/lib/email/send", () => ({ sendEmail: vi.fn() }))
 
 import { outreachDomain } from "@/lib/brand"
+import { weatherMessage } from "@/lib/flow/automation/messages"
 import { emailHash, extractEmails, isBusinessAddress } from "@/lib/flow/agent/outreach-rules"
 import { isPublicAddress, readSitePage, findBusinessEmail, type SiteDeps } from "@/lib/flow/agent/site-reader"
 import { outreachUnsubscribeUrl } from "@/lib/flow/agent/outreach-unsubscribe"
@@ -236,7 +237,23 @@ describe("L137 — envois", () => {
     expect(sent).toHaveLength(1)
     await runCompanyOutreach(A, day(6), deps)
     await runCompanyOutreach(A, day(14), deps)
+    // Même en « Flow s'en occupe » : la relance attend le « Pas de réponse reçue ? » du pro.
+    expect(sent).toHaveLength(1)
+    expect(await approveOutreach(B, 7)).toBe(0)
+    expect(await approveOutreach(A, 7)).toBe(1)
+    await runCompanyOutreach(A, day(14), deps)
+    await runCompanyOutreach(A, day(15), deps)
     expect(sent).toHaveLength(2)
+  })
+
+  it("SMS météo court : le lien seul, sans liste de créneaux", () => {
+    const m = weatherMessage({
+      name: "Léa Martin", companyName: "Clean Auto", kind: "rain", whenLabel: "mardi 9 décembre à 10:00",
+      manageUrl: null, bookingUrl: "https://x.fr/r",
+      reschedule: { url: `https://x.fr/reservation/deplacer/${"t".repeat(43)}`, slotLabels: ["a", "b", "c"] },
+    })
+    expect(m.text.length).toBeLessThan(260)
+    expect(m.text).not.toContain("Créneaux libres")
   })
 
   it("la relance s'arrête sur réponse signalée, statut changé ou désinscription", async () => {

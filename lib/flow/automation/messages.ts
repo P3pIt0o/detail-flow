@@ -51,7 +51,7 @@ export function weatherMessage(input: {
 }): FlowMessage {
   const what = input.kind === "rain" ? "de la pluie forte est prévue" : "du gel est prévu"
   const next: Line[] = input.reschedule
-    ? [`Créneaux libres : ${input.reschedule.slotLabels.join(", ")}.`, { label: "Pour déplacer votre rendez-vous", link: input.reschedule.url }]
+    ? [{ label: "Pour choisir un autre créneau", link: input.reschedule.url }] // les créneaux s'affichent sur la page : SMS court
     : [
         input.manageUrl
           ? { label: "Pour annuler et choisir un autre créneau", link: input.manageUrl }

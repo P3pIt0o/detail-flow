@@ -120,7 +120,7 @@ export async function canSendOutreach(companyId: number): Promise<boolean> {
 /** Geste du pro « Envoyer ces e-mails » (relance à J+5 comprise). */
 export async function approveOutreach(companyId: number, planId: number): Promise<number> {
   const res = await db.execute(sql`
-    UPDATE flow_outreach SET approved = true WHERE "companyId" = ${companyId} AND "planId" = ${planId} AND status = 'pending' AND NOT approved
+    UPDATE flow_outreach SET approved = true WHERE "companyId" = ${companyId} AND ("planId" = ${planId} OR step = 2) AND status = 'pending' AND NOT approved
     RETURNING id`)
   return rowsOf(res).length
 }
@@ -301,9 +301,10 @@ export async function runCompanyOutreach(
   const auto = settings.modes.prospecting === "auto"
 
   // Relance unique à J+5, sauf réponse signalée (la contrainte d'unicité interdit une 2e relance).
+  // Toujours « à confirmer » par le pro (même en mode « Flow s'en occupe ») : Flow ne voit pas les réponses.
   await db.execute(sql`
     INSERT INTO flow_outreach ("companyId", "leadId", "planId", angle, email, email_hash, step, status, approved, created_at)
-    SELECT "companyId", "leadId", "planId", angle, email, email_hash, 2, 'pending', approved, ${now.toISOString()}
+    SELECT "companyId", "leadId", "planId", angle, email, email_hash, 2, 'pending', false, ${now.toISOString()}
     FROM flow_outreach
     WHERE "companyId" = ${companyId} AND step = 1 AND status = 'sent' AND replied_at IS NULL
       AND sent_day <= ${addDaysYmd(hours.date, -FOLLOW_UP_AFTER_DAYS)}
@@ -313,7 +314,7 @@ export async function runCompanyOutreach(
   const pending = rowsOf<Pending>(
     await db.execute(sql`
       SELECT id, "leadId" AS lead_id, "planId" AS plan_id, angle, email, email_hash, step FROM flow_outreach
-      WHERE "companyId" = ${companyId} AND status = 'pending' ${auto ? sql`` : sql`AND approved`}
+      WHERE "companyId" = ${companyId} AND status = 'pending' ${auto ? sql`AND (step = 1 OR approved)` : sql`AND approved`}
       ORDER BY step DESC, id LIMIT 30`),
   )
   let sent = 0
