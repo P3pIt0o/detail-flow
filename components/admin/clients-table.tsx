@@ -147,7 +147,7 @@ export function ClientsTable({
       </div>
 
       {/* Ordinateur : le tableau, mêmes colonnes qu'avant. */}
-      <div className="hidden overflow-hidden rounded-xl border border-border md:block">
+      <div className="hidden overflow-x-auto rounded-xl border border-border md:block">
         <table className="w-full text-sm">
           <thead className="bg-muted/50 text-left text-sm text-muted-foreground">
             <tr>

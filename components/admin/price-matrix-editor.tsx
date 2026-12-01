@@ -4,7 +4,7 @@ import { useState, useTransition } from "react"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { formatDuration } from "@/lib/format"
+import { formatDuration, formatPrice } from "@/lib/format"
 import { setServicePrice } from "@/app/admin/(dashboard)/prestations/actions"
 
 type Service = { id: number; name: string; basePriceCents: number; baseDurationMin: number }
@@ -42,6 +42,7 @@ export function PriceMatrixEditor({ services, vehicleTypes, prices }: Props) {
     const cell = cellFor(service.id, vehicleTypeId)
     setPriceInput(cell?.priceCents != null ? (cell.priceCents / 100).toString() : "")
     setDurationInput(cell?.durationMin != null ? cell.durationMin.toString() : "")
+    setError(null)
     setEditing({ s: service.id, v: vehicleTypeId })
   }
 
@@ -54,17 +55,22 @@ export function PriceMatrixEditor({ services, vehicleTypes, prices }: Props) {
     const durationMin = durationInput.trim() === "" ? null : Math.round(Number(durationInput))
     setError(null)
     startTransition(async () => {
-      const res = await setServicePrice({
-        serviceId: editing.s,
-        vehicleTypeId: editing.v,
-        priceCents: priceCents != null && Number.isNaN(priceCents) ? null : priceCents,
-        durationMin,
-      })
-      if (res && !res.ok) {
-        setError(res.error ?? "Le tarif n'a pas été enregistré. Vérifiez le prix et la durée puis réessayez.")
-        return
+      try {
+        const res = await setServicePrice({
+          serviceId: editing.s,
+          vehicleTypeId: editing.v,
+          priceCents: priceCents != null && Number.isNaN(priceCents) ? null : priceCents,
+          durationMin,
+        })
+        if (res && !res.ok) {
+          setError(res.error ?? "Le tarif n'a pas été enregistré. Vérifiez le prix et la durée puis réessayez.")
+          return
+        }
+        setEditing(null)
+      } catch (e) {
+        console.error(e)
+        setError("Le tarif n'a pas été enregistré. Vérifiez votre connexion puis réessayez.")
       }
-      setEditing(null)
     })
   }
 
@@ -105,7 +111,7 @@ export function PriceMatrixEditor({ services, vehicleTypes, prices }: Props) {
                 <td className="p-3 font-medium sticky left-0 bg-background">
                   <div>{service.name}</div>
                   <div className="text-sm font-normal text-muted-foreground">
-                    Base : {(service.basePriceCents / 100).toFixed(2)} € · {formatDuration(service.baseDurationMin)}
+                    Base : {formatPrice(service.basePriceCents)} · {formatDuration(service.baseDurationMin)}
                   </div>
                 </td>
                 {vehicleTypes.map((v) => {
@@ -161,7 +167,7 @@ export function PriceMatrixEditor({ services, vehicleTypes, prices }: Props) {
                         >
                           {hasCustom ? (
                             <>
-                              {(cell!.priceCents! / 100).toFixed(2)} €
+                              {formatPrice(cell!.priceCents!)}
                               <span className="block text-sm font-normal text-muted-foreground">
                                 {formatDuration(cell!.durationMin ?? service.baseDurationMin)}
                               </span>

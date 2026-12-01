@@ -31,9 +31,10 @@ export function OptionsManager({ options }: { options: Option[] }) {
   const [open, setOpen] = useState(false)
 
   return (
-    <div className="space-y-4 pb-20 lg:pb-0">
-      {/* Au téléphone : action principale fixée en bas, au-dessus de la barre d'onglets. */}
-      <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 border-t border-border bg-background/95 px-4 py-3 backdrop-blur lg:static lg:z-auto lg:flex lg:justify-end lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
+    <div className="space-y-4 pb-24 lg:pb-0">
+      {/* Au téléphone : action principale fixée en bas, au-dessus de la barre d'onglets
+          (pb-6 : le « + » central dépasse de la barre et ne doit pas la recouvrir). */}
+      <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 border-t border-border bg-background/95 px-4 pt-3 pb-6 backdrop-blur lg:static lg:z-auto lg:flex lg:justify-end lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
         <Button
           className="h-11 w-full lg:w-auto"
           onClick={() => {
@@ -54,7 +55,7 @@ export function OptionsManager({ options }: { options: Option[] }) {
         {options.map((o) => (
           <div
             key={o.id}
-            className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3"
+            className="flex flex-col gap-2 rounded-lg border border-border bg-card px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
           >
             <div className="min-w-0">
               <div className="flex items-center gap-2">
@@ -70,7 +71,7 @@ export function OptionsManager({ options }: { options: Option[] }) {
                 {o.durationMin > 0 && ` · +${formatDuration(o.durationMin)}`}
               </p>
             </div>
-            <div className="flex shrink-0 gap-1">
+            <div className="flex shrink-0 justify-end gap-1">
               <Button
                 variant="outline"
                 className="h-11 px-3"
@@ -181,6 +182,7 @@ function OptionDialog({
                 step="0.01"
                 min="0"
                 defaultValue={option ? (option.priceCents / 100).toString() : ""}
+                className="h-11"
               />
             </div>
             <div className="space-y-1.5">
@@ -192,6 +194,7 @@ function OptionDialog({
                 min="0"
                 step="5"
                 defaultValue={option?.durationMin ?? 0}
+                className="h-11"
               />
             </div>
           </div>

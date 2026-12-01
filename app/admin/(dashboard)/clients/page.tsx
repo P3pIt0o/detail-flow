@@ -29,7 +29,7 @@ export default async function ClientsPage({
   const emptyWithButton = !lapsedOnly && clients.length === 0
 
   return (
-    <div className="space-y-6 pb-20 lg:pb-0">
+    <div className="space-y-6 pb-24 lg:pb-0">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold text-foreground">{lapsedOnly ? "Clients à relancer" : "Clients"}</h1>
@@ -42,7 +42,7 @@ export default async function ClientsPage({
         {/* Téléphone : fixé en bas, au-dessus de la barre d'onglets ; ordinateur : en haut.
             Liste vide (hors relance) : le bouton est déjà dans la carte, pas de doublon. */}
         {emptyWithButton ? null : (
-          <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 border-t border-border bg-background/95 px-4 py-3 backdrop-blur lg:static lg:z-auto lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
+          <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 border-t border-border bg-background/95 px-4 pt-3 pb-6 backdrop-blur lg:static lg:z-auto lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
             <Link href={newHref} className={cn(buttonVariants(), "h-11 w-full lg:w-auto")}>
               <UserPlus className="size-4" aria-hidden="true" />
               Ajouter un client

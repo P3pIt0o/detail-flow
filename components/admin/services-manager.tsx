@@ -80,9 +80,10 @@ export function ServicesManager({
   }
 
   return (
-    <div className="space-y-4 pb-20 lg:pb-0">
-      {/* Au téléphone : action principale fixée en bas, au-dessus de la barre d'onglets. */}
-      <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 border-t border-border bg-background/95 px-4 py-3 backdrop-blur lg:static lg:z-auto lg:flex lg:justify-end lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
+    <div className="space-y-4 pb-24 lg:pb-0">
+      {/* Au téléphone : action principale fixée en bas, au-dessus de la barre d'onglets
+          (pb-6 : le « + » central dépasse de la barre et ne doit pas la recouvrir). */}
+      <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 border-t border-border bg-background/95 px-4 pt-3 pb-6 backdrop-blur lg:static lg:z-auto lg:flex lg:justify-end lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
         <Button className="h-11 w-full lg:w-auto" onClick={openNew}>
           <Plus className="mr-1 h-4 w-4" /> Nouvelle prestation
         </Button>
@@ -232,7 +233,8 @@ function ImageField({
         { access: "private", handleUploadUrl: "/api/admin/service-image" },
       )
       onChange(result.pathname)
-    } catch {
+    } catch (error) {
+      console.error(error)
       setUploadError("L'image n'a pas été envoyée. Vérifiez votre connexion puis réessayez.")
     } finally {
       setUploading(false)
@@ -394,6 +396,7 @@ function ServiceDialog({
                 step="0.01"
                 min="0"
                 defaultValue={service ? (service.basePriceCents / 100).toString() : ""}
+                className="h-11"
               />
             </div>
             <div className="space-y-1.5">
@@ -405,6 +408,7 @@ function ServiceDialog({
                 min="0"
                 step="5"
                 defaultValue={service?.durationMin ?? 60}
+                className="h-11"
               />
             </div>
           </div>
@@ -432,6 +436,7 @@ function ServiceDialog({
             {highlightKind === "custom" && (
               <Input
                 aria-label="Libellé personnalisé du badge"
+                className="h-11"
                 value={highlightLabel}
                 maxLength={HIGHLIGHT_LABEL_MAX}
                 onChange={(e) => setHighlightLabel(e.target.value)}
