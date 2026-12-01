@@ -43,7 +43,7 @@ export function getFlowPractices(): typeof detailingPractices {
   return DAILY[FLOW_PACK_ID].practices
 }
 
-/** L143 — guide du detailer du même pack métier ; pack sans guide → null (« Le guide arrive bientôt »). */
+/** L143 — guide du même pack métier ; pack sans guide → `data` null (« Le guide arrive bientôt »). */
 const GUIDE_TEXTS: FlowGuide["texts"] = {
   title: "Le guide du detailer",
   intro: "Outils, produits cités et conseils du terrain, pour chaque type de nettoyage.",
@@ -59,9 +59,27 @@ const GUIDE_TEXTS: FlowGuide["texts"] = {
   pricing: "Combien le facturer ?",
   manufacturer: "Dilutions et précautions : suivez toujours l'étiquette du fabricant.",
   seeGuide: "Voir le guide",
+  credibility: "Ce guide s'appuie sur plus de {n} échanges réels entre detailers professionnels.",
 }
-const GUIDES: Record<string, FlowGuide | null> = { detailing: { data: detailingGuide as GuideData, texts: GUIDE_TEXTS } }
+const GUIDE_THEMES: FlowGuide["themeTypes"] = {
+  poils: "Poils d'animaux",
+  moquettes: "Sièges en tissu et moquettes",
+  textiles: "Sièges en tissu et moquettes",
+  odeurs: "Odeurs",
+  cuir: "Cuir",
+  jantes: "Jantes et pneus",
+  plastiques: "Plastiques et tableau de bord",
+  interieur: "Ordre de travail intérieur",
+  polissage: "Polissage",
+  ceramique: "Protection et céramique",
+  exterieur: "Lavage extérieur",
+  materiel: "Matériel de base pour débuter",
+}
+const GUIDES: Record<string, FlowGuide> = {
+  detailing: { data: detailingGuide as GuideData, texts: GUIDE_TEXTS, themeTypes: GUIDE_THEMES },
+}
 
-export function getFlowGuide(): FlowGuide | null {
-  return GUIDES[FLOW_PACK_ID] ?? null
+/** Toujours un objet : `data` null pour un pack sans guide. */
+export function getFlowGuide(): FlowGuide {
+  return GUIDES[FLOW_PACK_ID]
 }

@@ -3,15 +3,16 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import raw from "@/lib/flow/packs/detailing/guide.json"
 import { getFlowGuide } from "@/lib/flow/packs"
-import { credibilityLine, findType, guideSlugForTheme, pricingTips, searchTypes, slugOf, type GuideData } from "@/lib/flow/guide"
+import { credibilityLine, findType, guideSlugForTheme, pricingTips, searchTypes, slugOf } from "@/lib/flow/guide"
 import { GuideView } from "@/components/flow/guide-view"
 import { PracticesView } from "@/components/flow/practices-view"
 import { getFlowPractices } from "@/lib/flow/packs"
 
-const pack = getFlowGuide()!
-const data = pack.data
+const pack = getFlowGuide()
+const data = pack.data!
+const T = pack.texts.credibility
 const html = (el: Parameters<typeof renderToStaticMarkup>[0]) => renderToStaticMarkup(el).replace(/&#x27;/g, "'").replace(/&quot;/g, '"')
-const view = (q = "", type = "", g: typeof pack | null = pack) =>
+const view = (q = "", type = "", g: typeof pack = pack) =>
   html(createElement(GuideView, { guide: g, q, type, tenant: null }))
 
 describe("L143 — guide du detailer", () => {
@@ -55,17 +56,18 @@ describe("L143 — guide du detailer", () => {
   })
 
   it("crédibilité = valeur du fichier, arrondie en dessous", () => {
-    expect(credibilityLine(12075)).toBe("Ce guide s'appuie sur plus de 12 000 échanges réels entre detailers professionnels.")
-    expect(credibilityLine(31999)).toContain("plus de 31 000 échanges")
-    expect(credibilityLine(500)).toBeNull()
+    expect(credibilityLine(12075, T)).toBe("Ce guide s'appuie sur plus de 12 000 échanges réels entre detailers professionnels.")
+    expect(credibilityLine(31999, T)).toContain("plus de 31 000 échanges")
+    expect(credibilityLine(500, T)).toBeNull()
     expect(view()).toContain("plus de 12 000 échanges réels entre detailers professionnels.")
     const changed = { ...pack, data: { ...data, messages_analyses: 20500 } }
+    expect(view("", "", changed)).not.toContain("12 000")
     expect(view("", "", changed)).toContain("plus de 20 000 échanges")
     expect(view()).not.toContain("30 000")
   })
 
   it("pack vide → « arrive bientôt »", () => {
-    expect(view("", "", null)).toContain("Le guide arrive bientôt")
+    expect(view("", "", { ...pack, data: null })).toContain("Le guide arrive bientôt")
   })
 
   it("aucune dilution chiffrée, aucun emoji, aucune mention d'IA", () => {
@@ -77,10 +79,9 @@ describe("L143 — guide du detailer", () => {
   })
 
   it("lien depuis un conseil de Bonnes pratiques vers la bonne fiche", () => {
-    const g = data as GuideData
-    expect(guideSlugForTheme(g, "poils")).toBe("poils-d-animaux")
-    expect(guideSlugForTheme(g, "jantes")).toBe("jantes-et-pneus")
-    expect(guideSlugForTheme(g, "inconnu")).toBeNull()
+    expect(guideSlugForTheme(pack, "poils")).toBe("poils-d-animaux")
+    expect(guideSlugForTheme(pack, "jantes")).toBe("jantes-et-pneus")
+    expect(guideSlugForTheme(pack, "inconnu")).toBeNull()
     const practices = getFlowPractices()
     const out = html(createElement(PracticesView, { data: practices, theme: "interieur", tenant: "acme", guide: pack }))
     expect(out).toContain("Voir le guide")
@@ -92,7 +93,7 @@ describe("L143 — guide du detailer", () => {
   it("tous les thèmes liés pointent vers un type existant", () => {
     const themes = new Set(getFlowPractices().tips.map((t) => t.theme))
     for (const th of themes) {
-      const s = guideSlugForTheme(data as GuideData, th)
+      const s = guideSlugForTheme(pack, th)
       if (s) expect(findType(data, s)).toBeDefined()
     }
   })

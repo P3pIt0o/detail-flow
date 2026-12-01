@@ -6,10 +6,10 @@ import { canUseFeature } from "@/lib/licensing/enforce"
 import { getFlowGuide } from "@/lib/flow/packs"
 import { GuideView } from "@/components/flow/guide-view"
 
-export const metadata: Metadata = { title: "Le guide du detailer" }
+export const metadata: Metadata = { title: getFlowGuide().texts.title }
 export const dynamic = "force-dynamic"
 
-/** L143 — « Le guide du detailer » (pack métier, aucune donnée du tenant). Même accès que « Bonnes pratiques » : OWNER / ADMIN. */
+/** L143 — guide du pack métier (aucune donnée du tenant). Même accès que « Bonnes pratiques » : OWNER / ADMIN. */
 export default async function FlowGuidePage({ searchParams }: { searchParams: Promise<{ tenant?: string; q?: string; type?: string }> }) {
   const { tenant: company } = await requireCompanyMember(["OWNER", "ADMIN"])
   if (!showFlow({ customSiteKey: company.customSiteKey ?? null })) notFound()

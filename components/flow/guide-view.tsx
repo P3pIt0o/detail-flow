@@ -16,7 +16,7 @@ function List({ items }: { items: string[] }) {
   )
 }
 
-function Fiche({ t, guide, tenant }: { t: GuideType; guide: FlowGuide; tenant: string | null }) {
+function Fiche({ t, guide, formulation, tenant }: { t: GuideType; guide: FlowGuide; formulation: string; tenant: string | null }) {
   const x = guide.texts
   const price = pricingTips(t)
   const tips = t.conseils.filter((c) => !price.includes(c))
@@ -35,7 +35,7 @@ function Fiche({ t, guide, tenant }: { t: GuideType; guide: FlowGuide; tenant: s
       {t.produits.length > 0 ? (
         <section className={section}>
           <h2 className={h2}>{x.products}</h2>
-          <p className="text-sm text-muted-foreground">{guide.data.formulation}</p>
+          <p className="text-sm text-muted-foreground">{formulation}</p>
           <List items={t.produits} />
         </section>
       ) : null}
@@ -56,24 +56,25 @@ function Fiche({ t, guide, tenant }: { t: GuideType; guide: FlowGuide; tenant: s
   )
 }
 
-/** L143 — « Le guide du detailer » : liste + recherche (GET, sans JS) ou une fiche (`?type=`). Aucune donnée de tenant. */
-export function GuideView({ guide, q, type, tenant }: { guide: FlowGuide | null; q: string; type: string; tenant: string | null }) {
-  if (!guide) {
+/** L143 — guide du pack : liste + recherche (GET, sans JS) ou une fiche (`?type=`). Aucune donnée de tenant. */
+export function GuideView({ guide, q, type, tenant }: { guide: FlowGuide; q: string; type: string; tenant: string | null }) {
+  const x = guide.texts
+  const data = guide.data
+  if (!data) {
     return (
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-3">
-        <h1 className="text-2xl font-bold tracking-tight text-foreground">Le guide du detailer</h1>
-        <p className="text-base text-muted-foreground">Le guide arrive bientôt.</p>
+        <h1 className="text-2xl font-bold tracking-tight text-foreground">{x.title}</h1>
+        <p className="text-base text-muted-foreground">{x.soon}</p>
       </div>
     )
   }
-  const x = guide.texts
-  const fiche = findType(guide.data, type)
-  const found = searchTypes(guide.data, q)
-  const credibility = credibilityLine(guide.data.messages_analyses)
+  const fiche = findType(data, type)
+  const found = searchTypes(data, q)
+  const credibility = credibilityLine(data.messages_analyses, x.credibility)
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-3">
       {fiche ? (
-        <Fiche t={fiche} guide={guide} tenant={tenant} />
+        <Fiche t={fiche} guide={guide} formulation={data.formulation} tenant={tenant} />
       ) : (
         <>
           <header>

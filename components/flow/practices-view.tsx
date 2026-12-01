@@ -94,7 +94,7 @@ export function PracticesView({
         </section>
       ) : null}
       {tips.map((t) => {
-        const slug = guide ? guideSlugForTheme(guide.data, t.theme) : null
+        const slug = guide ? guideSlugForTheme(guide, t.theme) : null
         return (
           <section key={t.titre} className={card}>
             <h2 className="font-bold text-foreground">{t.titre}</h2>
