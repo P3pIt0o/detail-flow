@@ -203,6 +203,7 @@ async function prepareIdleFollowups(c: FlowCompany & FlowSettings, now: Date, op
 async function sendWeatherAuto(c: FlowCompany, now: Date): Promise<number> {
   if (!(await agentSchemaReady())) return 0
   if ((await getAgentSettings(c.id, true)).modes.weather !== "auto") return 0
+  if (!(await canUseFeature(c.id, "flow").catch(() => false))) return 0
   const tomorrow = addDaysYmd(todayInTz(now, c.timezone), 1)
   let n = 0
   for (const p of await listProposed(c.id, ["weather"])) {

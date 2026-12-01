@@ -27,7 +27,7 @@ export type SettingsRowView = {
   knobLabel: string
   knob: number
   options: Array<{ value: number; label: string }>
-  example: string
+  example: { text: string; html?: string }
   note: string | null
 }
 
@@ -43,12 +43,14 @@ export function AgentSettingsScreen({
   services,
   choices,
   sent,
+  followups,
 }: {
   paused: boolean
   rows: SettingsRowView[]
   services: Array<{ id: number; name: string; months: number | null }>
   choices: number[]
   sent: SentView[]
+  followups: Array<{ id: number; name: string; date: string }>
 }) {
   const router = useRouter()
   const [pending, start] = useTransition()
@@ -119,7 +121,10 @@ export function AgentSettingsScreen({
           </label>
           <details>
             <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-primary">Voir le message</summary>
-            <p className="whitespace-pre-line rounded-xl border border-border bg-background/60 p-3 text-sm text-foreground">{row.example}</p>
+            <p className="whitespace-pre-line rounded-xl border border-border bg-background/60 p-3 text-sm text-foreground">{row.example.text}</p>
+            {row.example.html ? (
+              <iframe title={`Aperçu : ${row.label}`} sandbox="" srcDoc={row.example.html} className="mt-2 h-96 w-full rounded-xl border border-border bg-white" />
+            ) : null}
           </details>
           {row.key === "followups" && services.length > 0 ? (
             <details>
@@ -146,6 +151,18 @@ export function AgentSettingsScreen({
           ) : null}
         </section>
       ))}
+
+      {followups.length > 0 ? (
+        <section id="relances" className={cn(cardClass, "scroll-mt-20")}>
+          <h2 className="text-base font-semibold text-foreground">Relances clients envoyées</h2>
+          {followups.map((f) => (
+            <p key={f.id} className="flex justify-between gap-3 border-b border-border py-2 text-sm text-foreground last:border-b-0">
+              <span className="min-w-0 truncate">{f.name}</span>
+              <span className="shrink-0 text-muted-foreground">{f.date}</span>
+            </p>
+          ))}
+        </section>
+      ) : null}
 
       {sent.length > 0 ? (
         <section id="envois" className={cn(cardClass, "scroll-mt-20")}>

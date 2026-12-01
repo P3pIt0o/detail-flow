@@ -152,6 +152,17 @@ export const detailingDaily: FlowDailyPack = {
           "Je peux préparer les véhicules de vos clients avant livraison ou après réparation. Puis-je passer vous présenter mes tarifs pros ?",
       }),
     },
+    week_plan: {
+      label: "Plan de la semaine",
+      texts: (f) => {
+        const todo = f.planTodo ?? []
+        return {
+          title: `Votre plan : ${todo.length} ${s(todo.length, "action vous attend", "actions vous attendent")}.`,
+          detail: `${todo.join(". ")}.`,
+          cta: "Voir mon plan",
+        }
+      },
+    },
     share_work: {
       label: "Publications",
       texts: (f) => ({

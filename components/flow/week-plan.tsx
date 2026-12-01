@@ -139,6 +139,15 @@ export function WeekPlanCard({ view, tenant }: { view: AgentView; tenant: string
         </section>
       ) : null}
 
+      {view.needsSearch ? (
+        <section className={flowCardClass}>
+          <p className="text-base text-foreground">Je n&apos;ai encore personne à contacter pour ce plan. Lancez une recherche de prospects.</p>
+          <Link href={withTenant("/admin/flow/prospects", tenant)} className={btnOutline}>
+            Lancer une recherche
+          </Link>
+        </section>
+      ) : null}
+
       {plan && view.waitingEmails > 0 ? (
         <section className={flowCardClass}>
           <p className="text-base text-foreground">

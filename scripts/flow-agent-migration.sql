@@ -57,7 +57,7 @@ CREATE UNIQUE INDEX IF NOT EXISTS "flow_outreach_company_lead_step_idx" ON "flow
 CREATE INDEX IF NOT EXISTS "flow_outreach_hash_idx" ON "flow_outreach" ("email_hash");
 CREATE INDEX IF NOT EXISTS "flow_outreach_company_status_idx" ON "flow_outreach" ("companyId", "status");
 
--- Décalage météo : au plus une proposition par rendez-vous ; seul le jeton haché est stocké.
+-- Décalage météo : au plus une proposition par rendez-vous À UNE DATE ET UNE HEURE ; seul le jeton haché est stocké.
 CREATE TABLE IF NOT EXISTS "flow_reschedules" (
   "id" serial PRIMARY KEY,
   "companyId" integer NOT NULL REFERENCES "companies"("id") ON DELETE CASCADE,
@@ -66,6 +66,8 @@ CREATE TABLE IF NOT EXISTS "flow_reschedules" (
   "old_date" date NOT NULL,
   "old_time" text NOT NULL,
   "slots" jsonb NOT NULL,
+  -- rain | frost
+  "weather" text NOT NULL DEFAULT 'rain',
   -- proposed | chosen
   "status" text NOT NULL DEFAULT 'proposed',
   "new_date" date,
@@ -74,7 +76,7 @@ CREATE TABLE IF NOT EXISTS "flow_reschedules" (
   "expires_at" timestamp NOT NULL,
   "created_at" timestamp NOT NULL DEFAULT now()
 );
-CREATE UNIQUE INDEX IF NOT EXISTS "flow_reschedules_company_booking_idx" ON "flow_reschedules" ("companyId", "bookingId");
+CREATE UNIQUE INDEX IF NOT EXISTS "flow_reschedules_company_visit_idx" ON "flow_reschedules" ("companyId", "bookingId", "old_date", "old_time");
 CREATE UNIQUE INDEX IF NOT EXISTS "flow_reschedules_token_idx" ON "flow_reschedules" ("token_hash");
 
 -- Désinscriptions de la prospection, COMMUNES à toute la plateforme. Seule table L137

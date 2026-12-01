@@ -27,6 +27,7 @@ const none = () => null
 
 /** Éligibilité et chiffres de chaque sujet ; `null` = pas de chiffre utile, pas de proposition. */
 const RULES: Record<FlowDailyTopic, Rule> = {
+  week_plan: { action: "open_screen", numbers: (f) => (f.planTodo?.length ? [f.planTodo.length] : null), href: () => "/admin/flow#plan" },
   abandoned_payments: {
     action: "open_screen",
     numbers: (f) =>

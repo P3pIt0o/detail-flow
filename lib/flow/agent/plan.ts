@@ -86,13 +86,23 @@ export function buildPlan(
     .sort((x, y) => Number(won.has(y)) - Number(won.has(x)))
     .map((k) => usable.find((a) => a.key === k))
     .filter((a): a is AgentAngle => !!a && !dropped.has(a.key) && !removedLast.has(a.key))
-    .slice(0, MAX_ACTIONS - 1)
 
-  const chosen = [...kept]
-  // Complément avec les actions de fond (relances, avis, publications), sans jamais en faire une « nouveauté ».
-  for (const a of usable) {
-    if (chosen.length + (idea ? 1 : 0) >= MIN_ACTIONS + 1) break
-    if (!a.idea && !dropped.has(a.key) && !removedLast.has(a.key) && !chosen.includes(a)) chosen.push(a)
+  // Actions de fond (relances, avis, publications), jamais présentées comme une nouveauté, à tour de rôle :
+  // jamais proposée d'abord, puis la plus anciennement proposée.
+  const lastSeen = (key: string) => {
+    const i = history.findIndex((p) => p.data.actions.some((a) => a.angle === key))
+    return i < 0 ? history.length : i
+  }
+  const waiting = usable
+    .filter((a) => !a.idea && !dropped.has(a.key) && !removedLast.has(a.key) && !kept.includes(a))
+    .sort((x, y) => lastSeen(y.key) - lastSeen(x.key))
+
+  // Une place est réservée à une action de fond qui attend son tour.
+  const chosen = kept.slice(0, MAX_ACTIONS - 1 - (waiting.length ? 1 : 0))
+  const size = () => chosen.length + (idea ? 1 : 0)
+  for (const [i, a] of waiting.entries()) {
+    if (size() >= (i === 0 ? MAX_ACTIONS : MIN_ACTIONS + 1)) break
+    chosen.push(a)
   }
   const actions = chosen.map((a) => toAction(a, ctx.catalog, pack, false))
   if (idea) actions.push(toAction(idea, ctx.catalog, pack, true))
@@ -100,7 +110,7 @@ export function buildPlan(
   return { goal: hasProspect ? pack.goals.business : pack.goals.bookings, actions, exhausted: !idea }
 }
 
-export type ReviewCounts = { sent: number; target: string | null; replies: number; meetings: number; clients: number; next: string | null }
+export type ReviewCounts = { sent: number; relaunched?: number; target: string | null; replies: number; meetings: number; clients: number; next: string | null }
 
 /** Bilan du vendredi en une phrase (plus l'annonce de la suite). */
 export function reviewSentence(c: ReviewCounts, pack: AgentPack): string {

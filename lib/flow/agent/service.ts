@@ -83,43 +83,70 @@ export async function acceptPlan(companyId: number, planId: number, removed: str
   return true
 }
 
-/** Relances parties depuis le début de la semaine ; un rendez-vous pris ensuite est un résultat. */
-export async function trackFollowups(companyId: number, plan: WeekPlan, now: Date): Promise<void> {
-  const action = plan.data.actions.find((a) => a.kind === "followups" && !a.removed)
-  if (!action || plan.status !== "validated") return
+/** Relances clients d'une semaine, et celles suivies d'une réservation. */
+async function followupCounts(companyId: number, week: string): Promise<{ sent: number; booked: number }> {
   const [r] = rowsOf<{ sent: number; booked: number }>(
     await db.execute(sql`
       SELECT count(*)::int AS sent, count(*) FILTER (WHERE EXISTS (
         SELECT 1 FROM bookings b WHERE b."companyId" = ${companyId} AND b.status <> 'cancelled'
           AND lower(trim(b."customerEmail")) = lower(trim(m.recipient_email)) AND b."createdAt" > m.sent_at))::int AS booked
-      FROM flow_messages m WHERE m."companyId" = ${companyId} AND m.kind = 'followup' AND m.status = 'sent' AND m.sent_at >= ${plan.week}`),
+      FROM flow_messages m WHERE m."companyId" = ${companyId} AND m.kind = 'followup' AND m.status = 'sent'
+        AND m.sent_at >= ${week} AND m.sent_at < ${addDaysYmd(week, 7)}`),
   )
-  if (Number(r?.sent) > 0) await markExecuted(companyId, plan.id, action.angle, now)
-  if (Number(r?.booked) > 0) await markOutcome(companyId, plan.id, action.angle, "meeting")
+  return { sent: Number(r?.sent ?? 0), booked: Number(r?.booked ?? 0) }
+}
+
+/** Relances parties pendant la semaine du plan ; un rendez-vous pris ensuite est un résultat. */
+export async function trackFollowups(companyId: number, plan: WeekPlan, now: Date): Promise<void> {
+  const action = plan.data.actions.find((a) => a.kind === "followups" && !a.removed)
+  if (!action || plan.status !== "validated") return
+  const r = await followupCounts(companyId, plan.week)
+  if (r.sent > 0) await markExecuted(companyId, plan.id, action.angle, now)
+  if (r.booked > 0) await markOutcome(companyId, plan.id, action.angle, "meeting")
 }
 
 /** Bilan de la semaine en une phrase. */
 export async function weekReview(companyId: number, plan: WeekPlan, now: Date): Promise<string> {
   await syncOutcomes(companyId)
   const pack = getAgentPack()
-  const [r] = rowsOf<{ sent: number; replies: number; angle: string | null }>(
+  // Comptés sur la semaine (date d'envoi), quel que soit le plan d'origine, et par prospect.
+  const end = addDaysYmd(plan.week, 7)
+  const [r] = rowsOf<{ sent: number; relaunched: number; angles: number; angle: string | null }>(
     await db.execute(sql`
-      SELECT count(*) FILTER (WHERE sent_at IS NOT NULL AND step = 1)::int AS sent,
-        count(DISTINCT "leadId") FILTER (WHERE replied_at IS NOT NULL)::int AS replies, max(angle) AS angle
-      FROM flow_outreach WHERE "companyId" = ${companyId} AND "planId" = ${plan.id}`),
+      SELECT count(*) FILTER (WHERE step = 1)::int AS sent, count(*) FILTER (WHERE step = 2)::int AS relaunched,
+        count(DISTINCT angle) FILTER (WHERE step = 1)::int AS angles, max(angle) FILTER (WHERE step = 1) AS angle
+      FROM flow_outreach WHERE "companyId" = ${companyId} AND status = 'sent' AND sent_day >= ${plan.week} AND sent_day < ${end}`),
   )
+  const [answered] = rowsOf<{ n: number }>(
+    await db.execute(sql`
+      SELECT count(DISTINCT "leadId")::int AS n FROM flow_outreach
+      WHERE "companyId" = ${companyId} AND replied_at >= ${plan.week} AND replied_at < ${end}`),
+  )
+  // shortcut: la date du statut CRM est approchée par "updatedAt" ; à remplacer si le CRM date ses statuts.
+  const [prospects] = rowsOf<{ meetings: number; clients: number }>(
+    await db.execute(sql`
+      SELECT count(*)::int AS meetings, count(*) FILTER (WHERE l.status = 'CLIENT')::int AS clients FROM leads l
+      WHERE l."companyId" = ${companyId} AND l.status IN ('APPOINTMENT_BOOKED', 'CLIENT')
+        AND l."updatedAt" >= ${plan.week} AND l."updatedAt" < ${end}
+        AND EXISTS (SELECT 1 FROM flow_outreach o WHERE o."companyId" = ${companyId} AND o."leadId" = l.id AND o.sent_at IS NOT NULL)`),
+  )
+  const followups = await followupCounts(companyId, plan.week)
   const history = await listPlans(companyId)
   const settings = await loadSettings(companyId)
   const setup = await loadProspectSetup(companyId, "")
   const next = buildPlan(history, { kinds: await availableKinds(companyId, settings), catalog: setup.catalog, now }, pack).actions.find((a) => a.isNew)
   const current = history.find((p) => p.id === plan.id) ?? plan
+  // Actions menées à la main : le résultat noté par le pro.
+  const byHand = current.data.actions.filter((a) => a.kind === "manual")
+  const handClients = byHand.filter((a) => a.outcome === "client").length
   return reviewSentence(
     {
       sent: Number(r?.sent ?? 0),
-      target: pack.angles.find((a) => a.key === r?.angle)?.noun ?? null,
-      replies: Number(r?.replies ?? 0),
-      meetings: current.data.actions.filter((a) => a.outcome === "meeting" || a.outcome === "client").length,
-      clients: current.data.actions.filter((a) => a.outcome === "client").length,
+      relaunched: Number(r?.relaunched ?? 0),
+      target: Number(r?.angles) === 1 ? (pack.angles.find((a) => a.key === r?.angle)?.noun ?? null) : null,
+      replies: Number(answered?.n ?? 0) + byHand.filter((a) => a.outcome === "reply").length,
+      meetings: Number(prospects?.meetings ?? 0) + followups.booked + handClients + byHand.filter((a) => a.outcome === "meeting").length,
+      clients: Number(prospects?.clients ?? 0) + handClients,
       next: pack.angles.find((a) => a.key === next?.angle)?.tryLabel ?? null,
     },
     pack,
@@ -142,12 +169,11 @@ export type Digest = { sentence: string | null; items: Array<{ text: string; hre
 /** Ce que Flow a fait ces dernières 24 heures ; sinon la prochaine action du plan. */
 export async function loadDigest(companyId: number, now: Date, plan: WeekPlan | null): Promise<Digest> {
   const since = new Date(now.getTime() - 86_400_000).toISOString()
-  const [n] = rowsOf<{ contacted: number; followups: number; posts: number }>(
+  const [n] = rowsOf<{ contacted: number; angles: number; angle: string | null; followups: number }>(
     await db.execute(sql`
-      SELECT
-        (SELECT count(*)::int FROM flow_outreach WHERE "companyId" = ${companyId} AND step = 1 AND sent_at >= ${since}) AS contacted,
-        (SELECT count(*)::int FROM flow_messages WHERE "companyId" = ${companyId} AND kind = 'followup' AND status = 'sent' AND sent_at >= ${since}) AS followups,
-        0 AS posts`),
+      SELECT count(*)::int AS contacted, count(DISTINCT angle)::int AS angles, max(angle) AS angle,
+        (SELECT count(*)::int FROM flow_messages WHERE "companyId" = ${companyId} AND kind = 'followup' AND status = 'sent' AND sent_at >= ${since}) AS followups
+      FROM flow_outreach WHERE "companyId" = ${companyId} AND step = 1 AND sent_at >= ${since}`),
   )
   const posts = await db
     .execute(sql`SELECT count(*)::int AS n FROM flow_social_posts WHERE "companyId" = ${companyId} AND "createdByUserId" = 'flow' AND "createdAt" >= ${since}`)
@@ -161,11 +187,32 @@ export async function loadDigest(companyId: number, now: Date, plan: WeekPlan | 
   const nextAction = plan && plan.status !== "skipped" ? plan.data.actions.find((a) => !a.removed && !a.executedAt) : undefined
   return getAgentPack().digest({
     contacted: Number(n?.contacted ?? 0),
+    contactedNoun: Number(n?.angles) === 1 ? (getAgentPack().angles.find((a) => a.key === n?.angle)?.noun ?? null) : null,
     followups: Number(n?.followups ?? 0),
     posts,
     replies: replies.map((r) => r.name),
     next: nextAction?.title ?? null,
   })
+}
+
+/** Détail des relances clients envoyées (les 30 dernières). */
+export async function recentFollowups(companyId: number): Promise<Array<{ id: number; name: string; sentAt: Date }>> {
+  const res = await db.execute(sql`
+    SELECT id, recipient_name AS name, sent_at FROM flow_messages
+    WHERE "companyId" = ${companyId} AND kind = 'followup' AND status = 'sent' AND sent_at IS NOT NULL ORDER BY sent_at DESC LIMIT 30`)
+  return rowsOf<{ id: number; name: string | null; sent_at: string | Date }>(res).map((r) => ({ id: Number(r.id), name: r.name ?? "Client", sentAt: new Date(r.sent_at) }))
+}
+
+/**
+ * Ce que le plan validé laisse au pro (point du jour) : actions à la main sans
+ * résultat, et actions que Flow ne fait qu'après son accord.
+ */
+export async function planTodo(companyId: number, now: Date, timezone: string | null | undefined): Promise<string[]> {
+  const plan = await getWeekPlan(companyId, localNow(now, timezone).week)
+  if (plan?.status !== "validated") return []
+  const { modes } = await loadSettings(companyId)
+  const mode = { prospect: modes.prospecting, followups: modes.followups, reviews: modes.reviews, instagram: modes.instagram }
+  return plan.data.actions.filter((a) => !a.removed && !a.outcome && (a.kind === "manual" || mode[a.kind] === "ask")).map((a) => a.title)
 }
 
 /** Date du lundi précédent la semaine de `week`. */

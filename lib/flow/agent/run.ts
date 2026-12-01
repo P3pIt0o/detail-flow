@@ -10,7 +10,7 @@ import { notificationsRuntimeEnabled } from "@/lib/notifications/runtime"
 import { flowSchemaReady, listActiveCompanies, type FlowCompany } from "@/lib/flow/automation/store"
 import { agentSchemaReady } from "./settings-store"
 import { currentPlan, loadSettings, localNow, rememberWeek, trackFollowups } from "./service"
-import { listOutreach, prepareOutreach, runCompanyOutreach, syncOutcomes, type OutreachDeps } from "./outreach"
+import { dropStaleFirstEmails, listOutreach, prepareOutreach, runCompanyOutreach, syncOutcomes, type OutreachDeps } from "./outreach"
 import { runWeeklyPost } from "./instagram"
 import { getAgentPack } from "./pack"
 
@@ -26,6 +26,8 @@ async function runCompany(c: FlowCompany, now: Date, deadline: number, deps?: Ou
   const clock = localNow(now, c.timezone)
   const plan = await currentPlan(c.id, now, c.timezone)
   let sent = 0
+  // Avant de compter la file : les e-mails jamais approuvés d'un ancien plan ne la bloquent plus et ne partent pas.
+  await dropStaleFirstEmails(c.id, plan?.status === "validated" ? plan.id : null)
   if (!settings.paused) {
     if (plan?.status === "validated" && settings.modes.prospecting !== "off") {
       const queued = (await listOutreach(c.id)).filter((o) => o.status === "pending" && o.step === 1).length

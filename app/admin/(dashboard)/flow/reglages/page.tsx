@@ -4,13 +4,13 @@ import { requireCompanyMember, type Role } from "@/lib/admin"
 import { showFlow } from "@/lib/admin/nav"
 import { outreachDomain } from "@/lib/brand"
 import { getAutomationPack } from "@/lib/flow/automation/pack"
-import { followupMessage, weatherMessage } from "@/lib/flow/automation/messages"
+import { automationExamples } from "@/lib/flow/agent/examples"
 import { flowSchemaReady, getFlowCompany, listServiceFollowups } from "@/lib/flow/automation/store"
 import { getAgentPack } from "@/lib/flow/agent/pack"
 import { AUTOMATIONS, KNOB_CHOICES, type AutomationKey, type KnobKey } from "@/lib/flow/agent/settings"
 import { agentSchemaReady } from "@/lib/flow/agent/settings-store"
 import { listOutreach } from "@/lib/flow/agent/outreach"
-import { loadSettings } from "@/lib/flow/agent/service"
+import { loadSettings, recentFollowups } from "@/lib/flow/agent/service"
 import { getLotDSettings } from "@/lib/notifications/settings-store"
 import { REVIEW_OFFSET_CHOICES } from "@/lib/notifications/schedule"
 import { AgentSettingsScreen } from "@/components/flow/agent-settings"
@@ -37,29 +37,16 @@ export default async function FlowSettingsPage() {
     )
   }
 
-  const [settings, lotD, services, company, outreach] = await Promise.all([
+  const [settings, lotD, services, company, outreach, followups] = await Promise.all([
     loadSettings(companyId),
     getLotDSettings(companyId),
     listServiceFollowups(companyId),
     getFlowCompany(companyId),
     listOutreach(companyId),
+    recentFollowups(companyId),
   ])
   const pack = getAgentPack()
-  const name = company?.name ?? ""
-  const example = { name: "Camille Martin", companyName: name, bookingUrl: "(votre lien de réservation)", unsubscribeUrl: "(lien de désinscription)" }
-  const mail = pack.outreach({ business: name, city: company?.city ?? null, pitch: pack.angles.find((a) => a.pitch)?.pitch ?? "", followUp: false })
-  const examples: Record<AutomationKey, string> = {
-    prospecting: [`Objet : ${mail.subject}`, ...mail.lines].join("\n"),
-    followups: followupMessage({ ...example, serviceName: services[0]?.name ?? "prestation" }).text,
-    weather: weatherMessage({
-      ...example,
-      kind: "rain",
-      whenLabel: "jeudi à 10:00",
-      manageUrl: null,
-      reschedule: { url: "(lien pour choisir)", slotLabels: ["vendredi à 09:00", "lundi à 14:00"] },
-    }).text,
-    ...pack.examples,
-  }
+  const examples = automationExamples({ business: company?.name ?? "", city: company?.city ?? null, serviceName: services[0]?.name ?? "prestation" })
 
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-4">
@@ -84,6 +71,11 @@ export default async function FlowSettingsPage() {
             note: key === "prospecting" && !outreachDomain() ? "L'envoi des e-mails de prospection n'est pas encore disponible : rien ne part." : null,
           }
         })}
+        followups={followups.map((f) => ({
+          id: f.id,
+          name: f.name,
+          date: f.sentAt.toLocaleDateString("fr-FR", { timeZone: company?.timezone || "Europe/Paris" }),
+        }))}
         sent={outreach.slice(0, 50).map((o) => ({
           id: o.id,
           name: o.name,

@@ -26,7 +26,7 @@ export type AgentAngle = {
   pitch?: string
 }
 
-export type DigestCounts = { contacted: number; followups: number; posts: number; replies: string[]; next: string | null }
+export type DigestCounts = { contacted: number; contactedNoun?: string | null; followups: number; posts: number; replies: string[]; next: string | null }
 
 export type AutomationRow = {
   label: string
@@ -38,8 +38,6 @@ export type AutomationRow = {
 
 export type AgentPack = {
   rows: Record<AutomationKey, AutomationRow>
-  /** Texte montré par « Voir le message » quand le message ne vient pas d'un modèle d'envoi. */
-  examples: { reviews: string; instagram: string; plan: string }
   angles: readonly AgentAngle[]
   goals: { business: string; bookings: string }
   priceLine: (service: string, price: string, from: boolean) => string

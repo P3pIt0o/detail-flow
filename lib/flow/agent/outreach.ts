@@ -89,6 +89,29 @@ export async function prepareOutreach(
   return ready
 }
 
+/**
+ * Un premier e-mail non approuvé ne vit que le temps de son plan validé (`livePlanId`, null : aucun).
+ * La ligne est supprimée : le prospect pourra être préparé à nouveau. Ce que le pro a approuvé reste.
+ */
+export async function dropStaleFirstEmails(companyId: number, livePlanId: number | null): Promise<void> {
+  await db.execute(sql`
+    DELETE FROM flow_outreach WHERE "companyId" = ${companyId} AND step = 1 AND status = 'pending' AND NOT approved
+      AND "planId" IS DISTINCT FROM ${livePlanId}::int`)
+}
+
+/** Reste-t-il un prospect de ces catégories à contacter (e-mail en attente compris) ? */
+export async function hasUsableLead(companyId: number, categories: string[]): Promise<boolean> {
+  if (!categories.length) return false
+  const res = await db.execute(sql`
+    SELECT 1 FROM leads l
+    WHERE l."companyId" = ${companyId} AND l.source = 'FLOW' AND l.status = 'NEW' AND l."contactedAt" IS NULL
+      AND l."sourceMetadata"->>'category' IN (${sql.join(categories.map((c) => sql`${c}`), sql`, `)})
+      AND coalesce(l."sourceMetadata"->>'website', '') <> ''
+      AND NOT EXISTS (SELECT 1 FROM flow_outreach o WHERE o."companyId" = ${companyId} AND o."leadId" = l.id AND o.status <> 'pending')
+    LIMIT 1`)
+  return rowsOf(res).length > 0
+}
+
 /** Geste du pro « Envoyer ces e-mails » (relance à J+5 comprise). */
 export async function approveOutreach(companyId: number, planId: number): Promise<number> {
   const res = await db.execute(sql`
@@ -127,6 +150,19 @@ export async function listOutreach(companyId: number): Promise<OutreachRow[]> {
     sentAt: r.sent_at ? new Date(r.sent_at) : null,
     repliedAt: r.replied_at ? new Date(r.replied_at) : null,
   }))
+}
+
+/**
+ * Relances prévues d'ici demain, ou en attente d'envoi : TOUTES sont annoncées, pour que le pro
+ * puisse signaler une réponse (Flow ne lit pas sa boîte). `today` : date locale de l'entreprise.
+ */
+export function dueFollowUps(rows: OutreachRow[], today: string, timezone: string): Array<{ id: number; name: string }> {
+  const limit = addDaysYmd(today, 1)
+  const over = new Set(rows.filter((o) => o.step === 2 && o.status !== "pending").map((o) => o.leadId))
+  return rows
+    .filter((o) => o.step === 1 && o.status === "sent" && !o.repliedAt && !over.has(o.leadId) && o.sentAt)
+    .filter((o) => addDaysYmd(localClock(o.sentAt!, timezone).date, FOLLOW_UP_AFTER_DAYS) <= limit)
+    .map((o) => ({ id: o.id, name: o.name }))
 }
 
 /** « Il m'a répondu » : plus aucune relance pour ce prospect, résultat noté au plan. */

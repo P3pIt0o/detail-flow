@@ -179,6 +179,11 @@ export async function ensureDailyPoint(
     pack,
     surchargeIssues: getFlowDebriefPack().surchargeIssues,
   })
+  // L137 : le reste du plan validé passe dans le point du jour (lecture seule).
+  if (await agentSchemaReady()) {
+    const { planTodo } = await import("../agent/service")
+    facts.planTodo = await planTodo(companyId, now, o.timezone).catch(() => [])
+  }
   const autonomy: DailyAutonomy = o.passive ? { reviews: false, followups: false } : await autonomyOf(companyId, profile?.permissions ?? null)
   const plan = planDaily(facts, memory, autonomy, pack, now)
   const question = pickQuestion(facts, memory, calibrationDay(memory, clock.date), pack)
@@ -326,12 +331,14 @@ export async function sendFreeText(
 
 /* ------------------------------ Passe planifiée ------------------------------ */
 
-/** L137 — phrase « Depuis hier, j'ai… » (null : migration absente ou rien de fait). */
-async function workDigest(companyId: number, now: Date): Promise<string | null> {
+/** L137 — « Depuis hier, j'ai… », sinon la prochaine action du plan (null : migration absente ou rien à dire). */
+export async function workDigest(companyId: number, now: Date, timezone: string | null | undefined): Promise<string | null> {
   if (!(await agentSchemaReady())) return null
   // Chargé à la demande : le suivi du plan dépend de lectures liées au contexte tenant.
-  const { loadDigest } = await import("../agent/service")
-  return (await loadDigest(companyId, now, null)).sentence
+  const { loadDigest, localNow } = await import("../agent/service")
+  const { getWeekPlan } = await import("../agent/plan-store")
+  const d = await loadDigest(companyId, now, await getWeekPlan(companyId, localNow(now, timezone).week))
+  return d.sentence ?? d.items[0]?.text ?? null
 }
 
 /** Le SMS du matin part au plus 3 h après l'heure choisie (sinon il est sauté). */
@@ -429,7 +436,7 @@ export async function runFlowDailyPass(
       if (row && row.smsStatus == null) {
         // Mémoire relue : une consigne posée pendant la rédaction compte pour le SMS.
         memory = (await getMemory(companyId)) ?? memory
-        const digest = await workDigest(companyId, now).catch(() => null)
+        const digest = await workDigest(companyId, now, c.timezone).catch(() => null)
         const out = await maybeSendDailySms(companyId, { memory, point: row.point, phone: c.phone, slug: c.slug, minutes: clock.minutes, weekday: clock.weekday, digest }, deps)
         if (out === "sent") sms++
       }

@@ -43,7 +43,9 @@ export default async function ReschedulePage({
   return (
     <section className="min-h-[70vh] bg-background pb-16 pt-24 md:pt-28">
       <div className="mx-auto max-w-lg px-4">
-        <h1 className="text-balance font-serif text-2xl font-bold text-foreground">La météo menace votre rendez-vous</h1>
+        <h1 className="text-balance font-serif text-2xl font-bold text-foreground">
+          {view.weather === "frost" ? "Du gel est annoncé pour votre rendez-vous" : "De la pluie est annoncée pour votre rendez-vous"}
+        </h1>
         <p className="mt-2 text-muted-foreground">
           {tenant.name} vous propose de le déplacer. Rendez-vous actuel : {formatDateLong(view.oldDate)} à {view.oldTime}.
         </p>

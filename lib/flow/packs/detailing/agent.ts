@@ -121,7 +121,7 @@ export const detailingAgentPack: AgentPack = {
   rows: {
     prospecting: {
       label: "Prospection par e-mail",
-      sentence: "Des entreprises près de chez vous reçoivent un e-mail à votre nom, puis une relance 5 jours après. Leurs réponses arrivent dans votre boîte.",
+      sentence: "Les entreprises trouvées avec « Chercher autour de moi » reçoivent un e-mail à votre nom, puis une relance 5 jours après. Leurs réponses arrivent dans votre boîte, que Flow ne lit pas : appuyez sur « Il m'a répondu » pour annuler la relance.",
       knobLabel: "E-mails par jour",
       knobOption: (v) => String(v),
     },
@@ -156,16 +156,12 @@ export const detailingAgentPack: AgentPack = {
       knobOption: (v) => `${v} h`,
     },
   },
-  examples: {
-    reviews: "Après sa prestation, votre client reçoit votre demande d'avis avec le lien vers votre fiche et un lien pour ne plus en recevoir.",
-    instagram: "La légende est écrite à partir de la prestation publiée. Vous la retrouvez dans le suivi Instagram avant sa mise en ligne.",
-    plan: "Voici mon plan pour cette semaine, avec un objectif, les actions et une nouvelle idée.",
-  },
   goals: { business: "2 nouveaux clients pros", bookings: "2 rendez-vous de plus" },
-  digest: ({ contacted, followups, posts, replies, next }) => {
+  digest: ({ contacted, contactedNoun, followups, posts, replies, next }) => {
     const items: Array<{ text: string; href: string }> = []
-    if (contacted > 0) items.push({ text: `contacté ${plural(contacted, "prospect", "prospects")}`, href: "/admin/flow/reglages#envois" })
-    if (followups > 0) items.push({ text: `relancé ${plural(followups, "client", "clients")}`, href: "/admin/clients" })
+    const who = contacted > 1 ? `${contacted} ${contactedNoun ?? "prospects"}` : "1 prospect"
+    if (contacted > 0) items.push({ text: `contacté ${who}`, href: "/admin/flow/reglages#envois" })
+    if (followups > 0) items.push({ text: `relancé ${plural(followups, "client", "clients")}`, href: "/admin/flow/reglages#relances" })
     if (posts > 0) items.push({ text: `programmé ${plural(posts, "publication", "publications")}`, href: "/admin/flow/instagram" })
     const texts = items.map((i) => i.text)
     const list = texts.length > 1 ? `${texts.slice(0, -1).join(", ")} et ${texts[texts.length - 1]}` : texts[0]
@@ -199,8 +195,9 @@ export const detailingAgentPack: AgentPack = {
         }
   },
   priceLine: (service, price, from) => `Chez vous, « ${service} » : ${from ? "à partir de " : ""}${price}.`,
-  review: ({ sent, target, replies, meetings, clients, next }) => {
-    const done = sent > 1 ? `${sent} ${target ?? "contacts"} contactés` : sent === 1 ? "1 prospect contacté" : "aucun e-mail de prospection envoyé"
+  review: ({ sent, relaunched = 0, target, replies, meetings, clients, next }) => {
+    const none = relaunched > 0 ? plural(relaunched, "relance de prospection envoyée", "relances de prospection envoyées") : "aucun e-mail de prospection envoyé"
+    const done = sent > 1 ? `${sent} ${target ?? "contacts"} contactés` : sent === 1 ? "1 prospect contacté" : none
     const parts = [done, plural(replies, "réponse", "réponses"), `${meetings} rendez-vous`]
     if (clients > 0) parts.push(plural(clients, "client gagné", "clients gagnés"))
     const after = next ? ` La semaine prochaine j'essaie ${next}.` : " La semaine prochaine, je reprends ce qui a marché."

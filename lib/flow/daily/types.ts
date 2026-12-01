@@ -13,6 +13,7 @@ export const isFlowDailyAction = (v: unknown): v is FlowDailyAction =>
 
 /** Sujets des propositions (clés neutres), par ordre de priorité. */
 export const FLOW_DAILY_TOPICS = [
+  "week_plan",
   "abandoned_payments",
   "low_conversion",
   "empty_day",
@@ -69,6 +70,8 @@ export type DailyFacts = {
   partnersChannel: boolean
   city: string | null
   businessName: string
+  /** L137 — ce que le plan de la semaine validé laisse au pro (absent : aucun plan). */
+  planTodo?: string[]
 }
 
 export type DailyCandidate = {
