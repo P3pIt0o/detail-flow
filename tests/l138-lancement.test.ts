@@ -94,6 +94,13 @@ function checkout(
     },
   } as unknown as SubscriptionStore
   const raw = {
+    // Ancien abonnement réellement payé (lu seulement après la bascule, entreprise inscrite avant).
+    invoices: {
+      list: vi.fn(async () => ({
+        data: [{ id: "in_1", amount_paid: 3900, parent: { subscription_details: { subscription: "sub_old" } } }],
+        has_more: false,
+      })),
+    },
     prices: { retrieve: vi.fn(async (id: string) => (opts.price ?? stripePrice)(id)) },
     customers: {
       create: vi.fn(async () => ({ id: "cus_11" })),
@@ -123,6 +130,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   vi.useRealTimers()
+  vi.unstubAllEnvs()
 })
 
 describe("L138 — date de bascule (heure de Paris)", () => {
@@ -173,6 +181,7 @@ describe("L138 — date de bascule (heure de Paris)", () => {
   })
 
   it("FAQ et titre Google suivent la date ; page revalidée au plus toutes les 60 s", () => {
+    for (const [name, value] of Object.entries(ENV)) vi.stubEnv(name, value)
     expect(JSON.stringify(getLandingFaq(EVE))).toContain("39 €/mois")
     const later = JSON.stringify(getLandingFaq(AFTER))
     expect(later).toContain("49 €/mois")
@@ -194,7 +203,7 @@ describe("L138 — prix facturé au Checkout (Stripe simulé)", () => {
     ["inscrit après la date, annuel", AFTER, {}, "year", "price_regular_year"],
     ["inscrit avant, jamais abonné", AFTER, { createdAt: early }, "month", "price_launch_month"],
     ["inscrit avant, jamais abonné, annuel", AFTER, { createdAt: early }, "year", "price_launch_year"],
-    ["réabonnement après résiliation", AFTER, { createdAt: early, subscriptionStartedAt: early }, "month", "price_regular_month"],
+    ["réabonnement après résiliation d'un abonnement payé", AFTER, { createdAt: early, subscriptionStartedAt: early, stripeCustomerId: "cus_11" }, "month", "price_regular_month"],
     ["date d'inscription inconnue", AFTER, { createdAt: null }, "month", "price_regular_month"],
   ] as const)("%s → %s", async (_label, now, over, interval, expected) => {
     const c = checkout([company(11, over)])

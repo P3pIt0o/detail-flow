@@ -208,6 +208,7 @@ describe("L112 — aucun ancien nom d'offre ni ancien prix dans la vitrine et le
 
   it("rendu serveur : section tarifs, Flow, FAQ, conditions, titre et description Google", () => {
     vi.useFakeTimers({ now: new Date("2026-12-01T12:00:00Z") })
+    vi.stubEnv("STRIPE_PRICE_ALL_IN_YEARLY", "price_all_in_year")
     const marketingMetadata = generateMetadata()
     const texts = {
       pricing: renderToStaticMarkup(createElement(Pricing)).replace(/&#x27;/g, "'"),
@@ -225,6 +226,7 @@ describe("L112 — aucun ancien nom d'offre ni ancien prix dans la vitrine et le
       "39 €/mois tout compris",
     )
     vi.useRealTimers()
+    vi.unstubAllEnvs()
   })
 
   it("encart Lifetime et parcours en 4 étapes masqués de la page des tarifs", () => {

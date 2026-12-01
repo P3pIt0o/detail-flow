@@ -78,6 +78,7 @@ export type SubscriptionErrorCode =
   | "DISCOUNT_NOT_VISIBLE"
   | "HOLD_NOT_RELEASED"
   | "CHECKOUT_URL_MISSING"
+  | "HISTORY_UNAVAILABLE"
 
 /**
  * `retryable` pilote la réponse du webhook : true => HTTP 500 (Stripe
@@ -116,15 +117,18 @@ export interface CompanyBillingState {
 }
 
 /**
- * L138 — prix de lancement : tant que la date n'est pas passée, ou pour une entreprise inscrite avant et jamais
- * abonnée. Après la bascule, un réabonnement paie le prix normal (garanti « tant qu'il reste abonné »).
+ * L138 — prix de lancement : tant que la date n'est pas passée, ou pour une entreprise inscrite avant qui n'a jamais
+ * réellement payé d'abonnement. Après la bascule, un réabonnement payé paie le prix normal (garanti « tant qu'il
+ * reste abonné »). `everPaid` vient de Stripe ; inconnu, un abonnement déjà démarré compte comme payé.
  */
 export function isLaunchPriceEligible(
   company: Pick<CompanyBillingState, "createdAt" | "subscriptionStartedAt"> | null,
   now: Date,
+  everPaid?: boolean,
 ): boolean {
   if (isLaunchPeriod(now)) return true
-  return Boolean(company?.createdAt && company.subscriptionStartedAt === null && isLaunchPeriod(company.createdAt))
+  if (!company?.createdAt || !isLaunchPeriod(company.createdAt)) return false
+  return company.subscriptionStartedAt === null || everPaid === false
 }
 
 /** Patch appliqué aux colonnes Billing du tenant (jamais aux colonnes Connect). */
@@ -507,19 +511,25 @@ export function resolveInvoiceLoyaltyReferenceDate(
 }
 
 /**
- * L112 — Facture de l'offre ANNUELLE : aucune remise fidélité (non cumulable, décision L101). Reconnue par
- * l'intervalle des métadonnées d'abonnement, le Price des lignes, ou le Price enregistré pour le tenant.
+ * L112 — Facture de l'offre ANNUELLE : aucune remise fidélité (non cumulable, décision L101). Le Price des lignes
+ * fait foi (le portail peut changer d'intervalle sans toucher aux métadonnées) ; sinon métadonnées d'abonnement,
+ * puis Price enregistré pour le tenant.
  */
 export function isYearlySubscriptionInvoice(
   invoice: Pick<Stripe.Invoice, "parent" | "lines">,
   company: Pick<CompanyBillingState, "subscriptionPriceId">,
   env: EnvLike,
 ): boolean {
+  const intervals = (invoice.lines?.data ?? []).map((line) =>
+    resolveAllInIntervalForPriceId(
+      stripeRefId(line.pricing?.price_details?.price as string | { id: string } | null | undefined),
+      env,
+    ),
+  )
+  // Une ligne annuelle (prorata compris) suffit : jamais de remise fidélité dans le doute.
+  if (intervals.includes("year")) return true
+  if (intervals.includes("month")) return false
   if (getInvoiceSubscriptionMetadata(invoice)?.billing_interval === "year") return true
-  for (const line of invoice.lines?.data ?? []) {
-    const price = stripeRefId(line.pricing?.price_details?.price as string | { id: string } | null | undefined)
-    if (resolveAllInIntervalForPriceId(price, env) === "year") return true
-  }
   return resolveAllInIntervalForPriceId(company.subscriptionPriceId, env) === "year"
 }
 

@@ -350,6 +350,8 @@ export const LAUNCH_PRICE_COPY = {
   guarantee: "Prix garanti à vie si vous vous inscrivez avant le 31 janvier",
   next: `Ensuite ${formatPriceCents(ALL_IN_REGULAR_MONTHLY_PRICE_CENTS)}/mois pour les nouvelles inscriptions`,
   countdownLabel: "Fin du prix de lancement dans",
+  /** Condition de la garantie (fiche L138), ajoutée à la FAQ et aux conditions. */
+  condition: "tant que vous restez abonné",
 } as const
 
 /** Nom public de l'offre payante unique. */

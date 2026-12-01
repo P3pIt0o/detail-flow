@@ -71,15 +71,15 @@ export function FlowSection() {
           lead="Votre assistant intégré à DetailFlow. Il apprend votre façon de travailler et vous dit chaque matin quoi faire pour gagner des clients."
           align="center"
         />
-        <ul className="mt-14 flex flex-wrap justify-center gap-x-8 gap-y-14">
+        <ul className="mt-14 flex flex-wrap justify-center gap-x-8 gap-y-14 xl:grid xl:grid-cols-5 xl:gap-x-4">
           {BENEFITS.map((b) => (
             <li key={b.title} className="flex w-full max-w-[300px] flex-col items-center gap-6">
               <div className="flex flex-col gap-2 text-center">
                 <h3 className="text-lg font-semibold text-foreground">{b.title}</h3>
                 <p className="text-pretty text-sm leading-relaxed text-muted-foreground">{b.text}</p>
               </div>
-              <Reveal className="mt-auto">
-                <PhoneFrame>
+              <Reveal className="mt-auto w-full">
+                <PhoneFrame className="mx-auto w-full max-w-[260px]">
                   <div className="flex min-h-[260px] flex-col gap-2 px-3.5 pb-5">
                     <p className="text-[13px] font-bold">{b.screen}</p>
                     {b.rows.map(([title, detail]) => (
@@ -94,6 +94,7 @@ export function FlowSection() {
             </li>
           ))}
         </ul>
+        <p className="mt-6 text-center text-xs text-muted-foreground">Aperçu illustratif</p>
         <div className="mt-12 flex justify-center">
           <Link
             href="/demarrer?plan=PRO"

@@ -18,6 +18,7 @@ import { Pricing } from "@/components/marketing/v4/pricing"
 
 const unescape = (html: string) => html.replace(/&#x27;/g, "'")
 // L138 : date fixe (période de lancement) pour des textes stables.
+vi.stubEnv("STRIPE_PRICE_ALL_IN_YEARLY", "price_all_in_year") // l'annuel n'est annoncé qu'avec son Price
 const LANDING_FAQ = getLandingFaq(new Date("2026-12-01T12:00:00Z"))
 const faq = (q: string) => LANDING_FAQ.find((f) => f.q === q)?.a
 
@@ -58,7 +59,7 @@ describe("L41 — rendu au caractère près (L112 : offre unique ; ancienne gril
 
   it("FAQ (L112)", () => {
     expect(faq("Combien coûte DetailFlow ?")).toBe(
-      "Essentiel est gratuit. L'offre DetailFlow coûte 39 €/mois tout compris, avec 30 jours gratuits. Prix garanti à vie si vous vous inscrivez avant le 31 janvier. Ensuite 49 €/mois pour les nouvelles inscriptions.",
+      "Essentiel est gratuit. L'offre DetailFlow coûte 39 €/mois tout compris, avec 30 jours gratuits. Prix garanti à vie si vous vous inscrivez avant le 31 janvier, tant que vous restez abonné. Ensuite 49 €/mois pour les nouvelles inscriptions.",
     )
     expect(faq("Puis-je payer à l'année ?")).toBe(
       "Oui : 390 € par an, soit 2 mois offerts. Le paiement mensuel reste proposé par défaut.",

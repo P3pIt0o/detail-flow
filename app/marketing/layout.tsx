@@ -1,13 +1,15 @@
 import type { Metadata, Viewport } from "next"
 import { MARKETING_MAINTENANCE_ENABLED } from "@/lib/marketing/maintenance"
+import { OFFRE_UNIQUE } from "@/lib/pricing/offer-mode"
 import { getCommercialPlansAt } from "@/lib/pricing/plans"
 import { SiteNav } from "@/components/marketing/v4/site-nav"
 import { SiteFooter } from "@/components/marketing/v4/site-footer"
 
 // `title.absolute` évite le gabarit "%s | DetailFlow" du root layout : la marque
 // n'apparaît donc qu'UNE fois dans le <title> de la home marketing.
-const marketingDescription =
-  "Site internet, réservation en ligne, planning, clients et véhicules, acomptes, facturation : DetailFlow réunit la gestion de votre centre de detailing dans une seule plateforme. Gratuit pour commencer."
+const baseDescription =
+  "Site internet, réservation en ligne, planning, clients et véhicules, acomptes, facturation : DetailFlow réunit la gestion de votre centre de detailing dans une seule plateforme."
+const marketingDescription = OFFRE_UNIQUE ? `${baseDescription} Gratuit pour commencer.` : baseDescription
 
 // L138 : la page (et les CGV) suivent la bascule de prix à 60 s près.
 export const revalidate = 60
@@ -15,7 +17,9 @@ export const revalidate = 60
 export function generateMetadata(): Metadata {
   // L112 : prix lu dans la source unique (aucun montant en dur).
   const price = getCommercialPlansAt(new Date(), true)[1].price
-  const marketingTitle = `DetailFlow — Logiciel pour detailing automobile, ${price}/mois tout compris`
+  const marketingTitle = OFFRE_UNIQUE
+    ? `DetailFlow — Logiciel pour detailing automobile, ${price}/mois tout compris`
+    : "DetailFlow — Logiciel de gestion et de réservation pour le detailing automobile"
   return {
     title: { absolute: marketingTitle },
     description: marketingDescription,

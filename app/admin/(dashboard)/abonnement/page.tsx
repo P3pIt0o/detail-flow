@@ -7,16 +7,23 @@ import {
   describeCurrentSaasPlanName,
   describeSaasPeriodEndLabel,
   describeSaasStatusBadges,
-  getAllInOfferDisplay,
   getFreePlanDisplay,
   isLegacyPriceSubscriber,
+  loadAllInOfferDisplay,
 } from "@/lib/billing/saas-admin"
+import type { SubscriptionCheckoutStripeClient } from "@/lib/billing/subscription-checkout"
+import { getStripe } from "@/lib/payments/stripe-client"
 import { OFFRE_UNIQUE } from "@/lib/pricing/offer-mode"
 import { monthlyIncludedSms } from "@/lib/sms/config"
 import { SUBSCRIPTION_TRIAL_DAYS, describeSubscriptionPlan, isCompanyTrialEligible } from "@/lib/billing/subscription-core"
 import { createPgSubscriptionStore } from "@/lib/billing/subscription-server"
 import { parseDesiredPlan } from "@/lib/pricing/desired-plan"
-import { INDEPENDANT_ZERO_COMMISSION_HIGHLIGHT, getCommercialPlanByLicensePlan } from "@/lib/pricing/plans"
+import {
+  ALL_IN_OFFER_NAME,
+  ALL_IN_PLAN,
+  INDEPENDANT_ZERO_COMMISSION_HIGHLIGHT,
+  getCommercialPlanByLicensePlan,
+} from "@/lib/pricing/plans"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -49,7 +56,16 @@ export default async function SaasBillingPage({
   const hasSubscription = Boolean(company?.stripeSubscriptionId)
   const trialEligible = company ? isCompanyTrialEligible(company) : true
   const free = getFreePlanDisplay()
-  const allIn = getAllInOfferDisplay(process.env, company)
+  // L'offre n'est présentée que sans abonnement en cours : inutile d'interroger Stripe sinon.
+  const allIn =
+    OFFRE_UNIQUE && !hasSubscription
+      ? await loadAllInOfferDisplay(
+          process.env,
+          company,
+          () => getStripe() as unknown as SubscriptionCheckoutStripeClient,
+        )
+      : null
+  const contact = ALL_IN_PLAN.contactNote
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-8">
@@ -133,9 +149,15 @@ export default async function SaasBillingPage({
           {OFFRE_UNIQUE ? (
             <section aria-labelledby="upgrade" className="flex flex-col gap-4">
               <h2 id="upgrade" className="text-lg font-semibold text-foreground">
-                Passer à {allIn.name}
+                Passer à {ALL_IN_OFFER_NAME}
               </h2>
+              {!allIn ? (
+                <p role="alert" className="text-sm leading-relaxed text-destructive">
+                  Impossible de vérifier votre tarif pour le moment. Réessayez dans un instant.
+                </p>
+              ) : (
               <SaasAllInOfferCard
+                trialEligible={trialEligible}
                 plan="ENTERPRISE"
                 name={allIn.name}
                 monthlyPriceCents={allIn.monthlyPriceCents}
@@ -148,10 +170,19 @@ export default async function SaasBillingPage({
                   `${monthlyIncludedSms("ENTERPRISE")} SMS offerts chaque mois`,
                 ]}
               />
+              )}
               {trialEligible ? (
                 <p className="text-xs leading-relaxed text-muted-foreground">
-                  Ajoutez un moyen de paiement avant la fin de l&apos;essai pour continuer sur {allIn.name}. Sinon, retour à
-                  Essentiel.
+                  Ajoutez un moyen de paiement avant la fin de l&apos;essai pour continuer sur {ALL_IN_OFFER_NAME}. Sinon,
+                  retour à Essentiel.
+                </p>
+              ) : null}
+              {contact ? (
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  {contact.label}{" "}
+                  <a href={contact.href} className="font-medium text-foreground underline underline-offset-2">
+                    {contact.cta}
+                  </a>
                 </p>
               ) : null}
             </section>

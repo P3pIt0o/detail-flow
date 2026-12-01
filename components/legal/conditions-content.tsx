@@ -1,5 +1,7 @@
 import { legalConfig } from "@/config/legal"
-import { getCommercialPlansAt } from "@/lib/pricing/plans"
+import { isAllInYearlyConfigured } from "@/lib/billing/config"
+import { OFFRE_UNIQUE } from "@/lib/pricing/offer-mode"
+import { LAUNCH_PRICE_COPY, getCommercialPlansAt, isLaunchPeriod } from "@/lib/pricing/plans"
 import { PageHeader } from "@/components/layout/page-header"
 import { LegalContent } from "@/components/layout/legal-content"
 
@@ -13,7 +15,10 @@ import { LegalContent } from "@/components/layout/legal-content"
  * (`lib/pricing/plans.ts`) : aucun prix recopié à la main.
  */
 export function ConditionsContent() {
-  const plans = getCommercialPlansAt(new Date())
+  const now = new Date()
+  const plans = getCommercialPlansAt(now)
+  const launch = isLaunchPeriod(now)
+  const showYearly = isAllInYearlyConfigured(process.env, launch)
   return (
     <>
       <PageHeader
@@ -58,10 +63,15 @@ export function ConditionsContent() {
             <li key={plan.id}>
               <strong>{plan.name}</strong> — {plan.price}
               {plan.period ? ` ${plan.period}` : ""}
-              {plan.yearly ? ` ou ${plan.yearly.price} ${plan.yearly.period}` : ""} : {plan.description}
+              {showYearly && plan.yearly ? ` ou ${plan.yearly.price} ${plan.yearly.period}` : ""} : {plan.description}
             </li>
           ))}
         </ul>
+        {OFFRE_UNIQUE && launch ? (
+          <p>
+            {LAUNCH_PRICE_COPY.guarantee}, {LAUNCH_PRICE_COPY.condition}. {LAUNCH_PRICE_COPY.next}.
+          </p>
+        ) : null}
         <p>
           Chaque formule confère un droit d&apos;utilisation limité aux fonctionnalités réellement activées pour cette
           formule. Certaines fonctionnalités peuvent être présentées comme « bientôt disponibles » : elles ne sont ni

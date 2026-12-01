@@ -24,6 +24,7 @@ import {
   assertSubscriptionOwner,
   assertValidSubscriptionCompanyId,
   buildSubscriptionCheckoutParams,
+  getInvoiceSubscriptionId,
   isCompanyTrialEligible,
   isSubscriptionCheckoutSession,
   isSubscriptionPlan,
@@ -43,6 +44,8 @@ export interface SubscriptionCheckoutStripeClient {
     create(params: Stripe.CustomerCreateParams, options?: RequestOptions): Promise<Stripe.Customer>
     retrieve(id: string): Promise<Stripe.Customer | Stripe.DeletedCustomer>
   }
+  /** L138 — lu seulement pour savoir si un ancien abonnement a réellement été payé. */
+  invoices: { list(params: Stripe.InvoiceListParams): Promise<{ data: Stripe.Invoice[]; has_more: boolean }> }
   checkout: {
     sessions: {
       create(params: Stripe.Checkout.SessionCreateParams, options?: RequestOptions): Promise<Stripe.Checkout.Session>
@@ -137,6 +140,53 @@ export async function assertCustomerBelongsToCompany(
   }
 }
 
+/** Une facture d'abonnement payée de montant > 0 sur ce Customer (les factures d'essai valent 0 €). */
+async function hasPaidSubscriptionInvoice(
+  customerId: string,
+  stripe: Pick<SubscriptionCheckoutStripeClient, "invoices">,
+): Promise<boolean> {
+  let startingAfter: string | undefined
+  for (;;) {
+    const page = await stripe.invoices.list({
+      customer: customerId,
+      status: "paid",
+      limit: 100,
+      ...(startingAfter ? { starting_after: startingAfter } : {}),
+    })
+    if (page.data.some((invoice) => invoice.amount_paid > 0 && getInvoiceSubscriptionId(invoice))) return true
+    startingAfter = page.data.at(-1)?.id
+    if (!page.has_more || !startingAfter) return false
+  }
+}
+
+/**
+ * L138 — tarif de l'entreprise (même réponse pour le Checkout et « Mon abonnement »). Stripe n'est interrogé que
+ * pour une entreprise inscrite avant la bascule qui a déjà démarré un abonnement. Erreur Stripe : jamais de prix deviné.
+ */
+export async function resolveLaunchPriceEligibility(
+  company: CompanyBillingState,
+  now: Date,
+  getStripeClient: () => Pick<SubscriptionCheckoutStripeClient, "customers" | "invoices">,
+): Promise<boolean> {
+  // Seul cas où l'historique de paiement change la réponse : éligible s'il est vide, pas sinon.
+  if (isLaunchPriceEligible(company, now) || !isLaunchPriceEligible(company, now, false)) {
+    return isLaunchPriceEligible(company, now)
+  }
+  if (!company.stripeCustomerId) return true
+  try {
+    const stripe = getStripeClient()
+    await assertCustomerBelongsToCompany(company.stripeCustomerId, company.id, stripe)
+    return isLaunchPriceEligible(company, now, await hasPaidSubscriptionInvoice(company.stripeCustomerId, stripe))
+  } catch (error) {
+    if (error instanceof SubscriptionError) throw error
+    console.error("[billing-subscription] historique de facturation illisible", error)
+    throw new SubscriptionError(
+      "HISTORY_UNAVAILABLE",
+      "Impossible de vérifier votre tarif pour le moment. Réessayez dans un instant.",
+    )
+  }
+}
+
 export async function createSubscriptionCheckout(
   input: SubscriptionCheckoutInput,
   deps: SubscriptionCheckoutDeps,
@@ -155,8 +205,12 @@ export async function createSubscriptionCheckout(
   assertCompanyEligibleForSubscription(company, { hasLifetimeLicense: await deps.store.hasLifetimeLicense(company.id) })
 
   // L138 : tarif choisi ici, d'après la date et l'entreprise lue en base.
-  const launch = isLaunchPriceEligible(company, now)
   const singleOffer = deps.singleOffer ?? OFFRE_UNIQUE
+  // Les anciennes formules n'ont qu'un tarif : pas de lecture d'historique pour elles.
+  const launch =
+    singleOffer && plan === ALL_IN_PRICE_CONFIG.month.licensePlan
+      ? await resolveLaunchPriceEligibility(company, now, () => deps.stripe)
+      : isLaunchPriceEligible(company, now)
   const { priceId, interval, allIn } = resolveCheckoutPrice(plan, input.interval, env, singleOffer, launch)
   const price = await deps.stripe.prices.retrieve(priceId, { expand: ["product"] })
   if (allIn && interval) validateAllInSubscriptionPrice(price, interval, priceId, launch)

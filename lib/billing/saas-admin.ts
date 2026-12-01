@@ -20,7 +20,12 @@ import {
   resolveAllInIntervalForPriceId,
   type BillingInterval,
 } from "./config"
-import { createSubscriptionCheckout, type SubscriptionCheckoutDeps } from "./subscription-checkout"
+import {
+  createSubscriptionCheckout,
+  resolveLaunchPriceEligibility,
+  type SubscriptionCheckoutDeps,
+  type SubscriptionCheckoutStripeClient,
+} from "./subscription-checkout"
 import {
   SubscriptionError,
   describeSubscriptionPlan,
@@ -178,13 +183,29 @@ export function getAllInOfferDisplay(
   env: Record<string, string | undefined> = process.env,
   company: Pick<CompanyBillingState, "createdAt" | "subscriptionStartedAt"> | null = null,
   now: Date = new Date(),
+  launch: boolean = isLaunchPriceEligible(company, now),
 ) {
-  const launch = isLaunchPriceEligible(company, now)
   return {
     name: ALL_IN_OFFER_NAME,
     monthlyPriceCents: getAllInPriceConfig("month", launch).unitAmount,
     yearlyPriceCents: getAllInPriceConfig("year", launch).unitAmount,
     yearlyAvailable: isAllInYearlyConfigured(env, launch),
+  }
+}
+
+/** « Mon abonnement » : même règle de tarif que le Checkout ; `null` si elle est invérifiable (aucun prix affiché). */
+export async function loadAllInOfferDisplay(
+  env: Record<string, string | undefined>,
+  company: CompanyBillingState | null,
+  getStripeClient: () => Pick<SubscriptionCheckoutStripeClient, "customers" | "invoices">,
+  now: Date = new Date(),
+) {
+  if (!company) return getAllInOfferDisplay(env, company, now)
+  try {
+    return getAllInOfferDisplay(env, company, now, await resolveLaunchPriceEligibility(company, now, getStripeClient))
+  } catch (error) {
+    if (error instanceof SubscriptionError) return null
+    throw error
   }
 }
 

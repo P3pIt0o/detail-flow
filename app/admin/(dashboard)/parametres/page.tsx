@@ -701,7 +701,7 @@ export default async function ParametresPage({
                 <SmsSettings
                   featureEnabled={smsFeatureEnabled}
                   balance={smsBalance.balance}
-                  monthlyIncluded={monthlyIncludedSms(tenant.licensePlan)}
+                  monthlyIncluded={monthlyIncludedSms(tenant.licensePlan, tenant.billingMode)}
                   checkoutReturn={smsCheckoutReturn}
                   betaBonusGranted={Boolean(smsCreditRow[0]?.betaBonusGrantedAt)}
                   enabled={settings.smsRemindersEnabled}

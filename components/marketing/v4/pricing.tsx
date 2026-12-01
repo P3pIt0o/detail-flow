@@ -7,6 +7,9 @@ import {
   CUSTOM_SITE_OFFER,
   LAUNCH_PRICE_COPY,
   LAUNCH_PRICE_ENDS_AT,
+  LEGACY_COMMERCIAL_PLANS,
+  PLAN_JOURNEY,
+  PRICING_COPY,
   SINGLE_OFFER_PRICING_COPY,
   formatPriceCents,
   getCommercialPlansAt,
@@ -20,16 +23,27 @@ import { StaggerGroup, StaggerItem } from "@/components/ui/reveal"
 import { cn } from "@/lib/utils"
 import { Container, DetailFlowMark, SectionIntro } from "./primitives"
 import { COMPARE_CATEGORIES, COMPARE_COLUMNS, getPlanFeatureGroups, getPlanUpcomingFeatures } from "./pricing-data"
+import { LifetimeOffer } from "./lifetime-offer"
 
 /**
  * Tarifs alimentés par la SOURCE UNIQUE `lib/pricing/plans.ts`.
- * L112 : deux offres (Essentiel, DetailFlow). L'encart Lifetime et le parcours en 4 étapes sont
- * masqués (une seule offre payante à la vente) ; leur code reste disponible.
+ * L112 : deux offres (Essentiel, DetailFlow). L'encart Lifetime et le parcours en 4 étapes ne reviennent
+ * qu'avec les anciennes formules (`OFFRE_UNIQUE` à faux).
  * Une offre `coming_soon` n'a JAMAIS de lien vers /demarrer (bouton désactivé).
  * Server Component, 0 JS : comparateur en <details> natif, bascule Mensuel / Annuel en radios + CSS (:has).
  */
 
-const PRICING_COPY = SINGLE_OFFER_PRICING_COPY
+const UPCOMING_FOOTNOTE = OFFRE_UNIQUE
+  ? "Les fonctions marquées « arrive bientôt » seront ajoutées à DetailFlow sans supplément."
+  : "Certaines fonctionnalités des offres payantes arrivent progressivement."
+const SOON_CELL_LABEL = OFFRE_UNIQUE ? SINGLE_OFFER_PRICING_COPY.upcomingTag : PRICING_COPY.comingSoonLabel
+const PAID_COMMISSION_PREFIX = OFFRE_UNIQUE
+  ? "Avec DetailFlow"
+  : `${LEGACY_COMMERCIAL_PLANS[1].name}, ${LEGACY_COMMERCIAL_PLANS[2].name} et ${LEGACY_COMMERCIAL_PLANS[3].name}`
+// Écrites en toutes lettres (Tailwind ne lit pas les gabarits) : 2 colonnes d'offres, ou 4 avec les anciennes.
+const COMPARE_GRID = OFFRE_UNIQUE
+  ? "grid-cols-[minmax(0,1fr)_repeat(2,minmax(2.5rem,1fr))] sm:grid-cols-[minmax(0,2fr)_repeat(2,minmax(0,1fr))]"
+  : "grid-cols-[minmax(0,1fr)_repeat(4,minmax(2.5rem,1fr))] sm:grid-cols-[minmax(0,2fr)_repeat(4,minmax(0,1fr))]"
 
 /** Ids des radios de la bascule (le prix annuel s'affiche quand `BILLING_YEAR_ID` est coché). */
 const BILLING_MONTH_ID = "df-billing-month"
@@ -82,9 +96,11 @@ function UpcomingItem({ label, description }: { label: string; description?: str
       <div className="min-w-0">
         <p className="leading-snug">
           {label}
-          <span className="ml-1.5 inline-block rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-medium">
-            {PRICING_COPY.upcomingTag}
-          </span>
+          {OFFRE_UNIQUE ? (
+            <span className="ml-1.5 inline-block rounded-md bg-muted px-1.5 py-0.5 text-[11px] font-medium">
+              {SINGLE_OFFER_PRICING_COPY.upcomingTag}
+            </span>
+          ) : null}
         </p>
         {description ? <p className="mt-0.5 text-pretty text-xs leading-relaxed">{description}</p> : null}
       </div>
@@ -198,6 +214,7 @@ export function PlanCard({
             plan.highlights.length > 0 ? "mt-5" : "mt-6 border-t border-border pt-6",
           )}
         >
+          {OFFRE_UNIQUE ? null : <UpcomingHeading />}
           <ul className="flex flex-col gap-2.5">
             {plan.upcomingFeatures.map((label) => (
               <UpcomingItem key={label} label={label} />
@@ -369,7 +386,7 @@ function BillingToggle() {
           "rounded-l-full peer-checked/month:bg-foreground peer-checked/month:text-background peer-focus-visible/month:ring-2 peer-focus-visible/month:ring-ring",
         )}
       >
-        {PRICING_COPY.monthlyLabel}
+        {SINGLE_OFFER_PRICING_COPY.monthlyLabel}
       </label>
       <label
         htmlFor={BILLING_YEAR_ID}
@@ -378,8 +395,29 @@ function BillingToggle() {
           "-ml-px rounded-r-full peer-checked/year:bg-foreground peer-checked/year:text-background peer-focus-visible/year:ring-2 peer-focus-visible/year:ring-ring",
         )}
       >
-        {PRICING_COPY.yearlyLabel}
+        {SINGLE_OFFER_PRICING_COPY.yearlyLabel}
       </label>
+    </div>
+  )
+}
+
+/** « DetailFlow grandit avec vous » — anciennes formules seulement. */
+function GrowthJourney() {
+  return (
+    <div className="mt-4 rounded-3xl border border-border bg-card p-6 sm:p-8">
+      <h3 className="text-pretty text-lg font-semibold text-foreground">DetailFlow grandit avec votre activité.</h3>
+      <p className="mt-1.5 text-sm text-muted-foreground">
+        Une trajectoire claire, de vos premières réservations au pilotage d'un centre.
+      </p>
+      <ol className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {PLAN_JOURNEY.map((step) => (
+          <li key={step.planId} className="rounded-2xl border border-border bg-background p-4">
+            <p className="text-sm font-semibold text-foreground">{step.name}</p>
+            <p className="mt-1.5 text-[13px] font-semibold text-primary">{step.verb}</p>
+            <p className="mt-1 text-xs leading-relaxed text-muted-foreground">{step.audience}</p>
+          </li>
+        ))}
+      </ol>
     </div>
   )
 }
@@ -446,9 +484,7 @@ function MobileFeatureCompare() {
           </details>
         )
       })}
-      <p className="text-xs leading-relaxed text-muted-foreground">
-        Les fonctions marquées « arrive bientôt » seront ajoutées à DetailFlow sans supplément.
-      </p>
+      <p className="text-xs leading-relaxed text-muted-foreground">{UPCOMING_FOOTNOTE}</p>
     </div>
   )
 }
@@ -469,7 +505,7 @@ export function FeatureCompare() {
 
       <div className="hidden border-t border-border px-4 pb-6 pt-2 sm:block sm:px-6">
         {/* En-tête de colonnes, sticky pour rester lisible en défilant */}
-        <div className="sticky top-16 z-10 -mx-4 grid grid-cols-[minmax(0,1fr)_repeat(2,minmax(2.5rem,1fr))] gap-x-1 border-b border-border bg-card/95 px-4 py-3 text-[11px] font-semibold text-muted-foreground backdrop-blur sm:mx-0 sm:grid-cols-[minmax(0,2fr)_repeat(2,minmax(0,1fr))] sm:px-0 sm:text-xs">
+        <div className={cn("sticky top-16 z-10 -mx-4 grid gap-x-1 border-b border-border bg-card/95 px-4 py-3 text-[11px] font-semibold text-muted-foreground backdrop-blur sm:mx-0 sm:px-0 sm:text-xs", COMPARE_GRID)}>
           <span className="sr-only sm:not-sr-only">Fonctionnalité</span>
           {COMPARE_COLUMNS.map((c) => (
             <span key={c.id} className="text-center text-foreground">
@@ -485,7 +521,7 @@ export function FeatureCompare() {
               {cat.rows.map((row) => (
                 <div
                   key={row.label}
-                  className="grid grid-cols-[minmax(0,1fr)_repeat(2,minmax(2.5rem,1fr))] items-center gap-x-1 border-t border-border/60 py-2.5 text-sm sm:grid-cols-[minmax(0,2fr)_repeat(2,minmax(0,1fr))]"
+                  className={cn("grid items-center gap-x-1 border-t border-border/60 py-2.5 text-sm", COMPARE_GRID)}
                 >
                   <span className="pr-2 text-pretty text-[13px] leading-snug text-foreground">{row.label}</span>
                   {COMPARE_COLUMNS.map((c) => (
@@ -497,7 +533,7 @@ export function FeatureCompare() {
                             className="inline-flex items-center gap-1 rounded-md bg-muted px-1.5 py-0.5 text-center text-[11px] font-medium leading-tight text-muted-foreground"
                           >
                             <Clock className="size-3 shrink-0" aria-hidden="true" />
-                            {PRICING_COPY.upcomingTag}
+                            {SOON_CELL_LABEL}
                           </span>
                           <span className="sr-only"> dans {c.name}</span>
                         </>
@@ -520,9 +556,7 @@ export function FeatureCompare() {
           </div>
         ))}
 
-        <p className="mt-6 text-xs leading-relaxed text-muted-foreground">
-          Les fonctions marquées « arrive bientôt » seront ajoutées à DetailFlow sans supplément.
-        </p>
+        <p className="mt-6 text-xs leading-relaxed text-muted-foreground">{UPCOMING_FOOTNOTE}</p>
       </div>
     </details>
   )
@@ -624,7 +658,7 @@ export function Pricing() {
   const launch = isLaunchPeriod(now)
   const launchNowMs = OFFRE_UNIQUE && launch ? now.getTime() : undefined
   // Bascule annuelle seulement si le Price annuel du tarif en cours est configuré (sinon prix mensuel seul).
-  const showYearly = isAllInYearlyConfigured(process.env, launch)
+  const showYearly = OFFRE_UNIQUE && isAllInYearlyConfigured(process.env, launch)
   return (
     <section
       id="tarifs"
@@ -660,7 +694,9 @@ export function Pricing() {
 
         {showYearly ? <BillingToggle /> : null}
 
-        <StaggerGroup className="mx-auto mt-8 grid max-w-4xl gap-4 sm:grid-cols-2">
+        <StaggerGroup
+          className={cn("mx-auto mt-8 grid gap-4 sm:grid-cols-2", OFFRE_UNIQUE ? "max-w-4xl" : "lg:grid-cols-4")}
+        >
           {getCommercialPlansAt(now).map((plan) => (
             <StaggerItem key={plan.id} className="h-full">
               <PlanCard plan={plan} showYearly={showYearly} launchNowMs={launchNowMs} />
@@ -670,11 +706,15 @@ export function Pricing() {
 
         <p className="mx-auto mt-6 max-w-2xl text-pretty text-center text-sm leading-relaxed text-muted-foreground">
           {
-            `Avec Essentiel, une commission DetailFlow s'applique uniquement lorsque vous encaissez en ligne, plafonnée chaque mois. Avec DetailFlow : ${COMMISSION_DISPLAY.paidPlansRate} de commission. Les frais Stripe restent distincts.`
+            `Avec Essentiel, une commission DetailFlow s'applique uniquement lorsque vous encaissez en ligne, plafonnée chaque mois. ${PAID_COMMISSION_PREFIX} : ${COMMISSION_DISPLAY.paidPlansRate} de commission. Les frais Stripe restent distincts.`
           }
         </p>
 
+        {OFFRE_UNIQUE ? null : <LifetimeOffer />}
+
         <CustomSiteCta />
+
+        {OFFRE_UNIQUE ? null : <GrowthJourney />}
 
         <FeatureCompare />
 

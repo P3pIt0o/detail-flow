@@ -6,8 +6,8 @@
  * `false` : retour aux anciennes formules (Indépendant, Performance, Équipe), anciens droits, anciens SMS.
  *
  * Ce réglage pilote : la grille vendue (`lib/pricing/plans.ts`), les droits (`PLAN_MATRIX`), les SMS mensuels
- * (`lib/sms/config.ts`), le Checkout (`lib/billing/saas-admin.ts`) et l'écran « Mon abonnement ».
- * Les textes de la landing et de la FAQ reviennent, eux, par annulation de leur commit (voir le rapport L112).
+ * (`lib/sms/config.ts`), le Checkout (`lib/billing/saas-admin.ts`), l'écran « Mon abonnement », ainsi que les textes
+ * des tarifs, du comparateur, de la FAQ, des conditions, du titre Google et du domaine. La section Flow reste.
  *
  * Fichier PUR : aucun import, importable partout (client, serveur, tests).
  */

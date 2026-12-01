@@ -81,7 +81,9 @@ export function SaasAllInOfferCard({
   yearlyAvailable,
   highlights,
   isOwner,
+  trialEligible,
 }: {
+  trialEligible: boolean
   plan: SaasAdminCheckoutPlan
   name: string
   monthlyPriceCents: number
@@ -136,7 +138,7 @@ export function SaasAllInOfferCard({
       </ul>
       {isOwner ? (
         <div className="mt-auto">
-          <SaasCheckoutButton plan={plan} label={`Essayer ${name}`} featured interval={yearly ? "year" : "month"} />
+          <SaasCheckoutButton plan={plan} label={trialEligible ? `Essayer ${name}` : "S'abonner"} featured interval={yearly ? "year" : "month"} />
         </div>
       ) : null}
     </article>

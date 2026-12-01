@@ -7,18 +7,23 @@
  * `true`  = inclus ·  `false` = non inclus · `"soon"` = annoncé, non livré (« arrive bientôt », jamais coché)
  * Les colonnes suivent l'ordre de `COMMERCIAL_PLANS` : Essentiel, DetailFlow.
  */
+import { OFFRE_UNIQUE } from "@/lib/pricing/offer-mode"
+import { LEGACY_COMMERCIAL_PLANS } from "@/lib/pricing/plans"
 import { SMS_MONTHLY_INCLUDED_BY_PLAN } from "@/lib/sms/config"
 
-export type PlanColumn = "starter" | "detailflow"
+/** `pro`, `ultime`, `entreprise` : anciennes formules (réglage `OFFRE_UNIQUE` à faux). */
+export type PlanColumn = "starter" | "detailflow" | "pro" | "ultime" | "entreprise"
 
-export const COMPARE_COLUMNS: { id: PlanColumn; name: string }[] = [
-  { id: "starter", name: "Essentiel" },
-  { id: "detailflow", name: "DetailFlow" },
-]
+export const COMPARE_COLUMNS: { id: PlanColumn; name: string }[] = OFFRE_UNIQUE
+  ? [
+      { id: "starter", name: "Essentiel" },
+      { id: "detailflow", name: "DetailFlow" },
+    ]
+  : LEGACY_COMMERCIAL_PLANS.map((p) => ({ id: p.id as PlanColumn, name: p.name }))
 
 export type CompareRow = {
   label: string
-  values: Record<PlanColumn, boolean | "soon">
+  values: Partial<Record<PlanColumn, boolean | "soon">>
   /** Courte description utilisateur (volet « Voir toutes les fonctionnalités »). Purement informative. */
   description?: string
   /** Libellé court dans les cards, quand `label` mentionne une limite propre à une autre offre. */
@@ -36,7 +41,7 @@ const all = { starter: true, detailflow: true }
 const paid = { starter: false, detailflow: true }
 const soon = { starter: false, detailflow: "soon" } as const
 
-export const COMPARE_CATEGORIES: CompareCategory[] = [
+const SINGLE_OFFER_CATEGORIES: CompareCategory[] = [
   {
     // PLAN_MATRIX : feature flow ouverte dès FREE.
     name: "Flow",
@@ -270,6 +275,113 @@ export const COMPARE_CATEGORIES: CompareCategory[] = [
     ],
   },
 ]
+
+/* Comparateur d'avant L112 (retour en arrière) : mêmes lignes qu'à l'époque. */
+const legacyAll = { starter: true, pro: true, ultime: true, entreprise: true }
+const proUp = { starter: false, pro: true, ultime: true, entreprise: true }
+const ultimeUp = { starter: false, pro: false, ultime: true, entreprise: true }
+const ultimeSoon = { starter: false, pro: false, ultime: "soon", entreprise: "soon" } as const
+const entrepriseSoon = { starter: false, pro: false, ultime: false, entreprise: "soon" } as const
+
+const row = (
+  label: string,
+  values: CompareRow["values"],
+  description: string,
+  extra: Pick<CompareRow, "cardLabel" | "notes"> = {},
+): CompareRow => ({ label, values, description, ...extra })
+
+const LEGACY_CATEGORIES: CompareCategory[] = [
+  {
+    name: "Réservation",
+    rows: [
+      row("Lien de réservation à partager", legacyAll, "Partagez votre module par lien sur Instagram, Google, WhatsApp ou votre site."),
+      row("Réservation en ligne", legacyAll, "Vos clients choisissent leur prestation, leur véhicule, la date et l’heure disponibles."),
+      row("Tarif & durée selon le véhicule", legacyAll, "Adaptez automatiquement le prix et le temps nécessaire selon le type de véhicule."),
+      row("Options & suppléments", legacyAll, "Proposez des options complémentaires directement pendant la réservation."),
+      row("Codes promo", legacyAll, "Créez des codes promotionnels et appliquez automatiquement la remise."),
+      row("Demandes personnalisées", legacyAll, "Recevez les demandes qui nécessitent un devis ou une prestation sur mesure."),
+    ],
+  },
+  {
+    name: "Clients",
+    rows: [
+      row("Fiches clients & véhicules", legacyAll, "Centralisez les coordonnées clients et les informations de leurs véhicules.", {
+        notes: { starter: "Illimité", pro: "Illimité" },
+      }),
+      row("Historique des prestations", legacyAll, "Retrouvez les rendez-vous et prestations associés à chaque client."),
+      row("Leads / CRM prospects", ultimeUp, "Suivez vos prospects, leur statut et les actions commerciales à effectuer."),
+      row("Abonnements clients récurrents", legacyAll, "Créez et gérez des formules d’entretien récurrentes pour vos propres clients.", {
+        notes: { starter: "2 actifs · 7 % de commission", pro: "10 actifs · 0 % de commission" },
+      }),
+    ],
+  },
+  {
+    name: "Paiements",
+    rows: [
+      row("Acompte en ligne", legacyAll, "Demandez un acompte lors de la réservation pour sécuriser le rendez-vous."),
+      row("Paiement intégral en ligne", legacyAll, "Permettez au client de régler entièrement sa prestation en ligne."),
+      row("Suivi des paiements", legacyAll, "Suivez les paiements et leur statut directement depuis DetailFlow."),
+    ],
+  },
+  {
+    name: "Facturation",
+    rows: [
+      row("Devis (10/mois en Essentiel)", legacyAll, "Créez et suivez vos devis. Essentiel est limité à 10 devis par mois.", {
+        cardLabel: "Devis",
+        notes: { starter: "10 devis / mois", pro: "Illimité" },
+      }),
+      row("Factures (10/mois en Essentiel)", legacyAll, "Créez vos factures depuis DetailFlow. Essentiel est limité à 10 factures par mois.", {
+        cardLabel: "Factures",
+        notes: { starter: "10 factures / mois", pro: "Illimité" },
+      }),
+      row("Avoirs", legacyAll, "Gérez les corrections et remboursements avec des avoirs liés à vos documents."),
+    ],
+  },
+  {
+    name: "Analyse",
+    rows: [
+      row("Tableau de bord", legacyAll, "Gardez une vue synthétique sur votre activité."),
+      row("Statistiques de base", proUp, "Suivez les indicateurs essentiels de votre activité."),
+      row("Chiffre d'affaires & panier moyen", proUp, "Analysez votre chiffre d’affaires, votre volume de rendez-vous et votre panier moyen."),
+      row("Analyse de rentabilité", proUp, "Estimez la rentabilité de votre activité à partir de votre chiffre d’affaires et de vos dépenses."),
+      row("Analyse avancée & répartition du CA", ultimeUp, "Comprenez quelles prestations génèrent le plus de chiffre d’affaires."),
+      row("Statistiques par employé", entrepriseSoon, "Analysez l’activité et les performances par collaborateur."),
+    ],
+  },
+  {
+    name: "Marketing",
+    rows: [
+      row("Rappels de rendez-vous automatiques", proUp, "Recevez automatiquement un rappel avant les rendez-vous confirmés."),
+      row("Demandes d'avis Google", proUp, "Invitez automatiquement vos clients à laisser un avis après une prestation terminée."),
+      row("SMS", legacyAll, "Envoyez des rappels SMS à vos clients. Chaque SMS consomme un crédit.", {
+        notes: {
+          starter: `${SMS_MONTHLY_INCLUDED_BY_PLAN.FREE} inclus / mois · packs disponibles`,
+          pro: `${SMS_MONTHLY_INCLUDED_BY_PLAN.PRO} crédités / mois · packs disponibles`,
+        },
+      }),
+      row("Campagnes et relances clients", ultimeSoon, "Automatisez certaines relances et actions de fidélisation."),
+    ],
+  },
+  {
+    name: "Site internet",
+    rows: [
+      row("Page professionnelle", legacyAll, "Disposez d’une page DetailFlow personnalisable pour présenter votre activité et prendre des réservations."),
+      row("Domaine personnalisé", ultimeSoon, "Utilisez votre propre nom de domaine avec votre présence DetailFlow lorsque cette fonctionnalité est disponible."),
+    ],
+  },
+  {
+    // Même nom que la 4ᵉ ancienne formule.
+    name: LEGACY_COMMERCIAL_PLANS[3].name,
+    rows: [
+      row("Comptes employés", entrepriseSoon, "Ajoutez plusieurs collaborateurs dans le même espace."),
+      row("Agenda par collaborateur", entrepriseSoon, "Gérez les disponibilités et le planning de chaque membre de l’équipe."),
+      row("Rendez-vous simultanés", entrepriseSoon, "Acceptez plusieurs rendez-vous au même horaire lorsque plusieurs collaborateurs sont disponibles."),
+      row("Permissions & rôles", entrepriseSoon, "Définissez ce que chaque collaborateur peut consulter ou modifier."),
+    ],
+  },
+]
+
+export const COMPARE_CATEGORIES: CompareCategory[] = OFFRE_UNIQUE ? SINGLE_OFFER_CATEGORIES : LEGACY_CATEGORIES
 
 export type PlanFeatureItem = { label: string; description?: string; note?: string }
 export type PlanFeatureGroup = { name: string; items: PlanFeatureItem[] }
