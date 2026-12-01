@@ -227,7 +227,7 @@ describe("L127 corrections — cron avec budget", () => {
       return "published"
     }
     const r = await runSocialCron(NOW, () => t)
-    expect(h.store.findDuePosts).toHaveBeenCalledWith(NOW, CRON_BATCH)
+    expect(h.store.findDuePosts).toHaveBeenCalledWith(NOW, CRON_BATCH, []) // L137 : aucune entreprise en pause
     expect(CRON_BATCH).toBeLessThanOrEqual(4)
     expect(r.published).toBe(2) // départs à 0 s et 15 s ; à 30 s (> 20 s) on s'arrête
     expect(deadlines).toEqual([NOW.getTime() + CRON_CALL_BUDGET_MS, NOW.getTime() + CRON_CALL_BUDGET_MS])
