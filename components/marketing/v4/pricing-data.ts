@@ -38,6 +38,22 @@ const soon = { starter: false, detailflow: "soon" } as const
 
 export const COMPARE_CATEGORIES: CompareCategory[] = [
   {
+    // PLAN_MATRIX : feature flow ouverte dès FREE.
+    name: "Flow",
+    rows: [
+      {
+        label: "Flow, votre assistant",
+        values: all,
+        description: "Il vous propose des clients professionnels à contacter et prépare vos messages.",
+      },
+      {
+        label: "Point du jour",
+        values: all,
+        description: "Chaque matin, les actions à mener pour gagner des clients.",
+      },
+    ],
+  },
+  {
     name: "Réservation",
     rows: [
       {
@@ -222,9 +238,9 @@ export const COMPARE_CATEGORIES: CompareCategory[] = [
         description: "Publiez des articles pour être mieux trouvé sur Google.",
       },
       {
-        label: "Domaine personnalisé en autonomie",
-        values: soon,
-        description: "Reliez vous-même votre nom de domaine depuis votre espace (aujourd’hui possible sur demande).",
+        label: "Domaine personnalisé",
+        values: paid,
+        description: "Affichez votre page de réservation à votre propre adresse, depuis votre espace.",
       },
     ],
   },
@@ -238,8 +254,13 @@ export const COMPARE_CATEGORIES: CompareCategory[] = [
       },
       {
         label: "Tournée",
-        values: soon,
+        values: all,
         description: "Organisez vos rendez-vous à domicile dans l’ordre du trajet.",
+      },
+      {
+        label: "Boutique partenaires",
+        values: all,
+        description: "Retrouvez les produits de nos partenaires depuis votre espace.",
       },
       {
         label: "Équipe jusqu'à 3 personnes",

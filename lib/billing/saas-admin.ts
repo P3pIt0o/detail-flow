@@ -14,8 +14,8 @@
 import { OFFRE_UNIQUE } from "@/lib/pricing/offer-mode"
 import { ALL_IN_OFFER_NAME } from "@/lib/pricing/plans"
 import {
-  ALL_IN_PRICE_CONFIG,
   BILLING_PLANS,
+  getAllInPriceConfig,
   isAllInYearlyConfigured,
   resolveAllInIntervalForPriceId,
   type BillingInterval,
@@ -24,6 +24,7 @@ import { createSubscriptionCheckout, type SubscriptionCheckoutDeps } from "./sub
 import {
   SubscriptionError,
   describeSubscriptionPlan,
+  isLaunchPriceEligible,
   isSubscriptionPlan,
   type CompanyBillingState,
   type SubscriptionPlan,
@@ -74,7 +75,8 @@ export function parseSaasAdminCheckoutInterval(
 ): BillingInterval {
   if (value === undefined || value === null || value === "" || value === "month") return "month"
   if (value === "year" && singleOffer) {
-    if (!isAllInYearlyConfigured(env)) {
+    // Le tarif de l'entreprise n'est pas encore connu ici : le Checkout contrôle ensuite le Price exact.
+    if (!isAllInYearlyConfigured(env, true) && !isAllInYearlyConfigured(env, false)) {
       throw new SubscriptionError("CONFIG", "L'offre annuelle n'est pas disponible pour le moment.")
     }
     return "year"
@@ -171,13 +173,18 @@ export function isLegacyPriceSubscriber(
   return resolveAllInIntervalForPriceId(company.subscriptionPriceId, env) === null
 }
 
-/** Affichage de l'offre unique dans « Mon abonnement » (montants lus depuis lib/pricing/plans.ts). */
-export function getAllInOfferDisplay(env: Record<string, string | undefined> = process.env) {
+/** Affichage de l'offre unique dans « Mon abonnement » : le tarif que le Checkout facturera à cette entreprise. */
+export function getAllInOfferDisplay(
+  env: Record<string, string | undefined> = process.env,
+  company: Pick<CompanyBillingState, "createdAt" | "subscriptionStartedAt"> | null = null,
+  now: Date = new Date(),
+) {
+  const launch = isLaunchPriceEligible(company, now)
   return {
     name: ALL_IN_OFFER_NAME,
-    monthlyPriceCents: ALL_IN_PRICE_CONFIG.month.unitAmount,
-    yearlyPriceCents: ALL_IN_PRICE_CONFIG.year.unitAmount,
-    yearlyAvailable: isAllInYearlyConfigured(env),
+    monthlyPriceCents: getAllInPriceConfig("month", launch).unitAmount,
+    yearlyPriceCents: getAllInPriceConfig("year", launch).unitAmount,
+    yearlyAvailable: isAllInYearlyConfigured(env, launch),
   }
 }
 

@@ -5,19 +5,22 @@
  */
 import { SMS_MONTHLY_INCLUDED_BY_PLAN } from "@/lib/sms/config"
 import {
-  ALL_IN_MONTHLY_PRICE_CENTS,
   ALL_IN_OFFER_NAME,
-  ALL_IN_YEARLY_PRICE_CENTS,
   COMMISSION_DISPLAY,
-  formatPriceCents,
+  LAUNCH_PRICE_COPY,
+  getCommercialPlansAt,
+  isLaunchPeriod,
 } from "@/lib/pricing/plans"
 
-// L112 : offre unique « DetailFlow » (montants lus dans lib/pricing/plans.ts).
-const MONTHLY_PRICE = formatPriceCents(ALL_IN_MONTHLY_PRICE_CENTS)
-const YEARLY_PRICE = formatPriceCents(ALL_IN_YEARLY_PRICE_CENTS)
 const SMS_INCLUDED = SMS_MONTHLY_INCLUDED_BY_PLAN.ENTERPRISE ?? 0
 
-export const LANDING_FAQ: { q: string; a: string }[] = [
+/** FAQ à l'instant `at` : les prix de l'offre unique changent à la bascule (L138, lib/pricing/plans.ts). */
+export function getLandingFaq(at: Date): { q: string; a: string }[] {
+  const offer = getCommercialPlansAt(at, true)[1]
+  const MONTHLY_PRICE = offer.price
+  const YEARLY_PRICE = offer.yearly!.price
+  const LAUNCH_NOTE = isLaunchPeriod(at) ? ` ${LAUNCH_PRICE_COPY.guarantee}. ${LAUNCH_PRICE_COPY.next}.` : ""
+  return [
   {
     q: "DetailFlow est-il réservé au detailing automobile ?",
     a: "DetailFlow est conçu pour les professionnels du detailing et du nettoyage automobile : catégories de véhicules, prix et durées par véhicule, options, atelier et déplacement. Toute entreprise qui fonctionne par prestations et rendez-vous sur des véhicules peut l'utiliser.",
@@ -44,7 +47,7 @@ export const LANDING_FAQ: { q: string; a: string }[] = [
   },
   {
     q: "Puis-je utiliser mon propre domaine ?",
-    a: "Oui, un domaine peut déjà être relié sur demande, avec notre accompagnement. La gestion autonome du domaine personnalisé depuis votre espace arrive bientôt.",
+    a: `Oui, avec l'offre ${ALL_IN_OFFER_NAME} : vous reliez depuis votre espace un sous-domaine d'un nom que vous possédez déjà, par exemple reservation.monentreprise.fr.`,
   },
   {
     q: "Est-ce utilisable sur mobile ?",
@@ -52,11 +55,11 @@ export const LANDING_FAQ: { q: string; a: string }[] = [
   },
   {
     q: "Combien coûte DetailFlow ?",
-    a: `Essentiel est gratuit. L'offre ${ALL_IN_OFFER_NAME} coûte ${MONTHLY_PRICE}/mois tout compris, avec 30 jours gratuits.`,
+    a: `Essentiel est gratuit. L'offre ${ALL_IN_OFFER_NAME} coûte ${MONTHLY_PRICE}/mois tout compris, avec 30 jours gratuits.${LAUNCH_NOTE}`,
   },
   {
     q: `Que comprend l'offre à ${MONTHLY_PRICE} ?`,
-    a: `Toutes les fonctionnalités disponibles : réservation et site, agenda, ${SMS_INCLUDED} SMS offerts par mois, paiements en ligne sans commission DetailFlow, devis et factures illimités, prospects et statistiques. Les nouveautés annoncées « arrive bientôt » y seront ajoutées sans supplément.`,
+    a: `Toutes les fonctionnalités disponibles : Flow, votre assistant, réservation et site, domaine personnalisé, agenda et tournée, boutique partenaires, ${SMS_INCLUDED} SMS offerts par mois, paiements en ligne sans commission DetailFlow, devis et factures illimités, prospects et statistiques. Les nouveautés annoncées « arrive bientôt » y seront ajoutées sans supplément.`,
   },
   {
     q: "Puis-je payer à l'année ?",
@@ -74,4 +77,5 @@ export const LANDING_FAQ: { q: string; a: string }[] = [
     q: "Comment fonctionne la commission DetailFlow ?",
     a: `Vous ne payez une commission DetailFlow que sur l'offre Essentiel, lorsque vous encaissez en ligne : ${COMMISSION_DISPLAY.essentielRate}, plafonnée à ${COMMISSION_DISPLAY.essentielMonthlyCap}/mois. Avec ${ALL_IN_OFFER_NAME} : ${COMMISSION_DISPLAY.paidPlansRate} de commission. Les frais Stripe restent distincts.`,
   },
-]
+  ]
+}

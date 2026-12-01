@@ -49,7 +49,7 @@ export default async function SaasBillingPage({
   const hasSubscription = Boolean(company?.stripeSubscriptionId)
   const trialEligible = company ? isCompanyTrialEligible(company) : true
   const free = getFreePlanDisplay()
-  const allIn = getAllInOfferDisplay()
+  const allIn = getAllInOfferDisplay(process.env, company)
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-8">

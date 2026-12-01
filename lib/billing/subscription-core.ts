@@ -11,11 +11,12 @@
 
 import type Stripe from "stripe"
 import type { LicensePlan } from "@/lib/licensing/types"
+import { isLaunchPeriod } from "@/lib/pricing/plans"
 import { getLoyaltyDiscountBps } from "./commercial-rules"
 import {
-  ALL_IN_PRICE_CONFIG,
   BILLING_PLANS,
   BillingConfigError,
+  getAllInPriceConfig,
   resolveAllInIntervalForPriceId,
   resolvePlanForStripePriceId,
   type BillingInterval,
@@ -110,6 +111,20 @@ export interface CompanyBillingState {
   subscriptionCanceledAt: Date | null
   /** Première souscription (trial inclus) ; jamais remise à NULL à la résiliation. */
   subscriptionStartedAt: Date | null
+  /** L138 — inscription de l'entreprise ; absente = pas de prix de lancement après la bascule. */
+  createdAt?: Date | null
+}
+
+/**
+ * L138 — prix de lancement : tant que la date n'est pas passée, ou pour une entreprise inscrite avant et jamais
+ * abonnée. Après la bascule, un réabonnement paie le prix normal (garanti « tant qu'il reste abonné »).
+ */
+export function isLaunchPriceEligible(
+  company: Pick<CompanyBillingState, "createdAt" | "subscriptionStartedAt"> | null,
+  now: Date,
+): boolean {
+  if (isLaunchPeriod(now)) return true
+  return Boolean(company?.createdAt && company.subscriptionStartedAt === null && isLaunchPeriod(company.createdAt))
 }
 
 /** Patch appliqué aux colonnes Billing du tenant (jamais aux colonnes Connect). */
@@ -211,8 +226,13 @@ export function validateSubscriptionPrice(price: Stripe.Price, plan: Subscriptio
  * montant tous les 1 mois ou 1 an, Product actif. Ni `lookup_key` ni métadonnées exigés (Prices créés à la main).
  * Le Price doit être récupéré avec `expand: ["product"]`.
  */
-export function validateAllInSubscriptionPrice(price: Stripe.Price, interval: BillingInterval, expectedPriceId: string): void {
-  const config = ALL_IN_PRICE_CONFIG[interval]
+export function validateAllInSubscriptionPrice(
+  price: Stripe.Price,
+  interval: BillingInterval,
+  expectedPriceId: string,
+  launch = true,
+): void {
+  const config = getAllInPriceConfig(interval, launch)
   const product = price.product
   const problems: string[] = []
   if (price.id !== expectedPriceId) problems.push("Price ID inattendu")

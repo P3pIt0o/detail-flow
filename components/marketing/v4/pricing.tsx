@@ -5,11 +5,17 @@ import {
   COMMISSION_DISPLAY,
   CUSTOM_PLATFORM_OFFER,
   CUSTOM_SITE_OFFER,
+  LAUNCH_PRICE_COPY,
+  LAUNCH_PRICE_ENDS_AT,
   SINGLE_OFFER_PRICING_COPY,
   formatPriceCents,
+  getCommercialPlansAt,
+  isLaunchPeriod,
   type CommercialPlan,
 } from "@/lib/pricing/plans"
+import { OFFRE_UNIQUE } from "@/lib/pricing/offer-mode"
 import { isAllInYearlyConfigured } from "@/lib/billing/config"
+import { OfferCountdown } from "./offer-clock"
 import { StaggerGroup, StaggerItem } from "@/components/ui/reveal"
 import { cn } from "@/lib/utils"
 import { Container, DetailFlowMark, SectionIntro } from "./primitives"
@@ -112,7 +118,16 @@ function PlanPrice({ plan, showYearly }: { plan: CommercialPlan; showYearly: boo
   )
 }
 
-export function PlanCard({ plan, showYearly = false }: { plan: CommercialPlan; showYearly?: boolean }) {
+export function PlanCard({
+  plan,
+  showYearly = false,
+  launchNowMs,
+}: {
+  plan: CommercialPlan
+  showYearly?: boolean
+  /** L138 — heure du serveur pendant le lancement : affiche le minuteur sur l'offre payante. */
+  launchNowMs?: number
+}) {
   const available = plan.availability === "self_serve"
   const featured = plan.highlighted
   return (
@@ -148,6 +163,13 @@ export function PlanCard({ plan, showYearly = false }: { plan: CommercialPlan; s
       <p className="mt-1 text-sm text-muted-foreground">{plan.tagline}</p>
 
       <PlanPrice plan={plan} showYearly={showYearly} />
+
+      {launchNowMs !== undefined && plan.monthlyPriceCents > 0 ? (
+        <OfferCountdown endsAtMs={LAUNCH_PRICE_ENDS_AT.getTime()} nowMs={launchNowMs} className="mt-3">
+          <p className="text-sm font-medium text-foreground">{LAUNCH_PRICE_COPY.guarantee}</p>
+          <p className="text-xs text-muted-foreground">{LAUNCH_PRICE_COPY.next}</p>
+        </OfferCountdown>
+      ) : null}
 
       {plan.trial ? (
         <span className="mt-3 inline-flex w-fit items-center gap-1.5 rounded-full bg-primary/10 px-2.5 py-1 text-[11px] font-semibold text-primary">
@@ -597,8 +619,12 @@ function CustomPlatform() {
 }
 
 export function Pricing() {
-  // Bascule annuelle seulement si le Price annuel est configuré (sinon prix mensuel seul).
-  const showYearly = isAllInYearlyConfigured()
+  // L138 : prix et minuteur selon l'heure du serveur (page revalidée : app/marketing/layout.tsx).
+  const now = new Date()
+  const launch = isLaunchPeriod(now)
+  const launchNowMs = OFFRE_UNIQUE && launch ? now.getTime() : undefined
+  // Bascule annuelle seulement si le Price annuel du tarif en cours est configuré (sinon prix mensuel seul).
+  const showYearly = isAllInYearlyConfigured(process.env, launch)
   return (
     <section
       id="tarifs"
@@ -623,12 +649,21 @@ export function Pricing() {
           <p className="text-xs leading-relaxed text-muted-foreground">{PRICING_COPY.trialSub}</p>
         </div>
 
+        {launchNowMs !== undefined ? (
+          <OfferCountdown
+            endsAtMs={LAUNCH_PRICE_ENDS_AT.getTime()}
+            nowMs={launchNowMs}
+            label={LAUNCH_PRICE_COPY.countdownLabel}
+            className="mt-6 items-center text-center"
+          />
+        ) : null}
+
         {showYearly ? <BillingToggle /> : null}
 
         <StaggerGroup className="mx-auto mt-8 grid max-w-4xl gap-4 sm:grid-cols-2">
-          {COMMERCIAL_PLANS.map((plan) => (
+          {getCommercialPlansAt(now).map((plan) => (
             <StaggerItem key={plan.id} className="h-full">
-              <PlanCard plan={plan} showYearly={showYearly} />
+              <PlanCard plan={plan} showYearly={showYearly} launchNowMs={launchNowMs} />
             </StaggerItem>
           ))}
         </StaggerGroup>

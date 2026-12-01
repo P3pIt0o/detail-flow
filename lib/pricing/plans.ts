@@ -333,17 +333,34 @@ export const LEGACY_COMMERCIAL_PLANS: readonly CommercialPlan[] = [
 export const ALL_IN_MONTHLY_PRICE_CENTS = 3900
 export const ALL_IN_YEARLY_PRICE_CENTS = 39000
 
+/* L138 — PRIX DE LANCEMENT. Date et montants de l'offre : ICI et nulle part ailleurs. */
+
+/** Bascule : lancement jusqu'au 31/01/2027 23 h 59 min 59 s (Paris) inclus. */
+export const LAUNCH_PRICE_ENDS_AT = new Date("2027-01-31T23:00:00Z")
+/** Prix des inscriptions faites à partir de la bascule (centimes). */
+export const ALL_IN_REGULAR_MONTHLY_PRICE_CENTS = 4900
+export const ALL_IN_REGULAR_YEARLY_PRICE_CENTS = 49000
+
+export function isLaunchPeriod(at: Date): boolean {
+  return at.getTime() < LAUNCH_PRICE_ENDS_AT.getTime()
+}
+
+/** Mentions affichées uniquement pendant le lancement (textes de la fiche L138). */
+export const LAUNCH_PRICE_COPY = {
+  guarantee: "Prix garanti à vie si vous vous inscrivez avant le 31 janvier",
+  next: `Ensuite ${formatPriceCents(ALL_IN_REGULAR_MONTHLY_PRICE_CENTS)}/mois pour les nouvelles inscriptions`,
+  countdownLabel: "Fin du prix de lancement dans",
+} as const
+
 /** Nom public de l'offre payante unique. */
 export const ALL_IN_OFFER_NAME = "DetailFlow"
 
 /** Liste « arrive bientôt » (jamais cochée) : fonctions annoncées par la fiche L112 et non livrées sur cette branche. */
 export const ALL_IN_UPCOMING_FEATURES: readonly string[] = [
-  "Tournée",
   "Cartes cadeaux",
   "Facture électronique",
   "Blog et référencement",
   "Campagnes pub et automatisations",
-  "Domaine personnalisé en autonomie",
   "Équipe jusqu'à 3 personnes",
 ]
 
@@ -365,8 +382,10 @@ export const ALL_IN_PLAN: CommercialPlan = {
   description: "Toutes les fonctionnalités de DetailFlow, sans commission DetailFlow sur vos paiements en ligne.",
   trial: "30 jours gratuits, sans carte bancaire",
   highlights: [
-    "Réservation en ligne et site",
-    "Agenda",
+    "Flow, votre assistant qui trouve vos clients",
+    "Réservation en ligne, site et domaine personnalisé",
+    "Agenda, tournée et point du jour",
+    "Boutique partenaires",
     `Rappels SMS : ${SMS_MONTHLY_INCLUDED_BY_PLAN.ENTERPRISE ?? 0} offerts par mois`,
     `Paiements en ligne : ${COMMISSION_DISPLAY.paidPlansRate} de commission DetailFlow`,
     "Abonnements clients illimités, 0 % de commission",
@@ -389,6 +408,8 @@ export const ALL_IN_PLAN: CommercialPlan = {
     "advanced_reporting",
     "leads_crm",
     "customer_subscriptions",
+    "flow",
+    "custom_domain",
   ],
   upcomingFeatures: [...ALL_IN_UPCOMING_FEATURES],
   upcomingNote: "Ces nouveautés arrivent bientôt et seront ajoutées à l'offre sans supplément.",
@@ -402,6 +423,22 @@ export const ALL_IN_PLAN: CommercialPlan = {
 
 /** Grille vendue avec l'offre unique : Essentiel (gratuit) + DetailFlow. */
 export const SINGLE_OFFER_PLANS: readonly CommercialPlan[] = [ESSENTIEL_PLAN, ALL_IN_PLAN]
+
+/** Grille à afficher à l'instant `at` : prix de lancement puis prix normal (offre unique seulement). */
+export function getCommercialPlansAt(at: Date, singleOffer: boolean = OFFRE_UNIQUE): readonly CommercialPlan[] {
+  if (!singleOffer || isLaunchPeriod(at)) return getCommercialPlans(singleOffer)
+  const regular: CommercialPlan = {
+    ...ALL_IN_PLAN,
+    price: formatPriceCents(ALL_IN_REGULAR_MONTHLY_PRICE_CENTS),
+    monthlyPriceCents: ALL_IN_REGULAR_MONTHLY_PRICE_CENTS,
+    yearly: {
+      ...ALL_IN_PLAN.yearly!,
+      priceCents: ALL_IN_REGULAR_YEARLY_PRICE_CENTS,
+      price: formatPriceCents(ALL_IN_REGULAR_YEARLY_PRICE_CENTS),
+    },
+  }
+  return [ESSENTIEL_PLAN, regular]
+}
 
 /** Textes d'en-tête de la section tarifs — offre unique. */
 export const SINGLE_OFFER_PRICING_COPY = {

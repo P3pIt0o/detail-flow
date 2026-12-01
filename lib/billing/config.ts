@@ -29,6 +29,8 @@ import type { LicensePlan } from "@/lib/licensing/types"
 import {
   ALL_IN_MONTHLY_PRICE_CENTS,
   ALL_IN_OFFER_NAME,
+  ALL_IN_REGULAR_MONTHLY_PRICE_CENTS,
+  ALL_IN_REGULAR_YEARLY_PRICE_CENTS,
   ALL_IN_YEARLY_PRICE_CENTS,
   getLegacyCommercialPlanByLicensePlan,
 } from "@/lib/pricing/plans"
@@ -101,6 +103,9 @@ export const STRIPE_PRICE_ENV = {
   /** L112 — offre unique « DetailFlow ». */
   ALL_IN_MONTHLY: "STRIPE_PRICE_ALL_IN_MONTHLY",
   ALL_IN_YEARLY: "STRIPE_PRICE_ALL_IN_YEARLY",
+  /** L138 — inscriptions à partir de la bascule (`LAUNCH_PRICE_ENDS_AT`). */
+  ALL_IN_MONTHLY_REGULAR: "STRIPE_PRICE_ALL_IN_MONTHLY_49",
+  ALL_IN_YEARLY_REGULAR: "STRIPE_PRICE_ALL_IN_YEARLY_490",
 } as const
 
 /**
@@ -278,7 +283,7 @@ export function resolvePlanForStripePriceId(priceId: string, env: EnvLike = proc
       return plan
     }
   }
-  // L112 : les deux Prices de l'offre unique donnent les droits du plan ENTERPRISE.
+  // L112 : les Prices de l'offre unique (lancement et suivants) donnent les droits du plan ENTERPRISE.
   if (resolveAllInIntervalForPriceId(normalized, env)) return ALL_IN_PRICE_CONFIG.month.licensePlan
   throw new BillingConfigError(`Price ID « ${normalized} » inconnu : aucun plan DetailFlow correspondant.`)
 }
@@ -305,8 +310,7 @@ export function assertBillingPricesConfigured(env: EnvLike = process.env): void 
     }
   }
   // L112 : Prices de l'offre unique, facultatifs ici (contrôlés au Checkout) mais jamais mal formés ni partagés.
-  for (const interval of ALL_IN_INTERVALS) {
-    const name = ALL_IN_PRICE_CONFIG[interval].stripePriceEnv
+  for (const { stripePriceEnv: name } of allInPriceConfigs()) {
     const value = readEnv(env, name)
     if (value === null) continue
     if (!isValidStripePriceId(value)) invalid.push(name)
@@ -374,9 +378,33 @@ export function isBillingInterval(value: unknown): value is BillingInterval {
   return value === "month" || value === "year"
 }
 
-/** Price ID de l'offre unique pour un intervalle. Absent ou mal formé → erreur claire, jamais d'ancien prix. */
-export function resolveAllInPriceId(interval: BillingInterval, env: EnvLike = process.env): string {
-  const config = ALL_IN_PRICE_CONFIG[interval]
+/** L138 — mêmes offres au prix des inscriptions faites après la bascule. */
+const ALL_IN_REGULAR_PRICE_CONFIG: Readonly<Record<BillingInterval, AllInPriceConfig>> = {
+  month: {
+    ...ALL_IN_PRICE_CONFIG.month,
+    unitAmount: ALL_IN_REGULAR_MONTHLY_PRICE_CENTS,
+    stripePriceEnv: STRIPE_PRICE_ENV.ALL_IN_MONTHLY_REGULAR,
+  },
+  year: {
+    ...ALL_IN_PRICE_CONFIG.year,
+    unitAmount: ALL_IN_REGULAR_YEARLY_PRICE_CENTS,
+    stripePriceEnv: STRIPE_PRICE_ENV.ALL_IN_YEARLY_REGULAR,
+  },
+}
+
+/** `launch` : l'entreprise a droit au prix de lancement (`isLaunchPriceEligible`). */
+export function getAllInPriceConfig(interval: BillingInterval, launch: boolean): AllInPriceConfig {
+  return (launch ? ALL_IN_PRICE_CONFIG : ALL_IN_REGULAR_PRICE_CONFIG)[interval]
+}
+
+/** Les quatre Prices de l'offre unique (reconnaissance webhook et contrôles de configuration). */
+function allInPriceConfigs(): AllInPriceConfig[] {
+  return [ALL_IN_PRICE_CONFIG, ALL_IN_REGULAR_PRICE_CONFIG].flatMap((table) => ALL_IN_INTERVALS.map((i) => table[i]))
+}
+
+/** Price ID de l'offre unique. Absent ou mal formé → erreur claire, jamais un autre prix. */
+export function resolveAllInPriceId(interval: BillingInterval, env: EnvLike = process.env, launch = true): string {
+  const config = getAllInPriceConfig(interval, launch)
   const priceId = readEnv(env, config.stripePriceEnv)
   if (!priceId) {
     throw new BillingConfigError(
@@ -393,9 +421,9 @@ export function resolveAllInPriceId(interval: BillingInterval, env: EnvLike = pr
   return priceId
 }
 
-/** L'offre annuelle n'est proposée (et acceptée) que si son Price est configuré. */
-export function isAllInYearlyConfigured(env: EnvLike = process.env): boolean {
-  return isValidStripePriceId(readEnv(env, STRIPE_PRICE_ENV.ALL_IN_YEARLY))
+/** L'offre annuelle n'est proposée (et acceptée) que si le Price du tarif concerné est configuré. */
+export function isAllInYearlyConfigured(env: EnvLike = process.env, launch = true): boolean {
+  return isValidStripePriceId(readEnv(env, getAllInPriceConfig("year", launch).stripePriceEnv))
 }
 
 /** Intervalle si `priceId` est un Price de l'offre unique, sinon `null`. */
@@ -405,8 +433,5 @@ export function resolveAllInIntervalForPriceId(
 ): BillingInterval | null {
   const normalized = typeof priceId === "string" ? priceId.trim() : ""
   if (!normalized) return null
-  for (const interval of ALL_IN_INTERVALS) {
-    if (readEnv(env, ALL_IN_PRICE_CONFIG[interval].stripePriceEnv) === normalized) return interval
-  }
-  return null
+  return allInPriceConfigs().find((c) => readEnv(env, c.stripePriceEnv) === normalized)?.interval ?? null
 }

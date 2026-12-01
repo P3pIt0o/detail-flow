@@ -1,46 +1,52 @@
 import type { Metadata, Viewport } from "next"
 import { MARKETING_MAINTENANCE_ENABLED } from "@/lib/marketing/maintenance"
-import { ALL_IN_MONTHLY_PRICE_CENTS, formatPriceCents } from "@/lib/pricing/plans"
+import { getCommercialPlansAt } from "@/lib/pricing/plans"
 import { SiteNav } from "@/components/marketing/v4/site-nav"
 import { SiteFooter } from "@/components/marketing/v4/site-footer"
 
 // `title.absolute` évite le gabarit "%s | DetailFlow" du root layout : la marque
 // n'apparaît donc qu'UNE fois dans le <title> de la home marketing.
-// L112 : prix lus dans la source unique (aucun montant en dur).
-const marketingTitle = `DetailFlow — Logiciel pour detailing automobile, ${formatPriceCents(ALL_IN_MONTHLY_PRICE_CENTS)}/mois tout compris`
 const marketingDescription =
   "Site internet, réservation en ligne, planning, clients et véhicules, acomptes, facturation : DetailFlow réunit la gestion de votre centre de detailing dans une seule plateforme. Gratuit pour commencer."
 
-export const metadata: Metadata = {
-  title: { absolute: marketingTitle },
-  description: marketingDescription,
-  keywords: [
-    "logiciel detailing automobile",
-    "logiciel detailing",
-    "logiciel réservation detailing",
-    "logiciel gestion detailing",
-    "prise de rendez-vous detailing",
-    "site internet detailing",
-    "logiciel centre esthétique automobile",
-    "logiciel lavage automobile",
-    "logiciel gestion centre detailing",
-  ],
-  alternates: { canonical: "/" },
-  openGraph: {
-    type: "website",
-    url: "/",
-    siteName: "DetailFlow",
-    locale: "fr_FR",
-    title: marketingTitle,
+// L138 : la page (et les CGV) suivent la bascule de prix à 60 s près.
+export const revalidate = 60
+
+export function generateMetadata(): Metadata {
+  // L112 : prix lu dans la source unique (aucun montant en dur).
+  const price = getCommercialPlansAt(new Date(), true)[1].price
+  const marketingTitle = `DetailFlow — Logiciel pour detailing automobile, ${price}/mois tout compris`
+  return {
+    title: { absolute: marketingTitle },
     description: marketingDescription,
-    images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "DetailFlow — logiciel de gestion pour detailing automobile" }],
-  },
-  twitter: {
-    card: "summary_large_image",
-    title: marketingTitle,
-    description: marketingDescription,
-    images: ["/og-image.png"],
-  },
+    keywords: [
+      "logiciel detailing automobile",
+      "logiciel detailing",
+      "logiciel réservation detailing",
+      "logiciel gestion detailing",
+      "prise de rendez-vous detailing",
+      "site internet detailing",
+      "logiciel centre esthétique automobile",
+      "logiciel lavage automobile",
+      "logiciel gestion centre detailing",
+    ],
+    alternates: { canonical: "/" },
+    openGraph: {
+      type: "website",
+      url: "/",
+      siteName: "DetailFlow",
+      locale: "fr_FR",
+      title: marketingTitle,
+      description: marketingDescription,
+      images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "DetailFlow — logiciel de gestion pour detailing automobile" }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: marketingTitle,
+      description: marketingDescription,
+      images: ["/og-image.png"],
+    },
+  }
 }
 
 export function generateViewport(): Viewport {

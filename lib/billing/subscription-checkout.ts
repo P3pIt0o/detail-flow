@@ -28,6 +28,7 @@ import {
   isSubscriptionCheckoutSession,
   isSubscriptionPlan,
   validateSubscriptionPrice,
+  isLaunchPriceEligible,
   type CompanyBillingState,
   type SubscriptionPlan,
   type SubscriptionStore,
@@ -78,14 +79,20 @@ type CheckoutPrice = { priceId: string; interval: BillingInterval | undefined; a
  *   claire, jamais de repli sur un ancien prix ;
  * - anciennes formules (outil de test Preview, ou `OFFRE_UNIQUE` à faux) : ancien Price mensuel, inchangé.
  */
-function resolveCheckoutPrice(plan: SubscriptionPlan, rawInterval: unknown, env: EnvLike, singleOffer: boolean): CheckoutPrice {
+function resolveCheckoutPrice(
+  plan: SubscriptionPlan,
+  rawInterval: unknown,
+  env: EnvLike,
+  singleOffer: boolean,
+  launch: boolean,
+): CheckoutPrice {
   const interval = rawInterval === undefined ? "month" : rawInterval
   if (!isBillingInterval(interval)) {
     throw new SubscriptionError("PLAN_NOT_SUBSCRIBABLE", "Cette périodicité n'est pas disponible.")
   }
   try {
     if (singleOffer && plan === ALL_IN_PRICE_CONFIG.month.licensePlan) {
-      return { priceId: resolveAllInPriceId(interval, env), interval, allIn: true }
+      return { priceId: resolveAllInPriceId(interval, env, launch), interval, allIn: true }
     }
     if (interval !== "month") {
       throw new SubscriptionError("PLAN_NOT_SUBSCRIBABLE", "Cette formule n'existe qu'en mensuel.")
@@ -147,9 +154,12 @@ export async function createSubscriptionCheckout(
   if (!company) throw new SubscriptionError("TENANT_NOT_FOUND", "Entreprise introuvable.")
   assertCompanyEligibleForSubscription(company, { hasLifetimeLicense: await deps.store.hasLifetimeLicense(company.id) })
 
-  const { priceId, interval, allIn } = resolveCheckoutPrice(plan, input.interval, env, deps.singleOffer ?? OFFRE_UNIQUE)
+  // L138 : tarif choisi ici, d'après la date et l'entreprise lue en base.
+  const launch = isLaunchPriceEligible(company, now)
+  const singleOffer = deps.singleOffer ?? OFFRE_UNIQUE
+  const { priceId, interval, allIn } = resolveCheckoutPrice(plan, input.interval, env, singleOffer, launch)
   const price = await deps.stripe.prices.retrieve(priceId, { expand: ["product"] })
-  if (allIn && interval) validateAllInSubscriptionPrice(price, interval, priceId)
+  if (allIn && interval) validateAllInSubscriptionPrice(price, interval, priceId, launch)
   else validateSubscriptionPrice(price, plan, priceId)
 
   const customerId = await ensureSubscriptionCustomer(company, deps)
@@ -167,9 +177,12 @@ export async function createSubscriptionCheckout(
   for (const session of open.data) {
     if (!isSubscriptionCheckoutSession(session)) continue
     const sameInterval = (session.metadata?.billing_interval ?? undefined) === interval
+    // L138 : une session ouverte à un autre prix (avant la bascule) n'est jamais réutilisée.
+    const samePrice = !allIn || session.metadata?.price_id === priceId
     if (
       session.metadata?.license_plan === plan &&
       sameInterval &&
+      samePrice &&
       session.metadata?.trial_eligible === expectedTrialFlag &&
       session.url
     ) {
@@ -189,9 +202,11 @@ export async function createSubscriptionCheckout(
     trialEligible,
     interval,
   })
+  if (allIn) params.metadata = { ...params.metadata, price_id: priceId }
   const minuteBucket = Math.floor(now.getTime() / 60_000)
   // L112 : l'intervalle fait partie de la clé (mensuel puis annuel dans la même minute = deux sessions distinctes).
-  const intervalKey = interval ? `-${interval}` : ""
+  // L138 : le prix aussi (même minute de part et d'autre de la bascule).
+  const intervalKey = interval ? `-${interval}-${priceId}` : ""
   const afterKey = expiredSessionId ? `-after-${expiredSessionId}` : ""
   const session = await deps.stripe.checkout.sessions.create(params, {
     idempotencyKey: `detailflow-subscription-checkout-${company.id}-${plan}${intervalKey}-${minuteBucket}${afterKey}`,

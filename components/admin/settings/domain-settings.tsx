@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import type { DnsRecord } from "@/lib/custom-domains/shared"
+import { ALL_IN_OFFER_NAME } from "@/lib/pricing/plans"
 import {
   removeCustomDomainAction,
   saveCustomDomainAction,
@@ -123,7 +124,7 @@ export function DomainSettings({ view, canVerify }: { view: DomainView; canVerif
   if (view.kind === "locked") {
     return (
       <Card className="space-y-1 p-5">
-        <p className="font-semibold text-foreground">Disponible avec la formule Performance</p>
+        <p className="font-semibold text-foreground">Disponible avec la formule {ALL_IN_OFFER_NAME}</p>
         <p className="text-sm text-muted-foreground text-pretty">
           Affichez votre page de réservation à votre propre adresse, par exemple reservation.monentreprise.fr.
         </p>
