@@ -58,8 +58,8 @@ export type DailyFacts = {
   formerClients: number
   pendingFollowups: number
   followupsSent24h: number
-  /** Prestation du pro nettement au-dessus de la médiane de la région (euros entiers). */
-  servicePrice: { name: string; priceEuros: number; medianEuros: number } | null
+  /** L141 — « Vérifier mes prix » : ni proposé ni ouvert depuis 30 jours, et pas coupé. */
+  priceCheckDue: boolean
   longerService: { name: string; count: number } | null
   surchargeIssues: number
   debriefIssues30: number
