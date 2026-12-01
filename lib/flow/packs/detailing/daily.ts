@@ -125,11 +125,11 @@ export const detailingDaily: FlowDailyPack = {
       }),
     },
     price_check: {
-      label: "Prix comparés à la région",
-      texts: (f) => ({
-        title: `${f.servicePrice?.name ?? "Une prestation"} : ${f.servicePrice?.priceEuros ?? 0} €.`,
-        detail: `La médiane de votre région est d'environ ${f.servicePrice?.medianEuros ?? 0} €. Revoir ce prix ?`,
-        cta: "Voir mes prestations",
+      label: "Vérifier mes prix",
+      texts: () => ({
+        title: "Vérifier mes prix : le point du mois.",
+        detail: "Je regarde vos prix et vos durées d'après vos prestations : 3 constats au plus. Rien ne change sans votre accord.",
+        cta: "Vérifier mes prix",
       }),
     },
     ads: {

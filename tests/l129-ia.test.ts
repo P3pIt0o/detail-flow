@@ -16,7 +16,7 @@ const mem = { ...defaultMemory(), enabled: true, activatedAt: "2026-11-01T07:00:
 const f: DailyFacts = {
   today: "2026-12-01", weekday: 2, month: 12, visits7: 40, bookingClicks7: 6, bookings7: 1, bookingsPrev7: 2, completed7: 0, completedTotal: 30,
   reviewCandidates: 0, abandonedPayments30: 4, depositPercent: 50, regionDepositMedian: 30, emptyDay: null, emptyDays7: 0, formerClients: 0,
-  pendingFollowups: 0, followupsSent24h: 0, servicePrice: null, longerService: null, surchargeIssues: 0, debriefIssues30: 0, serviceCount: 3,
+  pendingFollowups: 0, followupsSent24h: 0, priceCheckDue: false, longerService: null, surchargeIssues: 0, debriefIssues30: 0, serviceCount: 3,
   mobile: false, stage: "regular", partnersChannel: false, city: null, businessName: "Ent A",
 }
 const candidates = planDaily(f, mem, { reviews: false, followups: false }, pack, NOW).all

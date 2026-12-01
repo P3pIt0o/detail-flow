@@ -10,6 +10,8 @@ import "server-only"
  */
 import { sql, type SQL } from "drizzle-orm"
 import { db } from "@/lib/db"
+import { seenRecently } from "../bilans/model"
+import { getBilanState } from "../bilans/store"
 import { findEmptyDay } from "../plan"
 import type { FlowProfile } from "../types"
 import type { DailyFacts, FlowDailyPack } from "./types"
@@ -110,7 +112,7 @@ type CoreRaw = {
   openWeekdays: number[]
   bookedDates: string[]
   formerClients: number
-  services: Array<{ name: string; price: number }> | null
+  serviceCount: number
   postalCode: string | null
   country: string | null
   businessName: string | null
@@ -150,8 +152,7 @@ export async function loadFacts(
                           SELECT lower(coalesce(nullif("customerEmail", ''), "customerPhone")) AS k FROM bookings
                           WHERE "companyId" = ${cid} AND "isDemoData" = false AND status = 'completed'
                           GROUP BY 1 HAVING max(date) < ${addDays(today, -60)}::date) x WHERE x.k IS NOT NULL AND x.k <> ''),
-      'services', (SELECT jsonb_agg(jsonb_build_object('name', name, 'price', "basePriceCents")) FROM services
-                   WHERE "companyId" = ${cid} AND visible = true),
+      'serviceCount', (SELECT count(*)::int FROM services WHERE "companyId" = ${cid} AND visible = true),
       'postalCode', (SELECT c."postalCode" FROM companies c WHERE c.id = ${cid}),
       'country', (SELECT c.country FROM companies c WHERE c.id = ${cid})
     ) AS f`),
@@ -213,21 +214,15 @@ export async function loadFacts(
   const depositPercent = core.depositType === "percent" && core.depositValue != null && core.depositValue > 0 ? Number(core.depositValue) : null
   const depositMedian = depositPercent != null ? await regionDepositMedian(cid, region) : null
 
-  // Prix : seulement si la région compte assez d'entreprises ; la prestation la plus au-dessus de la médiane.
-  let servicePrice: DailyFacts["servicePrice"] = null
-  if (region && core.services?.length) {
-    for (const t of o.pack.serviceTypes) {
-      const re = new RegExp(wordsPattern(t.words), "i")
-      const mine = core.services.filter((s) => s.price > 0 && re.test(s.name)).sort((a, b) => a.price - b.price)[0]
-      if (!mine) continue
-      const median = await regionPriceMedian(cid, region, wordsPattern(t.words))
-      if (median == null || median <= 0) continue
-      const ratio = mine.price / median
-      if (!servicePrice || ratio > servicePrice.priceEuros / servicePrice.medianEuros) {
-        servicePrice = { name: mine.name, priceEuros: Math.round(mine.price / 100), medianEuros: Math.round(median / 100) }
-      }
-    }
-  }
+  // L141 — une fois par mois : bilan ni coupé, ni ouvert, ni déjà proposé depuis 30 jours.
+  const priceCheckDue = await tolerant(false, async () => {
+    const state = await getBilanState(cid)
+    if (state.muted.includes("prices") || seenRecently(state, "prices", now)) return false
+    const res = await db.execute(sql`SELECT 1 FROM flow_proposals
+      WHERE "companyId" = ${cid} AND day > ${addDays(today, -30)} AND day < ${today}
+        AND point->'proposals' @> '[{"topic":"price_check"}]'::jsonb LIMIT 1`)
+    return rowsOf(res).length === 0
+  })
 
   const empty = findEmptyDay(today, core.openWeekdays ?? [], core.bookedDates ?? [])
   const open = new Set(core.openWeekdays ?? [])
@@ -257,11 +252,11 @@ export async function loadFacts(
     formerClients: Number(core.formerClients ?? 0),
     pendingFollowups: followups.pending,
     followupsSent24h: followups.sent,
-    servicePrice,
+    priceCheckDue,
     longerService: debriefs.longer,
     surchargeIssues: debriefs.surcharge,
     debriefIssues30: debriefs.issues,
-    serviceCount: core.services?.length ?? 0,
+    serviceCount: Number(core.serviceCount ?? 0),
     mobile: core.mobile !== false,
     stage: o.profile?.stage ?? "starting",
     partnersChannel: o.profile?.channels.includes("partners") ?? true,

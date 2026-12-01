@@ -6,6 +6,7 @@
  * « Pas maintenant », consignes). Ce que le pro a autorisé est exécuté par
  * l'appelant puis rapporté (« Fait pour vous ») ; le reste attend « Oui ».
  */
+import { MAX_FINDINGS } from "../bilans/model"
 import { calibrationDay as calibrationDayOf, isTopicBlocked, type FlowMemory } from "../memory/model"
 import {
   FLOW_DAILY_TOPICS,
@@ -51,13 +52,8 @@ const RULES: Record<FlowDailyTopic, Rule> = {
   surcharge: { action: "open_screen", numbers: (f) => (f.surchargeIssues >= 2 ? [f.surchargeIssues] : null), href: () => "/admin/prestations" },
   price_check: {
     action: "open_screen",
-    numbers: (f) => {
-      const p = f.servicePrice
-      if (!p || p.priceEuros <= p.medianEuros * 1.15) return null
-      const weak = f.abandonedPayments30 >= 1 || (f.visits7 != null && f.visits7 >= 20 && f.bookings7 * 20 <= f.visits7) || f.bookings7 < f.bookingsPrev7
-      return weak ? [p.priceEuros, p.medianEuros] : null
-    },
-    href: () => "/admin/prestations",
+    numbers: (f) => (f.priceCheckDue && f.serviceCount > 0 ? [MAX_FINDINGS] : null),
+    href: () => "/admin/flow?bilan=prix",
   },
   ads: {
     action: "open_screen",
