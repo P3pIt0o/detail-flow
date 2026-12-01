@@ -338,7 +338,7 @@ export async function workDigest(companyId: number, now: Date, timezone: string 
   const { loadDigest, localNow } = await import("../agent/service")
   const { getWeekPlan } = await import("../agent/plan-store")
   const d = await loadDigest(companyId, now, await getWeekPlan(companyId, localNow(now, timezone).week))
-  return d.sentence ?? d.items[0]?.text ?? null
+  return d.sentence ?? null
 }
 
 /** Le SMS du matin part au plus 3 h après l'heure choisie (sinon il est sauté). */

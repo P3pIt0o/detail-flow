@@ -67,7 +67,7 @@ export function WeekPlanCard({ view, tenant }: { view: AgentView; tenant: string
           {plan.data.exhausted ? (
             <p className="mt-2 text-sm text-muted-foreground">Je vous ai déjà proposé toutes mes idées : je reprends ce qui a marché.</p>
           ) : null}
-          <ol className="mt-2 flex flex-col">
+          <ol className="mt-2 flex list-decimal flex-col pl-5">
             {visible.map((a) => (
               <li key={a.angle} className="border-b border-border py-2 last:border-b-0">
                 <p className="text-base text-foreground">

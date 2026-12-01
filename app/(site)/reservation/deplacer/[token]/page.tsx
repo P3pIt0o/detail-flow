@@ -34,7 +34,7 @@ export default async function ReschedulePage({
 
   if (!view) {
     return fait ? (
-      <Message title="Votre rendez-vous est déplacé" text={`Un e-mail de confirmation vous est envoyé. ${tenant.name} est prévenu.`} />
+      <Message title="Votre rendez-vous est déplacé" text={`Un e-mail de confirmation vous est envoyé.`} />
     ) : (
       <Message title="Ce lien n'est plus valable" text={`Il a peut-être déjà été utilisé. Contactez directement ${tenant.name}.`} />
     )

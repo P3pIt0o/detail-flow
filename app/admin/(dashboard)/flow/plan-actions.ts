@@ -13,7 +13,7 @@ import { isOutcome, type ActionKind } from "@/lib/flow/agent/plan"
 import { listPlans, markOutcome, skipPlan } from "@/lib/flow/agent/plan-store"
 import { agentSchemaReady, answerAutoOffer } from "@/lib/flow/agent/settings-store"
 import { applyMode } from "@/lib/flow/agent/apply-mode"
-import { approveOutreach, markReplied } from "@/lib/flow/agent/outreach"
+import { approveOutreach, canSendOutreach, markReplied } from "@/lib/flow/agent/outreach"
 import { acceptPlan, loadSettings } from "@/lib/flow/agent/service"
 import type { AutomationKey } from "@/lib/flow/agent/settings"
 
@@ -79,7 +79,14 @@ export async function approveOutreachAction(planId: number): Promise<PlanActionR
   return managed(async (companyId) => {
     if (!isId(planId)) return INVALID
     const n = await approveOutreach(companyId, planId)
-    return n > 0 ? { ok: true, message: "C'est noté : les e-mails partiront en semaine, entre 9 h et 18 h." } : GONE
+    if (n === 0) return GONE
+    // Sans adresse d'expéditeur valide, rien ne part : on ne le promet pas.
+    return {
+      ok: true,
+      message: (await canSendOutreach(companyId))
+        ? "C'est noté : les e-mails partiront en semaine, entre 9 h et 18 h."
+        : "C'est noté, mais aucun e-mail ne partira tant que l'adresse e-mail de votre entreprise n'est pas renseignée dans vos réglages.",
+    }
   })
 }
 

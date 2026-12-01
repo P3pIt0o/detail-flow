@@ -27,7 +27,8 @@ async function runCompany(c: FlowCompany, now: Date, deadline: number, deps?: Ou
   const plan = await currentPlan(c.id, now, c.timezone)
   let sent = 0
   // Avant de compter la file : les e-mails jamais approuvés d'un ancien plan ne la bloquent plus et ne partent pas.
-  await dropStaleFirstEmails(c.id, plan?.status === "validated" ? plan.id : null)
+  // Sans plan validé on ne supprime rien en silence : un e-mail non approuvé ne part de toute façon pas.
+  if (plan?.status === "validated") await dropStaleFirstEmails(c.id, plan.id)
   if (!settings.paused) {
     if (plan?.status === "validated" && settings.modes.prospecting !== "off") {
       let queued =(await listOutreach(c.id)).filter((o) => o.status === "pending" && o.step === 1).length

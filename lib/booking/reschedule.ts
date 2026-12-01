@@ -174,13 +174,14 @@ export async function chooseRescheduleSlot(companyId: number, token: string, ind
     .catch(() => {})
   await sendBookingUpdatedEmail(view.bookingId).catch(() => {})
   const to = settings.businessEmail?.trim()
-  if (to) {
+  if (!to) console.error("[flow] reschedule_pro_not_notified", { companyId, reason: "no_business_email" })
+  else {
     const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
     await sendEmail({
       to,
       subject: "Un client a déplacé son rendez-vous",
       html: `<p>${esc(visit.name)} a déplacé son rendez-vous du ${formatDateLong(view.oldDate)} à ${view.oldTime} au ${formatDateLong(slot.date)} à ${slot.time}, à la suite de l'alerte météo.</p>`,
-    }).catch(() => {})
+    }).catch(() => console.error("[flow] reschedule_pro_not_notified", { companyId, reason: "send_failed" }))
   }
   return { ok: true, slot }
 }

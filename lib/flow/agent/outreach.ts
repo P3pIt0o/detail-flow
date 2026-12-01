@@ -112,6 +112,11 @@ export async function hasUsableLead(companyId: number, categories: string[]): Pr
   return rowsOf(res).length > 0
 }
 
+/** Vrai si l'adresse e-mail de l'entreprise permet d'envoyer (sinon rien ne part). */
+export async function canSendOutreach(companyId: number): Promise<boolean> {
+  return (await loadSender(companyId)) !== null
+}
+
 /** Geste du pro « Envoyer ces e-mails » (relance à J+5 comprise). */
 export async function approveOutreach(companyId: number, planId: number): Promise<number> {
   const res = await db.execute(sql`

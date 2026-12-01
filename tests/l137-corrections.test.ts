@@ -274,9 +274,9 @@ describe("M2 — le reste du plan validé passe dans le point du jour", () => {
 })
 
 describe("M3 — SMS : la prochaine action du plan quand rien n'a été fait", () => {
-  it("reprend l'action du plan de la semaine", async () => {
+  it("n'envoie pas de SMS quand rien n'a été fait (pas de repli sur le plan)", async () => {
     await addPlan(A, WEEK, [act("repair_shops", "prospect")])
-    expect(await workDigest(A, NOW, "Europe/Paris")).toBe(`Prochaine action de votre plan : ${act("repair_shops", "prospect").title}`)
+    expect(await workDigest(A, NOW, "Europe/Paris")).toBeNull()
     expect(await workDigest(B, NOW, "Europe/Paris")).toBeNull()
   })
 })
@@ -285,6 +285,8 @@ describe("M4 — « Voir le message » montre les vrais messages", () => {
   it("avis, légende, plan, relance de prospection et client absent", () => {
     const e = automationExamples({ business: "Brillance", city: "Annecy", serviceName: "Lavage complet" })
     expect(e.prospecting.text).toContain("Je me permets de revenir vers vous")
+    expect(e.prospecting.html).toContain("Ne plus recevoir de proposition")
+    expect(e.prospecting.html).toContain("Brillance")
     expect(e.followups.text).toContain("cela fait un moment")
     expect(e.reviews.html).toContain("Laisser un avis")
     expect(e.instagram.text).toContain("#")

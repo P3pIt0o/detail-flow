@@ -37,8 +37,8 @@ let planId = 0
 
 beforeAll(async () => {
   pg = new PGlite()
-  await pg.exec(`CREATE TABLE companies (id serial PRIMARY KEY); CREATE TABLE services (id serial PRIMARY KEY, "companyId" integer);
-    CREATE TABLE settings (id serial PRIMARY KEY, "companyId" integer, review_request_enabled boolean DEFAULT false, "updatedAt" timestamp);
+  await pg.exec(`CREATE TABLE companies (id serial PRIMARY KEY, name text DEFAULT 'Garage', city text, timezone text); CREATE TABLE services (id serial PRIMARY KEY, "companyId" integer);
+    CREATE TABLE settings (id serial PRIMARY KEY, "companyId" integer, "businessName" text, "businessEmail" text, "businessAddress" text, review_request_enabled boolean DEFAULT false, "updatedAt" timestamp);
     CREATE TABLE leads (id serial PRIMARY KEY, "companyId" integer, status text);
     INSERT INTO companies DEFAULT VALUES; INSERT INTO companies DEFAULT VALUES; INSERT INTO settings ("companyId") VALUES (1), (2);`)
   await pg.exec(readFileSync("scripts/flow-automatisations-migration.sql", "utf8"))
@@ -91,6 +91,15 @@ describe("L137 — actions", () => {
     expect((await getAgentSettings(A, true)).paused).toBe(false)
     expect((await getWeekPlan(A, "2026-12-07"))!.status).toBe("proposed")
     expect((await pg.query(`SELECT approved, replied_at FROM flow_outreach`)).rows).toEqual([{ approved: false, replied_at: null }])
+  })
+
+  it("ne promet l'envoi des e-mails que si l'adresse de l'entreprise est valide", async () => {
+    const r = await approveOutreachAction(planId)
+    expect(r.ok && r.message).toContain("aucun e-mail ne partira")
+    await pg.exec(`UPDATE flow_outreach SET approved = false; UPDATE settings SET "businessEmail" = 'pro@garage.fr' WHERE "companyId" = 1`)
+    const r2 = await approveOutreachAction(planId)
+    expect(r2.ok && r2.message).toContain("partiront en semaine")
+    await pg.exec(`UPDATE settings SET "businessEmail" = NULL`)
   })
 
   it("valeurs invalides refusées", async () => {
