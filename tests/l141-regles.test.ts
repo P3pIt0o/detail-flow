@@ -21,7 +21,7 @@ import {
 import { parseRealMinutes } from "@/lib/flow/debrief/model"
 import { planDaily } from "@/lib/flow/daily/point"
 import { defaultMemory } from "@/lib/flow/memory/model"
-import { getFlowDailyPack } from "@/lib/flow/packs"
+import { getFlowBilanPack, getFlowDailyPack } from "@/lib/flow/packs"
 import { facts } from "./l129-point-du-jour.test"
 
 /** L141 — constats des bilans : règles pures, montants en centimes, aucun chiffre inventé. */
@@ -223,6 +223,11 @@ describe("L141 — fenêtre : coupure visible (maquette validée)", () => {
     const src = readFileSync(join(process.cwd(), "components/flow/bilan-sheet.tsx"), "utf8")
     expect(src).toContain("Ne plus me proposer ce bilan")
     expect(src).toContain("muteBilanAction(open, true)")
+    // Maquette : croix de fermeture, « Appliquer la hausse ? », autre bilan proposé même si « Mes prix » est dû.
+    expect(src).toContain('aria-label="Fermer"')
+    expect(src).toContain("Appliquer la hausse ?")
+    expect(src).toContain("prices: 0")
+    expect(getFlowBilanPack().encouragement({ kind: "returning", returning: 4, clients: 10 })).toBe("Votre taux de retour : 4 clients sur 10 reviennent.")
   })
 })
 

@@ -64,7 +64,7 @@ export const detailingBilans = {
   encouragement(e: Encouragement): string | null {
     if (!e) return null
     return e.kind === "returning"
-      ? `Vos clients reviennent : ${e.returning} sur ${e.clients}.`
+      ? `Votre taux de retour : ${e.returning} ${s(e.returning, "client", "clients")} sur ${e.clients} ${s(e.returning, "revient", "reviennent")}.`
       : `${e.completed} ${s(e.completed, "prestation terminée", "prestations terminées")} à ce jour.`
   },
 }

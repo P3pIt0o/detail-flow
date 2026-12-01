@@ -7,6 +7,7 @@
  */
 import Link from "next/link"
 import { useEffect, useState, useTransition } from "react"
+import { XIcon } from "lucide-react"
 import { btnOutline, btnPrimary } from "@/components/admin/booking-hub/styles"
 import { Dialog, DialogClose, DialogContent, DialogTitle } from "@/components/ui/dialog"
 import { formatDuration, formatPrice } from "@/lib/format"
@@ -72,7 +73,7 @@ function PriceCard({
       ) : null}
       {step === "confirm" && change && preview ? (
         <div className="flex flex-col gap-2">
-          <p className="font-bold text-foreground">{change.field === "price" ? "Appliquer ce changement de prix ?" : "Appliquer cette nouvelle durée ?"}</p>
+          <p className="font-bold text-foreground">{change.field === "price" ? "Appliquer la hausse ?" : "Appliquer la nouvelle durée ?"}</p>
           <fieldset className="flex flex-col">
             <legend className="text-sm text-muted-foreground">Sur quels tarifs ?</legend>
             {scopes.map((o) => (
@@ -109,7 +110,7 @@ function PriceCard({
         </div>
       ) : readOnly ? null : (
         <div className="flex flex-col gap-2">
-          {gain != null ? (
+          {gain ? (
             <button type="button" onClick={() => setStep("effect")} className={btnOutline}>
               Voir l&apos;effet
             </button>
@@ -159,8 +160,8 @@ export function FlowBilans({
     agenda: data.others.agenda.length,
     followups: data.others.followups.length,
   }
-  const picked = pickBilan(data.state, counts, new Date())
-  const proposed = picked === "prices" ? null : picked
+  // « Mes prix » a son bouton permanent : la proposition en plus est le premier AUTRE bilan à voir.
+  const proposed = pickBilan(data.state, { ...counts, prices: 0 }, new Date())
 
   // Une fenêtre ouverte compte comme un passage : le bilan n'est pas reproposé tout de suite.
   useEffect(() => {
@@ -208,7 +209,9 @@ export function FlowBilans({
           >
             <div className="flex items-center justify-between gap-3">
               <DialogTitle className="text-lg font-bold">{pack.titles[open]}</DialogTitle>
-              <DialogClose className={link}>Fermer</DialogClose>
+              <DialogClose aria-label="Fermer" className="flex size-11 items-center justify-center rounded-full text-foreground">
+                <XIcon className="size-5" aria-hidden="true" />
+              </DialogClose>
             </div>
 
             {open === "prices" ? (
