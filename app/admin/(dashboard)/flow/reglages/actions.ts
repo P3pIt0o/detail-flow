@@ -4,6 +4,7 @@
 import { revalidatePath } from "next/cache"
 import { requireCompanyMember, type Role } from "@/lib/admin"
 import { canUseFeature } from "@/lib/licensing/enforce"
+import { showFlow } from "@/lib/admin/nav"
 import { getLotDSettings } from "@/lib/notifications/settings-store"
 import { REVIEW_OFFSET_CHOICES } from "@/lib/notifications/schedule"
 import { saveReviewRequestAction } from "@/app/admin/(dashboard)/parametres/notifications-actions"
@@ -19,7 +20,7 @@ const UNAVAILABLE: AgentActionResult = { ok: false, error: "Bientôt disponible.
 
 async function managed(fn: (companyId: number) => Promise<AgentActionResult>): Promise<AgentActionResult> {
   const { tenant } = await requireCompanyMember(MANAGERS)
-  if (!(await canUseFeature(tenant.id, "flow"))) return { ok: false, error: "Flow n'est pas disponible avec votre formule." }
+  if (!showFlow({ customSiteKey: tenant.customSiteKey ?? null }) || !(await canUseFeature(tenant.id, "flow"))) return { ok: false, error: "Flow n'est pas disponible avec votre formule." }
   if (!(await agentSchemaReady())) return UNAVAILABLE
   const r = await fn(tenant.id)
   revalidatePath("/admin/flow")

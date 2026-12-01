@@ -211,8 +211,27 @@ export async function planTodo(companyId: number, now: Date, timezone: string | 
   const plan = await getWeekPlan(companyId, localNow(now, timezone).week)
   if (plan?.status !== "validated") return []
   const { modes } = await loadSettings(companyId)
-  const mode = { prospect: modes.prospecting, followups: modes.followups, reviews: modes.reviews, instagram: modes.instagram }
-  return plan.data.actions.filter((a) => !a.removed && !a.outcome && (a.kind === "manual" || mode[a.kind] === "ask")).map((a) => a.title)
+  const exists = async (query: ReturnType<typeof sql>) => rowsOf(await db.execute(query)).length > 0
+  // Seulement ce qui attend un geste. Les avis ont déjà leur propre sujet dans le point du jour.
+  const waits: Record<ActionKind, (angle: string) => Promise<boolean>> = {
+    manual: async () => true,
+    reviews: async () => false,
+    prospect: async (angle) =>
+      modes.prospecting === "ask" &&
+      exists(sql`SELECT 1 FROM flow_outreach WHERE "companyId" = ${companyId} AND "planId" = ${plan.id} AND angle = ${angle} AND status = 'pending' AND NOT approved LIMIT 1`),
+    followups: async () =>
+      modes.followups === "ask" &&
+      exists(sql`SELECT 1 FROM flow_messages WHERE "companyId" = ${companyId} AND kind = 'followup' AND status = 'proposed' LIMIT 1`),
+    // Aucune publication créée depuis le début de la semaine (suivi Instagram absent : toujours à faire).
+    instagram: async () =>
+      modes.instagram === "ask" &&
+      !(await exists(sql`SELECT 1 FROM flow_social_posts WHERE "companyId" = ${companyId} AND "createdAt" >= ${plan.week} LIMIT 1`).catch(() => false)),
+  }
+  const todo: string[] = []
+  for (const a of plan.data.actions) {
+    if (!a.removed && !a.outcome && (await waits[a.kind](a.angle))) todo.push(a.title)
+  }
+  return todo
 }
 
 /** Date du lundi précédent la semaine de `week`. */

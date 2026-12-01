@@ -30,11 +30,11 @@ async function runCompany(c: FlowCompany, now: Date, deadline: number, deps?: Ou
   await dropStaleFirstEmails(c.id, plan?.status === "validated" ? plan.id : null)
   if (!settings.paused) {
     if (plan?.status === "validated" && settings.modes.prospecting !== "off") {
-      const queued = (await listOutreach(c.id)).filter((o) => o.status === "pending" && o.step === 1).length
+      let queued =(await listOutreach(c.id)).filter((o) => o.status === "pending" && o.step === 1).length
       for (const a of plan.data.actions) {
         const category = getAgentPack().angles.find((x) => x.key === a.angle)?.category
         if (a.removed || a.kind !== "prospect" || !category || queued >= QUEUE_TARGET) continue
-        await prepareOutreach(c.id, { planId: plan.id, angle: a.angle, category }, now, deps, deadline)
+        queued += await prepareOutreach(c.id, { planId: plan.id, angle: a.angle, category }, now, deps, deadline)
       }
     }
     // Relances à J+5 et e-mails approuvés : indépendants du plan de la semaine.

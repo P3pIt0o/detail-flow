@@ -5,8 +5,13 @@ import { drizzle } from "drizzle-orm/pglite"
 
 /** L137 — un test par point bloquant ou majeur des revues. */
 const { holder, mails } = vi.hoisted(() => ({
-  holder: { db: null as unknown, slots: ["09:00", "14:00"] },
+  holder: { db: null as unknown, slots: ["09:00", "14:00"], memory: null as unknown },
   mails: vi.fn(),
+}))
+vi.mock("@/lib/sms/send", () => ({ sendSms: vi.fn(async () => ({ ok: false })) }))
+vi.mock("@/lib/flow/daily/facts", () => ({
+  loadFacts: async () => ({ visits7: null, abandonedPayments30: 0, emptyDay: null, emptyDays7: 0, formerClients: 0, reviewCandidates: 0, pendingFollowups: 0, longerService: null, surchargeIssues: 0, debriefIssues30: 0, servicePrice: null, bookings7: 5, bookingsPrev7: 5, completed7: 0, completedTotal: 9, serviceCount: 2, mobile: false, month: 12, partnersChannel: false, stage: "steady" }),
+  recentReviewBookings: async () => [],
 }))
 vi.mock("server-only", () => ({}))
 vi.mock("@/lib/db", () => ({
@@ -20,7 +25,7 @@ vi.mock("@/lib/email/send", () => ({ sendEmail: mails }))
 vi.mock("@/lib/email/notifications", () => ({ sendBookingUpdatedEmail: vi.fn(async () => {}) }))
 vi.mock("@/lib/flow/server", () => ({ getFlowProfile: async () => null }))
 vi.mock("@/lib/flow/social/store", () => ({ getAccount: async () => null }))
-vi.mock("@/lib/flow/memory/store", () => ({ getMemory: async () => null, saveMemory: async () => true }))
+vi.mock("@/lib/flow/memory/store", () => ({ getMemory: async () => holder.memory, saveMemory: async () => true }))
 vi.mock("@/lib/flow/prospects-store", () => ({ loadProspectSetup: async () => ({ catalog: [] }) }))
 vi.mock("@/lib/booking/availability", () => ({
   getAvailability: async (date: string) => ({ date, available: true, slots: holder.slots }),
@@ -36,6 +41,10 @@ import { buildPlan, type ActionKind, type PlanData } from "@/lib/flow/agent/plan
 import { getAgentPack } from "@/lib/flow/agent/pack"
 import { automationExamples } from "@/lib/flow/agent/examples"
 import { planTodo, recentFollowups, weekReview } from "@/lib/flow/agent/service"
+import { runFlowAgent } from "@/lib/flow/agent/run"
+import { loadAgentView } from "@/lib/flow/agent/view"
+import { deliverFlowMessage } from "@/lib/flow/automation/send"
+import { ensureDailyPoint } from "@/lib/flow/daily/service"
 import { linkSentence } from "@/lib/flow/agent/digest-links"
 import { planDaily, type DailyAutonomy } from "@/lib/flow/daily/point"
 import { workDigest } from "@/lib/flow/daily/service"
@@ -53,6 +62,10 @@ const act = (angle: string, kind: ActionKind, extra: Partial<PlanData["actions"]
   angle, kind, title: pack.angles.find((a) => a.key === angle)!.title, gain: "", isNew: false, removed: false, executedAt: null, outcome: null, ...extra,
 })
 let pg: PGlite
+const row = (id: number, leadId: number, step: number, status: string, extra: Partial<OutreachRow> = {}): OutreachRow => ({
+  id, leadId, planId: 1, name: `G${leadId}`, email: "contact@g.fr", step, status, approved: true,
+  sentAt: status === "sent" ? new Date("2026-12-01T09:00:00Z") : null, repliedAt: null, leadStatus: "CONTACTED", ...extra,
+})
 
 beforeAll(async () => {
   pg = new PGlite()
@@ -63,7 +76,10 @@ beforeAll(async () => {
     CREATE TABLE leads (id serial PRIMARY KEY, "companyId" integer, status text DEFAULT 'NEW', source text DEFAULT 'FLOW', "contactName" text, email text,
       "contactedAt" timestamp, "nextFollowUpAt" timestamp, "sourceMetadata" jsonb, "updatedAt" timestamp);
     CREATE TABLE bookings (id serial PRIMARY KEY, "companyId" integer, status text, location_type text, date date, "startTime" text, "endTime" text,
-      "totalDurationMin" integer, "customerName" text, "customerEmail" text, "createdAt" timestamp DEFAULT now());
+      "totalDurationMin" integer, "customerName" text, "customerEmail" text, "manageToken" text, "createdAt" timestamp DEFAULT now());
+    CREATE TABLE sms_credits (id serial PRIMARY KEY, "companyId" integer, balance integer, purchased integer);
+    CREATE TABLE flow_proposals (id serial PRIMARY KEY, "companyId" integer, day text, point jsonb, source text, sms_status text,
+      created_at timestamp DEFAULT now(), updated_at timestamp DEFAULT now(), UNIQUE ("companyId", day));
     CREATE TABLE booking_items (id serial PRIMARY KEY, "bookingId" integer);
     INSERT INTO companies (name, slug, timezone, status) VALUES ('A', 'a', 'Europe/Paris', 'ACTIVE'), ('B', 'b', 'Europe/Paris', 'ACTIVE');`)
   await pg.exec(readFileSync("scripts/flow-automatisations-migration.sql", "utf8"))
@@ -75,7 +91,10 @@ afterAll(async () => {
 })
 beforeEach(async () => {
   holder.slots = ["09:00", "14:00"]
-  await pg.exec(`DELETE FROM flow_outreach; DELETE FROM leads; DELETE FROM flow_week_plans; DELETE FROM flow_messages; DELETE FROM flow_reschedules; DELETE FROM bookings`)
+  holder.memory = null
+  vi.unstubAllGlobals()
+  mails.mockReset().mockResolvedValue({ ok: true })
+  await pg.exec(`DELETE FROM flow_outreach; DELETE FROM leads; DELETE FROM flow_week_plans; DELETE FROM flow_messages; DELETE FROM flow_reschedules; DELETE FROM bookings; DELETE FROM flow_agent_settings; DELETE FROM flow_proposals`)
 })
 
 async function addLead(companyId: number, name: string, category = "repair_shops", status = "NEW") {
@@ -113,13 +132,110 @@ describe("B1 et M7 — les e-mails non approuvés d'une semaine passée ou d'un 
 
 describe("Sécurité 2 — toutes les relances prévues sont annoncées", () => {
   it("sans limite de 5, relance en attente comprise ; relance partie ou réponse : plus d'annonce", () => {
-    const row = (id: number, leadId: number, step: number, status: string, repliedAt: Date | null = null): OutreachRow => ({
-      id, leadId, planId: 1, name: `G${leadId}`, email: "contact@g.fr", step, status, approved: true, sentAt: status === "sent" ? new Date("2026-12-01T09:00:00Z") : null, repliedAt,
-    })
     const rows = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => row(n, n, 1, "sent"))
     rows.push(row(20, 1, 2, "pending"), row(21, 2, 2, "sent"))
-    rows[2] = row(3, 3, 1, "sent", NOW)
-    expect(dueFollowUps(rows, "2026-12-08", "Europe/Paris").map((f) => f.id)).toEqual([1, 4, 5, 6, 7, 8])
+    rows[2] = row(3, 3, 1, "sent", { repliedAt: NOW })
+    expect(dueFollowUps(rows, "2026-12-08", "Europe/Paris", false).map((f) => f.id)).toEqual([1, 4, 5, 6, 7, 8])
+  })
+
+  it("n'annonce jamais une relance qui ne peut pas partir", () => {
+    const due = (rows: OutreachRow[], auto: boolean) => dueFollowUps(rows, "2026-12-08", "Europe/Paris", auto).map((f) => f.id)
+    for (const leadStatus of ["LOST", "APPOINTMENT_BOOKED", "CLIENT"]) expect(due([row(1, 1, 1, "sent", { leadStatus })], true)).toEqual([])
+    expect(due([row(1, 1, 1, "sent", { approved: false })], false)).toEqual([])
+    expect(due([row(1, 1, 1, "sent", { approved: false })], true)).toEqual([1])
+    expect(due([row(1, 1, 1, "sent"), row(2, 1, 2, "pending", { approved: false })], false)).toEqual([])
+  })
+})
+
+describe("B1 — passage à la semaine suivante par la passe planifiée", () => {
+  it("dix e-mails jamais approuvés ne bloquent pas la préparation de la semaine d'après", async () => {
+    process.env.NOTIFICATIONS_ENABLED = "true"
+    for (let i = 0; i < 12; i++) await addLead(A, `g${i}`)
+    const first = await addPlan(A, WEEK, [act("repair_shops", "prospect")])
+    await runFlowAgent(NOW, deps)
+    expect((await listOutreach(A)).map((o) => o.planId)).toEqual(Array(10).fill(first.id))
+    const second = await addPlan(A, "2026-12-14", [act("repair_shops", "prospect")])
+    await runFlowAgent(new Date("2026-12-14T09:00:00Z"), deps)
+    expect((await listOutreach(A)).map((o) => o.planId)).toEqual(Array(10).fill(second.id))
+    delete process.env.NOTIFICATIONS_ENABLED
+  })
+})
+
+describe("M6 — la page demande une recherche quand il n'y a personne à contacter", () => {
+  it("needsSearch suit les prospects disponibles", async () => {
+    await addPlan(A, WEEK, [act("repair_shops", "prospect")])
+    expect((await loadAgentView(A, "Europe/Paris", NOW, false))!.needsSearch).toBe(true)
+    await addLead(A, "un")
+    expect((await loadAgentView(A, "Europe/Paris", NOW, false))!.needsSearch).toBe(false)
+    expect(readFileSync("components/flow/week-plan.tsx", "utf8")).toMatch(/view\.needsSearch[\s\S]*\/admin\/flow\/prospects/)
+  })
+})
+
+describe("M2 — le point du jour ne montre que le travail réellement en attente", () => {
+  it("e-mails à approuver et relances proposées : présents tant qu'ils attendent ; avis : leur propre sujet", async () => {
+    const plan = await addPlan(A, WEEK, [act("repair_shops", "prospect"), act("followups", "followups"), act("reviews", "reviews")])
+    await pg.exec(`INSERT INTO flow_agent_settings ("companyId", modes) VALUES (1, '{"prospecting":"ask","reviews":"ask"}')`)
+    expect(await planTodo(A, NOW, "Europe/Paris")).toEqual([])
+    await addLead(A, "un")
+    await prepareOutreach(A, { planId: plan.id, angle: "repair_shops", category: "repair_shops" }, NOW, deps)
+    await pg.exec(`INSERT INTO flow_messages ("companyId", event_key, kind, status, recipient_name) VALUES (1, 'p1', 'followup', 'proposed', 'Léa')`)
+    expect(await planTodo(A, NOW, "Europe/Paris")).toEqual([act("repair_shops", "prospect").title, act("followups", "followups").title])
+    await approveOutreach(A, plan.id)
+    await pg.exec(`UPDATE flow_messages SET status = 'sent'`)
+    expect(await planTodo(A, NOW, "Europe/Paris")).toEqual([])
+  })
+
+  it("le point du jour reprend le plan validé", async () => {
+    await addPlan(A, WEEK, [act("vtc", "manual")])
+    holder.memory = { ...defaultMemory(), enabled: true }
+    const r = await ensureDailyPoint(A, { timezone: "Europe/Paris", fallbackName: "A", now: NOW, passive: true })
+    expect(r!.point.proposals.map((p) => p.topic)).toEqual(["week_plan"])
+    expect(r!.point.proposals[0].detail).toContain(act("vtc", "manual").title)
+  })
+})
+
+describe("Sécurité 3 — à l'envoi", () => {
+  const rainyDay = "2026-12-10"
+  const forecast = () => {
+    const time = Array.from({ length: 72 }, (_, i) => new Date(Date.parse("2026-12-08T00:00:00Z") + i * 3_600_000).toISOString().slice(0, 16))
+    vi.stubGlobal("fetch", async (url: string) =>
+      new Response(
+        JSON.stringify(
+          url.includes("geocoding")
+            ? { results: [{ latitude: 45.9, longitude: 6.1 }] }
+            : { hourly: { time, precipitation: time.map((t) => (t.startsWith(rainyDay) ? 50 : 0)), temperature_2m: time.map(() => 12) } },
+        ),
+      ),
+    )
+  }
+  async function alert(email: string | null) {
+    forecast()
+    await pg.exec(`UPDATE companies SET city = 'Annecy' WHERE id = 1;
+      INSERT INTO bookings (id, "companyId", status, location_type, date, "startTime", "endTime", "totalDurationMin", "customerName")
+      VALUES (10, 1, 'confirmed', 'client', '2026-12-09', '10:00', '12:00', 120, 'Léa')`)
+    const r = await pg.query<{ id: number }>(
+      `INSERT INTO flow_messages ("companyId", event_key, kind, status, "bookingId", recipient_name, recipient_email, payload)
+       VALUES (1, 'w1', 'weather', 'proposed', 10, 'Léa', $1, '{"weather":"rain","date":"2026-12-09","time":"10:00"}') RETURNING id`,
+      [email],
+    )
+    return deliverFlowMessage(A, r.rows[0].id, ["proposed"], ["weather"], NOW)
+  }
+  const proposals = async () => (await pg.query<{ slots: Array<{ date: string }> }>(`SELECT slots FROM flow_reschedules`)).rows
+
+  it("aucun créneau le jour où la pluie est aussi prévue", async () => {
+    expect(await alert("lea@example.fr")).toMatchObject({ ok: true })
+    const [p] = await proposals()
+    expect(p.slots.length).toBeGreaterThan(0)
+    expect(p.slots.map((s) => s.date)).not.toContain(rainyDay)
+  })
+
+  it("e-mail en échec ou client sans contact : la proposition est retirée", async () => {
+    mails.mockResolvedValue({ ok: false })
+    expect(await alert("lea@example.fr")).toMatchObject({ ok: false, reason: "send_failed" })
+    expect(await proposals()).toEqual([])
+    await pg.exec(`DELETE FROM bookings; DELETE FROM flow_messages`)
+    expect(await alert(null)).toMatchObject({ ok: false, reason: "no_contact" })
+    expect(await proposals()).toEqual([])
   })
 })
 
@@ -238,11 +354,5 @@ describe("Sécurité 3 — décalage : créneaux hors mauvais temps, un lien par
     expect(await proposeReschedule(A, 10, NOW, 3)).not.toBeNull()
     await pg.exec(`UPDATE bookings SET date = '2026-12-10' WHERE id = 10`)
     expect(await proposeReschedule(A, 10, NOW, 3)).not.toBeNull()
-  })
-
-  it("l'envoi retire le lien quand le message n'est pas parti et consulte la météo", () => {
-    const src = readFileSync("lib/flow/automation/send.ts", "utf8")
-    expect(src).toMatch(/fetchCityForecast/)
-    expect(src.match(/await withdraw\(\)/g)).toHaveLength(3)
   })
 })

@@ -131,14 +131,17 @@ export type OutreachRow = {
   approved: boolean
   sentAt: Date | null
   repliedAt: Date | null
+  /** Statut du prospect au CRM : la relance ne part que s'il est resté « Contacté ». */
+  leadStatus: string
 }
 
 export async function listOutreach(companyId: number): Promise<OutreachRow[]> {
   const res = await db.execute(sql`
-    SELECT o.id, o."leadId" AS lead_id, o."planId" AS plan_id, l."contactName" AS name, o.email, o.step, o.status, o.approved, o.sent_at, o.replied_at
+    SELECT o.id, o."leadId" AS lead_id, o."planId" AS plan_id, l."contactName" AS name, o.email, o.step, o.status, o.approved, o.sent_at, o.replied_at, l.status AS lead_status
     FROM flow_outreach o JOIN leads l ON l.id = o."leadId" AND l."companyId" = ${companyId}
     WHERE o."companyId" = ${companyId} AND o.status <> 'no_address' ORDER BY o.id DESC LIMIT 200`)
-  return rowsOf<{ id: number; lead_id: number; plan_id: number | null; name: string; email: string; step: number; status: string; approved: boolean; sent_at: string | null; replied_at: string | null }>(res).map((r) => ({
+  return rowsOf<{ id: number; lead_id: number; plan_id: number | null; name: string; email: string; step: number; status: string; approved: boolean; sent_at: string | null; replied_at: string | null; lead_status: string }>(res).map((r) => ({
+    leadStatus: r.lead_status,
     id: Number(r.id),
     leadId: Number(r.lead_id),
     planId: r.plan_id == null ? null : Number(r.plan_id),
@@ -156,11 +159,16 @@ export async function listOutreach(companyId: number): Promise<OutreachRow[]> {
  * Relances prévues d'ici demain, ou en attente d'envoi : TOUTES sont annoncées, pour que le pro
  * puisse signaler une réponse (Flow ne lit pas sa boîte). `today` : date locale de l'entreprise.
  */
-export function dueFollowUps(rows: OutreachRow[], today: string, timezone: string): Array<{ id: number; name: string }> {
+export function dueFollowUps(rows: OutreachRow[], today: string, timezone: string, auto: boolean): Array<{ id: number; name: string }> {
   const limit = addDaysYmd(today, 1)
-  const over = new Set(rows.filter((o) => o.step === 2 && o.status !== "pending").map((o) => o.leadId))
+  const second = new Map(rows.filter((o) => o.step === 2).map((o) => [o.leadId, o]))
+  // Peut-elle encore partir ? Pas déjà traitée, et approuvée ou « Flow s'en occupe ».
+  const canLeave = (first: OutreachRow) => {
+    const next = second.get(first.leadId)
+    return (!next || next.status === "pending") && (auto || (next ?? first).approved)
+  }
   return rows
-    .filter((o) => o.step === 1 && o.status === "sent" && !o.repliedAt && !over.has(o.leadId) && o.sentAt)
+    .filter((o) => o.step === 1 && o.status === "sent" && !o.repliedAt && o.leadStatus === "CONTACTED" && canLeave(o) && o.sentAt)
     .filter((o) => addDaysYmd(localClock(o.sentAt!, timezone).date, FOLLOW_UP_AFTER_DAYS) <= limit)
     .map((o) => ({ id: o.id, name: o.name }))
 }
