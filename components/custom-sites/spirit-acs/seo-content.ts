@@ -342,7 +342,7 @@ export const SPIRIT_FAQ: FaqItem[] = [
   {
     question: "Proposez-vous un entretien régulier du véhicule ?",
     answer:
-      "Oui, avec des formules d'entretien mensuel ou trimestriel à tarif préférentiel pour garder votre véhicule propre toute l'année. Le tarif dépend du type de véhicule et de la fréquence choisie.",
+      "Oui, avec des formules d'entretien mensuel ou bimestriel à tarif préférentiel pour garder votre véhicule propre toute l'année. Le tarif dépend du type de véhicule et de la fréquence choisie.",
   },
 ]
 
@@ -479,13 +479,13 @@ export const SPIRIT_SERVICES: ServiceContent[] = [
     breadcrumbLabel: "Nettoyage automobile",
     intro: [
       "Le nettoyage automobile de Spirit ACS traite l'habitacle et l'extérieur du véhicule de façon méthodique. L'objectif est de retrouver des surfaces propres et soignées, en adaptant le soin à l'état du véhicule.",
-      "Cette famille regroupe trois besoins complémentaires : le nettoyage ponctuel intérieur et extérieur, l'entretien régulier (mensuel ou trimestriel) à tarif préférentiel, et les prestations complémentaires de nettoyage moteur et de rénovation d'échappement.",
+      "Cette famille regroupe trois besoins complémentaires : le nettoyage ponctuel intérieur et extérieur, l'entretien régulier (mensuel ou bimestriel) à tarif préférentiel, et les prestations complémentaires de nettoyage moteur et de rénovation d'échappement.",
       "Chaque étape est ajustée après observation du véhicule, qu'il s'agisse d'un entretien récurrent ou d'un nettoyage plus approfondi.",
     ],
     benefits: [
       "Habitacle assaini : textiles, plastiques, vitres et finitions.",
       "Extérieur nettoyé : carrosserie, jantes et détails.",
-      "Entretien régulier mensuel ou trimestriel à tarif préférentiel.",
+      "Entretien régulier mensuel ou bimestriel à tarif préférentiel.",
       "Prestations complémentaires : nettoyage moteur et rénovation d'échappement.",
       "Rendu soigné adapté à l'état du véhicule.",
     ],
@@ -500,7 +500,7 @@ export const SPIRIT_SERVICES: ServiceContent[] = [
     // Grille FUSIONNÉE (ex-pages « entretien régulier » et « moteur & échappement »
     // fusionnées ici lors du regroupement en 6 familles). Les tarifs d'entretien
     // récurrent sont distincts des prestations ponctuelles : les notes précisent
-    // mensuel/trimestriel pour ne jamais mélanger les prix (§7 du cahier des charges).
+    // mensuel/bimestriel pour ne jamais mélanger les prix (§7 du cahier des charges).
     formules: [
       // 01/12/2026 — demande de Spirit ACS : formule complète « Intérieur comme neuf + Extérieur indispensable » (intérieur complet et
       // extérieur dans le détail), tarifs fermes par type de véhicule, affichés en tête des formules et tarifs.
@@ -509,16 +509,16 @@ export const SPIRIT_SERVICES: ServiceContent[] = [
       { label: "Formule Intérieur comme neuf + Extérieur indispensable — SUV", priceCents: 20000, priceKind: "exact", note: "Intérieur complet et extérieur dans le détail." },
       { label: "Formule Intérieur comme neuf + Extérieur indispensable — Monospace", priceCents: 22000, priceKind: "exact", note: "Intérieur complet et extérieur dans le détail." },
       { label: "Formule Intérieur comme neuf + Extérieur indispensable — Familiale 7 places et pick-up", priceCents: 24000, priceKind: "exact", note: "Intérieur complet et extérieur dans le détail." },
-      { label: "Entretien régulier — Citadine", priceCents: 7500, priceKind: "exact", note: "Mensuel 75 € · Trimestriel 95 €.", priceUnit: "par mois", startingCondition: ", mensuel ; formule complète dès 160 €" },
-      { label: "Entretien régulier — Berline / Sportive", priceCents: 8000, priceKind: "exact", note: "Mensuel 80 € · Trimestriel 100 €.", priceUnit: "par mois" },
-      { label: "Entretien régulier — SUV", priceCents: 9000, priceKind: "exact", note: "Mensuel 90 € · Trimestriel 110 €.", priceUnit: "par mois" },
-      { label: "Entretien régulier — Monospace 5 places", priceCents: 10000, priceKind: "exact", note: "Mensuel 100 € · Trimestriel 130 €.", priceUnit: "par mois" },
-      { label: "Entretien régulier — Monospace 7 places", priceCents: 11000, priceKind: "exact", note: "Mensuel 110 € · Trimestriel 140 €.", priceUnit: "par mois" },
+      { label: "Entretien régulier — Citadine", priceCents: 9000, priceKind: "exact", note: "Mensuel 90 € · Bimestriel 110 €.", priceUnit: "par mois", startingCondition: ", mensuel ; formule complète dès 160 €" },
+      { label: "Entretien régulier — Berline / Sportive", priceCents: 10000, priceKind: "exact", note: "Mensuel 100 € · Bimestriel 120 €.", priceUnit: "par mois" },
+      { label: "Entretien régulier — SUV", priceCents: 11000, priceKind: "exact", note: "Mensuel 110 € · Bimestriel 130 €.", priceUnit: "par mois" },
+      { label: "Entretien régulier — Monospace", priceCents: 12000, priceKind: "exact", note: "Mensuel 120 € · Bimestriel 140 €.", priceUnit: "par mois" },
+      { label: "Entretien régulier — 7 places / Pick-up", priceCents: 13000, priceKind: "exact", note: "Mensuel 130 € · Bimestriel 150 €.", priceUnit: "par mois" },
       { label: "Nettoyage moteur", priceKind: "quote", note: "Sur devis, après analyse du compartiment moteur." },
       { label: "Rénovation d'échappement", priceKind: "quote", note: "Sur devis, selon l'état et le type de véhicule." },
     ],
     priceCaveat:
-      "La formule complète Intérieur comme neuf + Extérieur indispensable a un tarif ferme selon le type de véhicule (de 160 € pour une citadine à 240 € pour une familiale 7 places ou un pick-up). Les tarifs d'entretien mensuels et trimestriels sont distincts et dépendent du type de véhicule. Le nettoyage moteur et la rénovation d'échappement sont réalisés sur devis après analyse.",
+      "La formule complète Intérieur comme neuf + Extérieur indispensable a un tarif ferme selon le type de véhicule (de 160 € pour une citadine à 240 € pour une familiale 7 places ou un pick-up). Les tarifs d'entretien mensuels et bimestriels sont distincts et dépendent du type de véhicule. Le nettoyage moteur et la rénovation d'échappement sont réalisés sur devis après analyse.",
     ctaLabel: "Réserver cette prestation",
     related: ["polissage-automobile", "protection-ceramique", "renovation-phares"],
     faq: [
@@ -535,12 +535,12 @@ export const SPIRIT_SERVICES: ServiceContent[] = [
       {
         question: "Comment fonctionne l'entretien régulier ?",
         answer:
-          "Spirit ACS entretient votre véhicule à fréquence mensuelle ou trimestrielle, à un tarif préférentiel (à partir de 75 € par mois pour une citadine). Les tarifs mensuels et trimestriels sont distincts et dépendent du type de véhicule.",
+          "Spirit ACS entretient votre véhicule à fréquence mensuelle ou bimestrielle, à un tarif préférentiel (à partir de 90 € par mois pour une citadine). Les tarifs mensuels et bimestriels sont distincts et dépendent du type de véhicule.",
       },
       {
-        question: "Quelle différence entre entretien mensuel et trimestriel ?",
+        question: "Quelle différence entre entretien mensuel et bimestriel ?",
         answer:
-          "L'entretien mensuel intervient chaque mois, l'entretien trimestriel tous les trois mois. Les tarifs sont distincts : par exemple 75 € (mensuel) ou 95 € (trimestriel) pour une citadine.",
+          "L'entretien mensuel intervient chaque mois, l'entretien bimestriel tous les deux mois. Les tarifs sont distincts : par exemple 90 € (mensuel) ou 110 € (bimestriel) pour une citadine.",
       },
       {
         question: "Proposez-vous le nettoyage moteur et la rénovation d'échappement ?",
