@@ -1,0 +1,36 @@
+/**
+ * L137 — contrat du pack métier de Flow « proactif » (fichier PUR). Le cœur
+ * (`lib/flow/agent/`) ne contient aucun mot métier : un autre produit fournit son pack.
+ */
+import { detailingAgentPack as activePack } from "@/lib/flow/packs/detailing/agent"
+import type { ActionKind, ReviewCounts } from "./plan"
+
+export type AgentAngle = {
+  key: string
+  kind: ActionKind
+  /** Vraie idée de prospection : peut être présentée comme nouvelle, une seule fois. */
+  idea: boolean
+  title: string
+  /** Ce que l'action peut rapporter, sans aucun montant. */
+  gain: string
+  /** Mots (sans accents) reconnaissant la prestation du catalogue du pro, par préférence. */
+  services?: string[]
+  /** Catégorie de recherche L126 (prospection par e-mail). */
+  category?: string
+  /** « garages » dans « 6 garages contactés ». */
+  noun?: string
+  /** « les loueurs » dans « j'essaie les loueurs ». */
+  tryLabel?: string
+}
+
+export type AgentPack = {
+  angles: readonly AgentAngle[]
+  goals: { business: string; bookings: string }
+  priceLine: (service: string, price: string, from: boolean) => string
+  review: (c: ReviewCounts) => string
+}
+
+/** Seul point de choix du pack pour ce dépôt. */
+export function getAgentPack(): AgentPack {
+  return activePack
+}

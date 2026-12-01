@@ -20,3 +20,16 @@ CREATE TABLE IF NOT EXISTS "flow_agent_settings" (
   "auto_offer_answered" boolean NOT NULL DEFAULT false,
   "updated_at" timestamp NOT NULL DEFAULT now()
 );
+
+-- Un plan par entreprise et par semaine (lundi). `data` : objectif et actions suivies.
+CREATE TABLE IF NOT EXISTS "flow_week_plans" (
+  "id" serial PRIMARY KEY,
+  "companyId" integer NOT NULL REFERENCES "companies"("id") ON DELETE CASCADE,
+  "week" date NOT NULL,
+  -- proposed | validated | skipped
+  "status" text NOT NULL DEFAULT 'proposed',
+  "data" jsonb NOT NULL,
+  "created_at" timestamp NOT NULL DEFAULT now(),
+  "updated_at" timestamp NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "flow_week_plans_company_week_idx" ON "flow_week_plans" ("companyId", "week");

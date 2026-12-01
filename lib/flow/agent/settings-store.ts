@@ -18,7 +18,7 @@ import {
   type Knobs,
 } from "./settings"
 
-export const AGENT_TABLES = ["flow_agent_settings"]
+export const AGENT_TABLES = ["flow_agent_settings", "flow_week_plans"]
 
 /** Les tables L137 existent-elles ? Erreur de lecture = non (rien ne part). */
 export async function agentSchemaReady(): Promise<boolean> {
