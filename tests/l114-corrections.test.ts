@@ -22,7 +22,9 @@ vi.mock("@/app/admin/(dashboard)/prestations/actions", () => ({
 // Les fenêtres sont fermées au rendu serveur : on affiche leur contenu pour le contrôler.
 vi.mock("@/components/ui/dialog", () => {
   const Pass = ({ children }: { children?: ReactNode }) => createElement(Fragment, null, children)
-  return { Dialog: Pass, DialogContent: Pass, DialogFooter: Pass, DialogHeader: Pass, DialogTitle: Pass }
+  const Content = ({ children, className }: { children?: ReactNode; className?: string }) =>
+    createElement("div", { "data-fenetre": "", className }, children)
+  return { Dialog: Pass, DialogContent: Content, DialogFooter: Pass, DialogHeader: Pass, DialogTitle: Pass }
 })
 
 import { ServicesManager } from "@/components/admin/services-manager"
@@ -52,6 +54,18 @@ describe("L114 — champs des fenêtres à 44 px", () => {
   it("option : prix et durée ajoutée", () => {
     const m = render(createElement(OptionsManager, { options: [] }))
     for (const id of ["o-name", "o-price", "o-duration"]) expect(inputWithId(m, id), id).toContain("h-11")
+  })
+})
+
+describe("L114 — fenêtres plus hautes que l'écran du téléphone", () => {
+  it.each([
+    ["prestation", () => createElement(ServicesManager, { services: [], companyId: 1, slug: "a" })],
+    ["option", () => createElement(OptionsManager, { options: [] })],
+    ["type de véhicule", () => createElement(VehicleTypesManager, { vehicleTypes: [] })],
+  ])("%s : la fenêtre est limitée à l'écran et défile", (_nom, element) => {
+    const fenetre = render(element()).match(/<div data-fenetre=""[^>]*>/)?.[0] ?? ""
+    expect(fenetre).toContain("max-h-[calc(100dvh-2rem)]")
+    expect(fenetre).toContain("overflow-y-auto")
   })
 })
 

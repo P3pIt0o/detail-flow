@@ -359,7 +359,7 @@ function ServiceDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{service ? "Modifier la prestation" : "Nouvelle prestation"}</DialogTitle>
         </DialogHeader>
