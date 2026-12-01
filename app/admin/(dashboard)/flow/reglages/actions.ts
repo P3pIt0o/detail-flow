@@ -1,0 +1,48 @@
+"use server"
+
+/** L137 — « Ce que Flow fait pour moi ». Gérant seul ; entreprise de la session uniquement. */
+import { revalidatePath } from "next/cache"
+import { requireCompanyMember, type Role } from "@/lib/admin"
+import { getLotDSettings } from "@/lib/notifications/settings-store"
+import { REVIEW_OFFSET_CHOICES } from "@/lib/notifications/schedule"
+import { saveReviewRequestAction } from "@/app/admin/(dashboard)/parametres/notifications-actions"
+import { isAutomationKey, isAutomationMode, isKnobKey, isKnobValue } from "@/lib/flow/agent/settings"
+import { applyMode } from "@/lib/flow/agent/apply-mode"
+import { agentSchemaReady, saveKnob, setPaused } from "@/lib/flow/agent/settings-store"
+
+export type AgentActionResult = { ok: boolean; error?: string }
+
+const MANAGERS: Role[] = ["OWNER", "ADMIN"]
+const INVALID: AgentActionResult = { ok: false, error: "Choix invalide." }
+const UNAVAILABLE: AgentActionResult = { ok: false, error: "Bientôt disponible." }
+
+async function managed(fn: (companyId: number) => Promise<AgentActionResult>): Promise<AgentActionResult> {
+  const { tenant } = await requireCompanyMember(MANAGERS)
+  if (!(await agentSchemaReady())) return UNAVAILABLE
+  const r = await fn(tenant.id)
+  revalidatePath("/admin/flow")
+  revalidatePath("/admin/flow/reglages")
+  return r
+}
+
+export async function saveAutomationModeAction(key: unknown, mode: unknown): Promise<AgentActionResult> {
+  return managed(async (companyId) => (isAutomationKey(key) && isAutomationMode(mode) ? applyMode(companyId, key, mode) : INVALID))
+}
+
+export async function saveAutomationKnobAction(key: unknown, value: unknown): Promise<AgentActionResult> {
+  return managed(async (companyId) => (isKnobKey(key) && isKnobValue(key, value) ? saveKnob(companyId, key, value) : INVALID))
+}
+
+/** Délai de la demande d'avis (réglage existant). */
+export async function saveReviewDelayAction(hours: unknown): Promise<AgentActionResult> {
+  return managed(async (companyId) => {
+    if (!(REVIEW_OFFSET_CHOICES as readonly unknown[]).includes(hours)) return INVALID
+    const current = await getLotDSettings(companyId)
+    const r = await saveReviewRequestAction({ enabled: current.reviewRequestEnabled, offsetHours: hours as number, link: current.reviewRequestLink })
+    return r.ok ? { ok: true } : { ok: false, error: r.error ?? "Enregistrement impossible." }
+  })
+}
+
+export async function setFlowPauseAction(paused: unknown): Promise<AgentActionResult> {
+  return managed(async (companyId) => (typeof paused === "boolean" ? setPaused(companyId, paused) : INVALID))
+}

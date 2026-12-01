@@ -126,6 +126,49 @@ export const detailingAgentPack: AgentPack = {
       tryLabel: "une offre de saison",
     },
   ],
+  rows: {
+    prospecting: {
+      label: "Prospection par e-mail",
+      sentence: "Des entreprises près de chez vous reçoivent un e-mail à votre nom, puis une relance 5 jours après. Leurs réponses arrivent dans votre boîte.",
+      knobLabel: "E-mails par jour",
+      knobOption: (v) => String(v),
+    },
+    followups: {
+      label: "Relances clients",
+      sentence: "Vos clients reçoivent un rappel d'entretien, ou des nouvelles après une longue absence, par SMS ou e-mail.",
+      knobLabel: "Client absent depuis",
+      knobOption: (v) => `${v} mois`,
+    },
+    weather: {
+      label: "Météo et décalage",
+      sentence: "La veille d'une pluie forte ou d'un gel, votre client reçoit des créneaux libres à choisir, par SMS ou e-mail.",
+      knobLabel: "Créneaux proposés",
+      knobOption: (v) => String(v),
+    },
+    instagram: {
+      label: "Publications Instagram",
+      sentence: "Une photo « après » d'une de vos prestations est publiée sur votre compte Instagram, une fois par semaine au plus.",
+      knobLabel: "Jour de publication",
+      knobOption: (v) => ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"][v - 1],
+    },
+    reviews: {
+      label: "Demandes d'avis",
+      sentence: "Après chaque prestation terminée, votre client reçoit une demande d'avis par e-mail.",
+      knobLabel: "Envoi après la prestation",
+      knobOption: (v) => `${v} h`,
+    },
+    plan: {
+      label: "Plan de la semaine",
+      sentence: "Chaque lundi, vous recevez ici le plan de prospection de la semaine.",
+      knobLabel: "Heure du lundi",
+      knobOption: (v) => `${v} h`,
+    },
+  },
+  examples: {
+    reviews: "Après sa prestation, votre client reçoit votre demande d'avis avec le lien vers votre fiche et un lien pour ne plus en recevoir.",
+    instagram: "La légende est écrite à partir de la prestation publiée. Vous la retrouvez dans le suivi Instagram avant sa mise en ligne.",
+    plan: "Voici mon plan pour cette semaine, avec un objectif, les actions et une nouvelle idée.",
+  },
   goals: { business: "2 nouveaux clients pros", bookings: "2 rendez-vous de plus" },
   digest: ({ contacted, followups, posts, replies, next }) => {
     const items: Array<{ text: string; href: string }> = []

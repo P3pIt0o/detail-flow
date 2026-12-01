@@ -100,6 +100,7 @@ export async function approveOutreach(companyId: number, planId: number): Promis
 export type OutreachRow = {
   id: number
   leadId: number
+  planId: number | null
   name: string
   email: string
   step: number
@@ -111,12 +112,13 @@ export type OutreachRow = {
 
 export async function listOutreach(companyId: number): Promise<OutreachRow[]> {
   const res = await db.execute(sql`
-    SELECT o.id, o."leadId" AS lead_id, l."contactName" AS name, o.email, o.step, o.status, o.approved, o.sent_at, o.replied_at
+    SELECT o.id, o."leadId" AS lead_id, o."planId" AS plan_id, l."contactName" AS name, o.email, o.step, o.status, o.approved, o.sent_at, o.replied_at
     FROM flow_outreach o JOIN leads l ON l.id = o."leadId" AND l."companyId" = ${companyId}
     WHERE o."companyId" = ${companyId} AND o.status <> 'no_address' ORDER BY o.id DESC LIMIT 200`)
-  return rowsOf<{ id: number; lead_id: number; name: string; email: string; step: number; status: string; approved: boolean; sent_at: string | null; replied_at: string | null }>(res).map((r) => ({
+  return rowsOf<{ id: number; lead_id: number; plan_id: number | null; name: string; email: string; step: number; status: string; approved: boolean; sent_at: string | null; replied_at: string | null }>(res).map((r) => ({
     id: Number(r.id),
     leadId: Number(r.lead_id),
+    planId: r.plan_id == null ? null : Number(r.plan_id),
     name: r.name,
     email: r.email,
     step: Number(r.step),
