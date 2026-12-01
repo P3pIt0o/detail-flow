@@ -327,6 +327,16 @@ describe("L65 C3 — export à jeton", () => {
   })
 })
 
+describe("L65 — mobile conforme à l'aperçu", () => {
+  it("note « Actifs » réservée à l'ordinateur, colonne « E-mail » raccourcie sur mobile", async () => {
+    const { AcquisitionDashboard } = await import("@/components/super-admin/acquisition-dashboard")
+    const html = renderToStaticMarkup(createElement(AcquisitionDashboard, { tenants: [T({ createdAt: ago(10) })], now }))
+    expect(html).toMatch(/<p class="hidden [^"]*text-amber-700[^"]*sm:block[^"]*">/)
+    expect(html).toContain('<span class="sm:hidden">E-mail</span>')
+    expect(html).toContain('<span class="hidden sm:inline">E-mail du compte</span>')
+  })
+})
+
 describe("L65 — lecture seule, pas d'écriture, pas de log", () => {
   const files = [
     "lib/super-admin/acquisition.ts",

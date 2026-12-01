@@ -39,7 +39,7 @@ export function AcquisitionDashboard({ tenants, now }: { tenants: TenantFacts[];
         ))}
       </div>
 
-      <p className="rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-700">
+      <p className="hidden rounded-lg border border-amber-200 bg-amber-50 p-2 text-xs text-amber-700 sm:block">
         « Actifs » : réservation ou connexion récente (connexion = approximatif).
       </p>
 
@@ -120,7 +120,10 @@ export function AcquisitionDashboard({ tenants, now }: { tenants: TenantFacts[];
                 <th className="p-2 font-medium">Entreprise</th>
                 <th className="p-2 font-medium">Inscrit le</th>
                 <th className="hidden p-2 font-medium sm:table-cell">Étape</th>
-                <th className="p-2 font-medium">E-mail du compte</th>
+                <th className="p-2 font-medium">
+                  <span className="sm:hidden">E-mail</span>
+                  <span className="hidden sm:inline">E-mail du compte</span>
+                </th>
               </tr>
             </thead>
             <tbody>
