@@ -20,8 +20,8 @@ import { addInvoicePayment, createInvoiceFromBooking, issueInvoice } from "@/lib
 import { capToBalance, cleanNote, isPaymentMethod, isVisitPhotoKind, parseVisitPhotoPath } from "@/lib/visits/rules"
 import { addVisitPhoto, claimPayment, ownedBooking, releasePayment, removeVisitPhoto, saveVisitNote } from "@/lib/visits/store"
 import { todayInTimezone } from "@/lib/admin/queries"
-import { debriefFollowUp, parseDebrief, type DebriefFollowUp } from "@/lib/flow/debrief/model"
-import { saveDebrief } from "@/lib/flow/debrief/store"
+import { debriefFollowUp, parseDebrief, parseRealMinutes, type DebriefFollowUp } from "@/lib/flow/debrief/model"
+import { saveDebrief, saveVisitMinutes } from "@/lib/flow/debrief/store"
 import { getFlowDebriefPack } from "@/lib/flow/packs"
 import { canUseFeature } from "@/lib/licensing/enforce"
 
@@ -89,7 +89,7 @@ export type DebriefResult =
  */
 export async function saveDebriefAction(
   bookingId: number,
-  input: { duration?: unknown; issues?: unknown; note?: unknown },
+  input: { duration?: unknown; issues?: unknown; note?: unknown; minutes?: unknown },
 ): Promise<DebriefResult> {
   const { companyId, booking } = await visitOf(Number(bookingId))
   if (!booking) return { ok: false, error: NOT_FOUND }
@@ -98,10 +98,15 @@ export async function saveDebriefAction(
   const pack = getFlowDebriefPack()
   const parsed = parseDebrief(input, pack.issues.map((i) => i.key))
   if (!parsed.ok) return { ok: false, error: parsed.error }
+  const real = parseRealMinutes(input.minutes)
+  if (!real.ok) return { ok: false, error: real.error }
   if (!(await saveDebrief(companyId, booking.id, parsed.value))) return { ok: false, error: "Débrief bientôt disponible." }
+  // L141 — champ absent : la valeur enregistrée reste ; champ vidé : elle est retirée.
+  const timeLost = input.minutes !== undefined && !(await saveVisitMinutes(companyId, booking.id, real.value)) && real.value != null
   revalidatePath("/admin/flow")
   const follow = debriefFollowUp(parsed.value, pack)
-  return { ok: true, title: pack.saved, tip: follow.tip, manufacturer: pack.manufacturer, suggestions: follow.suggestions }
+  const title = timeLost ? `${pack.saved} Le temps passé n'a pas encore pu être enregistré.` : pack.saved
+  return { ok: true, title, tip: follow.tip, manufacturer: pack.manufacturer, suggestions: follow.suggestions }
 }
 
 export type FinishVisitInput = {

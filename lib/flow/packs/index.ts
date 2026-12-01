@@ -2,6 +2,7 @@ import type { FlowPack } from "../pack"
 import type { FlowDailyPack } from "../daily/types"
 import type { FlowDebriefPack } from "../debrief/model"
 import { detailingPack } from "./detailing"
+import { detailingBilans } from "./detailing/bilans"
 import { detailingDaily, detailingDebrief, detailingPractices } from "./detailing/daily"
 
 /**
@@ -27,6 +28,13 @@ export function getFlowDailyPack(): FlowDailyPack {
 
 export function getFlowDebriefPack(): FlowDebriefPack {
   return DAILY[FLOW_PACK_ID].debrief
+}
+
+/** L141 — textes des bilans du même pack métier. */
+const BILANS: Record<string, typeof detailingBilans> = { detailing: detailingBilans }
+
+export function getFlowBilanPack(): typeof detailingBilans {
+  return BILANS[FLOW_PACK_ID]
 }
 
 export function getFlowPractices(): typeof detailingPractices {

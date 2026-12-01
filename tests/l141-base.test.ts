@@ -140,7 +140,7 @@ describe("L141 — lecture", () => {
     const prices = [7990, 8730, 9340, 11200, 12450]
     const add = async (i: number) => {
       await pg.query(`INSERT INTO companies (id, name, "postalCode") VALUES ($1, 'Pair secret', '69001')`, [200 + i])
-      await pg.query(`INSERT INTO services ("companyId", name, "basePriceCents") VALUES ($1, 'Nettoyage intérieur', $2)`, [200 + i, prices[i]])
+      await pg.query(`INSERT INTO services (id, "companyId", name, "basePriceCents") VALUES ($1, $1, 'Nettoyage intérieur', $2)`, [200 + i, prices[i]])
     }
     for (let i = 0; i < 4; i++) await add(i)
     // B (2) n'a pas de prestation « intérieur » : 4 pairs comparables seulement.
