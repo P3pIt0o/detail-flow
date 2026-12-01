@@ -331,7 +331,7 @@ export async function sendFreeText(
 
 /* ------------------------------ Passe planifiée ------------------------------ */
 
-/** L137 — « Depuis hier, j'ai… », sinon la prochaine action du plan (null : migration absente ou rien à dire). */
+/** L137 — « Cette nuit, j'ai… », sinon la prochaine action du plan (null : migration absente ou rien à dire). */
 export async function workDigest(companyId: number, now: Date, timezone: string | null | undefined): Promise<string | null> {
   if (!(await agentSchemaReady())) return null
   // Chargé à la demande : le suivi du plan dépend de lectures liées au contexte tenant.

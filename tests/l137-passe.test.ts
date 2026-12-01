@@ -69,7 +69,7 @@ describe("L137 — résumé du travail fait", () => {
   const pack = getAgentPack()
   it("phrase et éléments cliquables", () => {
     const d = pack.digest({ contacted: 6, followups: 3, posts: 2, replies: ["Garage Martin"], next: null })
-    expect(d.sentence).toBe("Depuis hier, j'ai contacté 6 prospects, relancé 3 clients et programmé 2 publications. Garage Martin vous a répondu.")
+    expect(d.sentence).toBe("Cette nuit, j'ai contacté 6 prospects, relancé 3 clients et programmé 2 publications. Garage Martin vous a répondu.")
     expect(d.items.every((i) => i.href.startsWith("/admin/"))).toBe(true)
   })
   it("rien de fait : la prochaine action du plan", () => {

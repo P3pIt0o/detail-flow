@@ -169,7 +169,7 @@ export const detailingAgentPack: AgentPack = {
     if (!list && answered.length === 0) {
       return { sentence: null, items: next ? [{ text: `Prochaine action de votre plan : ${next}`, href: "/admin/flow#plan" }] : [] }
     }
-    const sentence = [list ? `Depuis hier, j'ai ${list}.` : null, ...answered.map((a) => `${a.text}.`)].filter(Boolean).join(" ")
+    const sentence = [list ? `Cette nuit, j'ai ${list}.` : null, ...answered.map((a) => `${a.text}.`)].filter(Boolean).join(" ")
     return { sentence, items: [...items, ...answered] }
   },
   outreach: ({ business, city, pitch, followUp }) => {

@@ -74,7 +74,7 @@ describe("L137 — parcours", () => {
     expect(sent).toEqual(["contact@martin.fr"])
     const after = (await currentPlan(1, MONDAY, "Europe/Paris"))!
     expect(after.data.actions.find((a) => a.angle === "repair_shops")!.executedAt).not.toBeNull()
-    expect((await loadDigest(1, MONDAY, after)).sentence).toBe("Depuis hier, j'ai contacté 1 prospect.")
+    expect((await loadDigest(1, MONDAY, after)).sentence).toBe("Cette nuit, j'ai contacté 1 prospect.")
     expect(await weekReview(1, after, MONDAY)).toMatch(/^Cette semaine : 1 prospect contacté, 0 réponse, 0 rendez-vous\./)
     await trackFollowups(1, after, MONDAY)
     expect((await loadDigest(2, MONDAY, null)).sentence).toBeNull()

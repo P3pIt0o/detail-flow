@@ -320,7 +320,7 @@ describe("M6 — aucun prospect exploitable : le pro est invité à en chercher"
 describe("M8 — résumé : le métier contacté, les liens dans la phrase, le détail des relances", () => {
   it("nomme la catégorie unique et découpe la phrase autour de ses liens", () => {
     const d = pack.digest({ contacted: 6, contactedNoun: "garages", followups: 3, posts: 0, replies: [], next: null })
-    expect(d.sentence).toBe("Depuis hier, j'ai contacté 6 garages et relancé 3 clients.")
+    expect(d.sentence).toBe("Cette nuit, j'ai contacté 6 garages et relancé 3 clients.")
     const parts = linkSentence(d.sentence!, d.items)
     expect(parts.map((p) => p.text).join("")).toBe(d.sentence)
     expect(parts.filter((p) => p.href).map((p) => p.text)).toEqual(["contacté 6 garages", "relancé 3 clients"])
