@@ -50,8 +50,10 @@ describe("L143 — guide du detailer", () => {
 
   it("« Combien le facturer ? » seulement pour les conseils tarifaires, sans montant", () => {
     expect(pricingTips(findType(data, "poils-d-animaux")!)).toHaveLength(1)
-    expect(pricingTips(findType(data, "sieges-en-tissu-et-moquettes")!)).toHaveLength(1)
-    expect(pricingTips(findType(data, "odeurs")!)).toEqual([])
+    expect(pricingTips(findType(data, "sieges-en-tissu-et-moquettes")!)).toHaveLength(2)
+    // vapeur « vendue en option » : rubrique prix, sans aucun montant
+    expect(pricingTips(findType(data, "odeurs")!)).toEqual(["La vapeur est l'outil le plus cité contre les odeurs ; souvent vendue en option."])
+    expect(view("", "odeurs")).toContain("Combien le facturer ?")
     expect(view("", "vitres")).not.toContain("Combien le facturer")
   })
 

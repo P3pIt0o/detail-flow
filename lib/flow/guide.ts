@@ -12,7 +12,6 @@ export type GuideTexts = {
   back: string
   tools: string
   products: string
-  productsNote: string
   tips: string
   pricing: string
   manufacturer: string
@@ -37,8 +36,8 @@ export function searchTypes(data: GuideData, q: string): GuideType[] {
   })
 }
 
-/** Conseils tarifaires du fichier (ils parlent de facturer) : jamais de montant ajouté. */
-export const pricingTips = (t: GuideType) => t.conseils.filter((c) => /factur/i.test(c))
+/** Conseils tarifaires du fichier (facturer, ou vendu « en option ») : jamais de montant ajouté. */
+export const pricingTips = (t: GuideType) => t.conseils.filter((c) => /factur|en option/i.test(c))
 
 /** « plus de 12 000 » : arrondi au millier inférieur, lu dans le fichier ; rien sous 1 000. */
 export function credibilityLine(n: number, template: string): string | null {

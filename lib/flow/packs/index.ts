@@ -54,7 +54,6 @@ const GUIDE_TEXTS: FlowGuide["texts"] = {
   back: "Tous les types de nettoyage",
   tools: "Outils",
   products: "Produits cités",
-  productsNote: "Plusieurs detailers du terrain les utilisent.",
   tips: "Conseils",
   pricing: "Combien le facturer ?",
   manufacturer: "Dilutions et précautions : suivez toujours l'étiquette du fabricant.",
@@ -81,5 +80,5 @@ const GUIDES: Record<string, FlowGuide> = {
 
 /** Toujours un objet : `data` null pour un pack sans guide. */
 export function getFlowGuide(): FlowGuide {
-  return GUIDES[FLOW_PACK_ID]
+  return GUIDES[FLOW_PACK_ID] ?? { data: null, texts: GUIDE_TEXTS, themeTypes: {} }
 }
