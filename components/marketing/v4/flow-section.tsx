@@ -36,7 +36,7 @@ function blocks(l137: boolean): readonly Block[] {
         ? "Flow trouve les garages, concessions et loueurs autour de vous, et les contacte pour vous."
         : "Flow trouve les garages, concessions et loueurs autour de vous et prépare le message à envoyer.",
       icon: Users,
-      notification: "3 prospects à contacter",
+      notification: "2 prospects à contacter",
       screen: "Mes prospects Flow",
       rows: [
         ["Garage des Tilleuls", "Nouveau"],
@@ -49,13 +49,10 @@ function blocks(l137: boolean): readonly Block[] {
       answer:
         "Flow prépare vos relances clients et vous signale les prospects à relancer. Vous voyez tout au même endroit.",
       icon: Send,
-      notification: "Relance envoyée à Camille",
-      screen: "Relances",
-      rows: [
-        ["Relancer Camille ?", "Nettoyage intérieur faite il y a 6 mois. Message avec votre lien de réservation."],
-        ["Garage des Tilleuls", "Relance prévue aujourd'hui"],
-      ],
-      actions: ["Plus tard", "Envoyer"],
+      notification: "Relance prête pour Camille",
+      screen: "Flow · relance",
+      rows: [["Relancer Camille ?", "Céramique faite il y a 6 mois. Message avec votre lien de réservation."]],
+      actions: ["Pas cette fois", "Envoyer"],
     },
     {
       question: "Il pleut demain ?",
@@ -64,9 +61,10 @@ function blocks(l137: boolean): readonly Block[] {
         : "Flow vous prévient et prépare le message pour décaler vos clients.",
       icon: CloudRain,
       notification: "Pluie demain 9 h",
-      screen: "Point du jour",
+      screen: "Voici ce que je vous propose aujourd'hui.",
+      // La question « autre créneau » du vrai détail reste coupée tant que L137 n'est pas en ligne.
       rows: [["Pluie forte prévue demain pour le rendez-vous de 09:00", "Thomas, chez le client."]],
-      actions: ["Plus tard", "Envoyer"],
+      actions: ["Voir"],
     },
     {
       question: "Pas le temps de publier sur vos réseaux ?",
@@ -76,7 +74,7 @@ function blocks(l137: boolean): readonly Block[] {
       screen: "Instagram",
       photo: true,
       rows: [["Description", "Intérieur remis à neuf aujourd'hui."]],
-      actions: ["Publier"],
+      actions: ["Publier maintenant"],
     },
   ]
 }

@@ -68,6 +68,25 @@ describe("L140 — section Flow", () => {
     expect(withL137).not.toContain(RAIN_NOW)
   })
 
+  it.each([
+    "2 prospects à contacter",
+    "Flow · relance",
+    "Relancer Camille ?",
+    "Céramique faite il y a 6 mois. Message avec votre lien de réservation.",
+    "Pas cette fois",
+    "Envoyer",
+    "Relance prête pour Camille",
+    "Voici ce que je vous propose aujourd'hui.",
+    "Voir",
+    "Publier maintenant",
+  ])("maquettes, libellé exact : %s", (t) => {
+    expect(today).toContain(`>${t}<`)
+  })
+
+  it("maquettes : aucun libellé absent de l'application", () => {
+    expect(today).not.toMatch(/Plus tard|Relance envoyée|Point du jour|>Relances<|>Publier</)
+  })
+
   it("un seul bouton d'essai en fin de section", () => {
     expect(today.match(/<a /g)).toHaveLength(1)
     expect(today).toContain('href="/demarrer?plan=PRO"')
