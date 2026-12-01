@@ -172,7 +172,8 @@ async function prepareFollowups(c: FlowCompany & FlowSettings, now: Date): Promi
  */
 async function prepareIdleFollowups(c: FlowCompany & FlowSettings, now: Date, optedOut: Set<string>): Promise<number> {
   if (!(await agentSchemaReady())) return 0
-  const { knobs } = await getAgentSettings(c.id, true)
+  const { knobs, modes } = await getAgentSettings(c.id, true)
+  if (modes.followups === "off") return 0
   const today = todayInTz(now, c.timezone)
   const idleDays = knobs.idleMonths * 30
   const oldest = addDaysYmd(today, -(idleDays + FOLLOWUP_CATCHUP_DAYS))
@@ -184,7 +185,8 @@ async function prepareIdleFollowups(c: FlowCompany & FlowSettings, now: Date, op
     const id = await insertFlowMessage(c.id, {
       eventKey: `idle:${contact}:${cl.lastVisit}`,
       kind: "followup",
-      status: c.followupsAutoSend ? "queued" : "proposed",
+      // Toujours « demande avant » : l'accord d'envoi automatique L130 ne couvre pas ce nouveau type de relance.
+      status: "proposed",
       contact,
       recipientName: cl.name,
       recipientEmail: cl.email,

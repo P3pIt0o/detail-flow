@@ -26,7 +26,7 @@ import { getAgentSettings } from "./settings-store"
 import { markExecuted, markOutcome } from "./plan-store"
 import { getAgentPack } from "./pack"
 
-/** Plafond mensuel par entreprise, relances comprises (aucun coût de rédaction : textes du pack). */
+/** Plafond mensuel par entreprise, relances comprises : 10 par jour (fiche) × 30 jours ; aucun coût de rédaction (textes du pack). */
 export const OUTREACH_MONTHLY_CAP = 300
 export const FOLLOW_UP_AFTER_DAYS = 5
 export const OTHER_SENDER_QUIET_DAYS = 30
