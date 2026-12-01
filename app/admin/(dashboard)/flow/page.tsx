@@ -237,6 +237,7 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
         dailySettings={dailySettings}
         memoryHref={dailyView ? withTenant("/admin/flow/memoire", tenant ?? null) : null}
         practicesHref={canDaily ? withTenant("/admin/flow/bonnes-pratiques", tenant ?? null) : null}
+        guideHref={canDaily ? withTenant("/admin/flow/guide", tenant ?? null) : null}
       >
         {bilans ? (
           <FlowBilans

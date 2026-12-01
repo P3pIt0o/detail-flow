@@ -3,6 +3,8 @@ import type { FlowDailyPack } from "../daily/types"
 import type { FlowDebriefPack } from "../debrief/model"
 import { detailingPack } from "./detailing"
 import { detailingBilans } from "./detailing/bilans"
+import detailingGuide from "./detailing/guide.json"
+import type { FlowGuide, GuideData } from "../guide"
 import { detailingDaily, detailingDebrief, detailingPractices } from "./detailing/daily"
 
 /**
@@ -39,4 +41,27 @@ export function getFlowBilanPack(): typeof detailingBilans {
 
 export function getFlowPractices(): typeof detailingPractices {
   return DAILY[FLOW_PACK_ID].practices
+}
+
+/** L143 — guide du detailer du même pack métier ; pack sans guide → null (« Le guide arrive bientôt »). */
+const GUIDE_TEXTS: FlowGuide["texts"] = {
+  title: "Le guide du detailer",
+  intro: "Outils, produits cités et conseils du terrain, pour chaque type de nettoyage.",
+  searchLabel: "Rechercher un mot (moquette, odeur, jantes)",
+  searchButton: "Rechercher",
+  noResult: "Aucun résultat pour cette recherche.",
+  soon: "Le guide arrive bientôt.",
+  back: "Tous les types de nettoyage",
+  tools: "Outils",
+  products: "Produits cités",
+  productsNote: "Plusieurs detailers du terrain les utilisent.",
+  tips: "Conseils",
+  pricing: "Combien le facturer ?",
+  manufacturer: "Dilutions et précautions : suivez toujours l'étiquette du fabricant.",
+  seeGuide: "Voir le guide",
+}
+const GUIDES: Record<string, FlowGuide | null> = { detailing: { data: detailingGuide as GuideData, texts: GUIDE_TEXTS } }
+
+export function getFlowGuide(): FlowGuide | null {
+  return GUIDES[FLOW_PACK_ID] ?? null
 }
