@@ -25,12 +25,15 @@ export type AgentAngle = {
   pitch?: string
 }
 
+export type DigestCounts = { contacted: number; followups: number; posts: number; replies: string[]; next: string | null }
+
 export type AgentPack = {
   angles: readonly AgentAngle[]
   goals: { business: string; bookings: string }
   priceLine: (service: string, price: string, from: boolean) => string
   review: (c: ReviewCounts) => string
-  outreach: (c: { business: string; city: string | null; pitch: string; followUp: boolean }) => { subject: string; lines: string[] }
+  digest: (c: DigestCounts) => { sentence: string | null; items: Array<{ text: string; href: string }> }
+  outreach: (c:{ business: string; city: string | null; pitch: string; followUp: boolean }) => { subject: string; lines: string[] }
 }
 
 /** Seul point de choix du pack pour ce dépôt. */

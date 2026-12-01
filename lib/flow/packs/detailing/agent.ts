@@ -127,6 +127,20 @@ export const detailingAgentPack: AgentPack = {
     },
   ],
   goals: { business: "2 nouveaux clients pros", bookings: "2 rendez-vous de plus" },
+  digest: ({ contacted, followups, posts, replies, next }) => {
+    const items: Array<{ text: string; href: string }> = []
+    if (contacted > 0) items.push({ text: `contacté ${plural(contacted, "prospect", "prospects")}`, href: "/admin/flow/reglages#envois" })
+    if (followups > 0) items.push({ text: `relancé ${plural(followups, "client", "clients")}`, href: "/admin/clients" })
+    if (posts > 0) items.push({ text: `programmé ${plural(posts, "publication", "publications")}`, href: "/admin/flow/instagram" })
+    const texts = items.map((i) => i.text)
+    const list = texts.length > 1 ? `${texts.slice(0, -1).join(", ")} et ${texts[texts.length - 1]}` : texts[0]
+    const answered = replies.map((name) => ({ text: `${name} vous a répondu`, href: "/admin/flow/reglages#envois" }))
+    if (!list && answered.length === 0) {
+      return { sentence: null, items: next ? [{ text: `Prochaine action de votre plan : ${next}`, href: "/admin/flow#plan" }] : [] }
+    }
+    const sentence = [list ? `Depuis hier, j'ai ${list}.` : null, ...answered.map((a) => `${a.text}.`)].filter(Boolean).join(" ")
+    return { sentence, items: [...items, ...answered] }
+  },
   outreach: ({ business, city, pitch, followUp }) => {
     const at = city ? ` à ${city}` : ""
     return followUp
@@ -151,7 +165,7 @@ export const detailingAgentPack: AgentPack = {
   },
   priceLine: (service, price, from) => `Chez vous, « ${service} » : ${from ? "à partir de " : ""}${price}.`,
   review: ({ sent, target, replies, meetings, clients, next }) => {
-    const done = sent > 0 ? `${sent} ${target ?? "contacts"} contactés` : "aucun e-mail de prospection envoyé"
+    const done = sent > 1 ? `${sent} ${target ?? "contacts"} contactés` : sent === 1 ? "1 prospect contacté" : "aucun e-mail de prospection envoyé"
     const parts = [done, plural(replies, "réponse", "réponses"), `${meetings} rendez-vous`]
     if (clients > 0) parts.push(plural(clients, "client gagné", "clients gagnés"))
     const after = next ? ` La semaine prochaine j'essaie ${next}.` : " La semaine prochaine, je reprends ce qui a marché."

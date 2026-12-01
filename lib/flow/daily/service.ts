@@ -16,7 +16,7 @@ import { isMissingRelationError } from "@/lib/leads/server"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { notificationsRuntimeEnabled } from "@/lib/notifications/runtime"
 import { requestReviewNow } from "@/lib/notifications/outbox"
-import { agentGate } from "@/lib/flow/agent/settings-store"
+import { agentGate, agentSchemaReady } from "@/lib/flow/agent/settings-store"
 import { showFlow } from "@/lib/admin/nav"
 import { tenantPathUrl } from "@/lib/tenant-shared"
 import { localClock, ownerMobile } from "../calls"
@@ -326,6 +326,14 @@ export async function sendFreeText(
 
 /* ------------------------------ Passe planifiée ------------------------------ */
 
+/** L137 — phrase « Depuis hier, j'ai… » (null : migration absente ou rien de fait). */
+async function workDigest(companyId: number, now: Date): Promise<string | null> {
+  if (!(await agentSchemaReady())) return null
+  // Chargé à la demande : le suivi du plan dépend de lectures liées au contexte tenant.
+  const { loadDigest } = await import("../agent/service")
+  return (await loadDigest(companyId, now, null)).sentence
+}
+
 /** Le SMS du matin part au plus 3 h après l'heure choisie (sinon il est sauté). */
 export const SMS_WINDOW_MIN = 180
 
@@ -360,11 +368,12 @@ export type SmsDeps = { sendSms?: (companyId: number, to: string, message: strin
  */
 export async function maybeSendDailySms(
   companyId: number,
-  o: { memory: FlowMemory; point: DailyPoint; phone: string | null; slug: string | null; minutes: number; weekday: number },
+  o: { memory: FlowMemory; point: DailyPoint; phone: string | null; slug: string | null; minutes: number; weekday: number; digest?: string | null },
   deps: SmsDeps = {},
 ): Promise<"sent" | "skipped" | "failed" | "none"> {
   const { memory, point } = o
-  const headline = smsHeadline(point)
+  // L137 : ce que Flow a fait passe avant la proposition du jour.
+  const headline = o.digest || smsHeadline(point)
   const to = ownerMobile(o.phone)
   const late = o.minutes - briefMinutes(memory.briefTime) > SMS_WINDOW_MIN
   if (!memory.smsEnabled || !headline || !to || late || !smsAllowedOn(memory, o.weekday)) {
@@ -420,7 +429,8 @@ export async function runFlowDailyPass(
       if (row && row.smsStatus == null) {
         // Mémoire relue : une consigne posée pendant la rédaction compte pour le SMS.
         memory = (await getMemory(companyId)) ?? memory
-        const out = await maybeSendDailySms(companyId, { memory, point: row.point, phone: c.phone, slug: c.slug, minutes: clock.minutes, weekday: clock.weekday }, deps)
+        const digest = await workDigest(companyId, now).catch(() => null)
+        const out = await maybeSendDailySms(companyId, { memory, point: row.point, phone: c.phone, slug: c.slug, minutes: clock.minutes, weekday: clock.weekday, digest }, deps)
         if (out === "sent") sms++
       }
     } catch {
