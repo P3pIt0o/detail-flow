@@ -5,8 +5,21 @@ import { saveFlowSettingsAction, setFlowQuestionRetiredAction } from "@/app/admi
 import { btnOutline, btnPrimary } from "@/components/admin/booking-hub/styles"
 import type { FlowQuestion, FlowSettings } from "@/lib/flow/calls"
 import { getFlowPack } from "@/lib/flow/pack"
+import { MessagePreview } from "./message-preview"
 
-export function FlowCallSettings({ settings, eachAvailable }: { settings: FlowSettings; eachAvailable: boolean }) {
+export function FlowCallSettings({
+  settings,
+  eachAvailable,
+  smsOnly = true,
+  preview,
+}: {
+  settings: FlowSettings
+  eachAvailable: boolean
+  /** L136 — aucun service d'appel branché : le pro reçoit un SMS. */
+  smsOnly?: boolean
+  /** L136 — texte exact du SMS reçu par le pro. */
+  preview?: string
+}) {
   const pack = getFlowPack().calls
   const t = pack.settings
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null)
@@ -36,6 +49,8 @@ export function FlowCallSettings({ settings, eachAvailable }: { settings: FlowSe
       <h2 id="flow-settings-title" className="text-base font-semibold text-foreground">
         {t.title}
       </h2>
+      <p className="mt-2 text-sm text-muted-foreground">{pack.explain({ mode: settings.mode, smsOnly })}</p>
+      {preview ? <MessagePreview label={pack.seeMessage} message={preview} /> : null}
       <form action={save} className="mt-3 flex flex-col gap-3">
         <label className="flex min-h-11 items-center gap-3 text-base text-foreground">
           <input type="checkbox" name="enabled" defaultChecked={settings.enabled} className="size-5" />

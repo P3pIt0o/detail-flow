@@ -75,8 +75,35 @@ export async function saveFlowAction(
   now = new Date(),
 ): Promise<boolean> {
   if (!isFlowActionKey(key) || !isFlowActionState(state)) throw new Error("Action Flow inconnue.")
-  const current = (await getFlowProfile(companyId)) ?? defaultProfile()
-  return upsert(companyId, { actions: rememberAction(current.actions, key, state, now) })
+  return rememberFlowEntry(companyId, key, state, now)
+}
+
+/**
+ * Ajoute une entrée au suivi du tenant (action, présentation vue, report) sans écraser
+ * les autres (fusion en base). Ligne créée : réponses par défaut, comme sans profil.
+ * L'appelant fournit une clé déjà validée.
+ */
+export async function rememberFlowEntry(
+  companyId: number,
+  key: string,
+  state: FlowActionState,
+  now = new Date(),
+): Promise<boolean> {
+  const entry = rememberAction({}, key, state, now)
+  const { stage, blockers, channels, permissions } = defaultProfile()
+  try {
+    await db
+      .insert(flowProfiles)
+      .values({ companyId, stage, blockers, channels, permissions, actions: entry, updatedAt: now })
+      .onConflictDoUpdate({
+        target: flowProfiles.companyId,
+        set: { actions: sql`${flowProfiles.actions} || ${JSON.stringify(entry)}::jsonb`, updatedAt: now },
+      })
+    return true
+  } catch (err) {
+    if (isMissingRelationError(err)) return false
+    throw err
+  }
 }
 
 export async function saveFlowHelpEnabled(companyId: number, enabled: boolean): Promise<boolean> {

@@ -115,6 +115,7 @@ export function contextFromRaw(raw: FlowRaw, counts: FlowCountsRaw, today: strin
     openDayCount: counts.openDayCount,
     serviceCount: counts.serviceCount,
     recentClients: (raw.recentClients ?? []).map(shortName).filter(Boolean).slice(0, 3),
+    recentClientNames: (raw.recentClients ?? []).slice(0, 3).map((n) => (typeof n === "string" ? n : "")),
     hasPastClients: Boolean(raw.pastClients),
     emptyDay: findEmptyDay(today, raw.openWeekdays ?? [], raw.bookedDates ?? []),
     unpaidCount: counts.unpaidCount,

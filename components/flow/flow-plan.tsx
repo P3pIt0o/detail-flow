@@ -7,6 +7,7 @@ import { Check, MapPin } from "lucide-react"
 import { btnOutline, btnPrimary } from "@/components/admin/booking-hub/styles"
 import { cn } from "@/lib/utils"
 import { withTenant } from "@/lib/tenant-link"
+import { getFlowPack } from "@/lib/flow/packs"
 import type { FlowPlanAction } from "@/lib/flow/plan"
 import type { FlowActionState } from "@/lib/flow/types"
 import { markFlowActionAction } from "@/app/admin/(dashboard)/flow/actions"
@@ -22,11 +23,13 @@ export function FlowActionButton({
   tenant,
   onAuthorize,
   className,
+  authorizeLabel = "Autoriser Flow à préparer le message",
 }: {
   action: FlowPlanAction
   tenant: string | null
   onAuthorize: () => void
   className?: string
+  authorizeLabel?: string
 }) {
   const [open, setOpen] = useState(false)
   if (action.href) {
@@ -39,7 +42,7 @@ export function FlowActionButton({
   if (!action.allowed) {
     return (
       <button type="button" onClick={onAuthorize} className={cn(btnOutline, className)}>
-        Autoriser Flow à préparer le message
+        {authorizeLabel}
       </button>
     )
   }
@@ -67,10 +70,11 @@ export function FlowActionButton({
   )
 }
 
-const STATES: { state: FlowActionState; label: string }[] = [
+/** « Me le reproposer demain » passe à la ligne, sur toute la largeur. */
+const STATES: { state: FlowActionState; label: string; wide?: boolean }[] = [
   { state: "done", label: "Faite" },
-  { state: "later", label: "Plus tard" },
   { state: "dismissed", label: "Pas pour moi" },
+  { state: "later", label: getFlowPack().home.later, wide: true },
 ]
 
 function ActionCard({
@@ -114,14 +118,17 @@ function ActionCard({
       <p className="text-base font-semibold text-foreground text-balance">{action.title}</p>
       <p className="text-sm text-muted-foreground">{action.why}</p>
       <FlowActionButton action={action} tenant={tenant} onAuthorize={onAuthorize} className="mt-1 w-full" />
-      <div className="grid grid-cols-[1.2fr_1fr_1.2fr] gap-1.5" role="group" aria-label="Votre réponse">
-        {STATES.map(({ state, label }) => (
+      <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Votre réponse">
+        {STATES.map(({ state, label, wide }) => (
           <button
             key={state}
             type="button"
             disabled={leaving}
             onClick={() => answer(state)}
-            className="inline-flex min-h-11 items-center justify-center gap-1 rounded-xl border border-border px-1.5 text-sm font-semibold text-foreground transition-colors hover:bg-muted disabled:opacity-50"
+            className={cn(
+              "inline-flex min-h-11 items-center justify-center gap-1 rounded-xl border border-border px-1.5 text-sm font-semibold text-foreground transition-colors hover:bg-muted disabled:opacity-50",
+              wide && "col-span-2",
+            )}
           >
             {state === "done" ? <Check className="size-4" aria-hidden="true" /> : null}
             {label}

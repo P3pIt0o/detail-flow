@@ -21,7 +21,7 @@ import { loadDayBrief, PRODUCTS_FEATURE } from "@/lib/flow/store"
 import { DayBrief } from "@/components/admin/flow/day-brief"
 import { getFlowBrief } from "@/lib/flow/automation/run"
 import { AutomationBrief } from "@/components/flow/automation-brief"
-import { briefHasContent } from "@/lib/flow/home"
+import { briefHasContent, FLOW_INTRO_KEY } from "@/lib/flow/home"
 import { TourMap, TravelFees } from "@/components/admin/today/tour-map"
 import { ShareTour } from "@/components/admin/today/share-tour"
 import { planTour, shareText, shouldShowTour, tourStops, travelFeesLabel } from "@/lib/admin/day-tour"
@@ -164,8 +164,9 @@ export default async function DashboardPage({
           next={plan[0] ?? null}
           count={plan.length}
           tenant={tenant ?? null}
-          // Jamais d'ouverture automatique pour un super-admin en assistance.
-          autoOpen={!isSuperAdmin}
+          // Jamais d'ouverture automatique pour un super-admin en assistance, ni avant la
+          // présentation de Flow (L136).
+          autoOpen={!isSuperAdmin && Boolean(profile?.actions[FLOW_INTRO_KEY])}
         />
       </>
     )

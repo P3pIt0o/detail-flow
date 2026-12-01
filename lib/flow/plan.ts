@@ -20,6 +20,8 @@ export type FlowContext = {
   serviceCount: number
   /** 3 derniers clients venus (noms courts). */
   recentClients: string[]
+  /** L136 — mêmes clients, noms entiers (y compris vides), pour la liste abrégée. */
+  recentClientNames?: string[]
   hasPastClients: boolean
   /** Premier jour ouvert sans rendez-vous dans les 7 prochains jours. */
   emptyDay: { date: string; label: string } | null
@@ -70,8 +72,9 @@ const DOMAIN: Record<FlowActionKey, FlowPermission> = {
 const HREF: Record<FlowActionKey, string | null> = {
   setup_hours: "/admin/parametres?tab=hours",
   setup_service: "/admin/prestations",
-  partners_outreach: null,
-  companies_outreach: null,
+  // L136 : écran de recherche (domaine autorisé seulement, voir `toAction`).
+  partners_outreach: "/admin/flow/prospects",
+  companies_outreach: "/admin/flow/prospects",
   linkedin_post: null,
   review_requests: null,
   empty_day: null,
@@ -143,7 +146,7 @@ function scores(profile: FlowProfile, ctx: FlowContext): Map<FlowActionKey, numb
 
   // Règles d'éligibilité : pas de relance sans ancien client, pas d'avis sans client récent.
   if (!ctx.emptyDay || !ctx.hasPastClients) s.delete("empty_day")
-  if (ctx.recentClients.length === 0) s.delete("review_requests")
+  if ((ctx.recentClientNames ?? ctx.recentClients).length === 0) s.delete("review_requests")
   if (ctx.openDayCount > 0) s.delete("setup_hours")
   if (ctx.serviceCount > 0) s.delete("setup_service")
   // Pas d'acompte proposé tant que le paiement en ligne n'est pas possible.
@@ -163,7 +166,8 @@ function toAction(key: FlowActionKey, profile: FlowProfile, pack: FlowPack, text
     title: t.title(text),
     why: t.why(text),
     cta: t.cta,
-    href: HREF[key],
+    // Recherche de prospects refusée : pas de lien, le bouton demande l'autorisation.
+    href: !allowed && (key === "partners_outreach" || key === "companies_outreach") ? null : HREF[key],
     message: allowed && t.message ? t.message(text) : null,
     mapsUrl: t.mapsQuery ? mapsSearchUrl(t.mapsQuery(text)) : null,
   }
@@ -187,7 +191,7 @@ export function buildWeekPlan(profile: FlowProfile, ctx: FlowContext, pack: Flow
   const text: FlowTextContext = {
     businessName: ctx.businessName,
     city: ctx.city,
-    recentClients: ctx.recentClients,
+    recentClients: ctx.recentClientNames ?? ctx.recentClients,
     emptyDayLabel: ctx.emptyDay?.label ?? null,
     prospectFollowups: ctx.prospectFollowups ?? 0,
     prospectDays: ctx.prospectDays ?? null,

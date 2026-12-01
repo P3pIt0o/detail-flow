@@ -1,3 +1,4 @@
+import { summarizeNames } from "../../client-names"
 import type { FlowPack } from "../../pack"
 
 /**
@@ -8,7 +9,14 @@ import type { FlowPack } from "../../pack"
  */
 
 const near = (city: string | null) => (city ? ` près de ${city}` : " près de chez moi")
-const names = (list: string[]) => list.join(", ")
+
+/** « Julie, Paul et 1 autre » ; aucun nom lisible : « vos 3 derniers clients ». */
+const names = (list: string[]) => {
+  const { shown, others, total } = summarizeNames(list)
+  if (shown.length === 0) return total > 1 ? `vos ${total} derniers clients` : "votre dernier client"
+  if (others > 0) return `${shown.join(", ")} et ${others} autre${others > 1 ? "s" : ""}`
+  return shown.join(" et ")
+}
 
 export const detailingPack: FlowPack = {
   id: "detailing",
@@ -57,10 +65,20 @@ export const detailingPack: FlowPack = {
     sayActions: "Voici ce que je vous propose aujourd'hui.",
     sayNothing: "Tout est à jour. Je vous préviens dès qu'il y a quelque chose.",
     sayReadOnly: "Mes propositions sont réservées au responsable de l'entreprise.",
-    later: "Plus tard",
+    tagline: "Flow travaille pour vous : clients pros, relances, Instagram.",
+    later: "Me le reproposer demain",
     send: "Envoyer",
     see: "Voir",
-    publish: "Publier",
+    publish: "Préparer",
+    authorize: "Autoriser",
+    gains: {
+      followup: "Un client relancé revient plus souvent.",
+      weather: "Vous évitez un rendez-vous gâché par la météo.",
+      checkin: "Vos clients contents laissent un avis et reprennent rendez-vous.",
+      instagram: "Une photo avant / après donne envie de réserver.",
+    },
+    instagramExplain:
+      "Les personnes qui vous suivent sur Instagram voient vos photos, publiées sur votre compte seulement quand vous le décidez.",
     sent: "Message envoyé",
     gone: "Ce message n'est plus disponible.",
     checkin: (count) => ({
@@ -81,21 +99,45 @@ export const detailingPack: FlowPack = {
     automationLink: "Météo et relances",
   },
 
+  presentation: {
+    slides: [
+      {
+        title: "Je trouve des clients professionnels autour de vous.",
+        text: "Garages, concessions, loueurs : je vous dis qui contacter et je prépare le message.",
+      },
+      {
+        title: "Je relance vos clients au bon moment.",
+        text: "Quand l'entretien approche ou que la météo menace un rendez-vous, je prépare le message : votre client le reçoit de votre part.",
+      },
+      {
+        title: "Je prépare vos publications Instagram.",
+        text: "Vos photos de prestations deviennent des publications prêtes à partir.",
+      },
+    ],
+    next: "Suivant",
+    start: "Essayer Flow",
+    skip: "Passer",
+    plans: "Voir les formules",
+  },
+
   actions: {
     setup_hours: {
       title: () => "Indiquez vos horaires",
       why: () => "Sans horaires, personne ne peut réserver.",
-      cta: "Remplir mes horaires",
+      gain: "Vos clients peuvent réserver sans vous appeler.",
+      cta: "Préparer",
     },
     setup_service: {
       title: () => "Ajoutez votre première prestation",
       why: () => "Vos clients choisissent une prestation pour réserver.",
-      cta: "Ajouter une prestation",
+      gain: "Vos clients voient ce que vous proposez et réservent.",
+      cta: "Préparer",
     },
     partners_outreach: {
       title: () => "Contactez 5 garages autour de vous",
-      why: () => "Un garage peut vous confier des véhicules chaque mois.",
-      cta: "Trouver des garages",
+      why: () => "Un garage peut vous confier des voitures tous les mois.",
+      gain: "Un garage peut vous confier des voitures tous les mois.",
+      cta: "Chercher",
       mapsQuery: (c) => `garage${near(c.city)}`,
       message: (c) =>
         `Bonjour, je suis ${c.businessName}, spécialiste du nettoyage et de la remise en état de véhicules${c.city ? ` à ${c.city}` : ""}. ` +
@@ -105,7 +147,8 @@ export const detailingPack: FlowPack = {
     companies_outreach: {
       title: () => "Proposez vos services à 3 entreprises",
       why: () => "Artisans, agences, sociétés de livraison : leurs véhicules doivent rester propres.",
-      cta: "Trouver des entreprises",
+      gain: "Une entreprise peut vous confier plusieurs véhicules d'un coup.",
+      cta: "Chercher",
       mapsQuery: (c) => `entreprise flotte véhicules${near(c.city)}`,
       message: (c) =>
         `Bonjour, je suis ${c.businessName}. J'entretiens les véhicules de service sur place, sans immobiliser votre activité. ` +
@@ -114,14 +157,16 @@ export const detailingPack: FlowPack = {
     review_requests: {
       title: () => "Demandez un avis à vos 3 derniers clients",
       why: (c) => (c.recentClients.length ? names(c.recentClients) : "Les avis rassurent les nouveaux clients."),
-      cta: "Préparer les demandes",
+      gain: "Plus d'avis, c'est plus de clients qui vous choisissent.",
+      cta: "Préparer",
       message: (c) =>
         `Bonjour, merci encore pour votre confiance ! Si vous êtes satisfait du résultat, un avis Google m'aiderait beaucoup. ${c.businessName}`,
     },
     empty_day: {
       title: (c) => `${c.emptyDayLabel ?? "Un jour"} est vide`,
       why: () => "Proposez un créneau à vos anciens clients.",
-      cta: "Préparer le message",
+      gain: "Un créneau rempli, c'est une journée payée.",
+      cta: "Préparer",
       message: (c) =>
         `Bonjour, il me reste un créneau ${c.emptyDayLabel ? c.emptyDayLabel.toLowerCase() : "cette semaine"}. ` +
         `Votre véhicule a-t-il besoin d'un petit coup de neuf ? ${c.businessName}`,
@@ -129,18 +174,21 @@ export const detailingPack: FlowPack = {
     share_work: {
       title: () => "Publiez votre dernier avant/après",
       why: () => "Une photo avant/après attire plus qu'une longue description.",
-      cta: "Voir mes photos",
+      gain: "Une photo avant / après donne envie de réserver.",
+      cta: "Voir",
       message: (c) => `Avant / après du jour ✨ Réservez votre créneau${c.city ? ` à ${c.city}` : ""} avec ${c.businessName}.`,
     },
     word_of_mouth: {
       title: () => "Créez une offre pour vos clients",
       why: () => "Un client content qui revient en parle autour de lui.",
-      cta: "Créer une offre",
+      gain: "Vos clients reviennent et vous recommandent.",
+      cta: "Préparer",
     },
     linkedin_post: {
       title: () => "Présentez votre offre pro sur LinkedIn",
       why: () => "Les entreprises de votre secteur y cherchent des prestataires.",
-      cta: "Préparer le texte",
+      gain: "Des entreprises découvrent que vous existez.",
+      cta: "Préparer",
       message: (c) =>
         `${c.businessName} entretient les véhicules de votre entreprise sur place${c.city ? `, à ${c.city} et autour` : ""}. ` +
         "Devis rapide en message privé.",
@@ -148,22 +196,26 @@ export const detailingPack: FlowPack = {
     pricing_check: {
       title: () => "Vérifiez vos prix",
       why: () => "Un prix clair par prestation évite les longues discussions.",
-      cta: "Voir mes prestations",
+      gain: "Moins de questions, des réservations plus rapides.",
+      cta: "Voir",
     },
     no_show_deposit: {
       title: () => "Demandez un acompte à la réservation",
       why: () => "Un acompte engage le client à venir.",
-      cta: "Régler l'acompte",
+      gain: "Moins de rendez-vous oubliés.",
+      cta: "Voir",
     },
     quick_replies: {
       title: () => "Envoyez votre lien au lieu de répondre au téléphone",
       why: () => "Vos clients réservent seuls, vous gardez les mains libres.",
-      cta: "Partager mon lien",
+      gain: "Moins d'appels, plus de temps pour travailler.",
+      cta: "Voir",
     },
     invoices_followup: {
       title: () => "Relancez vos factures non payées",
-      why: () => "Deux minutes pour récupérer ce qui vous est dû.",
-      cta: "Voir mes factures",
+      why: () => "Deux minutes suffisent.",
+      gain: "Vous récupérez l'argent qui vous est dû.",
+      cta: "Voir",
     },
     prospect_followup: {
       title: (c) => {
@@ -180,7 +232,9 @@ export const detailingPack: FlowPack = {
         const days = (n: number) => `${n} jour${n > 1 ? "s" : ""}`
         return d.min === d.max ? `${head} il y a ${days(d.min)}.` : `${head} il y a ${d.min} à ${days(d.max)}.`
       },
+      gain: "Un prospect relancé répond plus souvent.",
       cta: "Voir les prospects",
+      shortCta: "Voir",
     },
   },
 

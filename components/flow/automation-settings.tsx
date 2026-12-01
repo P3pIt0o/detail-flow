@@ -2,7 +2,8 @@
 
 import { useState, useTransition } from "react"
 import { saveFlowServiceFollowupAction, saveFlowSettingAction } from "@/app/admin/(dashboard)/flow/automatisations/actions"
-import { cn } from "@/lib/utils"
+import { getAutomationPack } from "@/lib/flow/automation/pack"
+import { MessagePreview } from "./message-preview"
 
 type Settings = { weatherEnabled: boolean; followupsEnabled: boolean; followupsAutoSend: boolean }
 type Service = { id: number; name: string; months: number | null }
@@ -14,7 +15,19 @@ const selectClass = "min-h-11 shrink-0 rounded-xl border border-border bg-card p
  * Réglages de Flow (L130) : valeurs déjà remplies, chaque choix est
  * enregistré aussitôt. Rien à paramétrer pour commencer.
  */
-export function AutomationSettings({ initial, services, choices }: { initial: Settings; services: Service[]; choices: number[] }) {
+export function AutomationSettings({
+  initial,
+  services,
+  choices,
+  previews,
+}: {
+  initial: Settings
+  services: Service[]
+  choices: number[]
+  /** L136 — textes exacts des messages envoyés (prénom d'exemple). */
+  previews?: { weather: string; followup: string }
+}) {
+  const explain = getAutomationPack().explain
   const [settings, setSettings] = useState(initial)
   const [months, setMonths] = useState<Record<number, number | null>>(() => Object.fromEntries(services.map((s) => [s.id, s.months])))
   const [pending, start] = useTransition()
@@ -55,6 +68,13 @@ export function AutomationSettings({ initial, services, choices }: { initial: Se
     </div>
   )
 
+  const help = (text: string, message: string | undefined) => (
+    <div className="flex flex-col pt-2">
+      <p className="text-sm text-muted-foreground">{text}</p>
+      {message ? <MessagePreview label={explain.see} message={message} /> : null}
+    </div>
+  )
+
   return (
     <div className="flex flex-col">
       {error ? (
@@ -63,15 +83,18 @@ export function AutomationSettings({ initial, services, choices }: { initial: Se
         </p>
       ) : null}
       {onOff("Alertes météo", "weather", "weatherEnabled", "Activées", "Désactivées")}
+      {help(explain.weather, previews?.weather)}
       {onOff("Relances d'entretien", "followups", "followupsEnabled", "Activées", "Désactivées")}
+      {help(explain.followups(settings.followupsAutoSend), previews?.followup)}
       {onOff("Envoyer les relances sans me demander", "autoSend", "followupsAutoSend", "Oui", "Non")}
+      {help(explain.autoSend, previews?.followup)}
 
       {services.length > 0 ? (
         <>
           <h2 className="mt-6 text-lg font-semibold text-foreground">Relancer après</h2>
           {services.map((s) => (
             <div key={s.id} className={rowClass}>
-              <label htmlFor={`flow-svc-${s.id}`} className={cn("min-w-0 truncate text-base text-foreground")}>
+              <label htmlFor={`flow-svc-${s.id}`} className="min-w-0 break-words text-base text-foreground">
                 {s.name}
               </label>
               <select

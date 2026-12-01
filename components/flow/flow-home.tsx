@@ -9,16 +9,17 @@ import { cn } from "@/lib/utils"
 import { withTenant } from "@/lib/tenant-link"
 import { getFlowPack } from "@/lib/flow/packs"
 import type { FlowHomeItem, FlowJournalLine } from "@/lib/flow/home"
-import { markFlowActionAction } from "@/app/admin/(dashboard)/flow/actions"
+import { markFlowActionAction, snoozeFlowHomeAction } from "@/app/admin/(dashboard)/flow/actions"
 import { answerFlowProposalAction } from "@/app/admin/(dashboard)/flow/automatisations/actions"
 import { FlowActionButton } from "./flow-plan"
 
-const btn = "min-h-11 flex-1 sm:flex-none"
+const btn = "min-h-11 flex-1 whitespace-nowrap sm:flex-none"
+const btnLater = "min-h-11 shrink-0 whitespace-nowrap px-3 text-sm"
 
 /**
- * L132 — 3 actions du jour au maximum : une phrase, un bouton principal et « Plus tard ».
- * Les boutons réutilisent les actions serveur existantes (rôle et entreprise vérifiés côté serveur).
- * « Plus tard » : persisté pour le plan L125, sinon masqué pour cette visite seulement.
+ * L132 / L136 — 3 actions du jour au maximum : une phrase, ce que vous y gagnez, un bouton
+ * principal et « Me le reproposer demain » (enregistré 24 h).
+ * Les boutons réutilisent les actions serveur (rôle et entreprise vérifiés côté serveur).
  */
 export function FlowHomeActions({
   items,
@@ -39,9 +40,9 @@ export function FlowHomeActions({
 
   function later(item: FlowHomeItem) {
     hide(item.key)
-    if (item.kind !== "plan") return
     start(async () => {
-      const res = await markFlowActionAction(item.action.key, "later")
+      const res =
+        item.kind === "plan" ? await markFlowActionAction(item.action.key, "later") : await snoozeFlowHomeAction(item.key)
       if (!res.ok) {
         setHidden((h) => h.filter((k) => k !== item.key))
         setNotice({ ok: false, text: res.error })
@@ -70,10 +71,17 @@ export function FlowHomeActions({
         {visible.map((item) => (
           <li key={item.key} className="flex flex-col gap-1 py-4">
             <p className="text-base font-semibold text-foreground text-balance">{item.title}</p>
-            <p className="text-sm text-muted-foreground">{item.detail}</p>
-            <div className="mt-2 flex gap-2">
+            {item.detail ? <p className="text-sm text-muted-foreground">{item.detail}</p> : null}
+            <p className="border-l-2 border-primary pl-2 text-sm text-foreground">{item.gain}</p>
+            <div className="mt-2 flex flex-wrap gap-2">
               {item.kind === "plan" ? (
-                <FlowActionButton action={item.action} tenant={tenant} onAuthorize={onAuthorize} className={btn} />
+                <FlowActionButton
+                  action={item.action}
+                  tenant={tenant}
+                  onAuthorize={onAuthorize}
+                  className={btn}
+                  authorizeLabel={t.authorize}
+                />
               ) : item.kind === "proposal" ? (
                 <button type="button" disabled={pending} onClick={() => send(item)} className={cn(btnPrimary, btn)}>
                   {pending ? <Loader2 className="size-5 animate-spin" aria-hidden="true" /> : null}
@@ -84,7 +92,7 @@ export function FlowHomeActions({
                   {item.cta}
                 </Link>
               )}
-              <button type="button" disabled={pending} onClick={() => later(item)} className={cn(btnOutline, btn)}>
+              <button type="button" disabled={pending} onClick={() => later(item)} className={cn(btnOutline, btnLater)}>
                 {t.later}
               </button>
             </div>

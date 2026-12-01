@@ -12,6 +12,7 @@ import type { FlowPlanAction } from "@/lib/flow/plan"
 import { defaultProfile, type FlowProfile } from "@/lib/flow/types"
 import { setFlowHelpAction } from "@/app/admin/(dashboard)/flow/actions"
 import { FlowHomeActions } from "./flow-home"
+import { FlowIntro } from "./flow-intro"
 import { FlowPlan } from "./flow-plan"
 import { FlowQuestionnaire } from "./flow-questionnaire"
 import { flowCardClass } from "./flow-ui"
@@ -34,6 +35,8 @@ export function FlowPageView({
   dailySettings = null,
   memoryHref = null,
   practicesHref = null,
+  intro = null,
+  offer = null,
 }: {
   profile: FlowProfile | null
   /** Actions du plan de la semaine qui ne sont pas déjà dans les actions du jour. */
@@ -49,6 +52,10 @@ export function FlowPageView({
   dailySettings?: ReactNode
   memoryHref?: string | null
   practicesHref?: string | null
+  /** L136 — présentation en 3 écrans (null : déjà vue ou non proposée). */
+  intro?: { storageKey: string } | null
+  /** L136 — formule sans Flow : présentation à la place du message de refus. */
+  offer?: ReactNode
 }) {
   const router = useRouter()
   const current = profile ?? defaultProfile()
@@ -83,6 +90,12 @@ export function FlowPageView({
         </section>
       ) : null}
 
+      {offer}
+
+      {intro ? (
+        <FlowIntro storageKey={intro.storageKey} onTry={() => (profile?.answeredAt ? undefined : setEditStep(0))} />
+      ) : null}
+
       {/* L129 — point du jour (ou carte d'activation) */}
       {daily}
 
@@ -97,7 +110,7 @@ export function FlowPageView({
         </summary>
         <div className="flex flex-col gap-6 pb-4">
           {locked ? (
-            <p className="text-base text-muted-foreground">{locked}</p>
+            offer ? null : <p className="text-base text-muted-foreground">{locked}</p>
           ) : (
             <>
               {plan.length > 0 ? (

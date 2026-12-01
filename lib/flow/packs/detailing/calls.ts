@@ -106,4 +106,9 @@ export const detailingCalls: FlowCallsTexts = {
       `Bonjour ${client}, merci encore. Vous pouvez réserver votre prochain rendez-vous quand vous le souhaitez, en quelques clics.`,
     button: "Réserver mon prochain rendez-vous",
   },
+  explain: ({ mode, smsOnly }) =>
+    `${mode === "each" ? "Après chaque prestation" : "En fin de journée"}, vous (pas vos clients) recevez ${
+      smsOnly ? "un SMS" : "un appel ou un SMS"
+    } sur le numéro de votre entreprise pour faire le point sur vos prestations.`,
+  seeMessage: "Voir le message",
 }

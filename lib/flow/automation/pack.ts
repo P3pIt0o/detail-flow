@@ -22,6 +22,19 @@ export type FlowAutomationPack = {
   followupChoices: readonly number[]
   /** Délai de relance par défaut d'une prestation (mois), `null` = jamais. */
   defaultFollowupMonths(serviceName: string): number | null
+  /**
+   * L136 — délai proposé d'office qui valait « jamais » auparavant : tant que le pro
+   * ne l'a pas choisi, la relance attend son accord, même en envoi automatique.
+   */
+  defaultFollowupNeedsApproval(serviceName: string): boolean
+  /** L136 — phrases sous les réglages et prestation citée dans l'exemple de message. */
+  explain: {
+    weather: string
+    followups: (autoSend: boolean) => string
+    autoSend: string
+    see: string
+    previewService: string
+  }
   seasons: readonly FlowSeason[]
   weather: { rainMmPerHour: number; frostMaxC: number }
 }

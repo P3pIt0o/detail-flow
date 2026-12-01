@@ -478,7 +478,7 @@ describe("L125 — migration leads.kind : déploiement sûr", () => {
       expect(`${a.title(words)} ${a.why(words)}`.toLowerCase(), k).not.toMatch(/réduction[^.]*fidèles/)
     }
     expect(pack.actions.word_of_mouth.title(words)).toBe("Créez une offre pour vos clients")
-    expect(pack.actions.word_of_mouth.cta).toBe("Créer une offre")
+    expect(pack.actions.word_of_mouth.cta).toBe("Préparer") // L136 : libellés courts
   })
 
   it("l'en-tête impose l'ordre : Preview, sauvegarde Neon, prod, puis fusion", () => {
