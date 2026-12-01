@@ -317,24 +317,7 @@ describe("L138 — webhook : les sept Prices reconnus", () => {
 describe("L138 — section Flow", () => {
   const out = html(createElement(FlowSection))
 
-  it.each([
-    "Pendant que vous travaillez, Flow remplit votre agenda.",
-    "Votre assistant intégré à DetailFlow. Il apprend votre façon de travailler et vous dit chaque matin quoi faire pour gagner des clients.",
-    "Il s'adapte à vous",
-    "Chaque matin, 1 à 3 actions choisies pour votre activité. Ce que vous acceptez ou refusez, Flow le retient : plus vous l'utilisez, plus il vise juste.",
-    "Il vous écoute",
-    "Après chaque prestation, il vous demande comment ça s'est passé. Une remarque, un client difficile, une durée sous-estimée : il en tient compte pour la suite.",
-    "Il vous trouve des clients pros",
-    "Garages, concessions, loueurs autour de chez vous : Flow vous dit qui contacter et prépare le message. Vous n'avez plus qu'à l'envoyer.",
-    "Vos clients reviennent",
-    "Entretien qui approche : vos clients reçoivent un message de votre part au bon moment.",
-    "Votre Instagram ne dort plus",
-    "Vos photos de prestations deviennent des publications prêtes à partir.",
-    "Essayer Flow 30 jours gratuitement",
-  ])("texte exact : %s", (text) => {
-    expect(out).toContain(text)
-  })
-
+  // Textes de la section : remplacés par L140 (voir tests/l140-landing.test.ts).
   it("aucune promesse « beau temps » (le code ne connaît que la pluie forte et le gel)", () => {
     expect(out).not.toMatch(/beau temps/i)
   })

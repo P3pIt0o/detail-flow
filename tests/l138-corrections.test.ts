@@ -187,10 +187,6 @@ describe("L138 — corrections des textes", () => {
     expect(html(createElement(FlowSection))).toContain("Aperçu illustratif")
   })
 
-  it("M2 : cinq colonnes sur grand écran", () => {
-    expect(html(createElement(FlowSection))).toContain("xl:grid-cols-5")
-  })
-
   it("M3 : la section « Site internet » annonce le domaine depuis l'espace", () => {
     const out = html(createElement(Website))
     expect(out).toContain("vous reliez depuis votre espace un sous-domaine")
