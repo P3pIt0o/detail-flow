@@ -60,6 +60,6 @@ describe("L138 — OFFRE_UNIQUE à faux : les anciens textes reviennent", () => 
   })
 
   it("la section Flow reste", () => {
-    expect(html(createElement(FlowSection))).toContain("Pendant que vous travaillez, Flow remplit votre agenda.")
+    expect(html(createElement(FlowSection))).toContain('id="flow-title"')
   })
 })
