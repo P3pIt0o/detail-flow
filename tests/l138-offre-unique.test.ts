@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs"
 import { join, relative } from "node:path"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import { OFFRE_UNIQUE } from "@/lib/pricing/offer-mode"
 import {
   ALL_IN_PLAN,
@@ -21,10 +21,11 @@ import {
   smsMonthlyIncludedByPlan,
 } from "@/lib/sms/config"
 import { COMMISSION_RULES } from "@/lib/billing/commercial-rules"
-import { LANDING_FAQ } from "@/components/marketing/v4/faq-data"
+import { getLandingFaq } from "@/components/marketing/v4/faq-data"
+import { FlowSection } from "@/components/marketing/v4/flow-section"
 import { Pricing } from "@/components/marketing/v4/pricing"
 import { ConditionsContent } from "@/components/legal/conditions-content"
-import { metadata as marketingMetadata } from "@/app/marketing/layout"
+import { generateMetadata } from "@/app/marketing/layout"
 
 /** Équivalent pur de canCreateWithinLimit (enforce.ts = getLimit + isCreationAllowed). */
 const canAddMember = (plan: LicensePlan, currentMembers: number) =>
@@ -205,10 +206,13 @@ describe("L112 — aucun ancien nom d'offre ni ancien prix dans la vitrine et le
     expect(offenders).toEqual([])
   })
 
-  it("rendu serveur : section tarifs, FAQ, conditions, titre et description Google", () => {
+  it("rendu serveur : section tarifs, Flow, FAQ, conditions, titre et description Google", () => {
+    vi.useFakeTimers({ now: new Date("2026-12-01T12:00:00Z") })
+    const marketingMetadata = generateMetadata()
     const texts = {
       pricing: renderToStaticMarkup(createElement(Pricing)).replace(/&#x27;/g, "'"),
-      faq: JSON.stringify(LANDING_FAQ),
+      flow: renderToStaticMarkup(createElement(FlowSection)),
+      faq: JSON.stringify(getLandingFaq(new Date())),
       conditions: renderToStaticMarkup(createElement(ConditionsContent)).replace(/&#x27;/g, "'"),
       seo: JSON.stringify(marketingMetadata),
     }
@@ -220,6 +224,7 @@ describe("L112 — aucun ancien nom d'offre ni ancien prix dans la vitrine et le
     expect(String(marketingMetadata.title && (marketingMetadata.title as { absolute: string }).absolute)).toContain(
       "39 €/mois tout compris",
     )
+    vi.useRealTimers()
   })
 
   it("encart Lifetime et parcours en 4 étapes masqués de la page des tarifs", () => {

@@ -16,7 +16,7 @@ import { resolvePlatformFeeBps } from "@/lib/customer-subscriptions/contract"
 import { buildCheckoutSessionParams, type ContractForCheckout } from "@/lib/customer-subscriptions/stripe-mapping"
 import { COMMERCIAL_PLANS, LEGACY_COMMERCIAL_PLANS } from "@/lib/pricing/plans"
 import { COMPARE_CATEGORIES } from "@/components/marketing/v4/pricing-data"
-import { LANDING_FAQ } from "@/components/marketing/v4/faq-data"
+import { getLandingFaq } from "@/components/marketing/v4/faq-data"
 import { FeatureCompare, PlanCard, Pricing } from "@/components/marketing/v4/pricing"
 
 const read = (f: string) => readFileSync(join(process.cwd(), f), "utf8")
@@ -186,6 +186,7 @@ describe("L29 — A13 : textes (L112 : offre unique ; l'ancienne grille reste v�
   })
 
   it("FAQ, phrase sous les cartes, Paramètres › Paiements : textes L112 mot pour mot", () => {
+    const LANDING_FAQ = getLandingFaq(new Date("2026-12-01T12:00:00Z"))
     expect(LANDING_FAQ.find((f) => f.q === "Comment fonctionne la commission DetailFlow ?")?.a).toBe(
       "Vous ne payez une commission DetailFlow que sur l'offre Essentiel, lorsque vous encaissez en ligne : 2 %, plafonnée à 19,90 €/mois. Avec DetailFlow : 0 % de commission. Les frais Stripe restent distincts.",
     )

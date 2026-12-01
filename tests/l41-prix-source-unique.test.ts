@@ -13,10 +13,12 @@ import {
   formatBpsPercent,
   formatPriceCents,
 } from "@/lib/pricing/plans"
-import { LANDING_FAQ } from "@/components/marketing/v4/faq-data"
+import { getLandingFaq } from "@/components/marketing/v4/faq-data"
 import { Pricing } from "@/components/marketing/v4/pricing"
 
 const unescape = (html: string) => html.replace(/&#x27;/g, "'")
+// L138 : date fixe (période de lancement) pour des textes stables.
+const LANDING_FAQ = getLandingFaq(new Date("2026-12-01T12:00:00Z"))
 const faq = (q: string) => LANDING_FAQ.find((f) => f.q === q)?.a
 
 describe("L41 — formateur unique", () => {
@@ -56,7 +58,7 @@ describe("L41 — rendu au caractère près (L112 : offre unique ; ancienne gril
 
   it("FAQ (L112)", () => {
     expect(faq("Combien coûte DetailFlow ?")).toBe(
-      "Essentiel est gratuit. L'offre DetailFlow coûte 39 €/mois tout compris, avec 30 jours gratuits.",
+      "Essentiel est gratuit. L'offre DetailFlow coûte 39 €/mois tout compris, avec 30 jours gratuits. Prix garanti à vie si vous vous inscrivez avant le 31 janvier. Ensuite 49 €/mois pour les nouvelles inscriptions.",
     )
     expect(faq("Puis-je payer à l'année ?")).toBe(
       "Oui : 390 € par an, soit 2 mois offerts. Le paiement mensuel reste proposé par défaut.",
@@ -95,7 +97,7 @@ describe("L41 — dérivation réelle (règles simulées)", () => {
       },
     }))
     const plans = await import("@/lib/pricing/plans")
-    const { LANDING_FAQ: mockedFaq } = await import("@/components/marketing/v4/faq-data")
+    const mockedFaq = (await import("@/components/marketing/v4/faq-data")).getLandingFaq(new Date("2026-12-01T12:00:00Z"))
     expect(plans.COMMERCIAL_PLANS[0].highlights).toContain(
       "Paiements en ligne : 2,5 % de commission DetailFlow, plafonnée à 24,90 €/mois (frais Stripe distincts)",
     )

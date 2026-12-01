@@ -144,6 +144,8 @@ function checkoutStripe(
 const byId = (id: string) => (id === ENV.STRIPE_PRICE_ALL_IN_YEARLY ? allInPrice("year") : allInPrice("month"))
 
 beforeEach(() => {
+  // L138 : période de lancement (les prix après la bascule sont testés dans l138-lancement.test.ts).
+  vi.useFakeTimers({ now: new Date("2026-12-01T12:00:00Z"), toFake: ["Date"] })
   vi.spyOn(console, "error").mockImplementation(() => {})
   vi.spyOn(console, "log").mockImplementation(() => {})
 })
@@ -162,7 +164,7 @@ describe("L112 — Checkout de l'offre unique (Stripe simulé)", () => {
     expect(params.line_items).toEqual([{ price: "price_all_in_month", quantity: 1 }])
     expect(params.metadata).toMatchObject({ company_id: String(A.id), license_plan: "ENTERPRISE", billing_interval: "month" })
     expect(params.subscription_data).toMatchObject({ trial_period_days: 30, metadata: { billing_interval: "month" } })
-    expect(key).toMatch(/^detailflow-subscription-checkout-11-ENTERPRISE-month-\d+$/)
+    expect(key).toMatch(/^detailflow-subscription-checkout-11-ENTERPRISE-month-price_all_in_month-\d+$/)
   })
 
   it("nouvel abonné annuel : Price 390 €, intervalle « year », essai 30 jours comme le mensuel", async () => {
@@ -172,7 +174,7 @@ describe("L112 — Checkout de l'offre unique (Stripe simulé)", () => {
     expect(created[0].params.line_items).toEqual([{ price: "price_all_in_year", quantity: 1 }])
     expect(created[0].params.metadata).toMatchObject({ billing_interval: "year" })
     expect(created[0].params.subscription_data).toMatchObject({ trial_period_days: 30 })
-    expect(created[0].key).toMatch(/-ENTERPRISE-year-\d+$/)
+    expect(created[0].key).toMatch(/-ENTERPRISE-year-price_all_in_year-\d+$/)
   })
 
   it.each([
@@ -277,7 +279,7 @@ describe("L112 — Checkout de l'offre unique (Stripe simulé)", () => {
       id: "cs_open_month",
       url: "https://checkout.stripe.test/cs_open_month",
       mode: "subscription",
-      metadata: { app: "detailflow", billing_type: "subscription", company_id: String(A.id), license_plan: "ENTERPRISE", trial_eligible: "true", billing_interval: "month" },
+      metadata: { app: "detailflow", billing_type: "subscription", company_id: String(A.id), license_plan: "ENTERPRISE", trial_eligible: "true", billing_interval: "month", price_id: "price_all_in_month" },
     } as unknown as Stripe.Checkout.Session
 
     const yearly = memoryStore([company(A.id)])
