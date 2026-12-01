@@ -72,6 +72,7 @@ function PriceCard({
       ) : null}
       {step === "confirm" && change && preview ? (
         <div className="flex flex-col gap-2">
+          <p className="font-bold text-foreground">{change.field === "price" ? "Appliquer ce changement de prix ?" : "Appliquer cette nouvelle durée ?"}</p>
           <fieldset className="flex flex-col">
             <legend className="text-sm text-muted-foreground">Sur quels tarifs ?</legend>
             {scopes.map((o) => (
@@ -281,6 +282,17 @@ export function FlowBilans({
               </p>
             ) : null}
             {cheer ? <p className="text-sm text-muted-foreground">{cheer}</p> : null}
+
+            {readOnly ? null : (
+              <button
+                type="button"
+                disabled={pending}
+                onClick={() => run(() => muteBilanAction(open, true), "Ce bilan ne vous sera plus proposé. Vous pouvez le réactiver ci-dessous.")}
+                className={`${link} self-start underline`}
+              >
+                Ne plus me proposer ce bilan
+              </button>
+            )}
 
             {readOnly ? null : (
               <details className="border-t border-border">

@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import {
   agendaFindings,
@@ -213,6 +215,14 @@ describe("L141 — autres bilans", () => {
     expect(pickBilan({ ...defaultBilanState(), muted: ["prices"] }, counts, NOW)).toBe("booking_page")
     const seen = { ...defaultBilanState(), seen: { prices: "2026-11-10T09:00:00.000Z", booking_page: "2026-11-28T09:00:00.000Z" } }
     expect(pickBilan(seen, counts, NOW)).toBe("followups")
+  })
+})
+
+describe("L141 — fenêtre : coupure visible (maquette validée)", () => {
+  it("lien « Ne plus me proposer ce bilan » par bilan, branché sur la coupure serveur", () => {
+    const src = readFileSync(join(process.cwd(), "components/flow/bilan-sheet.tsx"), "utf8")
+    expect(src).toContain("Ne plus me proposer ce bilan")
+    expect(src).toContain("muteBilanAction(open, true)")
   })
 })
 

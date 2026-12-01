@@ -42,6 +42,7 @@ async function writeGrid(tx: Tx, cid: number, serviceId: number, field: ChangeFi
       .set(field === "price" ? { basePriceCents: v.base } : { durationMin: v.base })
       .where(and(eq(services.id, serviceId), eq(services.companyId, cid)))
   }
+  // service_prices n'a pas de companyId : la prestation a été verrouillée et vérifiée pour ce tenant (lockGrid).
   for (const t of v.tariffs) {
     await tx
       .update(servicePrices)
