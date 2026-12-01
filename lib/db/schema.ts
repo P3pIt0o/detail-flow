@@ -2906,6 +2906,72 @@ export const flowDebriefs = pgTable(
   }),
 )
 
+/* ----------------------------------------------------------------------------
+ * L141 — bilans de Flow (scripts/flow-bilans-migration.sql).
+ * Lues et écrites UNIQUEMENT via lib/flow/bilans et lib/flow/debrief
+ * (companyId résolu côté serveur, lectures tolérantes à l'absence des tables).
+ * ------------------------------------------------------------------------- */
+
+/** Historique des prix et durées appliqués depuis un bilan (annulation). */
+export const flowPriceChanges = pgTable(
+  "flow_price_changes",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    serviceId: integer("serviceId").notNull(),
+    serviceName: text("service_name").notNull(),
+    findingKey: text("finding_key").notNull(),
+    // price (centimes) | duration (minutes)
+    field: text("field").notNull(),
+    before: jsonb("before_values").$type<{ base: number | null; tariffs: Array<{ vehicleTypeId: number; value: number }> }>().notNull(),
+    after: jsonb("after_values").$type<{ base: number | null; tariffs: Array<{ vehicleTypeId: number; value: number }> }>().notNull(),
+    appliedAt: timestamp("applied_at").notNull().defaultNow(),
+    undoneAt: timestamp("undone_at"),
+  },
+  (t) => ({
+    byCompany: index("flow_price_changes_companyId_idx").on(t.companyId),
+  }),
+)
+
+/** Bilans coupés, réponses aux constats et dates de passage : une ligne par entreprise. */
+export const flowBilanState = pgTable(
+  "flow_bilan_state",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    muted: jsonb("muted").notNull().default([]),
+    answers: jsonb("answers").notNull().default({}),
+    seen: jsonb("seen").notNull().default({}),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompany: uniqueIndex("flow_bilan_state_companyId_idx").on(t.companyId),
+  }),
+)
+
+/** Minutes réellement passées, une ligne par réservation. */
+export const flowVisitDurations = pgTable(
+  "flow_visit_durations",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    bookingId: integer("bookingId")
+      .notNull()
+      .references(() => bookings.id, { onDelete: "cascade" }),
+    minutes: integer("minutes").notNull(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompanyBooking: uniqueIndex("flow_visit_durations_companyId_bookingId_idx").on(t.companyId, t.bookingId),
+  }),
+)
+
 /**
  * L105 — compte rendu de fin de visite (interne, jamais envoyé au client ni publié).
  * Un par réservation ; `photos` = chemins Blob PRIVÉS `visit-photos/company-<id>/booking-<id>/…`.
