@@ -48,7 +48,7 @@ describe("L144 — filtre et recherche", () => {
   })
   it("recherche nom ou fournisseur, sans casse", () => {
     expect(filterOffers(list, "tout", "zed")).toHaveLength(1)
-    expect(filterOffers(list, "tout", " a ")).toHaveLength(2)
+    expect(filterOffers(list, "tout", " ACME ")).toHaveLength(1)
   })
   it("seuil de recherche : au-delà de 12", () => {
     expect(SHOP_SEARCH_THRESHOLD).toBe(12)
