@@ -394,7 +394,7 @@ export const ALL_IN_PLAN: CommercialPlan = {
   upcomingNote: "Ces nouveautés arrivent bientôt et seront ajoutées à l'offre sans supplément.",
   availability: "self_serve",
   // `?plan=PRO` : jeton d'intention historique (lib/pricing/desired-plan.ts), il mène à l'offre unique.
-  cta: { label: "Essayer", href: "/demarrer?plan=PRO" },
+  cta: { label: "Essayer 30 jours gratuitement", href: "/demarrer?plan=PRO" },
   badge: "Tout compris",
   highlighted: true,
   contactNote: { label: "Plus de 3 personnes ?", cta: "Nous contacter", href: "mailto:contact@detailflow.fr?subject=DetailFlow%20pour%20plus%20de%203%20personnes" },

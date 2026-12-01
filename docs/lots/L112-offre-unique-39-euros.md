@@ -21,7 +21,7 @@ décisions nécessaires ») : ne pas les redemander. Il reste « si ça marche �
   serveur (`canUseFeature`, `canCreateWithinLimit` : membres d'équipe ≤ 3).
 - `SMS_MONTHLY_INCLUDED_BY_PLAN` : 30 pour l'offre payante et les anciens abonnés payants, 0 pour le gratuit ; textes lus depuis la constante.
 - Stripe : `STRIPE_PRICE_ALL_IN_MONTHLY` et `STRIPE_PRICE_ALL_IN_YEARLY` (variables d'env, documentées dans `.env.example`, jamais en dur) ; offre
-  annuelle masquée si la variable manque ; `idempotencyKey` partout. Clément crée les deux prix dans Stripe après la fusion (le rapport le dit en 3 lignes).
+  annuelle masquée si la variable manque ; `idempotencyKey` partout.
 - Page des tarifs, landing, inscription, écran « Mon abonnement » : deux cartes (Gratuit / DetailFlow 39 €), comparaison simple, aucun « bientôt ».
 - Tests de cas limites : nouvel abonné mensuel et annuel, ancien abonné 19,90 € (prix inchangé, droits complets), 4ᵉ membre d'équipe refusé, gratuit
   sans facture électronique ni SMS offerts, variable Stripe absente.
@@ -54,12 +54,12 @@ décisions nécessaires ») : ne pas les redemander. Il reste « si ça marche �
 - **L101** (annuel) : un seul prix annuel, 390 €/an ; le reste de L101 est inchangé. S'il est fait par ce lot, L101 se limite au rappel 15 jours avant
   l'échéance et aux règles de résiliation.
 
-## Décision de Clément (27/11/2026, 17 h 30)
+## Stripe (précision de Clément du 27/11, 17 h 30)
 Les deux prix Stripe sont **déjà créés** (mode réel, produit « DetailFlow » : 39 €/mois et 390 €/an) et les variables `STRIPE_PRICE_ALL_IN_MONTHLY`
 et `STRIPE_PRICE_ALL_IN_YEARLY` sont **déjà renseignées dans Vercel** (projet DetailFlow). Utiliser exactement ces deux noms de variables ; ne pas
 demander de nouveaux prix. Le rapport n'a plus à demander leur création.
 
-## Décisions de Clément du 01/12, 5 h 33 — à livrer AUJOURD'HUI (priorité absolue)
+## Compléments du 01/12, 5 h 33 — à livrer AUJOURD'HUI (priment sur ce qui précède en cas d'écart)
 « Il faut mettre un minuteur et une date limite jusqu'au 31 janvier, l'offre à 39 €. Ensuite ça passe à 49 €. Et il faut présenter Flow dans le même
 style que tout le site internet. Prends des captures, fais tout ce qu'il faut. Je veux que ce soit fait aujourd'hui. »
 1. **Prix de lancement** : 39 €/mois (390 €/an) pour toute inscription jusqu'au **31 janvier 2027 à 23 h 59, heure de Paris** ; ce prix reste celui de
@@ -69,8 +69,7 @@ style que tout le site internet. Prends des captures, fais tout ce qu'il faut. J
    serveur avec la valeur de départ puis mis à jour côté navigateur (aucun saut au chargement). Sous le prix, une ligne courte : « Prix garanti à vie si
    vous vous inscrivez avant le 31 janvier ». En petit : « Ensuite 49 €/mois pour les nouvelles inscriptions ». Après la date : le minuteur disparaît
    seul et la carte affiche 49 € (test avec horloge simulée la veille, le jour J à 23 h 59 et le 01/02 à 0 h 00).
-3. **Stripe** : `STRIPE_PRICE_ALL_IN_MONTHLY` / `STRIPE_PRICE_ALL_IN_YEARLY` = prix de lancement (39 € / 390 €), déjà créés par Clément (à confirmer par
-   le nom exact dans le rapport) ; `STRIPE_PRICE_ALL_IN_MONTHLY_49` / `STRIPE_PRICE_ALL_IN_YEARLY_490` pour après le 31/01 (documentées dans
+3. **Stripe** : `STRIPE_PRICE_ALL_IN_MONTHLY` / `STRIPE_PRICE_ALL_IN_YEARLY` = prix de lancement (39 € / 390 €), déjà créés et renseignés dans Vercel ; `STRIPE_PRICE_ALL_IN_MONTHLY_49` / `STRIPE_PRICE_ALL_IN_YEARLY_490` pour après le 31/01 (documentées dans
    `.env.example` ; Clément les créera avant février, le rapport le rappelle en une ligne). Choix du prix côté serveur selon la date d'inscription.
 4. **Section Flow sur la landing**, dans le même style que le reste du site (mêmes composants, typographie, couleurs, espacements que les sections v4
    existantes ; aucune carte en plus, aucun emoji, aucune mention d'IA ou de modèle) : titre court qui vend Flow (ex. « Flow s'occupe de trouver vos

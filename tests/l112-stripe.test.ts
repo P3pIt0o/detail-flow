@@ -249,6 +249,29 @@ describe("L112 — Checkout de l'offre unique (Stripe simulé)", () => {
     expect(() => parseSaasAdminCheckoutInterval("year", ENV, false)).toThrow(/périodicité/)
   })
 
+  it("mensuel → annuel → mensuel dans la même minute : la clé change, jamais l'URL d'une session expirée", async () => {
+    const openYearly = {
+      id: "cs_open_year",
+      url: "https://checkout.stripe.test/cs_open_year",
+      mode: "subscription",
+      metadata: { app: "detailflow", billing_type: "subscription", company_id: String(A.id), license_plan: "ENTERPRISE", trial_eligible: "true", billing_interval: "year" },
+    } as unknown as Stripe.Checkout.Session
+    const now = () => new Date("2026-12-01T10:00:10Z")
+    const first = checkoutStripe(byId)
+    await startSaasAdminCheckout(
+      { member: owner(), plan: "ENTERPRISE", origin: ORIGIN },
+      { stripe: first.stripe, store: memoryStore([company(A.id)]).store, env: ENV, now },
+    )
+    const back = checkoutStripe(byId, { open: [openYearly] })
+    await startSaasAdminCheckout(
+      { member: owner(), plan: "ENTERPRISE", origin: ORIGIN },
+      { stripe: back.stripe, store: memoryStore([company(A.id)]).store, env: ENV, now },
+    )
+    expect(back.raw.checkout.sessions.expire).toHaveBeenCalledWith("cs_open_year")
+    expect(back.created[0].key).not.toBe(first.created[0].key)
+    expect(back.created[0].key).toContain("cs_open_year")
+  })
+
   it("session ouverte mensuelle NON réutilisée pour l'annuel (expirée), réutilisée pour le mensuel", async () => {
     const openMonthly = {
       id: "cs_open_month",

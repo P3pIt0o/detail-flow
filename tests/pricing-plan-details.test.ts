@@ -77,10 +77,10 @@ describe("Tarifs — offres commerciales (L112)", () => {
     expect(legacy.entreprise.price).toBe("59,90 €")
   })
 
-  it("disponibilité et CTA : les deux offres self_serve, bouton « Essayer » vers l'inscription", () => {
+  it("disponibilité et CTA : les deux offres self_serve, bouton d'essai 30 jours vers l'inscription", () => {
     expect(byId.starter.availability).toBe("self_serve")
     expect(byId.detailflow.availability).toBe("self_serve")
-    expect(byId.detailflow.cta).toEqual({ label: "Essayer", href: "/demarrer?plan=PRO" })
+    expect(byId.detailflow.cta).toEqual({ label: "Essayer 30 jours gratuitement", href: "/demarrer?plan=PRO" })
     expect(byId.detailflow.licensePlan).toBe("ENTERPRISE")
   })
 

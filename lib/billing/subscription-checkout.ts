@@ -161,6 +161,9 @@ export async function createSubscriptionCheckout(
   // type d'essai est réutilisée ; toutes les autres (autre plan, autre intervalle, trial_eligible absent ou
   // différent) sont expirées (un seul Checkout abonnement ouvert).
   const open = await deps.stripe.checkout.sessions.list({ customer: customerId, status: "open", limit: 10 })
+  // La session expirée la plus récente entre dans la clé d'idempotence : sans elle, mensuel → annuel → mensuel dans la
+  // même minute rejouerait la première réponse Stripe (URL d'une session expirée entre-temps).
+  let expiredSessionId: string | undefined
   for (const session of open.data) {
     if (!isSubscriptionCheckoutSession(session)) continue
     const sameInterval = (session.metadata?.billing_interval ?? undefined) === interval
@@ -173,6 +176,7 @@ export async function createSubscriptionCheckout(
       return { url: session.url, sessionId: session.id, reused: true }
     }
     await deps.stripe.checkout.sessions.expire(session.id)
+    expiredSessionId ??= session.id
   }
 
   const params = buildSubscriptionCheckoutParams({
@@ -188,8 +192,9 @@ export async function createSubscriptionCheckout(
   const minuteBucket = Math.floor(now.getTime() / 60_000)
   // L112 : l'intervalle fait partie de la clé (mensuel puis annuel dans la même minute = deux sessions distinctes).
   const intervalKey = interval ? `-${interval}` : ""
+  const afterKey = expiredSessionId ? `-after-${expiredSessionId}` : ""
   const session = await deps.stripe.checkout.sessions.create(params, {
-    idempotencyKey: `detailflow-subscription-checkout-${company.id}-${plan}${intervalKey}-${minuteBucket}`,
+    idempotencyKey: `detailflow-subscription-checkout-${company.id}-${plan}${intervalKey}-${minuteBucket}${afterKey}`,
   })
   if (!session.url) throw new SubscriptionError("CHECKOUT_URL_MISSING", "Stripe n'a pas renvoyé d'URL de paiement.")
   return { url: session.url, sessionId: session.id, reused: false }
