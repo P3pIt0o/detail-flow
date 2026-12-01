@@ -19,7 +19,7 @@ const green = {
   touchesData: false,
   tenantIsolationTests: false,
   touchesHooks: false,
-  changedFiles: ["app/page.tsx"],
+  changedFiles: ["docs/notes.md"],
   migration: { present: false },
 }
 const critical = {
@@ -89,11 +89,30 @@ describe("C3 — décision de fusion", () => {
     "app/admin/(dashboard)/actions.ts",
     "app/admin/(dashboard)/parametres/sms-actions.ts",
     "lib/billing/lifetime-checkout-action.ts",
+    "lib/tenant.ts",
+    "lib/booking/queries.ts",
+    "lib/admin/queries.ts",
+    "lib/payments/queries.ts",
+    "lib/export/build.ts",
+    "app/admin/(dashboard)/export/route.ts",
+    "app/abonnements/gerer/acces/route.ts",
+    "app/book/[slug]/page.tsx",
+    "components/admin/x.tsx",
+    "proxy.ts",
+    "scripts/backfill.mjs",
+    "docs/ok.md/../x",
   ])("exige les tests d'isolation d'après les fichiers, même avec touchesData: false : %s", (file) => {
-    const input = { ...green, changedFiles: [file], touchesData: false }
+    const input = { ...green, changedFiles: ["docs/notes.md", file], touchesData: false }
     expect(decideMerge(input).merge).toBe(false)
-    expect(decideMerge({ ...input, tenantIsolationTests: true }).merge).toBe(true)
+    // Un chemin mal formé reste refusé ; les autres passent avec les tests d'isolation.
+    expect(decideMerge({ ...input, tenantIsolationTests: true }).merge).toBe(!file.includes(".."))
   })
+  it.each(["docs/lots/x.md", "public/images/a.png", "tests/l99-x.test.ts", "README.md"])(
+    "n'exige pas les tests d'isolation pour un fichier sans accès aux données : %s",
+    (file) => {
+      expect(decideMerge({ ...green, changedFiles: [file] }).merge).toBe(true)
+    },
+  )
   it("refuse un chemin entre guillemets (git échappe les noms non ASCII)", () => {
     expect(decideMerge({ ...green, changedFiles: ['".claude/hooks/\\303\\251.mjs"'] }).merge).toBe(false)
   })

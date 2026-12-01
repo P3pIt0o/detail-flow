@@ -20,8 +20,9 @@ const GUARD_PATTERNS = [
 // Migrations et schéma : jamais de fusion automatique, quoi que déclare l'appelant.
 const SCHEMA_PATTERNS = [/\.sql$/i, /^lib\/db\/schema\.ts$/, /^drizzle\//]
 
-// Données/API déduites des chemins : routes, accès base, actions serveur.
-const DATA_PATTERNS = [/^app\/api\//, /^lib\/db\//, /(^|\/|-)actions?\.tsx?$/]
+// Seuls ces fichiers sont réputés sans accès aux données. Tout le reste (app, lib, composants, scripts, config) est
+// traité comme touchant les données : une liste des accès à protéger en oublierait toujours.
+const NO_DATA_PATTERNS = [/^(docs|public|tests)\//, /^[^/]+\.md$/]
 
 // Chemin relatif à la racine du dépôt, tel que le donne git (ni « ./ », ni « .. », ni chemin absolu,
 // ni guillemets : git les ajoute quand il échappe un nom non ASCII, et les motifs ne le reconnaîtraient plus).
@@ -66,7 +67,7 @@ export function decideMerge(input) {
     if (guards.length) reasons.push(`le lot modifie un garde-fou (${guards.join(", ")}) : validation humaine`)
     const schema = matching(SCHEMA_PATTERNS)
     if (schema.length) reasons.push(`le lot modifie une migration ou le schéma (${schema.join(", ")}) : validation humaine`)
-    filesTouchData = matching(DATA_PATTERNS).length > 0
+    filesTouchData = files.some((f) => !NO_DATA_PATTERNS.some((p) => p.test(f)))
   }
   if (!["faible", "moyen", "critique"].includes(risk)) reasons.push("niveau de risque inconnu")
   // Les migrations restent manuelles : fusion automatique seulement si l'absence de migration est explicite.
