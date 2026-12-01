@@ -26,6 +26,7 @@ vi.mock("@/lib/admin", () => ({
   }),
 }))
 vi.mock("@/lib/flow/social/store", () => h.store)
+vi.mock("@/lib/flow/agent/settings-store", () => ({ pausedCompanyIds: vi.fn(async () => new Set<number>()) }))
 vi.mock("@/lib/flow/social/publisher", async (orig) => {
   const actual = await orig<typeof import("@/lib/flow/social/publisher")>()
   return {
