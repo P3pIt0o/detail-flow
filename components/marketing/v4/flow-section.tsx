@@ -57,8 +57,8 @@ function blocks(l137: boolean): readonly Block[] {
     {
       question: "Il pleut demain ?",
       answer: l137
-        ? "Flow a déjà prévenu vos clients et leur propose un autre créneau."
-        : "Flow vous prévient et prépare le message pour décaler vos clients.",
+        ? "Pour vos rendez-vous chez le client, Flow a déjà prévenu vos clients et leur propose un autre créneau."
+        : "Pour vos rendez-vous chez le client, Flow vous prévient et prépare le message pour les décaler.",
       icon: CloudRain,
       notification: "Pluie demain 9 h",
       screen: "Voici ce que je vous propose aujourd'hui.",

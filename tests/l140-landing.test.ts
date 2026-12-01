@@ -34,8 +34,8 @@ describe("L140 — section Flow", () => {
   const withL137 = html(createElement(FlowSection, { l137: true }))
   const PROSPECT_NOW = "Flow trouve les garages, concessions et loueurs autour de vous et prépare le message à envoyer."
   const PROSPECT_L137 = "Flow trouve les garages, concessions et loueurs autour de vous, et les contacte pour vous."
-  const RAIN_NOW = "Flow vous prévient et prépare le message pour décaler vos clients."
-  const RAIN_L137 = "Flow a déjà prévenu vos clients et leur propose un autre créneau."
+  const RAIN_NOW = "Pour vos rendez-vous chez le client, Flow vous prévient et prépare le message pour les décaler."
+  const RAIN_L137 = "Pour vos rendez-vous chez le client, Flow a déjà prévenu vos clients et leur propose un autre créneau."
 
   it.each([
     "Flow s'occupe de tout",
