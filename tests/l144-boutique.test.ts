@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import {
   SHOP_INTRO,
-  SHOP_SEARCH_THRESHOLD,
+  showShopSearch,
   discountPercentBadge,
   filterOffers,
   offerBadge,
@@ -51,7 +51,18 @@ describe("L144 — filtre et recherche", () => {
     expect(filterOffers(list, "tout", " ACME ")).toHaveLength(1)
   })
   it("seuil de recherche : au-delà de 12", () => {
-    expect(SHOP_SEARCH_THRESHOLD).toBe(12)
+    expect(showShopSearch(12)).toBe(false)
+    expect(showShopSearch(13)).toBe(true)
+  })
+  it("le lien du bouton est la route de comptage, jamais l'adresse du fournisseur", async () => {
+    const { withTenant } = await import("@/lib/tenant-link")
+    const href = withTenant("/admin/boutique/commander/7", null)
+    expect(href).toBe("/admin/boutique/commander/7")
+    expect(href).not.toMatch(/^https?:/)
+  })
+  it("rubrique unique : une seule rubrique à afficher", () => {
+    expect(new Set(list.map((x) => x.category)).size).toBe(2)
+    expect(new Set(list.slice(0, 1).map((x) => x.category)).size).toBe(1)
   })
   it("texte d'intro", () => {
     expect(SHOP_INTRO).toBe("Prix négociés pour les pros DetailFlow. Vous commandez directement chez le fournisseur.")

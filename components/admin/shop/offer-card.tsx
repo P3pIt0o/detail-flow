@@ -30,7 +30,7 @@ export function OfferCard({
           <img src={imageSrc} alt="" loading="lazy" className="size-full object-contain p-2" />
         ) : null}
         {badge ? (
-          <span className="absolute left-2 top-2 rounded-md bg-primary px-2 py-0.5 text-sm font-bold text-primary-foreground">
+          <span className={`absolute left-2 top-2 rounded-md px-2 py-0.5 text-sm font-bold text-white ${badge === "Code promo" ? "bg-[#141821]" : "bg-[#0F7A47]"}`}>
             {badge}
           </span>
         ) : null}
@@ -49,6 +49,8 @@ export function OfferCard({
           </p>
         ) : offer.discountBps !== null || offer.promoCode ? (
           <p className="mt-auto text-sm font-semibold text-foreground">{offerBadge({ ...offer, publicPriceCents: null })}</p>
+        ) : offer.publicPriceCents !== null ? (
+          <p className="mt-auto text-sm text-muted-foreground">Prix public : {formatPrice(offer.publicPriceCents)}</p>
         ) : null}
       </div>
     </button>

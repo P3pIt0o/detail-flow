@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { ExternalLink, X } from "lucide-react"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog"
 import { formatPrice } from "@/lib/format"
@@ -49,12 +49,15 @@ export function OfferSheet({
   const saving = offer ? savingsCents(offer.publicPriceCents, offer.memberPriceCents) : null
   const badge = offer ? offerBadge(offer) : null
 
+  // « Copié » ne doit pas survivre à la fermeture : on le remet à zéro à chaque changement d'offre.
+  useEffect(() => setCopied(false), [offer?.id])
+
   return (
-    <Dialog open={offer !== null} onOpenChange={(o) => !o && (setCopied(false), onClose())}>
+    <Dialog open={offer !== null} onOpenChange={(o) => !o && onClose()}>
       {offer ? (
         <DialogContent
           showCloseButton={false}
-          className="top-auto bottom-0 left-0 max-h-[90dvh] max-w-none translate-x-0 translate-y-0 overflow-y-auto rounded-b-none rounded-t-2xl p-0 sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:max-w-md sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl"
+          className="top-auto bottom-0 left-0 max-h-[90dvh] data-open:slide-in-from-bottom data-open:zoom-in-100 data-closed:slide-out-to-bottom data-closed:zoom-out-100 sm:data-open:slide-in-from-bottom-0 sm:data-open:zoom-in-95 sm:data-closed:slide-out-to-bottom-0 sm:data-closed:zoom-out-95 max-w-none translate-x-0 translate-y-0 overflow-y-auto rounded-b-none rounded-t-2xl p-0 sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:max-w-md sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl"
         >
           <div
             className="flex touch-none justify-center pb-2 pt-3 sm:hidden"
@@ -82,7 +85,7 @@ export function OfferSheet({
               <img src={imageSrc} alt="" className="size-full object-contain p-3" />
             ) : null}
             {badge ? (
-              <span className="absolute left-3 top-3 rounded-md bg-primary px-2 py-0.5 text-sm font-bold text-primary-foreground">
+              <span className={`absolute left-3 top-3 rounded-md px-2 py-0.5 text-sm font-bold text-white ${badge === "Code promo" ? "bg-[#141821]" : "bg-[#0F7A47]"}`}>
                 {badge}
               </span>
             ) : null}
@@ -105,7 +108,11 @@ export function OfferSheet({
                 ) : null}
               </p>
             ) : null}
-            {saving !== null ? <p className="text-sm font-semibold text-primary">Vous économisez {formatPrice(saving)}</p> : null}
+            {saving !== null ? (
+              <p className="self-start rounded-lg bg-emerald-500/15 px-3 py-1.5 text-sm font-semibold text-emerald-700 dark:text-emerald-400">
+                Vous économisez {formatPrice(saving)}
+              </p>
+            ) : null}
 
             <dl className="divide-y divide-border text-sm">
               <div className="flex justify-between py-2">
@@ -122,31 +129,30 @@ export function OfferSheet({
                   <dd className="text-foreground">jusqu&apos;au {formatEndsOn(offer.endsOn)}</dd>
                 </div>
               ) : null}
-              {offer.discountBps !== null ? (
-                <div className="flex justify-between py-2">
-                  <dt className="text-muted-foreground">Remise</dt>
-                  <dd className="text-foreground">{offerBadge({ ...offer, publicPriceCents: null, memberPriceCents: null })}</dd>
-                </div>
+              {offer.promoCode ? (
+                <>
+                  <div className="flex items-center justify-between gap-3 py-2">
+                    <dt className="text-muted-foreground">Votre code</dt>
+                    <dd className="flex items-center gap-2">
+                      <code ref={codeRef} className="select-all font-mono text-base font-bold text-foreground">
+                        {offer.promoCode}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={copy}
+                        className="min-h-11 rounded-lg border border-border px-3 text-sm font-semibold text-foreground hover:bg-muted"
+                      >
+                        {copied ? "Copié" : "Copier"}
+                      </button>
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-3 py-2">
+                    <dt className="text-muted-foreground">Comment faire</dt>
+                    <dd className="text-right text-foreground">Collez le code au paiement</dd>
+                  </div>
+                </>
               ) : null}
             </dl>
-
-            {offer.promoCode ? (
-              <div className="flex items-center justify-between gap-3 rounded-xl border border-dashed border-border px-3 py-2">
-                <div className="min-w-0">
-                  <p className="text-sm text-muted-foreground">Votre code</p>
-                  <code ref={codeRef} className="select-all font-mono text-base font-semibold text-foreground">
-                    {offer.promoCode}
-                  </code>
-                </div>
-                <button
-                  type="button"
-                  onClick={copy}
-                  className="min-h-11 shrink-0 rounded-lg border border-border px-3 text-sm font-semibold text-foreground hover:bg-muted"
-                >
-                  {copied ? "Copié" : "Copier"}
-                </button>
-              </div>
-            ) : null}
 
             <a
               href={orderHref}
@@ -159,7 +165,9 @@ export function OfferSheet({
               <ExternalLink className="size-4" aria-hidden="true" />
             </a>
             <p className="text-center text-sm text-muted-foreground">
-              Commande, paiement et livraison chez {offer.partnerName}.
+              {offer.promoCode
+                ? "Le code est copié, le site du fournisseur s'ouvre."
+                : `Commande, paiement et livraison chez ${offer.partnerName}.`}
             </p>
           </div>
         </DialogContent>

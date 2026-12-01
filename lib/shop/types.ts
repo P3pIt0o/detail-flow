@@ -28,6 +28,7 @@ export function shopCategoryLabel(key: string): string {
 export const SHOP_INTRO = "Prix négociés pour les pros DetailFlow. Vous commandez directement chez le fournisseur."
 /** La barre de recherche n'apparaît qu'au-delà de ce nombre d'offres visibles. */
 export const SHOP_SEARCH_THRESHOLD = 12
+export const showShopSearch = (visibleCount: number) => visibleCount > SHOP_SEARCH_THRESHOLD
 
 /* ----------------------------- Photos ------------------------------------ */
 

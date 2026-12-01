@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react"
 import { Search } from "lucide-react"
 import type { VisibleOffer } from "@/lib/shop/store"
-import { SHOP_SEARCH_THRESHOLD, filterOffers } from "@/lib/shop/types"
+import { filterOffers, showShopSearch } from "@/lib/shop/types"
 import { OfferCard } from "./offer-card"
 import { OfferSheet } from "./offer-sheet"
 
@@ -50,7 +50,7 @@ export function ShopGrid({
         </nav>
       ) : null}
 
-      {offers.length > SHOP_SEARCH_THRESHOLD ? (
+      {showShopSearch(offers.length) ? (
         <label className="relative block">
           <span className="sr-only">Rechercher un produit ou un fournisseur</span>
           <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
