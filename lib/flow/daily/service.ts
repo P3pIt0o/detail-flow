@@ -16,6 +16,7 @@ import { isMissingRelationError } from "@/lib/leads/server"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { notificationsRuntimeEnabled } from "@/lib/notifications/runtime"
 import { requestReviewNow } from "@/lib/notifications/outbox"
+import { agentGate } from "@/lib/flow/agent/settings-store"
 import { showFlow } from "@/lib/admin/nav"
 import { tenantPathUrl } from "@/lib/tenant-shared"
 import { localClock, ownerMobile } from "../calls"
@@ -128,7 +129,11 @@ async function autonomyOf(companyId: number, permissions: { reviews: boolean; fo
       followups = false
     }
   }
-  return { reviews, followups }
+  if (!reviews && !followups) return { reviews, followups }
+  // L137 : pause, ou « demande avant » / « désactivé » choisi sur l'écran des réglages.
+  const gate = await agentGate(companyId).catch(() => null)
+  if (!gate || gate.paused) return { reviews: false, followups: false }
+  return { reviews: reviews && (gate.chosen.reviews ?? "auto") === "auto", followups }
 }
 
 async function sendReviewRequests(companyId: number, today: string, request: RequestReview): Promise<number> {

@@ -57,6 +57,7 @@ import { notificationsSchemaReady } from "./settings-store"
 import { resolveTenantReviewLink } from "./review-resolver"
 import { checkReviewOptOut } from "./opt-out-store"
 import { buildReviewOptOutUrl } from "./opt-out-url"
+import { isPaused, pausedCompanyIds } from "@/lib/flow/agent/settings-store"
 import { notificationsRuntimeEnabled, isValidNotificationEmail, isHttpsUrl } from "./runtime"
 import {
   sendNextBookingOfferEmail,
@@ -291,7 +292,10 @@ async function processReviewRequests(now: Date): Promise<PassResult> {
     })
     if (link) linkByCompany.set(e.company_id, link)
   }
-  const companyIds = [...linkByCompany.keys()]
+  if (linkByCompany.size === 0) return acc
+  // L137 : Flow en pause => aucune demande d'avis pour cette entreprise.
+  const paused = await pausedCompanyIds()
+  const companyIds = [...linkByCompany.keys()].filter((id) => !paused.has(id))
   if (companyIds.length === 0) return acc
 
   // Fenêtre bornée : prestations terminées dans les 3 derniers jours.
@@ -381,6 +385,7 @@ async function sendNowToCustomer(
   if (!row) return "failed"
   const recipient = (row.email ?? "").trim()
   if (!isValidNotificationEmail(recipient)) return "no_email"
+  if (await isPaused(companyId)) return "unavailable"
   const optOut = await checkReviewOptOut(companyId, recipient)
   if (optOut === "unavailable") return "unavailable"
   if (optOut === "opted_out") {

@@ -11,6 +11,7 @@ import "server-only"
  * 4. SMS débité seulement APRÈS un envoi réussi. Échec = « failed », aucun débit.
  * Logs : identifiants et codes seulement.
  */
+import { isPaused } from "@/lib/flow/agent/settings-store"
 import { sendSms } from "@/lib/sms/send"
 import { sendEmail } from "@/lib/email/send"
 import { canUseFeature } from "@/lib/licensing/enforce"
@@ -36,6 +37,7 @@ import {
 export type DeliverResult = { ok: boolean; status: "sent" | "failed" | "dismissed" | "not_found"; reason?: string }
 
 const REASON_LABELS: Record<string, string> = {
+  paused: "Flow est en pause : rien n'est envoyé.",
   opted_out: "Ce client ne souhaite plus recevoir de messages.",
   recent_followup: "Ce client a déjà reçu une relance il y a moins de 30 jours.",
   booking_changed: "Le rendez-vous a changé : message non envoyé.",
@@ -60,6 +62,8 @@ export async function deliverFlowMessage(
   kinds: FlowKind[],
   now: Date = new Date(),
 ): Promise<DeliverResult> {
+  // L137 : en pause, rien ne part ; la ligne reste en attente.
+  if (await isPaused(companyId)) return { ok: false, status: "not_found", reason: "paused" }
   const row = await claimFlowMessage(companyId, id, from, kinds)
   if (!row) return { ok: false, status: "not_found" }
   try {
