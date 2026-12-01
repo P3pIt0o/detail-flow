@@ -5,7 +5,7 @@ import { drizzle } from "drizzle-orm/pglite"
 
 /** L137 — décalage d'un rendez-vous menacé par la pluie ou le gel, par un lien à jeton. */
 const { holder, mails } = vi.hoisted(() => ({
-  holder: { db: null as unknown, slots: ["09:00", "14:00"], busy: [] as Array<{ date: string; startTime: string; endTime: string }> },
+  holder: { db: null as unknown, slots: ["09:00", "14:00"], busy: [] as Array<{ date: string; startTime: string; endTime: string }>, businessEmail: "pro@example.fr" as string | null },
   mails: vi.fn(),
 }))
 vi.mock("server-only", () => ({}))
@@ -21,7 +21,7 @@ vi.mock("@/lib/booking/availability", () => ({
   minutesToTime: (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`,
 }))
 vi.mock("@/lib/booking/queries", () => ({
-  getSettings: async () => ({ bufferMin: 0, maxVehiclesPerDay: 2, businessEmail: "pro@example.fr" }),
+  getSettings: async () => ({ bufferMin: 0, maxVehiclesPerDay: 2, businessEmail: holder.businessEmail }),
   // Pas de lecture via la base ici : PGlite n'a qu'une connexion, occupée par la transaction.
   getActiveBookingsForDate: async (date: string) => holder.busy.filter((b) => b.date === date),
   countVehiclesForDate: async () => 0,
@@ -40,13 +40,13 @@ let pg: PGlite
 beforeAll(async () => {
   pg = new PGlite()
   await pg.exec(`
-    CREATE TABLE companies (id serial PRIMARY KEY, name text, timezone text);
+    CREATE TABLE companies (id serial PRIMARY KEY, name text, timezone text, email text);
     CREATE TABLE services (id serial PRIMARY KEY);
     CREATE TABLE bookings (id serial PRIMARY KEY, "companyId" integer, status text, location_type text, date date, "startTime" text, "endTime" text,
       "totalDurationMin" integer, "totalCents" integer, "depositCents" integer, "customerName" text, "reminderSentAt" timestamp, "updatedAt" timestamp);
     CREATE TABLE booking_items (id serial PRIMARY KEY, "bookingId" integer);
     CREATE TABLE notification_outbox (id serial PRIMARY KEY, "companyId" integer, "bookingId" integer, type text);
-    INSERT INTO companies (name, timezone) VALUES ('A', 'Europe/Paris'), ('B', 'Europe/Paris');`)
+    INSERT INTO companies (name, timezone, email) VALUES ('A', 'Europe/Paris', 'owner-a@example.fr'), ('B', 'Europe/Paris', 'owner-b@example.fr');`)
   await pg.exec(readFileSync("scripts/flow-agent-migration.sql", "utf8"))
   holder.db = drizzle(pg)
 })
@@ -56,6 +56,7 @@ afterAll(async () => {
 beforeEach(async () => {
   holder.slots = ["09:00", "14:00"]
   holder.busy = []
+  holder.businessEmail = "pro@example.fr"
   mails.mockReset().mockResolvedValue({ ok: true })
   await pg.exec(`DELETE FROM flow_reschedules; DELETE FROM bookings; DELETE FROM booking_items; DELETE FROM notification_outbox;
     INSERT INTO bookings (id, "companyId", status, location_type, date, "startTime", "endTime", "totalDurationMin", "totalCents", "depositCents", "customerName", "reminderSentAt")
@@ -99,6 +100,14 @@ describe("L137 — décalage météo", () => {
     expect(await booking()).toMatchObject({ date: p.slots[1].date, startTime: p.slots[1].time, totalCents: 12000, depositCents: 3000, reminderSentAt: null })
     expect((await pg.query(`SELECT type FROM notification_outbox`)).rows).toEqual([{ type: "review_request" }])
     expect(mails).toHaveBeenCalledWith(expect.objectContaining({ to: "pro@example.fr" }))
+  })
+
+  it("M5 : sans e-mail professionnel, le pro est prévenu à l'e-mail du propriétaire de SON entreprise", async () => {
+    holder.businessEmail = null
+    const p = await propose()
+    expect((await chooseRescheduleSlot(A, p.token, 0, NOW)).ok).toBe(true)
+    expect(mails).toHaveBeenCalledTimes(1)
+    expect(mails).toHaveBeenCalledWith(expect.objectContaining({ to: "owner-a@example.fr" }))
   })
 
   it("jeton faux, d'un autre tenant, rejoué ou expiré : rien ne bouge", async () => {

@@ -88,9 +88,4 @@ describe("L137 — parcours", () => {
     expect(sent.length).toBe(before)
     expect((await pg.query(`SELECT 1 FROM flow_outreach WHERE "companyId" = 2`)).rows).toEqual([])
   })
-
-  it("M5 : le repli sur l'e-mail du propriétaire est lu par entreprise", () => {
-    const src = readFileSync("lib/booking/reschedule.ts", "utf8")
-    expect(src).toMatch(/SELECT email FROM companies WHERE id = \$\{companyId\}/)
-  })
 })
