@@ -13,7 +13,7 @@ import {
   assertBillingPricesConfigured,
   isValidStripePriceId,
 } from "@/lib/billing/config"
-import { getCommercialPlanByLicensePlan } from "@/lib/pricing/plans"
+import { getLegacyCommercialPlanByLicensePlan } from "@/lib/pricing/plans"
 
 /**
  * LOT S2 — vérifie UNIQUEMENT la couche de configuration Stripe Billing
@@ -194,9 +194,9 @@ describe("LOT S2.1 — durcissement configuration", () => {
     ).toThrow(BillingConfigError)
   })
 
-  it("source unique : montants & noms viennent de lib/pricing/plans.ts", () => {
+  it("source unique : montants & noms des ANCIENS Prices viennent de lib/pricing/plans.ts (L112)", () => {
     for (const plan of ["FREE", "PRO", "BUSINESS", "ENTERPRISE"] as const) {
-      const commercial = getCommercialPlanByLicensePlan(plan)
+      const commercial = getLegacyCommercialPlanByLicensePlan(plan)
       expect(getBillingPlanConfig(plan)?.monthlyPriceCents).toBe(commercial?.monthlyPriceCents)
       expect(getBillingPlanConfig(plan)?.commercialName).toBe(commercial?.name)
     }

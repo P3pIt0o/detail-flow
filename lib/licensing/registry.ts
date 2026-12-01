@@ -14,6 +14,7 @@ import {
   type LicenseGeneration,
   FEATURE_KEYS,
 } from "./types"
+import { OFFRE_UNIQUE } from "@/lib/pricing/offer-mode"
 
 /* ========================================================================= */
 /*  COMMENT AJOUTER UNE FONCTIONNALITÉ PREMIUM DetailFlow                     */
@@ -84,6 +85,8 @@ export const FEATURE_REGISTRY: Record<FeatureKey, FeatureDefinition> = {
   flow: { key: "flow", label: "Assistant Flow", generation: "LIFETIME_V1" },
   // L92 — domaine personnalisé (BUSINESS, ENTERPRISE ; voir PLAN_MATRIX).
   custom_domain: { key: "custom_domain", label: "Domaine personnalisé", generation: "LIFETIME_V1" },
+  // L112 — facture électronique.
+  e_invoicing: { key: "e_invoicing", label: "Facture électronique", generation: "LIFETIME_V1" },
 }
 
 /* -------------------------- Registre des limites ------------------------- */
@@ -96,6 +99,7 @@ export const LIMIT_REGISTRY: Record<LimitKey, LimitDefinition> = {
   maxQuotesPerMonth: { key: "maxQuotesPerMonth", label: "Devis / mois" },
   maxInvoicesPerMonth: { key: "maxInvoicesPerMonth", label: "Factures / mois" },
   maxActiveCustomerSubscriptions: { key: "maxActiveCustomerSubscriptions", label: "Abonnements clients actifs" },
+  maxTeamMembers: { key: "maxTeamMembers", label: "Membres de l'équipe" },
 }
 
 /* ----------------------------- Métadonnées plan -------------------------- */
@@ -229,7 +233,13 @@ function founderFeatures(): Record<FeatureKey, boolean> {
   )
 }
 
-export const PLAN_MATRIX: Record<LicensePlan, PlanEntitlements> = {
+type LegacyLimits = Omit<Record<LimitKey, LimitValue>, "maxTeamMembers">
+
+/**
+ * Droits des ANCIENNES formules (avant L112), à l'identique. Utilisés tels quels quand `OFFRE_UNIQUE` est faux.
+ * Les deux clés ajoutées par L112 : `e_invoicing` (FOUNDER seul) et l'équipe (TEAM_MEMBER_LIMITS).
+ */
+const LEGACY_PLAN_MATRIX: Record<LicensePlan, { features: Record<FeatureKey, boolean>; limits: LegacyLimits }> = {
   FREE: {
     // Offre de découverte : site/page, réservation en ligne, paiements en ligne
     // (avec commission DetailFlow) et abonnements clients (capacité réduite).
@@ -323,6 +333,58 @@ export const PLAN_MATRIX: Record<LicensePlan, PlanEntitlements> = {
     },
   },
 }
+
+/* ------------------------- L112 — offre unique --------------------------- */
+
+/**
+ * Taille d'équipe (propriétaire compris). Offre payante « DetailFlow » : 3 ; gratuit : 1 ; FOUNDER : illimité.
+ * Aucune décision sur l'ancienne grille : mêmes valeurs dans les deux modes (clé nouvelle, sans écran).
+ */
+export const TEAM_MEMBER_LIMITS: Record<LicensePlan, LimitValue> = {
+  FREE: 1,
+  ESSENTIAL: 1,
+  PRO: 3,
+  BUSINESS: 3,
+  ENTERPRISE: 3,
+  FOUNDER: null,
+}
+
+/**
+ * Droits de l'offre unique « DetailFlow » (L112) : tout BUSINESS + facture électronique. Accordés à ENTERPRISE
+ * (l'offre vendue) ET aux anciens abonnés PRO / BUSINESS (licence Lifetime comprise, technique BUSINESS).
+ * `early_access` reste réservé à FOUNDER.
+ */
+export const ALL_IN_FEATURES: readonly FeatureKey[] = [...BUSINESS_FEATURES, "e_invoicing"]
+
+/** Plans payants qui reçoivent les droits de l'offre unique quand `OFFRE_UNIQUE` est vrai. */
+export const ALL_IN_LICENSE_PLANS: readonly LicensePlan[] = ["PRO", "BUSINESS", "ENTERPRISE"]
+
+const ALL_IN_LIMITS: LegacyLimits = {
+  maxCustomers: null,
+  maxVehicles: null,
+  maxQuotesPerMonth: null,
+  maxInvoicesPerMonth: null,
+  maxActiveCustomerSubscriptions: null,
+}
+
+/**
+ * Matrice des droits selon le réglage `OFFRE_UNIQUE`. FREE, ESSENTIAL et FOUNDER sont identiques dans les deux
+ * modes. `singleOffer = false` rend exactement les anciens droits (+ les deux clés L112).
+ */
+export function buildPlanMatrix(singleOffer: boolean): Record<LicensePlan, PlanEntitlements> {
+  const result = {} as Record<LicensePlan, PlanEntitlements>
+  for (const plan of Object.keys(LEGACY_PLAN_MATRIX) as LicensePlan[]) {
+    const allIn = singleOffer && ALL_IN_LICENSE_PLANS.includes(plan)
+    const base = LEGACY_PLAN_MATRIX[plan]
+    result[plan] = {
+      features: allIn ? featuresFrom(ALL_IN_FEATURES) : { ...base.features },
+      limits: { ...(allIn ? ALL_IN_LIMITS : base.limits), maxTeamMembers: TEAM_MEMBER_LIMITS[plan] },
+    }
+  }
+  return result
+}
+
+export const PLAN_MATRIX: Record<LicensePlan, PlanEntitlements> = buildPlanMatrix(OFFRE_UNIQUE)
 
 /** Droit BRUT d'un plan pour une feature (avant override). */
 export function planFeature(plan: LicensePlan, key: FeatureKey): boolean {

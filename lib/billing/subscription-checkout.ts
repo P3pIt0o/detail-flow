@@ -8,9 +8,18 @@
  */
 
 import type Stripe from "stripe"
-import { BillingConfigError, resolveStripePriceIdForPlan } from "./config"
+import { OFFRE_UNIQUE } from "@/lib/pricing/offer-mode"
+import {
+  ALL_IN_PRICE_CONFIG,
+  BillingConfigError,
+  isBillingInterval,
+  resolveAllInPriceId,
+  resolveStripePriceIdForPlan,
+  type BillingInterval,
+} from "./config"
 import {
   SubscriptionError,
+  validateAllInSubscriptionPrice,
   assertCompanyEligibleForSubscription,
   assertSubscriptionOwner,
   assertValidSubscriptionCompanyId,
@@ -47,14 +56,45 @@ export interface SubscriptionCheckoutDeps {
   store: SubscriptionStore
   env?: EnvLike
   now?: () => Date
+  /** L112 — réglage `OFFRE_UNIQUE` (injectable pour les tests). */
+  singleOffer?: boolean
 }
 
 export interface SubscriptionCheckoutInput {
   companyId: number
   role: string
   plan: unknown
+  /** L112 — "month" (par défaut) ou "year" ; l'annuel n'existe que pour l'offre unique. */
+  interval?: unknown
   successUrl: string
   cancelUrl: string
+}
+
+type CheckoutPrice = { priceId: string; interval: BillingInterval | undefined; allIn: boolean }
+
+/**
+ * Price à facturer, résolu UNIQUEMENT côté serveur :
+ * - offre unique (ENTERPRISE + `OFFRE_UNIQUE`) : Price « DetailFlow » mensuel ou annuel ; variable absente → erreur
+ *   claire, jamais de repli sur un ancien prix ;
+ * - anciennes formules (outil de test Preview, ou `OFFRE_UNIQUE` à faux) : ancien Price mensuel, inchangé.
+ */
+function resolveCheckoutPrice(plan: SubscriptionPlan, rawInterval: unknown, env: EnvLike, singleOffer: boolean): CheckoutPrice {
+  const interval = rawInterval === undefined ? "month" : rawInterval
+  if (!isBillingInterval(interval)) {
+    throw new SubscriptionError("PLAN_NOT_SUBSCRIBABLE", "Cette périodicité n'est pas disponible.")
+  }
+  try {
+    if (singleOffer && plan === ALL_IN_PRICE_CONFIG.month.licensePlan) {
+      return { priceId: resolveAllInPriceId(interval, env), interval, allIn: true }
+    }
+    if (interval !== "month") {
+      throw new SubscriptionError("PLAN_NOT_SUBSCRIBABLE", "Cette formule n'existe qu'en mensuel.")
+    }
+    return { priceId: resolveStripePriceIdForPlan(plan, env), interval: undefined, allIn: false }
+  } catch (error) {
+    if (error instanceof BillingConfigError) throw new SubscriptionError("CONFIG", error.message)
+    throw error
+  }
 }
 
 /** Customer rattaché au tenant : vérifié s'il existe, créé une seule fois sinon. */
@@ -107,31 +147,36 @@ export async function createSubscriptionCheckout(
   if (!company) throw new SubscriptionError("TENANT_NOT_FOUND", "Entreprise introuvable.")
   assertCompanyEligibleForSubscription(company, { hasLifetimeLicense: await deps.store.hasLifetimeLicense(company.id) })
 
-  let priceId: string
-  try {
-    priceId = resolveStripePriceIdForPlan(plan, env)
-  } catch (error) {
-    if (error instanceof BillingConfigError) throw new SubscriptionError("CONFIG", error.message)
-    throw error
-  }
+  const { priceId, interval, allIn } = resolveCheckoutPrice(plan, input.interval, env, deps.singleOffer ?? OFFRE_UNIQUE)
   const price = await deps.stripe.prices.retrieve(priceId, { expand: ["product"] })
-  validateSubscriptionPrice(price, plan, priceId)
+  if (allIn && interval) validateAllInSubscriptionPrice(price, interval, priceId)
+  else validateSubscriptionPrice(price, plan, priceId)
 
   const customerId = await ensureSubscriptionCustomer(company, deps)
 
   const trialEligible = isCompanyTrialEligible(company)
   const expectedTrialFlag = trialEligible ? "true" : "false"
 
-  // Double clic / onglets : une session ouverte du même plan ET de même type
-  // d'essai est réutilisée ; toutes les autres (autre plan, trial_eligible absent
-  // ou différent) sont expirées (un seul Checkout abonnement ouvert).
+  // Double clic / onglets : une session ouverte du même plan, du même Price (même intervalle, L112) ET de même
+  // type d'essai est réutilisée ; toutes les autres (autre plan, autre intervalle, trial_eligible absent ou
+  // différent) sont expirées (un seul Checkout abonnement ouvert).
   const open = await deps.stripe.checkout.sessions.list({ customer: customerId, status: "open", limit: 10 })
+  // La session expirée la plus récente entre dans la clé d'idempotence : sans elle, mensuel → annuel → mensuel dans la
+  // même minute rejouerait la première réponse Stripe (URL d'une session expirée entre-temps).
+  let expiredSessionId: string | undefined
   for (const session of open.data) {
     if (!isSubscriptionCheckoutSession(session)) continue
-    if (session.metadata?.license_plan === plan && session.metadata?.trial_eligible === expectedTrialFlag && session.url) {
+    const sameInterval = (session.metadata?.billing_interval ?? undefined) === interval
+    if (
+      session.metadata?.license_plan === plan &&
+      sameInterval &&
+      session.metadata?.trial_eligible === expectedTrialFlag &&
+      session.url
+    ) {
       return { url: session.url, sessionId: session.id, reused: true }
     }
     await deps.stripe.checkout.sessions.expire(session.id)
+    expiredSessionId ??= session.id
   }
 
   const params = buildSubscriptionCheckoutParams({
@@ -142,10 +187,14 @@ export async function createSubscriptionCheckout(
     successUrl: input.successUrl,
     cancelUrl: input.cancelUrl,
     trialEligible,
+    interval,
   })
   const minuteBucket = Math.floor(now.getTime() / 60_000)
+  // L112 : l'intervalle fait partie de la clé (mensuel puis annuel dans la même minute = deux sessions distinctes).
+  const intervalKey = interval ? `-${interval}` : ""
+  const afterKey = expiredSessionId ? `-after-${expiredSessionId}` : ""
   const session = await deps.stripe.checkout.sessions.create(params, {
-    idempotencyKey: `detailflow-subscription-checkout-${company.id}-${plan}-${minuteBucket}`,
+    idempotencyKey: `detailflow-subscription-checkout-${company.id}-${plan}${intervalKey}-${minuteBucket}${afterKey}`,
   })
   if (!session.url) throw new SubscriptionError("CHECKOUT_URL_MISSING", "Stripe n'a pas renvoyé d'URL de paiement.")
   return { url: session.url, sessionId: session.id, reused: false }

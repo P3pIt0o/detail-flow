@@ -46,13 +46,18 @@ export function ConditionsContent() {
 
         <h2>3. Offres, licences et disponibilité</h2>
         <p>
-          {legalConfig.brandName} propose plusieurs formules, dont une formule gratuite et des formules payantes :
+          {legalConfig.brandName} propose{" "}
+          {COMMERCIAL_PLANS.length > 2
+            ? "plusieurs formules, dont une formule gratuite et des formules payantes"
+            : "une formule gratuite et une formule payante"}{" "}
+          :
         </p>
         <ul>
           {COMMERCIAL_PLANS.map((plan) => (
             <li key={plan.id}>
               <strong>{plan.name}</strong> — {plan.price}
-              {plan.period ? ` ${plan.period}` : ""} : {plan.description}
+              {plan.period ? ` ${plan.period}` : ""}
+              {plan.yearly ? ` ou ${plan.yearly.price} ${plan.yearly.period}` : ""} : {plan.description}
             </li>
           ))}
         </ul>
