@@ -9,7 +9,6 @@ import {
   resolveAllInPriceId,
   resolvePlanForStripePriceId,
 } from "@/lib/billing/config"
-import { selectAllInProduct, selectProductForPlan } from "@/lib/billing/stripe-setup"
 import {
   buildSubscriptionStatePatch,
   getInvoiceLoyaltyDiscountBps,
@@ -178,10 +177,14 @@ describe("L112 — Checkout de l'offre unique (Stripe simulé)", () => {
 
   it.each([
     ["mauvais montant", { unit_amount: 3900 }],
+    ["mauvaise devise", { currency: "usd" }],
     ["mauvais intervalle", { recurring: { interval: "month", interval_count: 1 } }],
-    ["mauvais lookup_key", { lookup_key: "detailflow_equipe_monthly" }],
-    ["Product sans metadata.offer", { product: { id: "prod_x", object: "product", active: true, metadata: { ...ALL_IN_META, offer: undefined } } }],
+    ["mauvais interval_count", { recurring: { interval: "year", interval_count: 2 } }],
+    ["Price non récurrent", { type: "one_time", recurring: null }],
     ["Price inactif", { active: false }],
+    ["Product inactif", { product: { id: "prod_x", object: "product", active: false } }],
+    ["Product supprimé", { product: { id: "prod_x", object: "product", deleted: true } }],
+    ["Product non chargé", { product: "prod_x" }],
   ])("Price annuel refusé : %s (aucune session créée)", async (_label, over) => {
     const { store } = memoryStore([company(A.id)])
     const { stripe, raw } = checkoutStripe(() => allInPrice("year", over))
@@ -189,6 +192,14 @@ describe("L112 — Checkout de l'offre unique (Stripe simulé)", () => {
       startSaasAdminCheckout({ member: owner(), plan: "ENTERPRISE", interval: "year", origin: ORIGIN }, { stripe, store, env: ENV }),
     ).rejects.toMatchObject({ code: "PRICE_INVALID" })
     expect(raw.checkout.sessions.create).not.toHaveBeenCalled()
+  })
+
+  it.each(["month", "year"] as const)("D11 — Price créé à la main (%s), sans lookup_key ni métadonnées : accepté", async (interval) => {
+    const { store } = memoryStore([company(A.id)])
+    const bare = allInPrice(interval, { lookup_key: null, metadata: {}, product: { id: "prod_manual", object: "product", active: true, metadata: {} } })
+    const { stripe, created } = checkoutStripe(() => bare)
+    await startSaasAdminCheckout({ member: owner(), plan: "ENTERPRISE", interval, origin: ORIGIN }, { stripe, store, env: ENV })
+    expect(created[0].params.line_items).toEqual([{ price: bare.id, quantity: 1 }])
   })
 
   it("variable annuelle absente : offre annuelle masquée et refusée AVANT tout appel Stripe", async () => {
@@ -401,18 +412,9 @@ describe("L112 — configuration et script de setup", () => {
     expect(() => assertBillingPricesConfigured({ ...ENV, STRIPE_PRICE_ALL_IN_MONTHLY: "price_pro_legacy" })).toThrow(/dupliqués/)
   })
 
-  it("le Product de l'offre unique n'est jamais pris pour l'ancien Product ENTERPRISE, et inversement", () => {
-    const legacyProduct = { id: "prod_equipe", active: true, metadata: { app: "detailflow", billing_type: "subscription", license_plan: "ENTERPRISE" } } as unknown as Stripe.Product
-    const allInProduct = { id: "prod_all_in", active: true, metadata: ALL_IN_META } as unknown as Stripe.Product
-    expect(selectProductForPlan([legacyProduct, allInProduct], "ENTERPRISE")?.id).toBe("prod_equipe")
-    expect(selectAllInProduct([legacyProduct, allInProduct])?.id).toBe("prod_all_in")
-    expect(() => selectAllInProduct([allInProduct, { ...allInProduct, id: "prod_dup" } as Stripe.Product])).toThrow(/doublons/)
-  })
-
-  it("le script crée deux Prices avec idempotencyKey et ne modifie aucun ancien Price", () => {
+  it("D11 — le script de setup ne crée aucun Product ni Price pour l'offre unique", () => {
     const script = readFileSync(join(process.cwd(), "scripts/setup-stripe-billing-products.ts"), "utf8")
-    expect(script).toMatch(/ensureAllInPrice/)
-    expect(script).toMatch(/idempotencyKey: `detailflow-setup-\$\{config\.lookupKey\}/)
+    expect(script).not.toMatch(/ALL_IN|AllIn|all_in/)
     expect(script).not.toMatch(/prices\.update|products\.update|subscriptions\./)
     expect(script).not.toMatch(/price_[A-Za-z0-9]{8,}/)
   })

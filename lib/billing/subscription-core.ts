@@ -13,6 +13,7 @@ import type Stripe from "stripe"
 import type { LicensePlan } from "@/lib/licensing/types"
 import { getLoyaltyDiscountBps } from "./commercial-rules"
 import {
+  ALL_IN_PRICE_CONFIG,
   BILLING_PLANS,
   BillingConfigError,
   resolveAllInIntervalForPriceId,
@@ -21,9 +22,7 @@ import {
 } from "./config"
 import {
   StripeSetupError,
-  assertAllInPriceMatches,
   assertPriceMatchesConfig,
-  selectAllInProduct,
   selectProductForPlan,
 } from "./stripe-setup"
 import { ACTIVE_SUBSCRIPTION_STATUSES, isSubscriptionStatus, type BillingMode, type SubscriptionStatus } from "./types"
@@ -208,24 +207,28 @@ export function validateSubscriptionPrice(price: Stripe.Price, plan: Subscriptio
 }
 
 /**
- * L112 — Price de l'offre unique : Product distinct (`metadata.offer=all_in`) + Price conforme (montant, intervalle
- * mensuel ou annuel, lookup_key, métadonnées). Récupéré avec `expand: ["product"]`.
+ * L112 — Price de l'offre unique : Price ID issu de la variable d'environnement, actif, récurrent, en euros, au bon
+ * montant tous les 1 mois ou 1 an, Product actif. Ni `lookup_key` ni métadonnées exigés (Prices créés à la main).
+ * Le Price doit être récupéré avec `expand: ["product"]`.
  */
 export function validateAllInSubscriptionPrice(price: Stripe.Price, interval: BillingInterval, expectedPriceId: string): void {
-  try {
-    if (price.id !== expectedPriceId) throw new StripeSetupError("Price ID inattendu.")
-    const product = price.product
-    if (!product || typeof product === "string" || ("deleted" in product && product.deleted)) {
-      throw new StripeSetupError("Product Stripe non chargé ou supprimé.")
-    }
-    const selected = selectAllInProduct([product as Stripe.Product])
-    if (!selected) throw new StripeSetupError("Product Stripe inactif ou métadonnées de l'offre unique incohérentes.")
-    assertAllInPriceMatches(price, interval, selected.id)
-  } catch (error) {
-    if (error instanceof StripeSetupError) {
-      throw new SubscriptionError("PRICE_INVALID", `Price Stripe refusé pour l'offre DetailFlow : ${error.message}`)
-    }
-    throw error
+  const config = ALL_IN_PRICE_CONFIG[interval]
+  const product = price.product
+  const problems: string[] = []
+  if (price.id !== expectedPriceId) problems.push("Price ID inattendu")
+  if (price.active !== true) problems.push("price inactif")
+  if (price.type !== "recurring") problems.push("price non récurrent")
+  if (price.currency !== config.currency) problems.push("devise incorrecte")
+  if (price.unit_amount !== config.unitAmount) problems.push("montant incorrect")
+  if (price.recurring?.interval !== interval) problems.push("intervalle incorrect")
+  if (price.recurring?.interval_count !== 1) problems.push("interval_count ≠ 1")
+  if (!product || typeof product === "string" || ("deleted" in product && product.deleted)) {
+    problems.push("Product non chargé ou supprimé")
+  } else if ((product as Stripe.Product).active !== true) {
+    problems.push("Product inactif")
+  }
+  if (problems.length > 0) {
+    throw new SubscriptionError("PRICE_INVALID", `Price Stripe refusé pour l'offre DetailFlow : ${problems.join(" ; ")}.`)
   }
 }
 

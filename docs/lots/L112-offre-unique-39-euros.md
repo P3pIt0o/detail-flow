@@ -32,6 +32,12 @@ décisions nécessaires ») : ne pas les redemander. Il reste « si ça marche �
   réservation en ligne et site, agenda et tournée, rappels SMS (30 offerts/mois), paiements en ligne sans commission, cartes cadeaux, factures conformes
   et facture électronique, blog et référencement, campagnes pub, équipe jusqu'à 3 personnes. Seulement ce qui est livré ou marqué clairement
   « arrive bientôt » (jamais présenté comme inclus s'il n'existe pas encore). Bouton « Essayer » → inscription.
+- **Mise à jour du 01/12 (capture de Clément du site en ligne)** : la liste de l'offre à 39 € met **Flow en tête**, parce que c'est l'argument n° 1 :
+  « Flow, votre assistant : il trouve des clients professionnels autour de vous, relance vos clients au bon moment (météo, entretien) et prépare vos
+  publications Instagram ». Puis ce qui est maintenant en ligne : domaine personnalisé (L92), boutique partenaires (L111), point du jour (L129).
+  Plus aucun bloc « Prochainement » ni « Bientôt disponible » pour ce qui est déjà livré ; les campagnes pub restent « arrive bientôt » tant que L100
+  n'est pas fusionné. L'essai reste de 30 jours sans carte bancaire (bouton « Essayer 30 jours gratuitement »). Carte gratuite : textes actuels conservés
+  (10 devis et 10 factures / mois, commissions), mais « Clients & véhicules » reste tel quel (DetailFlow).
 - **FAQ** (`faq-data.ts`) : retirer toute mention d'Indépendant, Performance, Équipe, Fondateur et des anciens prix ; questions « Que comprend l'offre à
   39 € ? », « Puis-je payer à l'année ? », « Que devient mon abonnement actuel ? » (réponse : vous gardez votre prix et recevez tout).
 - **Reste de la landing, pages légales/CGV, inscription (`lib/pricing/desired-plan.ts`), titres et descriptions pour Google** : plus aucun ancien nom ni
@@ -52,3 +58,40 @@ décisions nécessaires ») : ne pas les redemander. Il reste « si ça marche �
 Les deux prix Stripe sont **déjà créés** (mode réel, produit « DetailFlow » : 39 €/mois et 390 €/an) et les variables `STRIPE_PRICE_ALL_IN_MONTHLY`
 et `STRIPE_PRICE_ALL_IN_YEARLY` sont **déjà renseignées dans Vercel** (projet DetailFlow). Utiliser exactement ces deux noms de variables ; ne pas
 demander de nouveaux prix. Le rapport n'a plus à demander leur création.
+
+## Décisions de Clément du 01/12, 5 h 33 — à livrer AUJOURD'HUI (priorité absolue)
+« Il faut mettre un minuteur et une date limite jusqu'au 31 janvier, l'offre à 39 €. Ensuite ça passe à 49 €. Et il faut présenter Flow dans le même
+style que tout le site internet. Prends des captures, fais tout ce qu'il faut. Je veux que ce soit fait aujourd'hui. »
+1. **Prix de lancement** : 39 €/mois (390 €/an) pour toute inscription jusqu'au **31 janvier 2027 à 23 h 59, heure de Paris** ; ce prix reste celui de
+   l'abonné tant qu'il reste abonné (garanti à vie, même règle que GroomFlow). À partir du 1er février 2027 : **49 €/mois (490 €/an)** pour les nouvelles
+   inscriptions. Date et montants dans `lib/pricing/plans.ts` (une seule source), jamais en dur ailleurs.
+2. **Minuteur** sur la carte à 39 € et en haut de la section tarifs : jours, heures, minutes, secondes jusqu'au 31/01/2027 23 h 59 (Paris), rendu côté
+   serveur avec la valeur de départ puis mis à jour côté navigateur (aucun saut au chargement). Sous le prix, une ligne courte : « Prix garanti à vie si
+   vous vous inscrivez avant le 31 janvier ». En petit : « Ensuite 49 €/mois pour les nouvelles inscriptions ». Après la date : le minuteur disparaît
+   seul et la carte affiche 49 € (test avec horloge simulée la veille, le jour J à 23 h 59 et le 01/02 à 0 h 00).
+3. **Stripe** : `STRIPE_PRICE_ALL_IN_MONTHLY` / `STRIPE_PRICE_ALL_IN_YEARLY` = prix de lancement (39 € / 390 €), déjà créés par Clément (à confirmer par
+   le nom exact dans le rapport) ; `STRIPE_PRICE_ALL_IN_MONTHLY_49` / `STRIPE_PRICE_ALL_IN_YEARLY_490` pour après le 31/01 (documentées dans
+   `.env.example` ; Clément les créera avant février, le rapport le rappelle en une ligne). Choix du prix côté serveur selon la date d'inscription.
+4. **Section Flow sur la landing**, dans le même style que le reste du site (mêmes composants, typographie, couleurs, espacements que les sections v4
+   existantes ; aucune carte en plus, aucun emoji, aucune mention d'IA ou de modèle) : titre court qui vend Flow (ex. « Flow s'occupe de trouver vos
+   clients »), 3 bénéfices (clients pros autour de vous ; relances au bon moment, météo et entretien ; publications Instagram préparées), point du jour.
+   Placée juste après le haut de page, et Flow en tête de la carte à 39 €.
+5. **Captures réelles** : prises par toi avec Playwright sur l'application en local, compte de démonstration aux données inventées réalistes (prénoms
+   courants, prestations de detailing, aucune donnée de vrai client, aucun nom de tenant réel) : page Flow (point du jour), recherche de prospects,
+   réglages des relances, aperçu Instagram. Format téléphone, deviceScaleFactor 2, optimisées (WebP), rangées dans `public/marketing/flow/`, avec des
+   textes alternatifs. Même cadre de téléphone que les captures déjà utilisées sur la landing.
+6. Aperçu `.lot-state/L112.apercu.html` (tarifs + section Flow, téléphone 390 px et ordinateur) approuvé automatiquement (feu vert de Clément), puis code.
+   Si le lot complet ne tient pas dans la journée, livrer d'abord la partie site (tarifs, minuteur, section Flow) et l'abonnement ensuite, dans le même lot.
+
+## Textes de la section Flow (Clément, 01/12, 5 h 33 : « mettre en avant les arguments de vente : Flow s'adapte à vous, vous écoute, vous propose de prospecter » — mots qui vendent)
+Utiliser ces textes tels quels (ajuster seulement la longueur si la mise en page l'exige ; aucun emoji, aucune mention d'IA) :
+- Titre : **« Pendant que vous travaillez, Flow remplit votre agenda. »**
+- Sous-titre : « Votre assistant intégré à DetailFlow. Il apprend votre façon de travailler et vous dit chaque matin quoi faire pour gagner des clients. »
+- Bénéfice 1 — **« Il s'adapte à vous »** : « Chaque matin, 1 à 3 actions choisies pour votre activité. Ce que vous acceptez ou refusez, Flow le retient : plus vous l'utilisez, plus il vise juste. »
+- Bénéfice 2 — **« Il vous écoute »** : « Après chaque prestation, il vous demande comment ça s'est passé. Une remarque, un client difficile, une durée sous-estimée : il en tient compte pour la suite. »
+- Bénéfice 3 — **« Il vous trouve des clients pros »** : « Garages, concessions, loueurs autour de chez vous : Flow vous dit qui contacter et prépare le message. Vous n'avez plus qu'à l'envoyer. »
+- Bénéfice 4 — **« Vos clients reviennent »** : « Entretien qui approche, beau temps annoncé : vos clients reçoivent un message de votre part au bon moment. »
+- Bénéfice 5 — **« Votre Instagram ne dort plus »** : « Vos photos de prestations deviennent des publications prêtes à partir. »
+- Bouton : « Essayer Flow 30 jours gratuitement » → inscription.
+- Sur la carte à 39 €, première ligne : « Flow, votre assistant qui trouve vos clients ».
+Chaque bénéfice illustré par une des captures réelles (point du jour, débrief après prestation, recherche de prospects, réglages des relances, aperçu Instagram).

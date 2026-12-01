@@ -348,11 +348,7 @@ export type AllInPriceConfig = {
   readonly unitAmount: number
   readonly currency: "eur"
   readonly stripePriceEnv: string
-  readonly lookupKey: string
 }
-
-/** Valeur de `metadata.offer` du Product Stripe distinct de l'offre unique (créé par le script de setup). */
-export const ALL_IN_OFFER_METADATA_VALUE = "all_in"
 
 /** Montants lus depuis la source unique `lib/pricing/plans.ts` ; aucun Price ID en dur. */
 export const ALL_IN_PRICE_CONFIG: Readonly<Record<BillingInterval, AllInPriceConfig>> = {
@@ -363,7 +359,6 @@ export const ALL_IN_PRICE_CONFIG: Readonly<Record<BillingInterval, AllInPriceCon
     unitAmount: ALL_IN_MONTHLY_PRICE_CENTS,
     currency: "eur",
     stripePriceEnv: STRIPE_PRICE_ENV.ALL_IN_MONTHLY,
-    lookupKey: "detailflow_all_in_monthly",
   },
   year: {
     licensePlan: "ENTERPRISE",
@@ -372,7 +367,6 @@ export const ALL_IN_PRICE_CONFIG: Readonly<Record<BillingInterval, AllInPriceCon
     unitAmount: ALL_IN_YEARLY_PRICE_CENTS,
     currency: "eur",
     stripePriceEnv: STRIPE_PRICE_ENV.ALL_IN_YEARLY,
-    lookupKey: "detailflow_all_in_yearly",
   },
 }
 
