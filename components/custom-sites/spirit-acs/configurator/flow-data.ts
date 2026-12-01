@@ -115,7 +115,7 @@ const CLEANING_EXTERIOR: Record<CleaningLevel, Record<CleaningVehicleKey, number
  * à choisir).
  */
 const CLEANING_COMBO: Record<CleaningVehicleKey, number> = {
-  citadine: 16000, berline: 18000, sportive: 18000, suv: 20000, monospace5: 22000, monospace7: 23000,
+  citadine: 16000, berline: 18000, sportive: 18000, suv: 20000, monospace5: 22000, monospace7: 24000, // 01/12 : familiale 7 places 240 € (Spirit ACS)
 }
 
 /** Plancher « dès » affiché à l'étape Formules (citadine, véhicule inconnu). */

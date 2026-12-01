@@ -740,8 +740,8 @@ describe("L85 — prix « dès » (affichage et JSON-LD Service)", async () => {
     expect(await render()).toContain("dès 15 € par chaise · À partir de 5 chaises")
   })
 
-  it("entretien : 75 € est affiché par mois, nettoyage ponctuel sur devis", async () => {
-    const expected = "dès 75 € par mois · Entretien régulier — Citadine, mensuel ; nettoyage ponctuel sur devis"
+  it("entretien : 75 € est affiché par mois, formule complète dès 160 €", async () => {
+    const expected = "dès 75 € par mois · Entretien régulier — Citadine, mensuel ; formule complète dès 160 €"
     expect(plain(o.spiritStartingPriceLabel(c.getSpiritService("nettoyage-automobile")!))).toBe(expected)
     expect(await render()).toContain(expected)
   })
@@ -760,8 +760,8 @@ describe("L85 — prix « dès » (affichage et JSON-LD Service)", async () => {
         (x) => x.priceSpecification.unitText,
       )
     expect(unitTexts("nettoyage-textile")).toContain("par chaise")
-    // Les 5 formules d'entretien chiffrées sont mensuelles.
-    expect(unitTexts("nettoyage-automobile")).toEqual(Array(5).fill("par mois"))
+    // 5 formules complètes (prix ferme, sans unité) puis les 5 formules d'entretien mensuelles.
+    expect(unitTexts("nettoyage-automobile")).toEqual([...Array(5).fill(undefined), ...Array(5).fill("par mois")])
     expect(unitTexts("protection-ppf")).toEqual([undefined])
   })
 
