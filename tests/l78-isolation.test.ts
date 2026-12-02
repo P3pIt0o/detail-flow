@@ -201,7 +201,7 @@ describe("L78 — articles : tenant A ne touche jamais aux articles de B", () =>
   it("tous les plans ont le blog ; site sur mesure sans blog : actions refusées", async () => {
     expect((await blog.createBlogPost({ title: "A", body: "x" })).ok).toBe(true)
     h.customSiteKey = "cleanyzer"
-    expect(await blog.publishBlogPost(10)).toEqual({ ok: false, error: "locked" })
+    expect(await blog.publishBlogPost(10)).toEqual({ ok: false, error: "Le blog n'est pas disponible sur votre site." })
   })
 
   it("article publié : enregistrer un corps vide est refusé, l'article reste intact", async () => {
