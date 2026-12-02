@@ -120,6 +120,8 @@ export function searchSettings(
   query: string,
   customSiteKey?: string | null,
   onboardingIntent?: string | null,
+  /** Droit `ad_campaigns` lu côté serveur : `false` masque « Campagnes pub » (défaut : visible). */
+  adCampaigns?: boolean,
 ): SettingsSearchResult[] {
   const terms = norm(query).split(/\s+/).filter(Boolean)
   if (terms.length === 0) return []
@@ -132,6 +134,7 @@ export function searchSettings(
   // Les écrans d'abord : « prix » doit mener à Mes prestations avant les frais.
   for (const screen of SCREEN_SEARCH) {
     if (screen.hiddenFor && customSiteKey === screen.hiddenFor) continue
+    if (screen.href === "/admin/campagnes" && adCampaigns === false) continue
     if (!matches(`${screen.label} ${screen.words}`)) continue
     out.push({ label: screen.label, href: screen.href, category: screen.category, tabLabel: screen.tabLabel })
   }

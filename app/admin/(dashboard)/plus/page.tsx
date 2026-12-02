@@ -3,6 +3,7 @@ import Link from "next/link"
 import { ArrowRight } from "lucide-react"
 import { requireCompanyMember } from "@/lib/admin"
 import { buildPlusGroups, canExportData, type PlusItem } from "@/lib/admin/nav"
+import { canUseFeature } from "@/lib/licensing/enforce"
 import { getBookingDistributionMode } from "@/lib/company/booking-distribution"
 import { resolveDashboardIntent } from "@/lib/onboarding/intent"
 import { withTenant } from "@/lib/tenant-link"
@@ -22,18 +23,20 @@ export default async function PlusPage({ searchParams }: { searchParams: Promise
 
   const customSiteKey = company.customSiteKey ?? null
   const intent = resolveDashboardIntent({ persisted: company.onboardingIntent, customSiteKey })
+  const adCampaigns = await canUseFeature(company.id, "ad_campaigns")
   const groups = buildPlusGroups({
     intent,
     customSiteKey,
     bookingDistributionMode: await getBookingDistributionMode(company.id),
     canExport: canExportData({ role, isSuperAdmin }),
+    adCampaigns,
   })
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-4">
       <h1 className="text-2xl font-bold tracking-tight text-foreground">Plus</h1>
 
-      <SettingsSearch tenantParam={tenantParam ?? null} customSiteKey={customSiteKey} onboardingIntent={intent} />
+      <SettingsSearch tenantParam={tenantParam ?? null} customSiteKey={customSiteKey} onboardingIntent={intent} adCampaigns={adCampaigns} />
 
       <div className="grid items-start gap-4 lg:grid-cols-2">
         {groups.map((g) => (

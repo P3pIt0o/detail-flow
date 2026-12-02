@@ -11,13 +11,15 @@ export function SettingsSearch({
   tenantParam,
   customSiteKey,
   onboardingIntent,
+  adCampaigns,
 }: {
   tenantParam: string | null
   customSiteKey: string | null
   onboardingIntent: string | null
+  adCampaigns?: boolean
 }) {
   const [q, setQ] = useState("")
-  const results = searchSettings(q, customSiteKey, onboardingIntent)
+  const results = searchSettings(q, customSiteKey, onboardingIntent, adCampaigns)
 
   return (
     <div role="search" className="max-w-2xl space-y-2">

@@ -2,6 +2,7 @@ import type React from "react"
 import { requireCompanyMember } from "@/lib/admin"
 import { AdminShell } from "@/components/admin/admin-shell"
 import { buildMainNav, buildPlusGroups, canExportData } from "@/lib/admin/nav"
+import { canUseFeature } from "@/lib/licensing/enforce"
 import { resolvePublicLink } from "@/lib/admin/public-link"
 import { getCustomSiteAdminProfile } from "@/lib/admin/custom-site-admin-profile"
 import { resolveDashboardIntent } from "@/lib/onboarding/intent"
@@ -49,6 +50,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
     customSiteKey: ctx.tenant.customSiteKey ?? null,
     bookingDistributionMode,
     canExport: canExportData(ctx),
+    // L100 : droit lu côté serveur ; sans lui, « Campagnes pub » n'apparaît pas dans le menu.
+    adCampaigns: await canUseFeature(ctx.tenant.id, "ad_campaigns"),
   }
   const mainNav = buildMainNav()
   const groups = buildPlusGroups(navOpts)
