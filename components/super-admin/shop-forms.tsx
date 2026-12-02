@@ -181,6 +181,7 @@ function PhotoField({ initial }: { initial: string | null }) {
         onChange={(e) => onFile(e.target.files?.[0])}
         className="text-sm text-muted-foreground file:mr-3 file:rounded-md file:border file:border-border file:bg-background file:px-3 file:py-1.5 file:text-sm file:text-foreground"
       />
+      <p className="text-xs text-muted-foreground">Photo du produit entier, de préférence sur fond blanc.</p>
       {busy ? <p className="text-xs text-muted-foreground">Envoi en cours…</p> : null}
       {pathname && !busy ? (
         <p className="flex items-center gap-3 text-xs text-muted-foreground">
