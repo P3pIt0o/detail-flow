@@ -3,9 +3,15 @@
 Risque : moyen (pages publiques de tous les tenants, une migration additive). Aucun paiement, aucun envoi.
 Remplace la partie « blog » de L56 : si L56 n'est pas commencé, le retirer de la file au profit de ce lot.
 
+## Décisions de Clément (24/11, déjà prises — ne pas les redemander)
+1. Forfaits : blog et réglages « Référencement » ouverts à TOUS les plans, sans limite.
+2. Domaine personnel : rien à faire dans ce lot (ni saisie, ni branchement Vercel). Aucun écran ne le propose.
+3. `www.detailflow.fr/?tenant={slug}` et `/p/{slug}` : OUI, redirection 308 vers `https://{slug}.detailflow.fr` (même chemin).
+4. Un ou deux temps : au choix du plan (choix technique) ; si deux temps, faire d'abord les adresses + réglages, puis le blog.
+
 ## Objectif (Clément)
 Pouvoir dire aux detailers : « votre site sur DetailFlow est bien référencé sur Google ». Chaque detailer doit pouvoir
-écrire des articles de blog **sur son propre site** (sous-domaine DetailFlow ou domaine perso), pour se faire trouver localement.
+écrire des articles de blog **sur son propre site** (son sous-domaine DetailFlow), pour se faire trouver localement.
 
 ## Déjà en place (ne pas refaire)
 - `app/sitemap.ts` + `lib/seo/host-sitemap.ts` : sitemap par hôte (domaine perso → pages de ce seul tenant).
@@ -21,12 +27,12 @@ Google voit une page de detailflow.fr avec un paramètre, pas le site du detaile
 1. **Une seule adresse par detailer, propre** :
    - sans domaine perso → adresse officielle = `https://{slug}.detailflow.fr/…` (canonical, Open Graph, sitemap, liens internes) ;
    - `www.detailflow.fr/?tenant={slug}…` et `/p/{slug}/…` redirigent en 308 vers le sous-domaine (même chemin) ;
-   - avec domaine perso (optionnel, colonne additive sur `companies`, ex. `customDomain`, validée et unique, remplace la
-     table fermée de `middleware.ts` / `tenant-shared.ts` en gardant Cleanyzer et Spirit) → tout bascule sur ce domaine,
-     le sous-domaine redirige en 308 vers lui ;
+   - domaines perso : HORS PÉRIMÈTRE (décision de Clément du 24/11, « on verra par la suite »). Ne rien ajouter en base ;
+     les sites sur mesure déjà branchés (Cleanyzer, Spirit, table fermée existante) gardent leur domaine et ne bougent pas ;
+     aucun écran ni texte ne propose de brancher un domaine ;
    - chaque sous-domaine a son `robots.txt` et son `sitemap.xml` (uniquement ses pages) ; tests pour les trois cas.
    Jamais de contenu indexable servi sous deux adresses.
-2. **Blog du detailer** (sur son site : sous-domaine ou domaine perso) : `/blog` (liste) et `/blog/[article]` rendus côté serveur ; article = titre,
+2. **Blog du detailer** (sur son site : son sous-domaine, ou le domaine déjà branché pour les sites sur mesure) : `/blog` (liste) et `/blog/[article]` rendus côté serveur ; article = titre,
    adresse courte modifiable, résumé, photo de couverture (Vercel Blob, texte alternatif obligatoire), contenu, ville(s), prestation liée,
    date. Brouillon / publié. Données structurées `BlogPosting` + fil d'Ariane. Articles publiés ajoutés au sitemap de l'hôte.
    Chaque article finit par un bouton « Réserver » vers la prestation liée.
@@ -48,8 +54,8 @@ Google voit une page de detailflow.fr avec un paramètre, pas le site du detaile
    article d'un tenant introuvable sous le domaine d'un autre (404).
 
 ## Droits par plan
-Ne rien inventer : si le blog doit être réservé à certains plans, **poser la question à Clément** avant de coder
-(par défaut proposé : ouvert à tous les plans avec site).
+Décision de Clément (24/11) : le blog et les réglages « Référencement » sont ouverts à TOUS les plans, sans limite d'articles.
+Ne pas ajouter de restriction par plan (une évolution par formule viendra plus tard, dans un autre lot).
 
 ## Avant de coder
 Aperçu `.lot-state/L78.apercu.html` : écran réglages « Référencement » (mobile), éditeur d'article (mobile), page blog publique.
@@ -59,5 +65,16 @@ Aperçu `.lot-state/L78.apercu.html` : écran réglages « Référencement » (m
 - Migration additive et idempotente, non exécutée.
 - Aucune mention d'IA ni de Claude dans ce qui est visible par les detailers ou leurs clients.
 
-## Délégation de Clément (26/11)
-Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
+## Décision de Clément (25/11)
+Toutes les questions sont tranchées, ne rien redemander :
+1. Blog et réglages « Référencement » : TOUS les plans, sans limite (aucun droit par plan à ajouter).
+2. Domaine personnel : rien dans ce lot — ni colonne `customDomain`, ni saisie, ni branchement. Les sites sur mesure déjà branchés ne bougent pas.
+3. Redirections 308 de `www.detailflow.fr/?tenant=` et `/p/{slug}` vers `https://{slug}.detailflow.fr` : oui.
+4. Découpage : deux temps dans ce même lot si besoin (d'abord adresses + réglages, puis blog), au choix du plan.
+
+## Décision de Clément (26/11) — sous-domaines et blog existant
+- Les sous-domaines `{slug}.detailflow.fr` sont servis par `middleware.ts` (réécriture vers le site du tenant) : la fiche fait foi,
+  un commentaire de code contraire est simplement périmé (le corriger). Si un test montre qu'un sous-domaine ne répond pas, le faire
+  fonctionner dans ce lot (middleware uniquement, aucun réglage DNS ou Vercel à faire).
+- Le blog de L56 : s'il est déjà dans `main`, partir de lui ; sinon reprendre son code depuis la branche `lot/L56-*`
+  (`git checkout lot/L56-… -- <fichiers du blog>`) et le compléter selon cette fiche. Ne pas recoder ce qui existe.
