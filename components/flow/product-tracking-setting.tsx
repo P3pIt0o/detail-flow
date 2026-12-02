@@ -4,7 +4,9 @@ import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { btnOutline } from "@/components/admin/booking-hub/styles"
 import { setProductTrackingAction } from "@/app/admin/(dashboard)/flow/reglages/actions"
-import { CONSO_TEXTS } from "@/lib/flow/packs/detailing/conso"
+import { getConsoPack } from "@/lib/flow/pack"
+
+const { CONSO_TEXTS } = getConsoPack()
 
 /** L142 — ligne « Suivi des produits » de « Ce que Flow fait pour moi » : alertes de consommation et de rupture. */
 export function ProductTrackingSetting({ enabled }: { enabled: boolean }) {
