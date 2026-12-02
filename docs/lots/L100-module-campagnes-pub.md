@@ -22,5 +22,9 @@ créations, erreurs) — repris dans `docs/lots/L100-programme-pub.md` (à écri
 démarches que seul Clément peut faire.
 Aperçu : les 4 écrans de préparation + l'écran de mesure (téléphone).
 
-## Délégation de Clément (26/11)
-Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
+## Décisions (30/11, 12 h 55) — réponses à la revue métier, à appliquer telles quelles
+- Aucun chiffre de clics affiché au pro (le « 30 clics » n'est pas validé) : les conseils de la semaine reprennent les phrases du programme
+  (« Beaucoup de clics, aucune réservation… », « Peu de clics… ») sans nombre à l'écran ; le seuil interne reste un paramètre unique dans le code, commenté.
+- Accès : droit `ad_campaigns`, offre unique payante (L112) et période d'essai, contrôle côté serveur (comme écrit plus haut). Sans le droit : entrée de
+  menu masquée et page qui renvoie le message standard d'indisponibilité.
+- Carte Performance : « Marketing avancé » quitte « Prochainement » et devient « Campagnes pub » dans les points inclus (déjà décidé le 27/11, voir plus haut).
