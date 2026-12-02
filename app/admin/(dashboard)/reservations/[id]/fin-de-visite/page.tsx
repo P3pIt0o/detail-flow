@@ -17,7 +17,7 @@ import { DebriefCard } from "@/components/flow/debrief-card"
 import { showFlow } from "@/lib/admin/nav"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { flowMemoryReady } from "@/lib/flow/memory/store"
-import { getDebrief } from "@/lib/flow/debrief/store"
+import { getDebrief, getVisitMinutes } from "@/lib/flow/debrief/store"
 import { getFlowDebriefPack } from "@/lib/flow/packs"
 
 export const metadata: Metadata = { title: "Fin de visite" }
@@ -102,6 +102,7 @@ export default async function FinishVisitPage({
       bookingId={booking.id}
       tenant={tenant ?? null}
       initial={await getDebrief(companyId, booking.id).catch(() => null)}
+      initialMinutes={await getVisitMinutes(companyId, booking.id).catch(() => null)}
       texts={{
         title: dp.title,
         durationLabel: dp.durationLabel,

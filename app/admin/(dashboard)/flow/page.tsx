@@ -27,12 +27,16 @@ import { FlowPageView } from "@/components/flow/flow-page-view"
 import { FlowJournal } from "@/components/flow/flow-home"
 import { loadDailyView } from "@/lib/flow/daily/service"
 import { missingDebriefs } from "@/lib/flow/debrief/store"
-import { getFlowDailyPack, getFlowDebriefPack } from "@/lib/flow/packs"
+import { getFlowDailyPack, getFlowDebriefPack, getFlowGuide } from "@/lib/flow/packs"
 import { DailyBrief, DailySettingsRow } from "@/components/flow/daily-brief"
 import { DailyActivate } from "@/components/flow/daily-activate"
 import { loadAgentView } from "@/lib/flow/agent/view"
 import { AgentDigest } from "@/components/flow/agent-digest"
 import { WeekPlanCard } from "@/components/flow/week-plan"
+import { FlowBilans } from "@/components/flow/bilan-sheet"
+import { loadBilans } from "@/lib/flow/bilans/facts"
+import { listPriceChanges } from "@/lib/flow/bilans/store"
+import { localToday } from "@/lib/flow/daily/service"
 
 export const metadata: Metadata = { title: "Flow" }
 export const dynamic = "force-dynamic"
@@ -43,9 +47,9 @@ export const dynamic = "force-dynamic"
  * L125 (droit `flow`), point après les prestations L128 (OWNER), météo et relances L130,
  * Instagram L127. companyId depuis la session uniquement (requireCompanyMember).
  */
-export default async function FlowPage({ searchParams }: { searchParams: Promise<{ tenant?: string }> }) {
+export default async function FlowPage({ searchParams }: { searchParams: Promise<{ tenant?: string; bilan?: string }> }) {
   const ctx = await requireCompanyMember()
-  const { tenant } = await searchParams
+  const { tenant, bilan } = await searchParams
   const company = ctx.tenant
   const isOwner = ctx.isSuperAdmin || ctx.role === "OWNER"
   const canAct = isOwner || ctx.role === "ADMIN"
@@ -125,6 +129,17 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
     loadFlowJournal(company.id),
   ])
   const locked = flowData ? null : flowAllowed ? "Flow arrive très bientôt dans votre espace." : "Flow n'est pas disponible avec votre formule."
+  // L141 — bilans : OWNER / ADMIN, droit `flow` ; une lecture en échec masque la carte, pas la page.
+  const bilans =
+    flowAllowed && canAct
+      ? await Promise.all([
+          loadBilans(company.id, { today: localToday(now, company.timezone).date, now }),
+          listPriceChanges(company.id),
+        ]).catch(() => {
+          console.error("[flow] bilans_error", { companyId: company.id })
+          return null
+        })
+      : null
   const day = buildFlowHome(
     {
       canAct,
@@ -234,7 +249,20 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
         dailySettings={dailySettings}
         memoryHref={dailyView ? withTenant("/admin/flow/memoire", tenant ?? null) : null}
         practicesHref={canDaily ? withTenant("/admin/flow/bonnes-pratiques", tenant ?? null) : null}
+        guideHref={canDaily ? withTenant("/admin/flow/guide", tenant ?? null) : null}
+        guideLabel={getFlowGuide().texts.title}
       >
+        {bilans ? (
+          <FlowBilans
+            // « ?bilan=prix » (point du jour) remonte le composant avec la fenêtre ouverte.
+            key={bilan ?? ""}
+            data={bilans[0]}
+            changes={bilans[1].map((c) => ({ id: c.id, serviceName: c.serviceName, field: c.field }))}
+            tenant={tenant ?? null}
+            readOnly={ctx.isSuperAdmin}
+            initialOpen={bilan === "prix" ? "prices" : null}
+          />
+        ) : null}
         {/* L126 — Trouver des prospects (une touche pour ouvrir la recherche), masquée si « Prospection » est retirée. */}
         {flowData && flowData.profile?.permissions.prospecting !== false ? (
           <section aria-labelledby="flow-prospects-title" className="flex flex-col gap-3 rounded-xl border-2 border-primary bg-card p-4">

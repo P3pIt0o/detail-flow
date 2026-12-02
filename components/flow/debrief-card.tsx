@@ -35,6 +35,7 @@ export function DebriefCard({
   tenant,
   initial,
   heading,
+  initialMinutes = null,
 }: {
   bookingId: number
   texts: DebriefTexts
@@ -42,7 +43,10 @@ export function DebriefCard({
   initial?: { duration: DebriefDuration; issues: string[]; note: string | null } | null
   /** Titre de la visite (point du soir). */
   heading?: string
+  /** L141 — temps réellement passé déjà noté. */
+  initialMinutes?: number | null
 }) {
+  const [minutes, setMinutes] = useState(initialMinutes == null ? "" : String(initialMinutes))
   const [duration, setDuration] = useState<DebriefDuration>(initial?.duration ?? "as_planned")
   const [issues, setIssues] = useState<string[]>(initial?.issues ?? [])
   const [note, setNote] = useState(initial?.note ?? "")
@@ -56,7 +60,9 @@ export function DebriefCard({
   function save() {
     setError(null)
     start(async () => {
-      const res = await saveDebriefAction(bookingId, { duration, issues, note })
+      // Champ laissé vide sans valeur connue (point du soir) : rien n'est effacé.
+      const real = minutes.trim() || initialMinutes != null ? { minutes: minutes.trim() } : {}
+      const res = await saveDebriefAction(bookingId, { duration, issues, note, ...real })
       if (!res.ok) return setError(res.error)
       setDone(res)
     })
@@ -102,6 +108,17 @@ export function DebriefCard({
           </button>
         ))}
       </div>
+      <label className="flex flex-col gap-1 text-sm text-muted-foreground">
+        Temps réellement passé (minutes, facultatif)
+        <input
+          type="text"
+          inputMode="numeric"
+          maxLength={4}
+          value={minutes}
+          onChange={(e) => setMinutes(e.target.value)}
+          className="min-h-11 w-32 rounded-xl border border-border bg-background px-3 text-base text-foreground"
+        />
+      </label>
       <p className="text-sm text-muted-foreground">{texts.issueLabel}</p>
       <div className="flex flex-wrap gap-2">
         <button type="button" aria-pressed={issues.length === 0} onClick={() => setIssues([])} className={cn(chip, issues.length === 0 ? on : off)}>

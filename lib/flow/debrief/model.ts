@@ -10,6 +10,15 @@ export const DEBRIEF_NOTE_MAX = 500
 
 export type DebriefInput = { duration: DebriefDuration; issues: string[]; note: string | null }
 
+/** L141 — temps réellement passé, facultatif : `null` si vide, sinon entier de 1 à 1440 minutes. */
+export function parseRealMinutes(raw: unknown): { ok: true; value: number | null } | { ok: false; error: string } {
+  if (raw == null || raw === "") return { ok: true, value: null }
+  const n = typeof raw === "number" ? raw : typeof raw === "string" && /^\d{1,4}$/.test(raw) ? Number(raw) : NaN
+  return Number.isInteger(n) && n >= 1 && n <= 1440
+    ? { ok: true, value: n }
+    : { ok: false, error: "Temps passé invalide : de 1 à 1440 minutes." }
+}
+
 export type DebriefTip = { theme: string; titre: string; texte: string; declencheur: string }
 
 export type FlowDebriefPack = {
