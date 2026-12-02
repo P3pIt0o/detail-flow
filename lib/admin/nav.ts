@@ -252,6 +252,8 @@ export function buildPlusGroups(opts: {
   bookingDistributionMode?: string | null
   /** Droit d'export lu côté serveur (OWNER/ADMIN/super-admin, comme la route `/admin/export`). Défaut : oui. */
   canExport?: boolean
+  /** Droit `ad_campaigns` lu côté serveur par l'appelant. Défaut : oui ; `false` masque l'entrée (la page vérifie aussi). */
+  adCampaigns?: boolean
 }): PlusGroup[] {
   const byHref = new Map(buildAdminNav(opts).map((i) => [i.href, i] as const))
   const fromNav = (href: string, label?: string, hint?: string): PlusItem[] => {
@@ -295,7 +297,9 @@ export function buildPlusGroups(opts: {
           ? []
           : [{ href: "/admin/site-personnalise", label: "Site personnalisé", icon: "web" as const }]),
         // L100 — Campagnes pub (la page vérifie le droit `ad_campaigns` côté serveur).
-        { href: "/admin/campagnes", label: "Campagnes pub", icon: "campaigns" as const },
+        ...(opts.adCampaigns === false
+          ? []
+          : [{ href: "/admin/campagnes", label: "Campagnes pub", icon: "campaigns" as const }]),
       ],
     },
     {

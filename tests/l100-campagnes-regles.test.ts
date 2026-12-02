@@ -111,6 +111,14 @@ describe("L100 — conseil de la semaine (D4)", () => {
     expect(campaignAdvice(w(5000, 30, 0), null, margin).kind).toBe("review_page")
   })
 
+  it("aucun chiffre de clics affiché : conseils sans nombre, page sans compteur de clics", () => {
+    for (const clicks of [0, 29, 30, 500]) {
+      expect(campaignAdvice(w(5000, clicks, 0), null, margin).text).not.toMatch(/\d/)
+    }
+    const page = readFileSync(join(process.cwd(), "app/admin/(dashboard)/campagnes/[id]/page.tsx"), "utf8")
+    expect(page).not.toMatch(/ouvertures|\.clicks/)
+  })
+
   it("coût égal à la marge → continuer (jamais augmenter)", () => {
     expect(campaignAdvice(w(9000, 50, 2), w(4000, 40, 1), margin).kind).toBe("continue")
   })

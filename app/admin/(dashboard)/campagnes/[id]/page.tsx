@@ -96,8 +96,7 @@ export default async function CampaignPage({
       </div>
       {/* Aperçu validé : budget avant les compteurs sur mobile, après sur ordinateur. */}
       <div className="flex flex-col gap-5">
-        <div className="grid max-w-xl grid-cols-3 gap-2">
-          <Kpi value={String(current.clicks)} label="ouvertures du lien" />
+        <div className="grid max-w-xl grid-cols-2 gap-2">
           <Kpi value={String(current.bookings)} label={current.bookings > 1 ? "réservations" : "réservation"} />
           <Kpi value={current.costCents == null ? "—" : formatEuros(current.costCents)} label="coût d'une réservation" />
         </div>
@@ -135,7 +134,7 @@ export default async function CampaignPage({
             .reverse()
             .map((w) => (
               <li key={w.week} className="rounded-xl border border-border bg-card p-3 text-sm text-muted-foreground">
-                Semaine {w.week} · {w.spendCents == null ? "budget non saisi" : formatEuros(w.spendCents)} · {w.clicks} ouvertures ·{" "}
+                Semaine {w.week} · {w.spendCents == null ? "budget non saisi" : formatEuros(w.spendCents)} ·{" "}
                 {w.bookings} {w.bookings > 1 ? "réservations" : "réservation"}
                 {w.costCents == null ? "" : ` · ${formatEuros(w.costCents)}`}
               </li>

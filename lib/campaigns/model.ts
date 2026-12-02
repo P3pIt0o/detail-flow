@@ -5,7 +5,7 @@
  * Aucun montant de budget proposé (D8). Seuil de clics D2 : constante modifiable.
  */
 
-/** D2 — seuil « peu / beaucoup de clics » sur une semaine (valeur proposée, modifiable). */
+/** D2 — seuil INTERNE « peu / beaucoup de clics » sur une semaine : jamais affiché au pro (décision du 30/11), à modifier ici seulement. */
 export const CAMPAIGN_CLICK_THRESHOLD = 30
 /** Nombre de photos à choisir (D9). */
 export const CAMPAIGN_PHOTO_COUNT = 3
@@ -212,10 +212,10 @@ export function campaignAdvice(current: WeekStats, previous: WeekStats | null, m
   }
   if (current.bookings === 0) {
     return current.clicks < CAMPAIGN_CLICK_THRESHOLD
-      ? { kind: "change_visual", text: `Peu de clics sans réservation (moins de ${CAMPAIGN_CLICK_THRESHOLD}) : changez le visuel.` }
+      ? { kind: "change_visual", text: "Peu de clics, aucune réservation : changez le visuel." }
       : {
           kind: "review_page",
-          text: `Beaucoup de clics sans réservation (${CAMPAIGN_CLICK_THRESHOLD} ou plus) : revoyez votre page de réservation.`,
+          text: "Beaucoup de clics, aucune réservation : revoyez votre page de réservation.",
         }
   }
   if (current.spendCents > marginCents * current.bookings) {
