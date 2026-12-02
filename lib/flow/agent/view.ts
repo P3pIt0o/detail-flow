@@ -3,6 +3,8 @@ import "server-only"
 /** L137 — données de la page Flow. Lecture filtrée par `companyId` (session). Ne lève jamais. */
 import { dueFollowUps, hasUsableLead, listOutreach } from "./outreach"
 import { getAgentPack } from "./pack"
+import type { ResultsView } from "./missions"
+import { loadMission, loadResults, type MissionView } from "./results"
 import { getWeekPlan, listPlans, type WeekPlan } from "./plan-store"
 import { currentPlan, loadDigest, loadSettings, localNow, weekReview, type Digest } from "./service"
 import { agentSchemaReady } from "./settings-store"
@@ -17,6 +19,8 @@ export type AgentView = {
   needsSearch: boolean
   offerAuto: boolean
   paused: boolean
+  mission: MissionView | null
+  results: ResultsView | null
 }
 
 /** `readOnly` (super-admin en assistance) : l'affichage ne crée jamais de plan. */
@@ -50,7 +54,11 @@ export async function loadAgentView(
     const friday = clock.weekday === 5 || clock.weekday === 6 || clock.weekday === 0
     const review = friday && plan?.status === "validated" ? await weekReview(companyId, plan, now) : null
     const offerAuto = plan?.status === "validated" && !settings.autoOfferAnswered && (await listPlans(companyId)).length > 0
-    return { plan, digest, review, waitingEmails: waiting, needsSearch, followUpsDue, offerAuto, paused: settings.paused }
+    // L147 : mission en cours et résultats réels (chacun tolère l'absence de la migration : null).
+    const planAngle = plan && plan.status !== "skipped" ? (plan.data.actions.find((x) => !x.removed && x.kind === "prospect")?.angle ?? null) : null
+    const mission = await loadMission(companyId, settings.modes.prospecting, planAngle)
+    const results = await loadResults(companyId, now, mission?.next ?? plan?.data.actions.find((x) => !x.removed && !x.executedAt)?.title ?? null)
+    return { plan, digest, review, waitingEmails: waiting, needsSearch, followUpsDue, offerAuto, paused: settings.paused, mission, results }
   } catch {
     console.error("[flow-agent] view_error", { companyId })
     return null

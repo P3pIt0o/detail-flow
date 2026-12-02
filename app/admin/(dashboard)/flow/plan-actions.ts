@@ -13,7 +13,8 @@ import { isOutcome, type ActionKind } from "@/lib/flow/agent/plan"
 import { listPlans, markOutcome, skipPlan } from "@/lib/flow/agent/plan-store"
 import { agentSchemaReady, answerAutoOffer } from "@/lib/flow/agent/settings-store"
 import { applyMode } from "@/lib/flow/agent/apply-mode"
-import { approveOutreach, canSendOutreach, markReplied } from "@/lib/flow/agent/outreach"
+import { approveOutreach, canSendOutreach, markAnswer, markReplied } from "@/lib/flow/agent/outreach"
+import { isAnswer } from "@/lib/flow/agent/missions"
 import { acceptPlan, loadSettings } from "@/lib/flow/agent/service"
 import type { AutomationKey } from "@/lib/flow/agent/settings"
 
@@ -94,6 +95,18 @@ export async function markRepliedAction(outreachId: number): Promise<PlanActionR
   return managed(async (companyId) =>
     isId(outreachId) && (await markReplied(companyId, outreachId, new Date())) ? { ok: true, message: "Aucune relance ne partira." } : GONE,
   )
+}
+
+/** L147 — réponse d'un prospect notée en une touche (intéressé, pas intéressé, à rappeler). */
+export async function answerOutreachAction(outreachId: number, answer: string): Promise<PlanActionResult> {
+  return managed(async (companyId) => {
+    if (!isId(outreachId) || !isAnswer(answer)) return INVALID
+    try {
+      return (await markAnswer(companyId, outreachId, answer, new Date())) ? { ok: true, message: "C'est noté : aucune relance ne partira." } : GONE
+    } catch {
+      return { ok: false, error: "Bientôt disponible." }
+    }
+  })
 }
 
 export async function markOutcomeAction(planId: number, angle: string, outcome: string): Promise<PlanActionResult> {
