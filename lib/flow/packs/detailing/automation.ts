@@ -28,7 +28,7 @@ const DEFAULT_DELAYS: Array<[RegExp, number]> = [
   ...FORMER_DELAYS,
   [/protection/, 6],
   [/poliss|renovation|correction/, 6],
-  [/nettoyage\s+interieur/, 3],
+  [/interieur/, 3],
   [/lavage|exterieur|premium/, 1],
 ]
 

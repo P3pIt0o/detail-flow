@@ -132,6 +132,7 @@ describe("L136 — délais de relance proposés", () => {
     ["Correction de peinture", 6, true],
     ["Nettoyage complet", 3, false],
     ["Nettoyage intérieur", 3, true],
+    ["Lavage intérieur", 3, true],
     ["Lavage premium", 1, true],
     ["Extérieur seul", 1, true],
     ["Formule Premium", 1, true],
