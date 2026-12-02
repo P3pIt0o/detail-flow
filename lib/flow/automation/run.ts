@@ -140,8 +140,11 @@ async function prepareFollowups(c: FlowCompany & FlowSettings, now: Date): Promi
   const maxMonths = Math.max(...pack.followupChoices)
   const since = addDaysYmd(today, -(maxMonths * 31 + 31))
   const [done, overrides, optedOut] = await Promise.all([listDoneServices(c.id, since), getFollowupOverrides(c.id), listOptedOut(c.id)])
+  // L136 — délai nouveau jamais choisi par le pro : proposition à valider, jamais d'envoi
+  // d'office. Traité en dernier pour ne pas bloquer (30 jours) une relance envoyée comme avant.
+  const needsApproval = (d: (typeof done)[number]) => !overrides.has(d.serviceId) && pack.defaultFollowupNeedsApproval(d.serviceName)
   let n = 0
-  for (const d of done) {
+  for (const d of [...done].sort((a, b) => Number(needsApproval(a)) - Number(needsApproval(b)))) {
     if (d.cameBack) continue
     const months = overrides.has(d.serviceId) ? overrides.get(d.serviceId)! : pack.defaultFollowupMonths(d.serviceName)
     if (!months || followupState(d.date, months, today) !== "due") continue
@@ -151,7 +154,7 @@ async function prepareFollowups(c: FlowCompany & FlowSettings, now: Date): Promi
     const id = await insertFlowMessage(c.id, {
       eventKey: `followup:${d.bookingId}:${d.serviceId}`,
       kind: "followup",
-      status: c.followupsAutoSend ? "queued" : "proposed",
+      status: c.followupsAutoSend && !needsApproval(d) ? "queued" : "proposed",
       bookingId: d.bookingId,
       serviceId: d.serviceId,
       contact,
@@ -356,7 +359,8 @@ export async function getFlowBrief(companyId: number, now: Date = new Date()): P
     if (settings.weatherEnabled) kinds.push("weather")
     if (settings.followupsEnabled) kinds.push("followup")
     const proposals = []
-    for (const p of kinds.length ? await listProposed(companyId, kinds) : []) {
+    // Une lecture par type (L136) : des relances en attente nombreuses ne cachent pas la météo.
+    for (const p of (await Promise.all(kinds.map((k) => listProposed(companyId, [k])))).flat()) {
       // Périmée (RDV commencé, relance hors délai) : retirée, jamais affichée.
       if (isProposalExpired(p.kind, p.payload, now, tz)) await expireProposal(companyId, p.id)
       else proposals.push(p)

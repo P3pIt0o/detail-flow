@@ -3,7 +3,8 @@ import { requireCompanyMember, type Role } from "@/lib/admin"
 import { agentSchemaReady } from "@/lib/flow/agent/settings-store"
 import { withTenant } from "@/lib/tenant-link"
 import { getAutomationPack } from "@/lib/flow/automation/pack"
-import { flowSchemaReady, getFlowSettings, listServiceFollowups } from "@/lib/flow/automation/store"
+import { flowSchemaReady, getFlowCompany, getFlowSettings, getFollowupOverrides, listServiceFollowups } from "@/lib/flow/automation/store"
+import { buildClientPreviews } from "@/lib/flow/automation/previews"
 import { AutomationSettings } from "@/components/flow/automation-settings"
 
 export const dynamic = "force-dynamic"
@@ -18,6 +19,13 @@ export default async function FlowAutomationsPage({ searchParams }: { searchPara
   // L137 : une fois sa migration appliquée, l'écran unique remplace celui-ci.
   if (await agentSchemaReady()) redirect(withTenant("/admin/flow/reglages", (await searchParams).tenant ?? null))
   const ready = await flowSchemaReady()
+  const [company, services] = ready ? await Promise.all([getFlowCompany(companyId), listServiceFollowups(companyId)]) : [null, []]
+  const chosen = ready ? await getFollowupOverrides(companyId) : new Map<number, number | null>()
+  const pack = getAutomationPack()
+  // L136 : « Voir le message » avec une vraie prestation relancée de l'entreprise, sinon l'exemple du pack.
+  const previews = company
+    ? buildClientPreviews({ company, serviceName: services.find((s) => s.months !== null)?.name })
+    : undefined
 
   return (
     <div className="mx-auto max-w-2xl">
@@ -26,8 +34,14 @@ export default async function FlowAutomationsPage({ searchParams }: { searchPara
         <div className="mt-4">
           <AutomationSettings
             initial={await getFlowSettings(companyId)}
-            services={(await listServiceFollowups(companyId)).map((s) => ({ id: s.id, name: s.name, months: s.months }))}
-            choices={[...getAutomationPack().followupChoices]}
+            services={services.map((s) => ({
+              id: s.id,
+              name: s.name,
+              months: s.months,
+              proposed: !chosen.has(s.id) && pack.defaultFollowupNeedsApproval(s.name),
+            }))}
+            previews={previews}
+            choices={[...pack.followupChoices]}
           />
         </div>
       ) : (

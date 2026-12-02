@@ -42,6 +42,9 @@ export type FlowCallsTexts = {
     followUp: (client: string, url: string | null) => string
   }
   email: { subject: (business: string) => string; heading: string; body: (client: string) => string; button: string }
+  /** L136 — sous les réglages : qui reçoit quoi, et par quel moyen. */
+  explain: (o: { mode: "daily" | "each"; smsOnly: boolean }) => string
+  seeMessage: string
 }
 
 export type FlowCallsPack = { calls: FlowCallsTexts }
@@ -121,6 +124,10 @@ export type FlowActionText = {
   why: (c: FlowTextContext) => string
   /** Libellé du bouton principal. */
   cta: string
+  /** L136 — libellé court des actions du jour, quand `cta` est trop long. */
+  shortCta?: string
+  /** L136 — « ce que vous y gagnez », sous l'action du jour. */
+  gain: string
   /** Message prêt à envoyer à la main (affiché seulement si le domaine est autorisé). */
   message?: (c: FlowTextContext) => string
   /** Recherche sur la carte (ex. entreprises partenaires autour de soi). */
@@ -148,6 +155,14 @@ export type FlowPack = {
   intro: string
   /** L132 — page d'accueil de Flow. */
   home: FlowHomeTexts
+  /** L136 — présentation en 3 écrans (aussi affichée à la place du refus de formule). */
+  presentation: {
+    slides: { title: string; text: string }[]
+    next: string
+    start: string
+    skip: string
+    plans: string
+  }
 }
 
 /** L132 — ce que Flow a fait (journal) : clés neutres. */
@@ -159,10 +174,15 @@ export type FlowHomeTexts = {
   sayNothing: string
   /** Employé : les actions sont réservées au responsable. */
   sayReadOnly: string
+  /** L136 — ligne permanente sous « Bonjour ». */
+  tagline: string
   later: string
   send: string
   see: string
   publish: string
+  authorize: string
+  gains: Record<"followup" | "weather" | "checkin" | "instagram", string>
+  instagramExplain: string
   sent: string
   gone: string
   checkin: (count: number) => { title: string; detail: string }

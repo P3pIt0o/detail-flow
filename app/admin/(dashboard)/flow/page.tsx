@@ -17,11 +17,13 @@ import { COMING_SOON } from "@/lib/flow/social/messages"
 import { getFlowSocialPack } from "@/lib/flow/social/pack"
 import { getAccount } from "@/lib/flow/social/store"
 import { getFlowBrief } from "@/lib/flow/automation/run"
-import { buildFlowHome, buildJournal } from "@/lib/flow/home"
+import { buildFlowHome, buildJournal, shouldShowIntro, singleSearchEntry } from "@/lib/flow/home"
+import { buildCheckinPreview } from "@/lib/flow/automation/previews"
+import { FlowOffer } from "@/components/flow/flow-intro"
 import { lastSocialPostAt, loadFlowJournal } from "@/lib/flow/home-store"
 import { withTenant } from "@/lib/tenant-link"
 import { canUseFeature } from "@/lib/licensing/enforce"
-import { loadFlowPage } from "@/lib/flow/server"
+import { getFlowProfile, loadFlowPage } from "@/lib/flow/server"
 import { showFlow } from "@/lib/admin/nav"
 import { FlowPageView } from "@/components/flow/flow-page-view"
 import { FlowJournal } from "@/components/flow/flow-home"
@@ -104,6 +106,8 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
   const configured = isSocialPublishingConfigured()
   const account = configured && canAct ? await getAccount(company.id) : null
   const status = !configured ? COMING_SOON : account ? `Connecté : @${account.username}` : "Pas encore connecté."
+  // L136 : la présentation ne promet pas Instagram tant que la publication n'est pas activée.
+  const instagramNote = configured ? null : COMING_SOON
 
   // L128 — point après les prestations (propriétaire, migration appliquée)
   const t = getFlowPack().calls
@@ -149,6 +153,8 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
       checkinCount: calls?.[1].length ?? 0,
       instagram: { connected: Boolean(account), lastPostAt },
       now,
+      // Sans le droit `flow`, les reports des lignes affichées sont quand même relus.
+      memory: flowData ? flowData.profile?.actions : (await getFlowProfile(company.id))?.actions,
     },
     getFlowPlanPack(),
   )
@@ -156,7 +162,19 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
   // L126 : compteurs de prospects (filtrés par companyId).
   const prospects = flowData ? await prospectCounts(company.id, now) : null
   const onHome = new Set(day.items.flatMap((i) => (i.kind === "plan" ? [i.action.key] : [])))
-  const restOfWeek = (flowData?.plan ?? []).filter((a) => !onHome.has(a.key))
+  // L136 : une seule entrée vers la recherche (action du jour OU carte).
+  const search = singleSearchEntry(
+    day.items,
+    (flowData?.plan ?? []).filter((a) => !onHome.has(a.key)),
+    Boolean(flowData) && flowData?.profile?.permissions.prospecting !== false,
+  )
+  // L136 : présentation une seule fois (propriétaire / admin, jamais en assistance).
+  const showIntro = shouldShowIntro({
+    canAct,
+    isSuperAdmin: ctx.isSuperAdmin,
+    available: Boolean(flowData),
+    actions: flowData?.profile?.actions ?? {},
+  })
 
   const checkin = calls ? (
     <FlowCheckin
@@ -187,7 +205,7 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
             ) : null}
           </header>
           {calls[1].length === 0 ? checkin : null}
-          <FlowCallSettings settings={calls[0]} eachAvailable={calls[3]} />
+          <FlowCallSettings settings={calls[0]} eachAvailable={calls[3]} smsOnly={smsOnly} preview={buildCheckinPreview()} />
         </section>
       ) : isOwner ? (
         <p className="text-base text-muted-foreground">{t.settings.migrationPending}</p>
@@ -205,7 +223,7 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
 
       <section className="flex flex-col gap-3">
         <h2 className="text-base font-semibold text-foreground">Instagram</h2>
-        <p className="text-sm text-muted-foreground">{pack.menuHint}</p>
+        <p className="text-sm text-muted-foreground">{home.instagramExplain}</p>
         {canAct ? (
           <>
             <p className="text-sm text-muted-foreground">{status}</p>
@@ -227,7 +245,8 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
       <header className="flex flex-col gap-2">
         <h1 className="text-2xl font-bold tracking-tight text-foreground text-balance">{home.hello(firstName)}</h1>
-        <p className="text-lg text-foreground">{day.say}</p>
+        <p className="text-sm text-muted-foreground">{home.tagline}</p>
+        {flowAllowed || day.items.length > 0 ? <p className="text-lg text-foreground">{day.say}</p> : null}
       </header>
 
       {/* L137 — ce que Flow a fait, puis le plan de la semaine (gérant, droit Flow, migration appliquée). */}
@@ -240,7 +259,14 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
 
       <FlowPageView
         profile={flowData?.profile ?? null}
-        plan={restOfWeek}
+        plan={search.week}
+        intro={showIntro ? { storageKey: `flow_intro_seen:${company.id}`, note: instagramNote } : null}
+        offer={
+          flowAllowed ? null : (
+            <FlowOffer plansHref={canAct ? withTenant("/admin/abonnement", tenant ?? null) : null} instagramNote={instagramNote} />
+          )
+        }
+        canSnooze={!ctx.isSuperAdmin}
         tenant={tenant ?? null}
         items={day.items}
         locked={locked}
@@ -264,7 +290,7 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
           />
         ) : null}
         {/* L126 — Trouver des prospects (une touche pour ouvrir la recherche), masquée si « Prospection » est retirée. */}
-        {flowData && flowData.profile?.permissions.prospecting !== false ? (
+        {search.showCard ? (
           <section aria-labelledby="flow-prospects-title" className="flex flex-col gap-3 rounded-xl border-2 border-primary bg-card p-4">
             <h2 id="flow-prospects-title" className="text-base font-semibold text-foreground">Trouver des prospects</h2>
             <p className="text-sm text-muted-foreground">{getFlowProspectsPack().cardHint}</p>

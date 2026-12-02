@@ -80,7 +80,7 @@ describe("L132 — actions du jour", () => {
     )
     expect(h.items.map((i) => i.key)).toEqual(["checkin", "plan:review_requests", "instagram"])
     expect(h.items[0]).toMatchObject({ kind: "link", href: "#flow-points", cta: "Voir" })
-    expect(h.items[2]).toMatchObject({ kind: "link", href: "/admin/flow/instagram/nouvelle", cta: "Publier" })
+    expect(h.items[2]).toMatchObject({ kind: "link", href: "/admin/flow/instagram/nouvelle", cta: "Préparer" })
   })
 
   it("employé : aucune action, et jamais « Tout est à jour » (revue métier)", () => {
@@ -154,13 +154,13 @@ describe("L132 — « Ce que j'ai fait pour vous »", () => {
 describe("L132 — rendu", () => {
   const html = (el: Parameters<typeof renderToStaticMarkup>[0]) => renderToStaticMarkup(el)
 
-  it("actions : une phrase, un bouton principal et « Plus tard »", () => {
+  it("actions : une phrase, un bouton principal et « Me le reproposer demain »", () => {
     const { items } = buildFlowHome(input({ proposal, checkinCount: 1 }), pack)
     const out = html(createElement(FlowHomeActions, { items, tenant: null, onAuthorize: () => {} }))
     expect(out).toContain(proposal.title)
     expect(out).toContain("Envoyer")
     expect(out).toContain("Voir")
-    expect(out.match(/Plus tard/g)).toHaveLength(2)
+    expect(out.match(/Me le reproposer demain/g)).toHaveLength(2)
   })
 
   it("journal : titre et lignes ; vide → rien", () => {
