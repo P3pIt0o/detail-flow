@@ -58,15 +58,3 @@ existante des paiements).
 3. Si A_CORRIGER : `fix L74`, corriger uniquement les BLOQUANT/MAJEUR **qui contredisent cette fiche** ; un point qui reproche une règle écrite
    ci-dessus n'est pas à corriger : le noter dans le rapport.
 4. Recommencer jusqu'à OK partout, `verify L74` final, `done L74`. Ne jamais écrire dans `.lot-state/` à la main.
-
-## Délégation de Clément (26/11)
-Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
-
-## Décision de Clément (27/11 23:59) — tranchée par Apollon par délégation
-La fiche consolidée du 27/11 (21 h 20) fait foi : vente et utilisation des cartes seulement si le pro a le droit `online_payments` (gratuit compris, uniquement s'il a ce droit), aucune commission DetailFlow sur la vente, et remboursement de l'achat fait par Clément depuis Stripe (partiel : solde baissé sans passer sous zéro ; total : carte désactivée), sans nouveau code pour ces trois points.
-Avant la relecture métier, le développeur recopie la fiche telle quelle avec `cp ~/lots-a-venir/L74-cartes-cadeaux.md docs/lots/L74-cartes-cadeaux.md`, la commite sur `lot/L74-cartes-cadeaux`, puis suit les gestes B et C du plan (base recalée, re-approbation si la garde la demande, contrôle BDD) sans contourner la garde.
-
-## Décision de Clément (28/11 00:36) — tranchée par Apollon par délégation
-**Décision :** la fiche consolidée du 27/11 (`~/lots-a-venir/L74-cartes-cadeaux.md`) fait foi et répond aux points commerciaux relevés (20 à 500 € y compris cartes manuelles, droit `online_payments` obligatoire, aucune commission, reste sous 0,50 € sur place, recrédit unique, remboursement partiel) : aucune nouvelle règle ni aucun nouveau code pour ceux-ci, et un relecteur qui les conteste est simplement noté au rapport.
-Le développeur, dans son terminal sur `lot/L74-cartes-cadeaux`, fait le geste A (`cp ~/lots-a-venir/L74-cartes-cadeaux.md docs/lots/L74-cartes-cadeaux.md` puis commit), puis B1 et B2 du plan (`git merge main` sur un `main` à jour, recalage avec l'ancien état archivé, `/lot L74` et approbation ; en cas de conflit, suivre B1 du plan), sans contourner la garde.
-Ensuite : « Cartes cadeaux » dans « Plus > Mon activité » sous « Devis & factures », corrections des seuls BLOQUANT/MAJEUR techniques conformes à la fiche (dont un incident enregistré pour tout paiement encaissé sans carte et le remboursement arrivé avant la création de la carte), nouvelles relectures et contrôle BDD (geste C), sans fusion ni mise en production tant qu'ils ne sont pas au vert.
