@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation"
 import type { TrackedProduct } from "@/lib/flow/store"
 import { CONTAINER_CHOICES_ML, DEFAULT_ALERT_JOBS, DILUTION_CHOICES } from "@/lib/flow/products"
 import { PACK_TEXTS, SUGGESTED_PRODUCTS } from "@/lib/flow/packs/detailing/products"
-import { rebuyProductAction, saveTrackedProductAction } from "@/app/admin/(dashboard)/produits/flow-actions"
+import { CONSO_TEXTS } from "@/lib/flow/packs/detailing/conso"
+import { rebuyProductAction, saveProductConsoAction, saveTrackedProductAction } from "@/app/admin/(dashboard)/produits/flow-actions"
 import { btnOutline, btnPrimary } from "@/components/admin/booking-hub/styles"
 import { formatPrice } from "@/lib/format"
 import { cn } from "@/lib/utils"
@@ -319,8 +320,51 @@ function Rebuy({ p, onDone }: { p: TrackedProduct; onDone: () => void }) {
   )
 }
 
+export type ConsoView = { dilutionFabricant: string | null; doseConseilleeMl: number | null; suggested: string | null }
+
+/** L142 — carte « Suivi des produits » : dilution utilisée, dilution et dose conseillées par le fabricant. */
+function ConsoCard({ p, c }: { p: TrackedProduct; c: ConsoView | undefined }) {
+  const [dilution, setDilution] = useState(c?.dilutionFabricant ?? "")
+  const [dose, setDose] = useState(c?.doseConseilleeMl ? String(c.doseConseilleeMl) : "")
+  const [message, setMessage] = useState<string | null>(null)
+  const [pending, start] = useTransition()
+  const router = useRouter()
+
+  function save() {
+    const doseMl = Number.parseInt(dose.replace(/\D/g, ""), 10)
+    start(async () => {
+      const r = await saveProductConsoAction({ productId: p.id, dilutionFabricant: dilution, doseConseilleeMl: doseMl > 0 ? doseMl : null })
+      setMessage(r.ok ? "Enregistré." : (r.error ?? "Enregistrement impossible."))
+      if (r.ok) router.refresh()
+    })
+  }
+
+  return (
+    <details className="mt-3">
+      <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-primary">{CONSO_TEXTS.cardTitle}</summary>
+      <div className="grid gap-3">
+        <p className="text-sm text-muted-foreground">
+          {p.name} · {liters(p.containerMl)} · {formatPrice(p.priceCents)} · votre dilution : {p.isConcentrate && p.dilutionParts ? `1:${p.dilutionParts}` : "prêt à l'emploi"}
+        </p>
+        <label className="text-sm text-muted-foreground">
+          Dilution conseillée par le fabricant
+          <input className={input} value={dilution} onChange={(e) => setDilution(e.target.value)} placeholder={c?.suggested ?? CONSO_TEXTS.labelOnPackage} maxLength={60} />
+        </label>
+        <label className="text-sm text-muted-foreground">
+          Dose conseillée par {PACK_TEXTS.jobWord} (ml de produit dilué)
+          <input className={input} inputMode="numeric" value={dose} onChange={(e) => setDose(e.target.value)} placeholder={CONSO_TEXTS.labelOnPackage} />
+        </label>
+        {message ? <p className="text-sm text-muted-foreground">{message}</p> : null}
+        <button type="button" className={btnOutline} disabled={pending} onClick={save}>
+          Enregistrer
+        </button>
+      </div>
+    </details>
+  )
+}
+
 /** L131 — suivi des produits Flow, au-dessus du tableau des achats (inchangé). */
-export function ProductTracking({ products, services }: { products: TrackedProduct[]; services: Service[] }) {
+export function ProductTracking({ products, services, conso = {} }: { products: TrackedProduct[]; services: Service[]; conso?: Record<number, ConsoView> }) {
   const [editing, setEditing] = useState<Draft | null>(null)
   const [rebuying, setRebuying] = useState<number | null>(null)
 
@@ -352,6 +396,7 @@ export function ProductTracking({ products, services }: { products: TrackedProdu
                   {formatPrice(p.costPerJobCents)} de produit par {PACK_TEXTS.jobWord}
                 </p>
               ) : null}
+              <ConsoCard p={p} c={conso[p.id]} />
               {rebuying === p.id ? (
                 <Rebuy p={p} onDone={() => setRebuying(null)} />
               ) : (

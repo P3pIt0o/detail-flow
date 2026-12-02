@@ -5,6 +5,8 @@ import { ProductPurchasesTable } from "@/components/admin/product-purchases-tabl
 import { requireAdminCompanyId } from "@/lib/admin/admin-company"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { listTrackedProducts } from "@/lib/flow/store"
+import { getConsoFields } from "@/lib/flow/conso-store"
+import { bankDilution } from "@/lib/flow/packs/detailing/conso"
 import { getServices } from "@/lib/booking/queries"
 import { ProductTracking } from "@/components/admin/flow/product-tracking"
 
@@ -17,6 +19,8 @@ export default async function ProduitsPage() {
   const companyId = await requireAdminCompanyId()
   // Feature expense_management. LEGACY (licensePlan = NULL) => autorisé.
   const canExpenses = await canUseFeature(companyId, "expense_management")
+  const tracked = canExpenses ? await listTrackedProducts(companyId) : []
+  const fields = canExpenses ? await getConsoFields(companyId) : new Map()
 
   return (
     <div className="space-y-6">
@@ -33,7 +37,13 @@ export default async function ProduitsPage() {
         <>
           {/* L131 : suivi Flow au-dessus ; le tableau des achats reste inchangé. */}
           <ProductTracking
-            products={await listTrackedProducts(companyId)}
+            products={tracked}
+            conso={Object.fromEntries(
+              tracked.map((p) => {
+                const f = fields.get(p.id)
+                return [p.id, { dilutionFabricant: f?.dilutionFabricant ?? null, doseConseilleeMl: f?.doseConseilleeMl ?? null, suggested: bankDilution(p.name)?.dilution ?? null }]
+              }),
+            )}
             services={(await getServices(companyId)).map((s) => ({ id: s.id, name: s.name }))}
           />
           <ProductPurchasesTable purchases={await getProductPurchases(companyId)} />

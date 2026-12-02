@@ -345,6 +345,8 @@ export type DayBrief = {
     url: string
   } | null
   lowProducts: { name: string; remainingJobs: number }[]
+  /** L142 — alertes de suivi des produits des 3 derniers jours (économie, rupture). */
+  alerts?: { id: number; kind: string; message: string }[]
   invite: boolean
 }
 
@@ -365,6 +367,14 @@ export async function loadDayBrief(
     tour: null,
     lowProducts: products.filter((p) => p.low).map((p) => ({ name: p.name, remainingJobs: p.remainingJobs })),
     invite: o.canProducts && products.length === 0 && ageDays <= INVITE_DAYS,
+  }
+  if (o.canProducts) {
+    // Import dynamique : conso-store dépend de ce fichier. null = migration L142 absente : comportement L131.
+    const conso = await (await import("./conso-store")).refreshProductAlerts(companyId, o.now ?? new Date(), exec)
+    if (conso) {
+      brief.alerts = conso.alerts
+      brief.lowProducts = [] // la rupture est annoncée une fois par cycle d'achat, dans les alertes
+    }
   }
   try {
     const stops = await dayStops(companyId, o.day, exec)
