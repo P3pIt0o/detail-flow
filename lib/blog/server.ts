@@ -10,7 +10,6 @@ import type { MetadataRoute } from "next"
 import { and, desc, eq, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { blogPosts, companies, services } from "@/lib/db/schema"
-import { canUseFeature } from "@/lib/licensing/enforce"
 import { getCurrentTenant, type Tenant } from "@/lib/tenant"
 import { tenantCanonicalPathPrefix, tenantOfficialHost } from "@/lib/tenant-shared"
 import { tenantCanonicalUrl, tenantSeoIdentity } from "@/lib/seo/tenant-url"
@@ -24,14 +23,9 @@ export const SITES_WITHOUT_BLOG: ReadonlySet<string> = new Set(["rozan", "cleany
 export const siteSupportsBlog = (customSiteKey: string | null | undefined) =>
   !SITES_WITHOUT_BLOG.has((customSiteKey ?? "").trim())
 
-/** Droit de publier ET d'afficher publiquement : formule avec `blog` + site compatible. */
+/** Blog ouvert à tous les plans (décision L78) : seul le site doit être compatible. */
 export async function blogEnabledFor(tenant: Pick<Tenant, "id" | "customSiteKey">): Promise<boolean> {
-  if (!siteSupportsBlog(tenant.customSiteKey)) return false
-  try {
-    return await canUseFeature(tenant.id, "blog")
-  } catch {
-    return false
-  }
+  return siteSupportsBlog(tenant.customSiteKey)
 }
 
 async function tolerant<T>(fallback: T, run: () => Promise<T>): Promise<T> {

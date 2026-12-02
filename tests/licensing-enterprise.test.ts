@@ -64,7 +64,6 @@ const SNAPSHOT: Record<Exclude<LicensePlan, "ENTERPRISE">, readonly FeatureKey[]
     "profitability_analysis",
     "email_reminders",
     "review_requests",
-    "blog",
   ],
   BUSINESS: [
     "website",
@@ -81,7 +80,6 @@ const SNAPSHOT: Record<Exclude<LicensePlan, "ENTERPRISE">, readonly FeatureKey[]
     "marketing",
     "leads_crm",
     "customer_subscriptions",
-    "blog",
   ],
   // FOUNDER = toutes les features de sa génération (aujourd'hui : toutes).
   FOUNDER: [...FEATURE_KEYS],

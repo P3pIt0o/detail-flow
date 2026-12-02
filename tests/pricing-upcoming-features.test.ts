@@ -33,19 +33,9 @@ describe("L13 — A1 : fonctions futures séparées des droits", () => {
     expect(byId.ultime.includedFeatures).not.toContain("marketing")
   })
 
-  it("PLAN_MATRIX strictement identique à la référence L78 (matrice complète, clé `blog` comprise)", () => {
-    // L78 (D10) : empreinte recalculée sur la matrice ENTIÈRE, sans retrait de clé.
-    // Seul ajout par rapport à main @ 0fe7302 : la clé `blog` (voir le test par formule ci-dessous).
+  it("PLAN_MATRIX strictement identique à la référence de main (L78 : blog ouvert à tous, aucune clé `blog`)", () => {
     const hash = createHash("sha256").update(JSON.stringify(PLAN_MATRIX)).digest("hex")
-    expect(hash).toBe("86924981333f776d79fb3249b48323a88ad38091f863fe900659518979898105")
-  })
-
-  it("L78 : `blog` = Indépendant (PRO), Business, Enterprise, Founder ; pas Essentiel ni gratuit", () => {
-    // Garde stricte : valeur exacte pour CHAQUE formule ; une formule ajoutée ou un droit changé fait échouer le test.
-    const blogByPlan = Object.fromEntries(
-      Object.entries(PLAN_MATRIX).map(([p, cfg]) => [p, (cfg.features as Record<string, boolean>).blog]),
-    )
-    expect(blogByPlan).toEqual({ FREE: false, ESSENTIAL: false, PRO: true, BUSINESS: true, ENTERPRISE: true, FOUNDER: true })
+    expect(hash).toBe("87ddd660258a01af2e05849e89224acfb58d556556136b1773595d17e4972e17")
   })
 })
 

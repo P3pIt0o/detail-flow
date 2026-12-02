@@ -41,8 +41,6 @@ export const FEATURE_KEYS = [
   // Fonctionnalité de BASE (tous les plans) : capacité différenciée par
   // `maxActiveCustomerSubscriptions` + commission (lib/customer-subscriptions).
   "customer_subscriptions",
-  // L78 (décision L56) — Blog du detailer : Indépendant (PRO), Business, Enterprise, Founder.
-  "blog",
 ] as const
 export type FeatureKey = (typeof FEATURE_KEYS)[number]
 

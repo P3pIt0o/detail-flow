@@ -74,20 +74,16 @@ describe("L78 — saisie d'un article", () => {
   })
 })
 
-describe("L78 — droits par formule (décision L56)", () => {
-  it("blog : Indépendant, Business, Enterprise, Fondateur ; pas Essentiel ni gratuit", () => {
-    expect(PLAN_MATRIX.PRO.features.blog).toBe(true)
-    expect(PLAN_MATRIX.BUSINESS.features.blog).toBe(true)
-    expect(PLAN_MATRIX.ENTERPRISE.features.blog).toBe(true)
-    expect(PLAN_MATRIX.FOUNDER.features.blog).toBe(true)
-    expect(PLAN_MATRIX.ESSENTIAL.features.blog).toBe(false)
-    expect(PLAN_MATRIX.FREE.features.blog).toBe(false)
+describe("L78 — blog ouvert à tous les plans", () => {
+  it("aucun droit `blog` dans PLAN_MATRIX ni dans le code serveur", () => {
+    for (const cfg of Object.values(PLAN_MATRIX)) expect(Object.keys(cfg.features)).not.toContain("blog")
+    expect(read("lib/blog/server.ts")).not.toMatch(/canUseFeature/)
+    expect(read("app/admin/(dashboard)/blog/page.tsx")).not.toMatch(/canUseFeature|BlogLocked/)
   })
 
-  it("contrôlé côté serveur (actions, upload, pages), pas seulement masqué", () => {
+  it("rôle et site compatible contrôlés côté serveur (actions, upload, pages)", () => {
     expect(read("app/admin/(dashboard)/blog/actions.ts")).toMatch(/blogEnabledFor\(tenant\)/)
     expect(read("app/api/blog-upload/route.ts")).toMatch(/blogEnabledFor\(ctx\.tenant\)/)
-    expect(read("app/admin/(dashboard)/blog/page.tsx")).toMatch(/canUseFeature\(tenant\.id, "blog"\)/)
     expect(read("app/admin/(dashboard)/blog/nouveau/page.tsx")).toMatch(/blogEnabledFor\(tenant\)/)
   })
 })

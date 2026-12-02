@@ -80,7 +80,6 @@ export const FEATURE_REGISTRY: Record<FeatureKey, FeatureDefinition> = {
     label: "Abonnements clients",
     generation: "LIFETIME_V1",
   },
-  blog: { key: "blog", label: "Blog", generation: "LIFETIME_V1" },
 }
 
 /* -------------------------- Registre des limites ------------------------- */
@@ -179,8 +178,6 @@ export const BUSINESS_FEATURES: readonly FeatureKey[] = [
   "leads_crm",
   // Fonctionnalité de base (tous plans) — capacité illimitée pour BUSINESS.
   "customer_subscriptions",
-  // L78 (décision L56) — Blog du detailer.
-  "blog",
 ]
 
 /**
@@ -270,8 +267,6 @@ export const PLAN_MATRIX: Record<LicensePlan, PlanEntitlements> = {
       email_reminders: true,
       review_requests: true,
       customer_subscriptions: true,
-      // L78 (décision L56) — Blog inclus dans Indépendant.
-      blog: true,
       // Module SMS : 20 SMS crédités/mois (SMS_MONTHLY_INCLUDED_BY_PLAN) + packs.
       sms: true,
     },

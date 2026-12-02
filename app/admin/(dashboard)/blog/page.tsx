@@ -1,10 +1,9 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { requireCompanyMember } from "@/lib/admin"
-import { canUseFeature } from "@/lib/licensing/enforce"
 import { listOwnPosts, siteSupportsBlog } from "@/lib/blog/server"
 import { BlogRowActions } from "@/components/admin/blog/blog-row-actions"
-import { BlogLocked, BlogUnavailable } from "@/components/admin/blog/blog-locked"
+import { BlogUnavailable } from "@/components/admin/blog/blog-locked"
 import { canManageBlog } from "@/lib/blog/model"
 
 export const metadata: Metadata = { title: "Blog · DetailFlow" }
@@ -14,8 +13,6 @@ export default async function AdminBlogPage() {
   const { tenant, role, isSuperAdmin } = await requireCompanyMember()
   const canManage = canManageBlog(role, isSuperAdmin)
   if (!siteSupportsBlog(tenant.customSiteKey)) return <BlogUnavailable />
-  // Essentiel / gratuit : entrée visible, lien vers les formules, aucun éditeur.
-  if (!(await canUseFeature(tenant.id, "blog"))) return <BlogLocked />
   const posts = await listOwnPosts(tenant.id)
   return (
     <div className="mx-auto max-w-4xl space-y-6">
