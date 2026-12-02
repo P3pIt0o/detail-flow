@@ -94,6 +94,12 @@ describe("propositions", () => {
     expect(plan.proposals).toEqual([])
   })
 
+  it("relances envoyées seules : pas annoncées si le pro a répondu « Jamais » aux relances", () => {
+    const never = { ...mem, topics: { ...mem.topics, followups: { state: "never" as const } } }
+    const plan = planDaily(facts({ pendingFollowups: 0, followupsSent24h: 2 }), never as typeof mem, { reviews: false, followups: true }, pack, NOW)
+    expect(plan.auto).toEqual([])
+  })
+
   it("durée : le nombre est un nombre de visites, pas un multiple", () => {
     const t = pack.topics.duration.texts(facts({ longerService: { name: "Intérieur", count: 2 } }))
     expect(t.title).toBe("Intérieur : plus longue que prévu 2 fois ces 30 derniers jours.")
