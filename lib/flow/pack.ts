@@ -5,6 +5,7 @@
  */
 import { detailingCalls } from "./packs/detailing/calls"
 import { detailingProspects } from "./packs/detailing/prospects"
+import * as detailingConso from "./packs/detailing/conso"
 
 type Q = "feeling" | "review" | "next_booking"
 type SendKey = "sent" | "already" | "opted_out" | "not_allowed" | "unavailable" | "no_email" | "failed" | "none"
@@ -55,6 +56,11 @@ export const FLOW_PACK: keyof typeof PACKS = "detailing"
 
 export function getFlowPack(): FlowCallsPack {
   return PACKS[FLOW_PACK]
+}
+
+/** Textes et banque de produits du suivi de consommation (L142). */
+export function getConsoPack(): typeof detailingConso {
+  return detailingConso
 }
 
 /** Titre et texte de l'encart ; `voice` = fournisseur vocal configuré (lu côté serveur). */

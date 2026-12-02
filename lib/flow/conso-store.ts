@@ -18,7 +18,7 @@ import {
   realPureMlPerJob,
   windowStart,
 } from "./conso"
-import { adviceFor, bankDilution, findBankEntry, savingMessage, stockMessage } from "./packs/detailing/conso"
+import { getConsoPack } from "./pack"
 import { flowProducts, listTrackedProducts } from "./store"
 
 /** Même table physique "products" (voir store.ts) : colonnes de la fiche L142, lues à part pour ne pas casser L131 sans migration. */
@@ -60,7 +60,7 @@ export async function saveConsoFields(
   let dilution = typeof input.dilutionFabricant === "string" ? input.dilutionFabricant.trim().slice(0, 60) : ""
   let bankId: string | null = null
   if (!dilution) {
-    const b = bankDilution(p.name)
+    const b = getConsoPack().bankDilution(p.name)
     if (b) {
       bankId = b.bankId
       dilution = b.dilution
@@ -173,12 +173,12 @@ export async function refreshProductAlerts(companyId: number, now = new Date(), 
             const gap = gapPct(real, advised)
             if (isOverThreshold(gap)) {
               const cents = monthlySavingCents({ real, advised, jobsInWindow, priceCents: sorted[sorted.length - 1].priceCents, containerMl: p.containerMl })
-              const message = savingMessage({
+              const message = getConsoPack().savingMessage({
                 name: p.name,
                 gapPct: gap,
                 euros: Math.round(cents / 100),
-                advice: adviceFor(p.name, p.isConcentrate),
-                bank: findBankEntry(p.name),
+                advice: getConsoPack().adviceFor(p.name, p.isConcentrate),
+                bank: getConsoPack().findBankEntry(p.name),
               })
               await exec.insert(flowProductAlerts).values({ companyId, productKey: key, kind: "saving", period, message }).onConflictDoNothing()
             }
@@ -186,7 +186,7 @@ export async function refreshProductAlerts(companyId: number, now = new Date(), 
         }
 
         if (p.low) {
-          const message = stockMessage({ name: p.name, jobs: p.remainingJobs, days: daysLeft(p.remainingJobs, jobsInWindow) })
+          const message = getConsoPack().stockMessage({ name: p.name, jobs: p.remainingJobs, days: daysLeft(p.remainingJobs, jobsInWindow) })
           await exec.insert(flowProductAlerts).values({ companyId, productKey: key, kind: "stock", period: String(p.id), message }).onConflictDoNothing()
         }
       }
