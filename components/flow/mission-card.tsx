@@ -5,7 +5,7 @@ import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { btnOutline, btnPrimary } from "@/components/admin/booking-hub/styles"
 import { withTenant } from "@/lib/tenant-link"
-import { answerOutreachAction, approveOutreachAction, type PlanActionResult } from "@/app/admin/(dashboard)/flow/plan-actions"
+import { answerOutreachAction, approveOutreachAction, passProspectAction, type PlanActionResult } from "@/app/admin/(dashboard)/flow/plan-actions"
 import { ANSWERS } from "@/lib/flow/agent/missions"
 import { getAgentPack } from "@/lib/flow/agent/pack"
 import type { MissionView } from "@/lib/flow/agent/results"
@@ -35,6 +35,7 @@ export function MissionCard({ mission, planId, tenant }: { mission: MissionView;
         {mission.steps.map((s, i) => (
           <li key={s.key} aria-current={s.state === "current" ? "step" : undefined} className={s.state === "current" ? "text-base font-semibold text-foreground" : "text-sm text-muted-foreground"}>
             {i + 1}. {s.title}
+            {s.detail ? ` (${s.detail})` : ""}
             {s.state === "done" ? " — fait" : s.state === "current" ? " — en cours" : ""}
           </li>
         ))}
@@ -57,6 +58,19 @@ export function MissionCard({ mission, planId, tenant }: { mission: MissionView;
       {mission.noEmailNote ? (
         <div className="mt-2 flex flex-col gap-2">
           <p className="text-sm text-foreground">{mission.noEmailNote}</p>
+          {mission.noEmailLeads.map((p) => (
+            <div key={p.id} className="flex flex-wrap items-center gap-2 border-t border-border pt-2">
+              <span className="text-sm text-foreground">{p.name}</span>
+              {p.phone ? (
+                <a href={`tel:${p.phone.replace(/[^\d+]/g, "")}`} className={btnOutline}>
+                  Appeler
+                </a>
+              ) : null}
+              <button type="button" disabled={pending} className={btnOutline} onClick={() => run(() => passProspectAction(p.id))}>
+                Passer
+              </button>
+            </div>
+          ))}
           <Link href={withTenant("/admin/flow/prospects", tenant)} className={btnOutline}>
             Voir les prospects
           </Link>

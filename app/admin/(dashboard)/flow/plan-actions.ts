@@ -13,7 +13,7 @@ import { isOutcome, type ActionKind } from "@/lib/flow/agent/plan"
 import { listPlans, markOutcome, skipPlan } from "@/lib/flow/agent/plan-store"
 import { agentSchemaReady, answerAutoOffer } from "@/lib/flow/agent/settings-store"
 import { applyMode } from "@/lib/flow/agent/apply-mode"
-import { approveOutreach, canSendOutreach, markAnswer, markReplied } from "@/lib/flow/agent/outreach"
+import { approveOutreach, canSendOutreach, markAnswer, markReplied, passProspect } from "@/lib/flow/agent/outreach"
 import { isAnswer } from "@/lib/flow/agent/missions"
 import { acceptPlan, loadSettings } from "@/lib/flow/agent/service"
 import type { AutomationKey } from "@/lib/flow/agent/settings"
@@ -107,6 +107,13 @@ export async function answerOutreachAction(outreachId: number, answer: string): 
       return { ok: false, error: "Bientôt disponible." }
     }
   })
+}
+
+/** L147 — « Passer » un prospect sans e-mail. */
+export async function passProspectAction(leadId: number): Promise<PlanActionResult> {
+  return managed(async (companyId) =>
+    isId(leadId) && (await passProspect(companyId, leadId, new Date())) ? { ok: true, message: "C'est noté : ce prospect est écarté." } : GONE,
+  )
 }
 
 export async function markOutcomeAction(planId: number, angle: string, outcome: string): Promise<PlanActionResult> {

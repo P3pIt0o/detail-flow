@@ -200,7 +200,7 @@ export async function markReplied(companyId: number, outreachId: number, now: Da
 export async function markAnswer(companyId: number, outreachId: number, answer: MissionAnswer, now: Date): Promise<boolean> {
   if (!isAnswer(answer)) return false
   const row = rowsOf<{ lead_id: number }>(
-    await db.execute(sql`SELECT "leadId" AS lead_id FROM flow_outreach WHERE id = ${outreachId} AND "companyId" = ${companyId}`),
+    await db.execute(sql`SELECT "leadId" AS lead_id FROM flow_outreach WHERE id = ${outreachId} AND "companyId" = ${companyId} AND status = 'sent'`),
   )[0]
   if (!row) return false
   // Colonne d'abord : si la migration manque, rien d'autre n'est modifié.
@@ -212,6 +212,14 @@ export async function markAnswer(companyId: number, outreachId: number, answer: 
       WHERE id = ${row.lead_id} AND "companyId" = ${companyId} AND status = 'CONTACTED'`)
   }
   return true
+}
+
+/** « Passer » : un prospect sans e-mail écarté par le pro passe à « Perdu » (seulement s'il est encore « Nouveau »). */
+export async function passProspect(companyId: number, leadId: number, now: Date): Promise<boolean> {
+  const r = await db.execute(sql`
+    UPDATE leads SET status = 'LOST', "lostAt" = ${now.toISOString()}, "updatedAt" = ${now.toISOString()}
+    WHERE id = ${leadId} AND "companyId" = ${companyId} AND source = 'FLOW' AND status = 'NEW' RETURNING id`)
+  return rowsOf<{ id: number }>(r).length > 0
 }
 
 /** Rendez-vous et clients notés au CRM → résultats des actions du plan. */

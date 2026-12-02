@@ -29,6 +29,15 @@ describe("L147 — isolation des entreprises (source)", () => {
     for (const s of mark.match(/db\.execute\(sql`[\s\S]*?`\)/g) ?? []) expect(s).toContain('"companyId" = ${companyId}')
   })
 
+  it("passProspect filtre par entreprise et ne touche que les prospects « Nouveau » de Flow", () => {
+    const outreach = read("lib/flow/agent/outreach.ts")
+    const fn = outreach.slice(outreach.indexOf("export async function passProspect"), outreach.indexOf("/** Rendez-vous et clients notés"))
+    expect(fn).toContain('"companyId" = ${companyId}')
+    expect(fn).toContain("status = 'NEW'")
+    const action = read("app/admin/(dashboard)/flow/plan-actions.ts")
+    expect(action.slice(action.indexOf("export async function passProspectAction"), action.indexOf("export async function markOutcomeAction"))).toContain("managed(async (companyId)")
+  })
+
   it("la migration est additive et idempotente", () => {
     const m = read("scripts/flow-missions-migration.sql").replace(/^--.*$/gm, "")
     expect(m).toContain('ADD COLUMN IF NOT EXISTS "answer"')

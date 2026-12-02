@@ -66,7 +66,23 @@ async function loadToAnswer(companyId: number, category: string): Promise<Array<
   ).map((r) => ({ id: Number(r.id), name: r.name }))
 }
 
-export type MissionView = Mission & { toAnswer: Array<{ id: number; name: string }>; sourceCategory: string | null }
+/** Prospects sans e-mail public : à appeler (numéro public) ou à passer. */
+async function loadNoEmail(companyId: number, category: string): Promise<Array<{ id: number; name: string; phone: string | null }>> {
+  return rowsOf<{ id: number; name: string; phone: string | null }>(
+    await db.execute(sql`
+      SELECT l.id, l."contactName" AS name, l.phone FROM leads l
+      LEFT JOIN flow_outreach o1 ON o1."leadId" = l.id AND o1."companyId" = ${companyId} AND o1.step = 1
+      WHERE l."companyId" = ${companyId} AND l.source = 'FLOW' AND l.status = 'NEW' AND l."sourceMetadata"->>'category' = ${category}
+        AND (o1.status = 'no_address' OR (o1.id IS NULL AND coalesce(l."sourceMetadata"->>'website', '') = ''))
+      ORDER BY l.id DESC LIMIT 5`),
+  ).map((r) => ({ id: Number(r.id), name: r.name, phone: r.phone ?? null }))
+}
+
+export type MissionView = Mission & {
+  toAnswer: Array<{ id: number; name: string }>
+  noEmailLeads: Array<{ id: number; name: string; phone: string | null }>
+  sourceCategory: string | null
+}
 
 /** null : colonne absente (migration non appliquée) ou erreur de lecture — la page reste intacte. */
 export async function loadMission(
@@ -89,7 +105,8 @@ export async function loadMission(
     const next = nextCircleOf(picked.angle, pack, new Set(byCategory.keys()))
     const mission = buildMission({ angle: picked.angle, counts: picked.counts, mode, nextCircle: next, catalog: setup.catalog, pack })
     const toAnswer = picked.counts && picked.angle.category ? await loadToAnswer(companyId, picked.angle.category) : []
-    return { ...mission, toAnswer, sourceCategory: picked.angle.category ?? null }
+    const noEmailLeads = picked.counts && picked.counts.noEmail > 0 && picked.angle.category ? await loadNoEmail(companyId, picked.angle.category) : []
+    return { ...mission, toAnswer, noEmailLeads, sourceCategory: picked.angle.category ?? null }
   } catch {
     return null
   }
@@ -117,12 +134,12 @@ export async function loadResultCounts(companyId: number, now: Date): Promise<Re
     .catch(() => undefined)
   const [saved, partners, meetings, prices] = await Promise.all([
     count(sql`SELECT count(*)::int AS n FROM flow_reschedules WHERE "companyId" = ${companyId} AND status = 'chosen' AND chosen_at >= ${s}`),
-    // shortcut: la date du statut CRM est approchée par "updatedAt" (comme weekReview).
+    // Vraies dates de changement de statut du CRM (pas "updatedAt", qui bouge à chaque note).
     count(sql`
-      SELECT count(*)::int AS n FROM leads l WHERE l."companyId" = ${companyId} AND l.status = 'CLIENT' AND l."updatedAt" >= ${s}
+      SELECT count(*)::int AS n FROM leads l WHERE l."companyId" = ${companyId} AND l.status = 'CLIENT' AND l."convertedAt" >= ${s}
         AND EXISTS (SELECT 1 FROM flow_outreach o WHERE o."companyId" = ${companyId} AND o."leadId" = l.id AND o.sent_at IS NOT NULL)`),
     count(sql`
-      SELECT count(*)::int AS n FROM leads l WHERE l."companyId" = ${companyId} AND l.status = 'APPOINTMENT_BOOKED' AND l."updatedAt" >= ${s}
+      SELECT count(*)::int AS n FROM leads l WHERE l."companyId" = ${companyId} AND l.status = 'APPOINTMENT_BOOKED' AND l."appointmentBookedAt" >= ${s}
         AND EXISTS (SELECT 1 FROM flow_outreach o WHERE o."companyId" = ${companyId} AND o."leadId" = l.id AND o.sent_at IS NOT NULL)`),
     // Le gain de L141 est simulé : on compte seulement les changements acceptés et non annulés, sans montant.
     count(sql`SELECT count(*)::int AS n FROM flow_price_changes WHERE "companyId" = ${companyId} AND applied_at >= ${s} AND undone_at IS NULL`),

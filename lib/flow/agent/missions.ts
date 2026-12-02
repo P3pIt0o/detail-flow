@@ -46,7 +46,7 @@ export const isTreated = (c: MissionCounts) => stepsDone(c)[4]
 export type Mission = {
   angle: string
   noun: string
-  steps: Array<{ key: MissionStepKey; title: string; state: "done" | "current" | "todo" }>
+  steps: Array<{ key: MissionStepKey; title: string; detail: string | null; state: "done" | "current" | "todo" }>
   /** Toujours renseignée : jamais une impasse. */
   next: string
   treated: boolean
@@ -81,6 +81,18 @@ export function pickMission(
 
 const NONE: MissionCounts = { found: 0, noEmail: 0, waiting: 0, contacted: 0, followupsPending: 0, awaitingRelaunch: 0, repliedUnanswered: 0, interestedOpen: 0, clients: 0, usable: false }
 
+/** Compteurs réels affichés dans les étapes ; null quand il n'y a rien à compter. */
+function stepDetail(key: MissionStepKey, c: MissionCounts): string | null {
+  const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`
+  const relaunches = c.followupsPending + c.awaitingRelaunch
+  if (key === "find") return c.found > 0 ? plural(c.found, "trouvé", "trouvés") : null
+  if (key === "contact") return c.contacted > 0 ? plural(c.contacted, "contacté", "contactés") : null
+  if (key === "relaunch") return relaunches > 0 ? plural(relaunches, "relance prévue", "relances prévues") : null
+  if (key === "proposal") return c.interestedOpen > 0 ? plural(c.interestedOpen, "intéressé", "intéressés") : null
+  if (key === "partner") return c.clients > 0 ? plural(c.clients, "gagné", "gagnés") : null
+  return null
+}
+
 export function buildMission(input: {
   angle: AgentAngle
   counts: MissionCounts | null
@@ -99,6 +111,7 @@ export function buildMission(input: {
   const steps = STEP_ORDER.map((key, i) => ({
     key,
     title: t[key].title,
+    detail: stepDetail(key, c),
     state: done[i] ? ("done" as const) : i === current ? ("current" as const) : ("todo" as const),
   }))
   const nextCircle = treated ? (input.nextCircle?.tryLabel ?? null) : null

@@ -16,6 +16,14 @@ const mission = (counts: Partial<MissionCounts> | null, mode: "off" | "ask" | "a
     pack,
   })
 
+describe("L147 — compteurs dans les étapes", () => {
+  it("affiche les vrais nombres, rien quand c'est zéro", () => {
+    const d = (c: Partial<MissionCounts>) => mission({ ...c }).steps.map((s) => s.detail)
+    expect(d({ found: 18, contacted: 6, awaitingRelaunch: 3, interestedOpen: 2 })).toEqual(["18 trouvés", "6 contactés", "3 relances prévues", null, "2 intéressés", null])
+    expect(d({ found: 1 })).toEqual(["1 trouvé", null, null, null, null, null])
+  })
+})
+
 describe("L147 — missions", () => {
   it("six étapes dans l'ordre, et une étape suivante à chaque état", () => {
     const states: Array<Partial<MissionCounts> | null> = [
