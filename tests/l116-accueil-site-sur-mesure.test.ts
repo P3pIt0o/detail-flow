@@ -21,6 +21,7 @@ vi.mock("@/lib/company/booking-distribution", () => ({ getBookingDistributionMod
 vi.mock("@/lib/company/publication", () => ({
   getPublicationFlags: vi.fn(async () => ({ bookingLinkEnabled: true })),
 }))
+vi.mock("@/lib/licensing/enforce", () => ({ canUseFeature: vi.fn(async () => true) }))
 vi.mock("server-only", () => ({}))
 
 /** L116 — sur « Aujourd'hui » et dans les paramètres, un site sur mesure n'a plus d'invitation à partager. */
