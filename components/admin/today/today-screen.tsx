@@ -271,7 +271,7 @@ export function TodayScreen({
                 <p className="text-sm text-muted-foreground">prévus aujourd&apos;hui</p>
               </div>
             ) : null}
-            <CopyLinkRound url={shareUrl} />
+            {model.hideShare ? null : <CopyLinkRound url={shareUrl} />}
           </div>
         </header>
 
