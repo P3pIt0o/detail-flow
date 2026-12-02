@@ -16,6 +16,7 @@ import { isMissingRelationError } from "@/lib/leads/server"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { notificationsRuntimeEnabled } from "@/lib/notifications/runtime"
 import { requestReviewNow } from "@/lib/notifications/outbox"
+import { agentGate, agentSchemaReady } from "@/lib/flow/agent/settings-store"
 import { showFlow } from "@/lib/admin/nav"
 import { tenantPathUrl } from "@/lib/tenant-shared"
 import { localClock, ownerMobile } from "../calls"
@@ -128,7 +129,11 @@ async function autonomyOf(companyId: number, permissions: { reviews: boolean; fo
       followups = false
     }
   }
-  return { reviews, followups }
+  if (!reviews && !followups) return { reviews, followups }
+  // L137 : pause, ou « demande avant » / « désactivé » choisi sur l'écran des réglages.
+  const gate = await agentGate(companyId).catch(() => null)
+  if (!gate || gate.paused) return { reviews: false, followups: false }
+  return { reviews: reviews && (gate.chosen.reviews ?? "auto") === "auto", followups }
 }
 
 async function sendReviewRequests(companyId: number, today: string, request: RequestReview): Promise<number> {
@@ -174,6 +179,11 @@ export async function ensureDailyPoint(
     pack,
     surchargeIssues: getFlowDebriefPack().surchargeIssues,
   })
+  // L137 : le reste du plan validé passe dans le point du jour (lecture seule).
+  if (await agentSchemaReady()) {
+    const { planTodo } = await import("../agent/service")
+    facts.planTodo = await planTodo(companyId, now, o.timezone).catch(() => [])
+  }
   const autonomy: DailyAutonomy = o.passive ? { reviews: false, followups: false } : await autonomyOf(companyId, profile?.permissions ?? null)
   const plan = planDaily(facts, memory, autonomy, pack, now)
   const question = pickQuestion(facts, memory, calibrationDay(memory, clock.date), pack)
@@ -321,6 +331,16 @@ export async function sendFreeText(
 
 /* ------------------------------ Passe planifiée ------------------------------ */
 
+/** L137 — « Cette nuit, j'ai… », sinon la prochaine action du plan (null : migration absente ou rien à dire). */
+export async function workDigest(companyId: number, now: Date, timezone: string | null | undefined): Promise<string | null> {
+  if (!(await agentSchemaReady())) return null
+  // Chargé à la demande : le suivi du plan dépend de lectures liées au contexte tenant.
+  const { loadDigest, localNow } = await import("../agent/service")
+  const { getWeekPlan } = await import("../agent/plan-store")
+  const d = await loadDigest(companyId, now, await getWeekPlan(companyId, localNow(now, timezone).week))
+  return d.sentence ?? null
+}
+
 /** Le SMS du matin part au plus 3 h après l'heure choisie (sinon il est sauté). */
 export const SMS_WINDOW_MIN = 180
 
@@ -355,11 +375,12 @@ export type SmsDeps = { sendSms?: (companyId: number, to: string, message: strin
  */
 export async function maybeSendDailySms(
   companyId: number,
-  o: { memory: FlowMemory; point: DailyPoint; phone: string | null; slug: string | null; minutes: number; weekday: number },
+  o: { memory: FlowMemory; point: DailyPoint; phone: string | null; slug: string | null; minutes: number; weekday: number; digest?: string | null },
   deps: SmsDeps = {},
 ): Promise<"sent" | "skipped" | "failed" | "none"> {
   const { memory, point } = o
-  const headline = smsHeadline(point)
+  // L137 : ce que Flow a fait passe avant la proposition du jour.
+  const headline = o.digest || smsHeadline(point)
   const to = ownerMobile(o.phone)
   const late = o.minutes - briefMinutes(memory.briefTime) > SMS_WINDOW_MIN
   if (!memory.smsEnabled || !headline || !to || late || !smsAllowedOn(memory, o.weekday)) {
@@ -415,7 +436,8 @@ export async function runFlowDailyPass(
       if (row && row.smsStatus == null) {
         // Mémoire relue : une consigne posée pendant la rédaction compte pour le SMS.
         memory = (await getMemory(companyId)) ?? memory
-        const out = await maybeSendDailySms(companyId, { memory, point: row.point, phone: c.phone, slug: c.slug, minutes: clock.minutes, weekday: clock.weekday }, deps)
+        const digest = await workDigest(companyId, now, c.timezone).catch(() => null)
+        const out = await maybeSendDailySms(companyId, { memory, point: row.point, phone: c.phone, slug: c.slug, minutes: clock.minutes, weekday: clock.weekday, digest }, deps)
         if (out === "sent") sms++
       }
     } catch {

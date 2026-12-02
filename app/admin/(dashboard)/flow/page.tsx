@@ -30,6 +30,9 @@ import { missingDebriefs } from "@/lib/flow/debrief/store"
 import { getFlowDailyPack, getFlowDebriefPack, getFlowGuide } from "@/lib/flow/packs"
 import { DailyBrief, DailySettingsRow } from "@/components/flow/daily-brief"
 import { DailyActivate } from "@/components/flow/daily-activate"
+import { loadAgentView } from "@/lib/flow/agent/view"
+import { AgentDigest } from "@/components/flow/agent-digest"
+import { WeekPlanCard } from "@/components/flow/week-plan"
 import { FlowBilans } from "@/components/flow/bilan-sheet"
 import { loadBilans } from "@/lib/flow/bilans/facts"
 import { listPriceChanges } from "@/lib/flow/bilans/store"
@@ -149,6 +152,7 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
     },
     getFlowPlanPack(),
   )
+  const agent = canAct && flowData ? await loadAgentView(company.id, company.timezone, now, ctx.isSuperAdmin) : null
   // L126 : compteurs de prospects (filtrés par companyId).
   const prospects = flowData ? await prospectCounts(company.id, now) : null
   const onHome = new Set(day.items.flatMap((i) => (i.kind === "plan" ? [i.action.key] : [])))
@@ -191,10 +195,10 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
 
       {canAct ? (
         <Link
-          href={withTenant("/admin/flow/automatisations", tenant ?? null)}
+          href={withTenant(agent ? "/admin/flow/reglages" : "/admin/flow/automatisations", tenant ?? null)}
           className="flex min-h-14 items-center justify-between gap-3 border-y border-border text-base text-foreground"
         >
-          {home.automationLink}
+          {agent ? "Ce que Flow fait pour moi" : home.automationLink}
           <ChevronRight className="size-4 text-primary" aria-hidden="true" />
         </Link>
       ) : null}
@@ -225,6 +229,14 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
         <h1 className="text-2xl font-bold tracking-tight text-foreground text-balance">{home.hello(firstName)}</h1>
         <p className="text-lg text-foreground">{day.say}</p>
       </header>
+
+      {/* L137 — ce que Flow a fait, puis le plan de la semaine (gérant, droit Flow, migration appliquée). */}
+      {agent ? (
+        <>
+          <AgentDigest digest={agent.digest} tenant={tenant ?? null} />
+          <WeekPlanCard view={agent} tenant={tenant ?? null} />
+        </>
+      ) : null}
 
       <FlowPageView
         profile={flowData?.profile ?? null}

@@ -12,6 +12,7 @@ import { publishPost, PUBLISH_BUDGET_MS, refreshAccountToken, type PublisherDeps
 import { nextEveningSlot } from "./schedule"
 import { signedMediaUrl } from "./signing"
 import * as store from "./store"
+import { pausedCompanyIds } from "@/lib/flow/agent/settings-store"
 
 /**
  * L127 — opérations de Flow (publication) appelées par les actions, routes et le cron.
@@ -246,7 +247,8 @@ export async function runSocialCron(now = new Date(), clock: () => number = Date
   // Budget : la fonction (60 s) n'est jamais coupée en plein envoi ; le reste attend le passage suivant.
   const deps = publisherDeps(client, cfg.siteUrl, now.getTime() + CRON_CALL_BUDGET_MS)
   deps.now = () => new Date(now.getTime() + elapsed()) // même base de temps que la limite
-  for (const post of await store.findDuePosts(now, CRON_BATCH)) {
+  // L137 : les publications des entreprises en pause restent en file.
+  for (const post of await store.findDuePosts(now, CRON_BATCH, [...(await pausedCompanyIds())])) {
     if (elapsed() >= CRON_START_BUDGET_MS) break
     const outcome = await publishPost(post, deps)
     if (outcome === "published") result.published++

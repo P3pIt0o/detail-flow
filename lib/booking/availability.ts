@@ -70,6 +70,8 @@ export async function getAvailability(
   durationMin: number,
   vehicleCount = 1,
   context?: AvailabilityContext,
+  /** L137 — SERVEUR seulement (cron, page à jeton) ; absent : tenant de la requête. Jamais fourni par le navigateur. */
+  companyId?: number,
 ): Promise<AvailabilityResult> {
   const empty = (reason: AvailabilityResult["reason"]): AvailabilityResult => ({
     date: dateStr,
@@ -81,9 +83,9 @@ export async function getAvailability(
   if (!durationMin || durationMin <= 0) return empty("no_duration")
 
   const [[settings, hours, timeOffRanges], existing, alreadyBooked] = await Promise.all([
-    context ? context.load() : Promise.all([getSettings(), getBusinessHours(), getTimeOff()]),
-    getActiveBookingsForDate(dateStr),
-    countVehiclesForDate(dateStr),
+    context ? context.load() : Promise.all([getSettings(companyId), getBusinessHours(companyId), getTimeOff(companyId)]),
+    getActiveBookingsForDate(dateStr, companyId),
+    countVehiclesForDate(dateStr, companyId),
   ])
 
   const day = new Date(dateStr + "T00:00:00")
@@ -107,7 +109,7 @@ export async function getAvailability(
     return { ...empty("time_off"), publicLabel }
   }
   // Blocages de l'agenda du téléphone (lecture base seule, jamais de réseau).
-  const external = await getExternalBusyForDate(await requireCompanyId(), dateStr)
+  const external = await getExternalBusyForDate(companyId ?? (await requireCompanyId()), dateStr)
   if (external.fullDay) return empty("time_off")
   const blockedRanges = dayBlocks
     .filter((r) => r.startTime && r.endTime)

@@ -22,6 +22,7 @@ function isId(v: unknown): v is number {
 function refresh() {
   revalidatePath("/admin")
   revalidatePath("/admin/flow/automatisations")
+  revalidatePath("/admin/flow/reglages")
 }
 
 export async function answerFlowProposalAction(id: number, accept: boolean): Promise<ActionResult> {

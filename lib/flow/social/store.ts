@@ -1,5 +1,5 @@
 import "server-only"
-import { and, asc, desc, eq, gt, isNull, lte, ne, or } from "drizzle-orm"
+import { and, asc, desc, eq, gt, isNull, lte, ne, notInArray, or } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { bookingItems, bookings, flowSocialPosts, socialAccounts } from "@/lib/db/schema"
 import { SOCIAL_PROVIDER, STUCK_AFTER_MS, type SocialFormat } from "./config"
@@ -285,7 +285,7 @@ export async function retryPost(companyId: number, postId: number, now: Date): P
 }
 
 /** Cron : publications dues (toutes entreprises), chaque ligne garde son companyId. */
-export async function findDuePosts(now: Date, limit = 10): Promise<QueuedPost[]> {
+export async function findDuePosts(now: Date, limit = 10, excludedCompanyIds: number[] = []): Promise<QueuedPost[]> {
   return orEmpty(async () => {
     const rows = await db
       .select({
@@ -301,6 +301,7 @@ export async function findDuePosts(now: Date, limit = 10): Promise<QueuedPost[]>
           eq(flowSocialPosts.status, "scheduled"),
           lte(flowSocialPosts.scheduledAt, now),
           or(isNull(flowSocialPosts.nextAttemptAt), lte(flowSocialPosts.nextAttemptAt, now)),
+          ...(excludedCompanyIds.length ? [notInArray(flowSocialPosts.companyId, excludedCompanyIds)] : []),
         ),
       )
       .orderBy(asc(flowSocialPosts.scheduledAt))
