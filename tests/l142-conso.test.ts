@@ -93,8 +93,13 @@ describe("L142 — banque de produits et textes", () => {
   it("conseil neutre de la banque repris sans citer de marque", () => {
     const bank = findBankEntry("Mon super foam", withDilution)
     const msg = savingMessage({ name: "Foam", gapPct: 30, euros: 9, advice: "Conseil.", bank })
-    expect(msg).toContain("Astuce du terrain.")
+    expect(msg).toContain("Plusieurs detailers du terrain utilisent ce repère : Astuce du terrain.")
     expect(msg).not.toContain("Super Foam")
+  })
+  it("rupture : « une dizaine de jours » plutôt qu'un nombre exact", () => {
+    expect(stockMessage({ name: "A", jobs: 8, days: 10 })).toContain("soit une dizaine de jours")
+    expect(stockMessage({ name: "A", jobs: 8, days: 15 })).toContain("une quinzaine de jours")
+    expect(stockMessage({ name: "A", jobs: 8, days: 4 })).toContain("environ 4 jours")
   })
   it("conseil accusateur « Plusieurs detailers… » jamais repris (pas de reproche)", () => {
     const bank = { ...findBankEntry("Mon super foam", withDilution)!, conseil_terrain: "Plusieurs detailers le diluent bien plus fort que l'étiquette." }

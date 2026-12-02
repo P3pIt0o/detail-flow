@@ -49,11 +49,13 @@ export function savingMessage(o: { name: string; gapPct: number; euros: number; 
   const gain = o.euros >= 1 ? ` Vous économiseriez à peu près ${o.euros} € par mois.` : ""
   // Jamais de reproche ni de marque citée à qui l'utilise déjà : on ne reprend que les conseils neutres de la banque.
   const tip = o.bank?.conseil_terrain
-  const reco = tip && !tip.startsWith("Plusieurs detailers") ? ` ${tip}` : ""
+  const reco = tip && !tip.startsWith("Plusieurs detailers") ? ` ${CONSO_TEXTS.formula} ce repère : ${tip}` : ""
   return `Votre ${o.name.toLowerCase()} part un peu vite : environ ${Math.round(o.gapPct)} % au-dessus de la dose conseillée.${gain} ${o.advice}${reco}`
 }
 
 export function stockMessage(o: { name: string; jobs: number; days: number | null }): string {
-  const when = o.days ? `, soit environ ${o.days} ${o.days > 1 ? "jours" : "jour"}` : ""
+  const d = o.days
+  const approx = !d ? "" : d >= 8 && d <= 12 ? "une dizaine de jours" : d >= 13 && d <= 17 ? "une quinzaine de jours" : `environ ${d} ${d > 1 ? "jours" : "jour"}`
+  const when = approx ? `, soit ${approx}` : ""
   return `Il vous reste environ ${jobsText(o.jobs)} avec votre ${o.name.toLowerCase()}${when} : pensez à commander.`
 }
