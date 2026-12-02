@@ -198,10 +198,8 @@ describe("L78 — articles : tenant A ne touche jamais aux articles de B", () =>
     expect(await blog.updateBlogPost(11, { title: "x", body: "y", slug: "autre-adresse" })).toEqual({ ok: false, error: BLOG_SLUG_LOCKED })
   })
 
-  it("formule sans blog ou site sans blog : toutes les actions refusées", async () => {
-    h.allowed = false
-    expect(await blog.createBlogPost({ title: "A", body: "x" })).toEqual({ ok: false, error: "locked" })
-    h.allowed = true
+  it("tous les plans ont le blog ; site sur mesure sans blog : actions refusées", async () => {
+    expect((await blog.createBlogPost({ title: "A", body: "x" })).ok).toBe(true)
     h.customSiteKey = "cleanyzer"
     expect(await blog.publishBlogPost(10)).toEqual({ ok: false, error: "locked" })
   })
