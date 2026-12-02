@@ -95,8 +95,8 @@ describe("propositions", () => {
   })
 
   it("relances envoyées seules : pas annoncées si le pro a répondu « Jamais » aux relances", () => {
-    const never = { ...mem, topics: { ...mem.topics, followups: { state: "never" as const } } }
-    const plan = planDaily(facts({ pendingFollowups: 0, followupsSent24h: 2 }), never as typeof mem, { reviews: false, followups: true }, pack, NOW)
+    const never = { ...mem, topics: { followups: { state: "never" as const, at: NOW.toISOString(), laterCount: 0, until: null } } }
+    const plan = planDaily(facts({ pendingFollowups: 0, followupsSent24h: 2 }), never,{ reviews: false, followups: true }, pack, NOW)
     expect(plan.auto).toEqual([])
   })
 
