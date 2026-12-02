@@ -11,14 +11,14 @@ const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"]
 const MAX_IMAGE_BYTES = 6 * 1024 * 1024
 
 /**
- * L78 (reprise L56) — Jeton de téléversement Blob pour les images du blog : membre connecté + droit `blog`
+ * L78 (reprise L56) — Jeton de téléversement Blob pour les images du blog : membre connecté
  * + site compatible ; préfixe imposé = SON entreprise (jamais un companyId du client).
  */
 export async function POST(request: NextRequest): Promise<NextResponse> {
   const ctx = await getCompanyMemberContext()
   if (!ctx) return NextResponse.json({ error: "Non autorisé." }, { status: 401 })
   if (!(await blogEnabledFor(ctx.tenant))) {
-    return NextResponse.json({ error: "Fonctionnalité non incluse dans votre formule." }, { status: 403 })
+    return NextResponse.json({ error: "Le blog n'est pas disponible sur votre site." }, { status: 403 })
   }
   let body: HandleUploadBody
   try {

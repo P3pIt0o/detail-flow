@@ -18,7 +18,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function BlogIndexPage() {
-  // Tenant résolu côté serveur depuis l'hôte ; sans droit `blog`, site sans blog ou sans article publié → 404.
+  // Tenant résolu côté serveur depuis l'hôte ; site sans blog ou sans article publié → 404.
   const tenant = await getPublicBlogTenant()
   if (!tenant) notFound()
   const posts = await listPublishedPosts(tenant.id)

@@ -5,7 +5,6 @@ import { and, eq } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { blogPosts } from "@/lib/db/schema"
 import { requireCompanyMember } from "@/lib/admin"
-import { FEATURE_LOCKED_MESSAGE } from "@/lib/licensing/enforce"
 import { blogEnabledFor, serviceBelongsToCompany } from "@/lib/blog/server"
 import {
   BLOG_EDIT_PUBLISHED_DENIED,
@@ -27,13 +26,13 @@ const BLOG_BODY_REQUIRED = "Rédigez l'article avant de le publier."
 export type BlogActionResult = { ok: true; id: number } | { ok: false; error: string }
 
 /**
- * Tenant = session (`requireCompanyMember`) ; droit `blog` + site compatible vérifiés côté serveur.
+ * Tenant = session (`requireCompanyMember`) ; site compatible vérifié côté serveur.
  * Jamais de companyId du client. `canManage` : OWNER / ADMIN (ou super-admin) — seuls autorisés
  * à publier, dépublier, supprimer ou modifier un article publié.
  */
 async function guard(): Promise<{ companyId: number; canManage: boolean } | { error: string }> {
   const { tenant, role, isSuperAdmin } = await requireCompanyMember()
-  if (!(await blogEnabledFor(tenant))) return { error: FEATURE_LOCKED_MESSAGE }
+  if (!(await blogEnabledFor(tenant))) return { error: "Le blog n'est pas disponible sur votre site." }
   return { companyId: tenant.id, canManage: canManageBlog(role, isSuperAdmin) }
 }
 
