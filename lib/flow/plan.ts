@@ -63,7 +63,6 @@ const DOMAIN: Record<FlowActionKey, FlowPermission> = {
   word_of_mouth: "suggestions",
   pricing_check: "suggestions",
   no_show_deposit: "suggestions",
-  quick_replies: "suggestions",
   invoices_followup: "suggestions",
   prospect_followup: "prospecting",
 }
@@ -82,7 +81,6 @@ const HREF: Record<FlowActionKey, string | null> = {
   word_of_mouth: "/admin/offres",
   pricing_check: "/admin/prestations",
   no_show_deposit: "/admin/parametres?tab=deposit",
-  quick_replies: "/admin/ma-reservation",
   invoices_followup: "/admin/factures",
   prospect_followup: "/admin/flow/prospects",
 }
@@ -95,7 +93,6 @@ const BASE_SCORE: Partial<Record<FlowActionKey, number>> = {
   partners_outreach: 5,
   share_work: 4,
   word_of_mouth: 3,
-  quick_replies: 2,
 }
 
 export function mapsSearchUrl(query: string): string {
@@ -120,7 +117,6 @@ function scores(profile: FlowProfile, ctx: FlowContext): Map<FlowActionKey, numb
   }
   if (b.has("pricing")) add("pricing_check", 40)
   if (b.has("no_shows")) add("no_show_deposit", 40)
-  if (b.has("phone_time")) add("quick_replies", 40)
   if (b.has("reviews")) add("review_requests", 40)
   if (b.has("admin")) add("invoices_followup", ctx.unpaidCount > 0 ? 50 : 40)
 
