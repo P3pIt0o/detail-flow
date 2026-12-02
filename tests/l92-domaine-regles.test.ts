@@ -69,9 +69,9 @@ describe("L92 — saisie du domaine", () => {
 })
 
 describe("L92 — droit custom_domain par plan", () => {
-  it("BUSINESS, ENTERPRISE, FOUNDER autorisés ; FREE, ESSENTIAL, PRO refusés", () => {
+  it("PRO (L138 : anciens abonnés), BUSINESS, ENTERPRISE, FOUNDER autorisés ; FREE, ESSENTIAL refusés", () => {
     const granted = LICENSE_PLANS.filter((p) => PLAN_MATRIX[p].features.custom_domain)
-    expect(granted).toEqual(["BUSINESS", "ENTERPRISE", "FOUNDER"])
+    expect(granted).toEqual(["PRO", "BUSINESS", "ENTERPRISE", "FOUNDER"])
   })
 })
 

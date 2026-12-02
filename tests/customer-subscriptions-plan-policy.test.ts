@@ -11,7 +11,8 @@ import {
 const EXPECTED: Record<LicensePlan, { maxActive: number | null; feeBps: number }> = {
   FREE: { maxActive: 2, feeBps: 700 },
   ESSENTIAL: { maxActive: 2, feeBps: 700 },
-  PRO: { maxActive: 10, feeBps: 0 }, // L29 (C1)
+  // L112 : un ancien abonné PRO reçoit tous les droits de l'offre unique (illimité). Commission 0 (L29) inchangée.
+  PRO: { maxActive: null, feeBps: 0 },
   BUSINESS: { maxActive: null, feeBps: 0 },
   ENTERPRISE: { maxActive: null, feeBps: 0 },
   FOUNDER: { maxActive: null, feeBps: 0 },
@@ -57,11 +58,11 @@ describe("canCreateCustomerSubscription", () => {
     })
   })
 
-  it("PRO : 9/10 autorisé, 10/10 et 25/10 refusés", () => {
+  it("L112 — PRO (ancien abonné) : illimité comme l'offre unique", () => {
     expect(allowed("PRO", 9)).toBe(true)
-    expect(canCreateCustomerSubscription({ plan: "PRO", activeCount: 9 }).remaining).toBe(1)
-    expect(allowed("PRO", 10)).toBe(false)
-    expect(allowed("PRO", 25)).toBe(false)
+    expect(allowed("PRO", 10)).toBe(true)
+    expect(allowed("PRO", 1000)).toBe(true)
+    expect(canCreateCustomerSubscription({ plan: "PRO", activeCount: 25 }).remaining).toBeNull()
   })
 
   it("BUSINESS / ENTERPRISE / FOUNDER : illimité", () => {
@@ -80,14 +81,14 @@ describe("canCreateCustomerSubscription", () => {
 })
 
 describe("downgrade : les contrats existants restent, seule la création est bloquée", () => {
-  it("BUSINESS avec 25 actifs puis politique PRO", () => {
+  it("BUSINESS avec 25 actifs puis politique FREE (L112 : PRO n'a plus de limite)", () => {
     expect(allowed("BUSINESS", 25)).toBe(true)
-    const check = canCreateCustomerSubscription({ plan: "PRO", activeCount: 25 })
-    expect(check).toMatchObject({ allowed: false, activeCount: 25, maxActive: 10, remaining: 0 })
-    const usage = getCustomerSubscriptionUsage({ plan: "PRO", activeCount: 25 })
+    const check = canCreateCustomerSubscription({ plan: "FREE", activeCount: 25 })
+    expect(check).toMatchObject({ allowed: false, activeCount: 25, maxActive: 2, remaining: 0 })
+    const usage = getCustomerSubscriptionUsage({ plan: "FREE", activeCount: 25 })
     expect(usage).toMatchObject({ activeCount: 25, limitReached: true, overLimit: true })
     // Création redevenue possible quand le nombre d'actifs repasse sous la limite.
-    expect(allowed("PRO", 9)).toBe(true)
+    expect(allowed("FREE", 1)).toBe(true)
   })
 
   it("FREE avec 8 actifs après downgrade", () => {
@@ -111,8 +112,8 @@ describe("getCustomerSubscriptionUsage", () => {
       platformFeeBps: 700,
     })
     expect(getCustomerSubscriptionUsage({ plan: "PRO", activeCount: 7 })).toMatchObject({
-      maxActive: 10,
-      remaining: 3,
+      maxActive: null,
+      remaining: null,
       platformFeeBps: 0,
     })
     for (const plan of ["BUSINESS", "ENTERPRISE"] as const) {

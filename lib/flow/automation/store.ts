@@ -484,7 +484,7 @@ export async function getFollowupOverrides(companyId: number): Promise<Map<numbe
   return new Map(rowsOf<{ service_id: number; delay_months: number | null }>(res).map((r) => [Number(r.service_id), r.delay_months == null ? null : Number(r.delay_months)]))
 }
 
-export type FormerClient = { name: string; email: string; phone: string }
+export type FormerClient = { name: string; email: string; phone: string; lastVisit: string }
 
 /**
  * Anciens clients : au moins une prestation terminée, aucun RDV (non annulé)
@@ -492,7 +492,7 @@ export type FormerClient = { name: string; email: string; phone: string }
  */
 export async function listFormerClients(companyId: number, idleSinceYmd: string): Promise<FormerClient[]> {
   const res = await db.execute(sql`
-    SELECT max("customerName") AS name, lower(trim("customerEmail")) AS email, max("customerPhone") AS phone
+    SELECT max("customerName") AS name, lower(trim("customerEmail")) AS email, max("customerPhone") AS phone, max(date)::text AS "lastVisit"
     FROM bookings
     WHERE "companyId" = ${companyId} AND status <> 'cancelled' AND "isDemoData" = false AND trim("customerEmail") <> ''
     GROUP BY lower(trim("customerEmail"))

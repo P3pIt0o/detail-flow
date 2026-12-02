@@ -125,11 +125,11 @@ export const detailingDaily: FlowDailyPack = {
       }),
     },
     price_check: {
-      label: "Prix comparés à la région",
-      texts: (f) => ({
-        title: `${f.servicePrice?.name ?? "Une prestation"} : ${f.servicePrice?.priceEuros ?? 0} €.`,
-        detail: `La médiane de votre région est d'environ ${f.servicePrice?.medianEuros ?? 0} €. Revoir ce prix ?`,
-        cta: "Voir mes prestations",
+      label: "Vérifier mes prix",
+      texts: () => ({
+        title: "Vérifier mes prix : le point du mois.",
+        detail: "Je regarde vos prix et vos durées d'après vos prestations : 3 constats au plus. Rien ne change sans votre accord.",
+        cta: "Vérifier mes prix",
       }),
     },
     ads: {
@@ -151,6 +151,17 @@ export const detailingDaily: FlowDailyPack = {
           `Bonjour, je suis ${f.businessName}, spécialiste du nettoyage et de la remise en état de véhicules${f.city ? ` à ${f.city}` : ""}. ` +
           "Je peux préparer les véhicules de vos clients avant livraison ou après réparation. Puis-je passer vous présenter mes tarifs pros ?",
       }),
+    },
+    week_plan: {
+      label: "Plan de la semaine",
+      texts: (f) => {
+        const todo = f.planTodo ?? []
+        return {
+          title: `Votre plan : ${todo.length} ${s(todo.length, "action vous attend", "actions vous attendent")}.`,
+          detail: `${todo.join(". ")}.`,
+          cta: "Voir mon plan",
+        }
+      },
     },
     share_work: {
       label: "Publications",

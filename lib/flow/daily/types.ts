@@ -13,6 +13,7 @@ export const isFlowDailyAction = (v: unknown): v is FlowDailyAction =>
 
 /** Sujets des propositions (clés neutres), par ordre de priorité. */
 export const FLOW_DAILY_TOPICS = [
+  "week_plan",
   "abandoned_payments",
   "low_conversion",
   "empty_day",
@@ -58,8 +59,8 @@ export type DailyFacts = {
   formerClients: number
   pendingFollowups: number
   followupsSent24h: number
-  /** Prestation du pro nettement au-dessus de la médiane de la région (euros entiers). */
-  servicePrice: { name: string; priceEuros: number; medianEuros: number } | null
+  /** L141 — « Vérifier mes prix » : ni proposé ni ouvert depuis 30 jours, et pas coupé. */
+  priceCheckDue: boolean
   longerService: { name: string; count: number } | null
   surchargeIssues: number
   debriefIssues30: number
@@ -69,6 +70,8 @@ export type DailyFacts = {
   partnersChannel: boolean
   city: string | null
   businessName: string
+  /** L137 — ce que le plan de la semaine validé laisse au pro (absent : aucun plan). */
+  planTodo?: string[]
 }
 
 export type DailyCandidate = {

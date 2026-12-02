@@ -47,6 +47,8 @@ export const FEATURE_KEYS = [
   // L92 — domaine personnalisé de la page professionnelle (BUSINESS, ENTERPRISE ;
   // FOUNDER par construction). Contrôlé côté serveur (lib/custom-domains).
   "custom_domain",
+  // L112 — facture électronique. Droit réservé à l'offre payante.
+  "e_invoicing",
 ] as const
 export type FeatureKey = (typeof FEATURE_KEYS)[number]
 
@@ -58,6 +60,8 @@ export const LIMIT_KEYS = [
   "maxQuotesPerMonth",
   "maxInvoicesPerMonth",
   "maxActiveCustomerSubscriptions",
+  // L112 — membres de l'équipe, propriétaire compris (contrôle serveur via canCreateWithinLimit, écran : L93).
+  "maxTeamMembers",
 ] as const
 export type LimitKey = (typeof LIMIT_KEYS)[number]
 

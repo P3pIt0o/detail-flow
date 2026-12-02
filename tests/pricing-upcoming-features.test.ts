@@ -2,19 +2,25 @@ import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
-import { COMMERCIAL_PLANS } from "@/lib/pricing/plans"
-import { FEATURE_REGISTRY, PLAN_MATRIX } from "@/lib/licensing/registry"
+import { COMMERCIAL_PLANS, LEGACY_COMMERCIAL_PLANS } from "@/lib/pricing/plans"
+import { FEATURE_REGISTRY, PLAN_MATRIX, buildPlanMatrix } from "@/lib/licensing/registry"
 import { COMMISSION_RULES } from "@/lib/billing/commercial-rules"
 import { CUSTOMER_SUBSCRIPTION_PLATFORM_FEE_BPS } from "@/lib/customer-subscriptions/plan-policy"
-import { SAAS_ADMIN_CHECKOUT_PLANS } from "@/lib/billing/saas-admin"
+import { getSaasAdminCheckoutPlans } from "@/lib/billing/saas-admin"
 import { DESIRED_PLANS } from "@/lib/pricing/desired-plan"
 import { COMPARE_CATEGORIES, getPlanUpcomingFeatures } from "@/components/marketing/v4/pricing-data"
-import { LANDING_FAQ } from "@/components/marketing/v4/faq-data"
+import { getLandingFaq } from "@/components/marketing/v4/faq-data"
 
+/**
+ * L13, adapté à L112/L138 : les cartes de l'ancienne grille restent figées (retour en arrière) ; le comparateur et
+ * la FAQ décrivent l'offre unique.
+ */
 const read = (f: string) => readFileSync(join(process.cwd(), f), "utf8")
-const byId = Object.fromEntries(COMMERCIAL_PLANS.map((p) => [p.id, p]))
+const byId = Object.fromEntries(LEGACY_COMMERCIAL_PLANS.map((p) => [p.id, p]))
 const rows = COMPARE_CATEGORIES.flatMap((c) => c.rows)
 const row = (label: string) => rows.find((r) => r.label === label)
+const FAQ = getLandingFaq(new Date("2026-12-01T12:00:00Z"))
+const ALL_PLANS = [...LEGACY_COMMERCIAL_PLANS, ...COMMERCIAL_PLANS]
 
 const P6 = ["Automatisations avancées", "Marketing avancé", "Campagnes et relances clients", "Domaine personnalisé"]
 const P11 =
@@ -22,7 +28,7 @@ const P11 =
 
 describe("L13 — A1 : fonctions futures séparées des droits", () => {
   it("upcomingFeatures ∩ includedFeatures = ∅ pour chaque offre (par libellé du registre)", () => {
-    for (const plan of COMMERCIAL_PLANS) {
+    for (const plan of ALL_PLANS) {
       const includedLabels = plan.includedFeatures.map((k) => FEATURE_REGISTRY[k].label)
       for (const label of plan.upcomingFeatures) expect(includedLabels, `${plan.id} : ${label}`).not.toContain(label)
     }
@@ -33,10 +39,15 @@ describe("L13 — A1 : fonctions futures séparées des droits", () => {
     expect(byId.ultime.includedFeatures).not.toContain("marketing")
   })
 
-  it("PLAN_MATRIX figée (main @ 0fe7302 + droit flow ajouté par L125 + custom_domain par L92)", () => {
+  it("ancienne grille : droits Performance sans facture électronique ; offre unique : facture électronique", () => {
+    expect(buildPlanMatrix(false).BUSINESS.features.e_invoicing).toBe(false)
+    expect(PLAN_MATRIX.BUSINESS.features.e_invoicing).toBe(true)
+  })
+
+  it("PLAN_MATRIX figée (L138 : offre unique)", () => {
     const hash = createHash("sha256").update(JSON.stringify(PLAN_MATRIX)).digest("hex")
-    // L125 : droit flow ; L92 : droit custom_domain (BUSINESS, ENTERPRISE, FOUNDER)
-    expect(hash).toBe("488fa3fafa7981ab315fece58920e9fb8a08fe46a8323afc931ad60bc6122d2c")
+    // L112/L138 : PRO, BUSINESS et ENTERPRISE reçoivent tous les droits ; maxTeamMembers ajouté.
+    expect(hash).toBe("d24f95ce6934089b653eb66a2bf1d60aecdf22aa470797586f9f8600bfe2420a")
   })
 })
 
@@ -48,20 +59,20 @@ describe("L13 — A4 : textes « Prochainement »", () => {
 
   it("aucune date ni nom de mois", () => {
     const texts = [
-      ...COMMERCIAL_PLANS.flatMap((p) => [...p.upcomingFeatures, p.upcomingNote ?? ""]),
-      ...(["starter", "pro", "ultime", "entreprise"] as const).flatMap((id) =>
+      ...ALL_PLANS.flatMap((p) => [...p.upcomingFeatures, p.upcomingNote ?? ""]),
+      ...(["starter", "detailflow"] as const).flatMap((id) =>
         getPlanUpcomingFeatures(id).flatMap((i) => [i.label, i.description ?? ""]),
       ),
     ]
     for (const t of texts) {
       expect(t).not.toMatch(/(?<!\p{L})(janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre|trimestre)(?!\p{L})/iu)
-      expect(t).not.toMatch(/\d/)
+      expect(t.replace("Équipe jusqu'à 3 personnes", "")).not.toMatch(/\d/)
     }
   })
 })
 
-describe("L13 — A5 : libellés P6 identiques partout", () => {
-  it("cartes : Performance et Équipe", () => {
+describe("L13 — A5 : annonces identiques partout", () => {
+  it("anciennes cartes : Performance et Équipe", () => {
     expect(byId.ultime.upcomingFeatures).toEqual(P6)
     expect(byId.entreprise.upcomingFeatures).toEqual([
       "Comptes et agendas par collaborateur",
@@ -73,27 +84,24 @@ describe("L13 — A5 : libellés P6 identiques partout", () => {
     expect(byId.pro.upcomingFeatures).toEqual([])
   })
 
-  it("comparateur et volet : Campagnes et Domaine en « soon » pour Performance et Équipe", () => {
-    for (const label of ["Campagnes et relances clients", "Domaine personnalisé"]) {
-      expect(row(label)?.values).toEqual({ starter: false, pro: false, ultime: "soon", entreprise: "soon" })
+  it("comparateur : non livré en « soon », jamais coché ; livré sur main coché", () => {
+    for (const label of ["Facture électronique", "Cartes cadeaux", "Campagnes pub et automatisations", "Blog et référencement", "Équipe jusqu'à 3 personnes"]) {
+      expect(row(label)?.values, label).toEqual({ starter: false, detailflow: "soon" })
     }
-    expect(rows.some((r) => r.label === "Campagnes & relances clients")).toBe(false)
-    expect(getPlanUpcomingFeatures("ultime").map((i) => i.label)).toEqual(["Campagnes et relances clients", "Domaine personnalisé"])
-  })
-
-  it("lignes d'équipe : « soon » pour Équipe, aucune coche", () => {
-    for (const label of ["Comptes employés", "Agenda par collaborateur", "Rendez-vous simultanés", "Permissions & rôles", "Statistiques par employé"]) {
-      expect(row(label)?.values, label).toEqual({ starter: false, pro: false, ultime: false, entreprise: "soon" })
+    expect(row("Domaine personnalisé")?.values).toEqual({ starter: false, detailflow: true })
+    for (const label of ["Tournée", "Boutique partenaires", "Point du jour", "Flow, votre assistant"]) {
+      expect(row(label)?.values, label).toEqual({ starter: true, detailflow: true })
     }
   })
 
-  it("FAQ : les 4 libellés P6, texte validé, réponse domaine exacte", () => {
-    const price = LANDING_FAQ.find((f) => f.q === "Combien coûte DetailFlow ?")?.a
-    expect(price).toBe(
-      "Essentiel est gratuit et disponible dès maintenant. Indépendant coûte 19,90 €/mois avec 30 jours gratuits et est également disponible. Les offres Performance et Équipe sont présentées dans la section Tarifs et seront bientôt disponibles. Automatisations avancées, Marketing avancé, Campagnes et relances clients et Domaine personnalisé sont en préparation et ne sont incluses dans aucune offre actuellement.",
-    )
-    expect(LANDING_FAQ.find((f) => f.q === "Puis-je utiliser mon propre domaine ?")?.a).toBe(
-      "Oui, un domaine peut déjà être relié sur demande, avec notre accompagnement. La gestion autonome du domaine personnalisé depuis votre espace arrive bientôt.",
+  it("carte DetailFlow : mêmes annonces que le comparateur", () => {
+    const plan = COMMERCIAL_PLANS.find((p) => p.id === "detailflow")!
+    expect([...plan.upcomingFeatures].sort()).toEqual(getPlanUpcomingFeatures("detailflow").map((i) => i.label).sort())
+  })
+
+  it("FAQ : domaine personnalisé livré", () => {
+    expect(FAQ.find((f) => f.q === "Puis-je utiliser mon propre domaine ?")?.a).toBe(
+      "Oui, avec l'offre DetailFlow : vous reliez depuis votre espace un sous-domaine d'un nom que vous possédez déjà, par exemple reservation.monentreprise.fr.",
     )
   })
 
@@ -114,17 +122,17 @@ describe("L13 — A5 : libellés P6 identiques partout", () => {
 })
 
 describe("L13 — A6 / N7 : analyse alignée sur les droits", () => {
-  it("CA & panier moyen dès Indépendant ; analyse avancée reste Performance ; rentabilité dès Indépendant", () => {
-    const proUp = { starter: false, pro: true, ultime: true, entreprise: true }
-    expect(row("Chiffre d'affaires & panier moyen")?.values).toEqual(proUp)
-    expect(row("Analyse avancée & répartition du CA")?.values).toEqual({ starter: false, pro: false, ultime: true, entreprise: true })
-    expect(row("Analyse de rentabilité")?.values).toEqual(proUp)
-    expect(PLAN_MATRIX.PRO.features.business_stats).toBe(true)
+  it("analyses et rentabilité réservées à l'offre payante, comme PLAN_MATRIX", () => {
+    const paid = { starter: false, detailflow: true }
+    expect(row("Chiffre d'affaires & panier moyen")?.values).toEqual(paid)
+    expect(row("Analyse avancée & répartition du CA")?.values).toEqual(paid)
+    expect(row("Dépenses & analyse de rentabilité")?.values).toEqual(paid)
+    expect(PLAN_MATRIX.FREE.features.business_stats).toBe(false)
     expect(PLAN_MATRIX.PRO.features.profitability_analysis).toBe(true)
   })
 })
 
-describe("L13 — N1 : points forts, valeurs issues des règles existantes", () => {
+describe("L13 — N1 : anciens points forts, valeurs issues des règles existantes", () => {
   it("Performance : ordre et textes exacts", () => {
     expect(byId.ultime.highlights).toEqual([
       "Tout Indépendant",
@@ -155,17 +163,17 @@ describe("L13 — N1 : points forts, valeurs issues des règles existantes", () 
   })
 
   it("aucune note « 50 SMS » (réservée à L15)", () => {
-    expect(JSON.stringify(COMMERCIAL_PLANS) + JSON.stringify(COMPARE_CATEGORIES) + JSON.stringify(LANDING_FAQ)).not.toMatch(/50 SMS/)
+    expect(JSON.stringify(ALL_PLANS) + JSON.stringify(COMPARE_CATEGORIES) + JSON.stringify(FAQ)).not.toMatch(/50 SMS/)
   })
 })
 
-describe("L13 — A7 : Performance et Équipe non achetables", () => {
-  it("coming_soon, aucun lien, listes d'achat inchangées", () => {
+describe("L13 — A7 : anciennes offres Performance et Équipe non achetables", () => {
+  it("coming_soon, aucun lien ; ancienne liste d'achat inchangée", () => {
     for (const id of ["ultime", "entreprise"]) {
       expect(byId[id].availability).toBe("coming_soon")
       expect(byId[id].cta.href).toBeNull()
     }
-    expect([...SAAS_ADMIN_CHECKOUT_PLANS]).toEqual(["PRO"])
+    expect([...getSaasAdminCheckoutPlans(false)]).toEqual(["PRO"])
     expect([...DESIRED_PLANS]).toEqual(["PRO"])
   })
 })

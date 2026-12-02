@@ -32,7 +32,7 @@ export function facts(over: Partial<DailyFacts> = {}): DailyFacts {
     formerClients: 0,
     pendingFollowups: 0,
     followupsSent24h: 0,
-    servicePrice: null,
+    priceCheckDue: false,
     longerService: null,
     surchargeIssues: 0,
     debriefIssues30: 0,
@@ -114,14 +114,6 @@ describe("L129 — propositions tirées des chiffres", () => {
     expect(auto.auto.map((p) => p.topic)).toEqual(["review_requests"])
     expect(doneItem("review_requests", 2, pack)?.text).toContain("2 clients")
     expect(doneItem("review_requests", 0, pack)).toBeNull()
-  })
-
-  it("comparaison de prix seulement quand la médiane existe et que les chiffres faiblissent", () => {
-    const price = { name: "Intérieur", priceEuros: 150, medianEuros: 100 }
-    expect(planDaily(facts({ servicePrice: price }), mem(), NO_AUTO, pack, NOW).all).toEqual([])
-    const weak = planDaily(facts({ servicePrice: price, abandonedPayments30: 1 }), mem(), NO_AUTO, pack, NOW)
-    expect(weak.all.map((p) => p.topic)).toEqual(["price_check"])
-    expect(weak.all[0].detail).toContain("100 €")
   })
 })
 

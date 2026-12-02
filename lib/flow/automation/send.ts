@@ -11,14 +11,18 @@ import "server-only"
  * 4. SMS débité seulement APRÈS un envoi réussi. Échec = « failed », aucun débit.
  * Logs : identifiants et codes seulement.
  */
+import { agentSchemaReady, getAgentSettings, isPaused } from "@/lib/flow/agent/settings-store"
+import { formatDateLong } from "@/lib/format"
 import { sendSms } from "@/lib/sms/send"
 import { sendEmail } from "@/lib/email/send"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { humanReservationUrl } from "@/lib/admin/public-link"
 import { tenantPublicPathUrl } from "@/lib/tenant-shared"
 import { formatInTenantTimeZone, tenantLocalToInstant } from "@/lib/notifications/schedule"
-import { followupMessage, seasonMessage, weatherMessage, type FlowMessage } from "./messages"
-import { MIN_DAYS_BETWEEN_FOLLOWUPS, isProposalExpired, pickChannel } from "./rules"
+import { followupMessage, idleMessage, seasonMessage,weatherMessage, type FlowMessage } from "./messages"
+import { MIN_DAYS_BETWEEN_FOLLOWUPS, detectWeatherAlert, isProposalExpired, pickChannel } from "./rules"
+import { getAutomationPack } from "./pack"
+import { fetchCityForecast } from "./weather"
 import { buildFlowUnsubscribeUrl } from "./unsubscribe"
 import {
   claimFlowMessage,
@@ -36,6 +40,8 @@ import {
 export type DeliverResult = { ok: boolean; status: "sent" | "failed" | "dismissed" | "not_found"; reason?: string }
 
 const REASON_LABELS: Record<string, string> = {
+  paused: "Flow est en pause : rien n'est envoyé.",
+  already_proposed: "Ce client a déjà reçu une proposition de nouveaux créneaux pour ce rendez-vous.",
   opted_out: "Ce client ne souhaite plus recevoir de messages.",
   recent_followup: "Ce client a déjà reçu une relance il y a moins de 30 jours.",
   booking_changed: "Le rendez-vous a changé : message non envoyé.",
@@ -60,6 +66,8 @@ export async function deliverFlowMessage(
   kinds: FlowKind[],
   now: Date = new Date(),
 ): Promise<DeliverResult> {
+  // L137 : en pause, rien ne part ; la ligne reste en attente.
+  if (await isPaused(companyId)) return { ok: false, status: "not_found", reason: "paused" }
   const row = await claimFlowMessage(companyId, id, from, kinds)
   if (!row) return { ok: false, status: "not_found" }
   try {
@@ -85,6 +93,8 @@ async function deliverClaimed(row: FlowMessageRow, now: Date): Promise<DeliverRe
   const bookingUrl = humanReservationUrl(company.slug, rootDomain)
   const name = row.recipientName ?? ""
   let message: FlowMessage
+  /** L137 — message non parti : retire la proposition de créneaux qu'il portait. */
+  let withdraw: () => Promise<void> = async () => {}
 
   if (row.kind === "weather") {
     const visit = row.bookingId ? await getConfirmedVisit(companyId, row.bookingId) : null
@@ -101,7 +111,32 @@ async function deliverClaimed(row: FlowMessageRow, now: Date): Promise<DeliverRe
       minute: "2-digit",
       timeZone: company.timezone,
     })
+    // L137 : un seul message de décalage par rendez-vous (date et heure) ; sans créneau libre, message L130.
+    let reschedule: { url: string; slotLabels: string[] } | null = null
+    if (await agentSchemaReady()) {
+      // Chargé à la demande : le moteur de réservation dépend du contexte tenant (et de l'authentification).
+      const { hasReschedule, proposeReschedule, withdrawReschedule } = await import("@/lib/booking/reschedule")
+      if (await hasReschedule(companyId, row.bookingId!, visit.date, visit.startTime)) return stop(row, "dismissed", "already_proposed")
+      const { knobs } = await getAgentSettings(companyId, true)
+      // Aucun créneau où la pluie ou le gel sont aussi prévus (prévisions absentes : pas de filtre).
+      const forecast = company.city ? await fetchCityForecast(company.city) : null
+      const offer = await proposeReschedule(companyId, row.bookingId!, now, knobs.slots, {
+        kind: row.payload.weather === "frost" ? "frost" : "rain",
+        threatened: (date, time, durationMin) => {
+          const from = forecast ? tenantLocalToInstant(date, time, company.timezone) : null
+          return !!from && !!detectWeatherAlert(forecast!, from, new Date(from.getTime() + durationMin * 60_000), getAutomationPack().weather)
+        },
+      })
+      if (offer) {
+        withdraw = () => withdrawReschedule(companyId, offer.token)
+        reschedule = {
+          url: tenantPublicPathUrl(`/reservation/deplacer/${offer.token}`, company.slug, rootDomain),
+          slotLabels: offer.slots.map((s) => `${formatDateLong(s.date)} à ${s.time}`),
+        }
+      }
+    }
     message = weatherMessage({
+      reschedule,
       name,
       companyName: company.name,
       kind: row.payload.weather === "frost" ? "frost" : "rain",
@@ -119,7 +154,9 @@ async function deliverClaimed(row: FlowMessageRow, now: Date): Promise<DeliverRe
     }
     const unsubscribeUrl = buildFlowUnsubscribeUrl(companyId, contact)
     if (!unsubscribeUrl) return stop(row, "failed", "unsubscribe_unavailable")
-    if (row.kind === "followup") {
+    if (row.kind === "followup" && row.payload.idle === true) {
+      message = idleMessage({ name, companyName: company.name, bookingUrl, unsubscribeUrl })
+    } else if (row.kind === "followup") {
       message = followupMessage({ name, companyName: company.name, serviceName: str(row.payload.serviceName), bookingUrl, unsubscribeUrl })
     } else if (row.kind === "season") {
       const discount = Number(row.payload.discountCents)
@@ -141,11 +178,15 @@ async function deliverClaimed(row: FlowMessageRow, now: Date): Promise<DeliverRe
   const smsAllowed = await canUseFeature(companyId, "sms")
   const smsBalance = smsAllowed ? await getOfferedSmsLeft(companyId) : 0
   const channel = pickChannel({ phone: row.recipientPhone, email: row.recipientEmail, smsAllowed, smsBalance })
-  if (!channel) return stop(row, "failed", "no_contact")
+  if (!channel) {
+    await withdraw()
+    return stop(row, "failed", "no_contact")
+  }
 
   if (channel === "sms") {
     const r = await sendSms({ to: row.recipientPhone ?? "", message: message.text, companyId })
     if (!r.ok) {
+      await withdraw()
       await finishFlowMessage(companyId, row.id, { status: "failed", channel, reason: "send_failed" })
       return { ok: false, status: "failed", reason: "send_failed" }
     }
@@ -156,6 +197,7 @@ async function deliverClaimed(row: FlowMessageRow, now: Date): Promise<DeliverRe
 
   const r = await sendEmail({ to: (row.recipientEmail ?? "").trim(), subject: message.subject, html: message.html, fromName: company.name })
   if (!r.ok) {
+    await withdraw()
     await finishFlowMessage(companyId, row.id, { status: "failed", channel, reason: "send_failed" })
     return { ok: false, status: "failed", reason: "send_failed" }
   }

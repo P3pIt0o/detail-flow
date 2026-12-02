@@ -19,7 +19,7 @@ const facts = (over: Partial<DailyFacts>): DailyFacts => ({
   today: "2026-12-01", weekday: 2, month: 12, visits7: null, bookingClicks7: null, bookings7: 5, bookingsPrev7: 5,
   completed7: 0, completedTotal: 30, reviewCandidates: 0, abandonedPayments30: 0, depositPercent: null,
   regionDepositMedian: null, emptyDay: null, emptyDays7: 0, formerClients: 0, pendingFollowups: 0, followupsSent24h: 0,
-  servicePrice: null, longerService: null, surchargeIssues: 0, debriefIssues30: 0, serviceCount: 3, mobile: false,
+  priceCheckDue: false, longerService: null, surchargeIssues: 0, debriefIssues30: 0, serviceCount: 3, mobile: false,
   stage: "regular", partnersChannel: false, city: "Lyon", businessName: "Ent A", ...over,
 })
 
@@ -38,17 +38,14 @@ describe("L129 — médiane régionale : jamais la valeur exacte d'un concurrent
     expect(bucketCents(120)).toBe(500)
   })
 
-  it("le texte dit « environ » devant les deux valeurs régionales (acompte, prix)", () => {
+  it("le texte dit « environ » devant la valeur régionale (acompte)", () => {
     const f = facts({
       abandonedPayments30: 4,
       depositPercent: 50,
       regionDepositMedian: 30,
-      servicePrice: { name: "Intérieur", priceEuros: 150, medianEuros: 100 },
     })
     const deposit = pack.topics.abandoned_payments.texts(f).detail
     expect(deposit).toContain("environ 30 %")
-    const price = pack.topics.price_check.texts(f).detail
-    expect(price).toContain("environ 100 €")
   })
 })
 

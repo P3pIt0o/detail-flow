@@ -21,6 +21,7 @@ import {
   getInvoiceSubscriptionId,
   getInvoiceSubscriptionMetadata,
   isSubscriptionCheckoutSession,
+  isYearlySubscriptionInvoice,
   parseDetailflowSubscriptionRefs,
   resolveInvoicePaidAt,
   stripeRefId,
@@ -237,6 +238,9 @@ async function handleInvoiceCreated(eventInvoice: Stripe.Invoice, deps: Subscrip
   if (company.stripeSubscriptionId && company.stripeSubscriptionId !== subscriptionId) {
     throw new SubscriptionError("INCOHERENT", `Facture ${eventInvoice.id} d'un abonnement non lié au tenant ${company.id}.`, true)
   }
+
+  // L112 : aucune remise fidélité sur une facture annuelle (non cumulable). Aucun appel Stripe dans ce cas.
+  if (isYearlySubscriptionInvoice(eventInvoice, company, env)) return { loyalty: "none", reason: "yearly", discountBps: 0 }
 
   const discountBps = getInvoiceLoyaltyDiscountBps(company.continuousSubscriptionStartedAt, eventInvoice)
   if (discountBps === 0) return { loyalty: "none", discountBps: 0 }

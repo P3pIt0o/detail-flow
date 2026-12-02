@@ -1,4 +1,7 @@
+import { redirect } from "next/navigation"
 import { requireCompanyMember, type Role } from "@/lib/admin"
+import { agentSchemaReady } from "@/lib/flow/agent/settings-store"
+import { withTenant } from "@/lib/tenant-link"
 import { getAutomationPack } from "@/lib/flow/automation/pack"
 import { flowSchemaReady, getFlowCompany, getFlowSettings, getFollowupOverrides, listServiceFollowups } from "@/lib/flow/automation/store"
 import { buildClientPreviews } from "@/lib/flow/automation/previews"
@@ -10,9 +13,11 @@ export const dynamic = "force-dynamic"
 const FLOW_MANAGERS: Role[] = ["OWNER", "ADMIN"]
 
 /** Réglages de Flow (L130) : météo, relances d'entretien, délai par prestation. */
-export default async function FlowAutomationsPage() {
+export default async function FlowAutomationsPage({ searchParams }: { searchParams: Promise<{ tenant?: string }> }) {
   const { tenant } = await requireCompanyMember(FLOW_MANAGERS)
   const companyId = tenant.id
+  // L137 : une fois sa migration appliquée, l'écran unique remplace celui-ci.
+  if (await agentSchemaReady()) redirect(withTenant("/admin/flow/reglages", (await searchParams).tenant ?? null))
   const ready = await flowSchemaReady()
   const [company, services] = ready ? await Promise.all([getFlowCompany(companyId), listServiceFollowups(companyId)]) : [null, []]
   const chosen = ready ? await getFollowupOverrides(companyId) : new Map<number, number | null>()
