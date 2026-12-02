@@ -89,11 +89,3 @@ limite quotidienne ; tenant B ne lit pas la mémoire de A.
 Clément a tranché lui-même (« prends la meilleure décision », validé) :
 - D12 : comparaison entre entreprises affichée à partir de **5** entreprises comparables (pas 10) ; valeurs arrondies par tranches de 5 € / 5 points.
 - D13 : **oui**, le débrief par l'appel vocal du soir (L128) attend un lot suivant ; rien à coder ici.
-
-## Délégation de Clément (26/11)
-Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
-
-## Résultat du contrôle BDD (30/11 20:41) : à corriger
-```
-ERREUR : verify L129 en échec : colle la sortie à Claude (rien d'autre n'a été lancé)
-```
