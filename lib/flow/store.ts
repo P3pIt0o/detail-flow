@@ -373,7 +373,12 @@ export async function loadDayBrief(
     const conso = await (await import("./conso-store")).refreshProductAlerts(companyId, o.now ?? new Date(), exec)
     if (conso) {
       brief.alerts = conso.alerts
-      brief.lowProducts = [] // la rupture est annoncée une fois par cycle d'achat, dans les alertes
+      // Suivi activé : la rupture est dans les alertes (3 jours) ; le rappel L131 reste pour les autres produits bas.
+      if (conso.enabled) {
+        const { productKey } = await import("./conso")
+        const alerted = new Set(conso.stockKeys)
+        brief.lowProducts = products.filter((p) => p.low && !alerted.has(productKey(p.name))).map((p) => ({ name: p.name, remainingJobs: p.remainingJobs }))
+      }
     }
   }
   try {

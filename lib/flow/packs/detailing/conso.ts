@@ -15,7 +15,7 @@ export const CONSO_TEXTS = {
   cardTitle: "Suivi des produits",
   labelOnPackage: "voir l'étiquette",
   settingLabel: "Suivi des produits",
-  settingSentence: "Je compare ce que vous consommez à la dose conseillée et je vous préviens avant la rupture.",
+  settingSentence: "Flow suit votre consommation et vous prévient.",
   formula: "Plusieurs detailers du terrain utilisent",
   advice: {
     dilution: "Vérifiez la dilution sur l'étiquette : un cran de moins suffit souvent.",
@@ -47,7 +47,9 @@ const jobsText = (n: number) => `${n} ${n > 1 ? "prestations" : "prestation"}`
 
 export function savingMessage(o: { name: string; gapPct: number; euros: number; advice: string; bank: BankEntry | null }): string {
   const gain = o.euros >= 1 ? ` Vous économiseriez à peu près ${o.euros} € par mois.` : ""
-  const reco = o.bank ? ` ${CONSO_TEXTS.formula} ${o.bank.nom} : ${o.bank.conseil_terrain}` : ""
+  // Jamais de reproche ni de marque citée à qui l'utilise déjà : on ne reprend que les conseils neutres de la banque.
+  const tip = o.bank?.conseil_terrain
+  const reco = tip && !tip.startsWith("Plusieurs detailers") ? ` ${tip}` : ""
   return `Votre ${o.name.toLowerCase()} part un peu vite : environ ${Math.round(o.gapPct)} % au-dessus de la dose conseillée.${gain} ${o.advice}${reco}`
 }
 

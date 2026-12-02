@@ -90,9 +90,15 @@ describe("L142 — banque de produits et textes", () => {
     expect(msg).toContain("9 €")
     expect(msg).toContain("30 %")
   })
-  it("recommandation tirée de la banque avec la formulation imposée", () => {
+  it("conseil neutre de la banque repris sans citer de marque", () => {
     const bank = findBankEntry("Mon super foam", withDilution)
-    expect(savingMessage({ name: "Foam", gapPct: 30, euros: 9, advice: "Conseil.", bank })).toContain("Plusieurs detailers du terrain utilisent Super Foam (Marque) : Astuce du terrain.")
+    const msg = savingMessage({ name: "Foam", gapPct: 30, euros: 9, advice: "Conseil.", bank })
+    expect(msg).toContain("Astuce du terrain.")
+    expect(msg).not.toContain("Super Foam")
+  })
+  it("conseil accusateur « Plusieurs detailers… » jamais repris (pas de reproche)", () => {
+    const bank = { ...findBankEntry("Mon super foam", withDilution)!, conseil_terrain: "Plusieurs detailers le diluent bien plus fort que l'étiquette." }
+    expect(savingMessage({ name: "Foam", gapPct: 30, euros: 9, advice: "Conseil.", bank })).not.toContain("Plusieurs detailers")
   })
   it("aucun emoji dans les textes", () => {
     const all = [

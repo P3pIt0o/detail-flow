@@ -340,7 +340,7 @@ function ConsoCard({ p, c }: { p: TrackedProduct; c: ConsoView | undefined }) {
   }
 
   return (
-    <details className="mt-3">
+    <details className="mt-3" open>
       <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-primary">{CONSO_TEXTS.cardTitle}</summary>
       <div className="grid gap-3">
         <p className="text-sm text-muted-foreground">
@@ -352,7 +352,7 @@ function ConsoCard({ p, c }: { p: TrackedProduct; c: ConsoView | undefined }) {
         </label>
         <label className="text-sm text-muted-foreground">
           Dose conseillée par {PACK_TEXTS.jobWord} (ml de produit dilué)
-          <input className={input} inputMode="numeric" value={dose} onChange={(e) => setDose(e.target.value)} placeholder={CONSO_TEXTS.labelOnPackage} />
+          <input className={input} inputMode="numeric" value={dose} onChange={(e) => setDose(e.target.value)} placeholder="à compléter" />
         </label>
         {message ? <p className="text-sm text-muted-foreground">{message}</p> : null}
         <button type="button" className={btnOutline} disabled={pending} onClick={save}>

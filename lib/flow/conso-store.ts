@@ -127,10 +127,10 @@ export type ProductAlert = { id: number; kind: string; message: string }
  * Calcule et enregistre les alertes du jour (économie : une par produit et par mois ; rupture : une par
  * cycle d'achat), puis renvoie celles des 3 derniers jours. Désactivé : aucun calcul. null si la migration manque.
  */
-export async function refreshProductAlerts(companyId: number, now = new Date(), exec = db): Promise<{ alerts: ProductAlert[] } | null> {
+export async function refreshProductAlerts(companyId: number, now = new Date(), exec = db): Promise<{ alerts: ProductAlert[]; enabled: boolean; stockKeys: string[] } | null> {
   try {
     const [setting] = await exec.select({ enabled: flowProductSettings.enabled }).from(flowProductSettings).where(eq(flowProductSettings.companyId, companyId)).limit(1)
-    if (setting && !setting.enabled) return { alerts: [] }
+    if (setting && !setting.enabled) return { alerts: [], enabled: false, stockKeys: [] }
 
     const tracked = await listTrackedProducts(companyId, exec)
     if (tracked.length) {
@@ -194,11 +194,15 @@ export async function refreshProductAlerts(companyId: number, now = new Date(), 
 
     const since = new Date(now.getTime() - ALERT_VISIBLE_DAYS * 86_400_000)
     const alerts = await exec
-      .select({ id: flowProductAlerts.id, kind: flowProductAlerts.kind, message: flowProductAlerts.message })
+      .select({ id: flowProductAlerts.id, kind: flowProductAlerts.kind, message: flowProductAlerts.message, productKey: flowProductAlerts.productKey })
       .from(flowProductAlerts)
       .where(and(eq(flowProductAlerts.companyId, companyId), gte(flowProductAlerts.createdAt, since)))
       .orderBy(desc(flowProductAlerts.createdAt), desc(flowProductAlerts.id))
-    return { alerts }
+    return {
+      alerts: alerts.map(({ id, kind, message }) => ({ id, kind, message })),
+      enabled: true,
+      stockKeys: alerts.filter((a) => a.kind === "stock").map((a) => a.productKey),
+    }
   } catch {
     return null
   }
