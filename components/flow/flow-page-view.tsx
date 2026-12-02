@@ -34,6 +34,8 @@ export function FlowPageView({
   dailySettings = null,
   memoryHref = null,
   practicesHref = null,
+  guideHref = null,
+  guideLabel = "",
 }: {
   profile: FlowProfile | null
   /** Actions du plan de la semaine qui ne sont pas déjà dans les actions du jour. */
@@ -49,6 +51,9 @@ export function FlowPageView({
   dailySettings?: ReactNode
   memoryHref?: string | null
   practicesHref?: string | null
+  /** L143 — ligne du guide du pack (même accès que « Bonnes pratiques »). */
+  guideHref?: string | null
+  guideLabel?: string
 }) {
   const router = useRouter()
   const current = profile ?? defaultProfile()
@@ -122,6 +127,15 @@ export function FlowPageView({
                 {practicesHref ? (
                   <Link href={practicesHref} className={row}>
                     <span className="text-base text-foreground">Bonnes pratiques</span>
+                    <span className="flex items-center text-sm font-semibold text-primary">
+                      Voir
+                      <ChevronRight className="size-4" aria-hidden="true" />
+                    </span>
+                  </Link>
+                ) : null}
+                {guideHref ? (
+                  <Link href={guideHref} className={row}>
+                    <span className="text-base text-foreground">{guideLabel}</span>
                     <span className="flex items-center text-sm font-semibold text-primary">
                       Voir
                       <ChevronRight className="size-4" aria-hidden="true" />

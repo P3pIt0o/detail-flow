@@ -27,7 +27,7 @@ import { FlowPageView } from "@/components/flow/flow-page-view"
 import { FlowJournal } from "@/components/flow/flow-home"
 import { loadDailyView } from "@/lib/flow/daily/service"
 import { missingDebriefs } from "@/lib/flow/debrief/store"
-import { getFlowDailyPack, getFlowDebriefPack } from "@/lib/flow/packs"
+import { getFlowDailyPack, getFlowDebriefPack, getFlowGuide } from "@/lib/flow/packs"
 import { DailyBrief, DailySettingsRow } from "@/components/flow/daily-brief"
 import { DailyActivate } from "@/components/flow/daily-activate"
 import { FlowBilans } from "@/components/flow/bilan-sheet"
@@ -237,6 +237,8 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
         dailySettings={dailySettings}
         memoryHref={dailyView ? withTenant("/admin/flow/memoire", tenant ?? null) : null}
         practicesHref={canDaily ? withTenant("/admin/flow/bonnes-pratiques", tenant ?? null) : null}
+        guideHref={canDaily ? withTenant("/admin/flow/guide", tenant ?? null) : null}
+        guideLabel={getFlowGuide().texts.title}
       >
         {bilans ? (
           <FlowBilans
