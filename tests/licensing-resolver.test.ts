@@ -20,7 +20,8 @@ function feature(view: ReturnType<typeof resolveEntitlements>, key: string) {
 
 describe("matrice des plans", () => {
   it("FREE : site/réservation/paiements/abonnements uniquement, aucune feature premium + limites strictes", () => {
-    const FREE_ON = ["website", "online_booking", "online_payments", "customer_subscriptions", "sms"]
+    // L125 : `flow` (assistant) ouvert à tous les plans.
+    const FREE_ON = ["website", "online_booking", "online_payments", "customer_subscriptions", "sms", "flow"]
     for (const k of FEATURE_KEYS) {
       expect(planFeature("FREE", k), k).toBe(FREE_ON.includes(k))
     }
@@ -30,6 +31,7 @@ describe("matrice des plans", () => {
       maxQuotesPerMonth: 10,
       maxInvoicesPerMonth: 10,
       maxActiveCustomerSubscriptions: 2,
+      maxTeamMembers: 1,
     })
   })
 
@@ -40,9 +42,10 @@ describe("matrice des plans", () => {
     expect(PLAN_MATRIX.ESSENTIAL.limits.maxCustomers).toBeNull()
   })
 
-  it("PRO : profitability_analysis oui, advanced_reporting non", () => {
+  it("PRO : tous les droits de l'offre unique (L138), early_access non", () => {
     expect(planFeature("PRO", "profitability_analysis")).toBe(true)
-    expect(planFeature("PRO", "advanced_reporting")).toBe(false)
+    expect(planFeature("PRO", "advanced_reporting")).toBe(true)
+    expect(planFeature("PRO", "early_access")).toBe(false)
     expect(planFeature("PRO", "online_booking")).toBe(true)
     expect(planFeature("PRO", "online_payments")).toBe(true)
   })
@@ -86,7 +89,7 @@ describe("resolver — overrides", () => {
   it("INHERIT (absence d'override) retourne au droit du plan", () => {
     const c = ctx("PRO")
     expect(resolveFeature(c, "online_booking", NOW)).toBe(true)
-    expect(resolveFeature(c, "advanced_reporting", NOW)).toBe(false)
+    expect(resolveFeature(c, "early_access", NOW)).toBe(false)
   })
 })
 
@@ -172,6 +175,6 @@ describe("offre FREE — découverte limitée (non-régression)", () => {
     }
   })
   it("FREE : clients/véhicules illimités, 10 devis/10 factures, 2 abonnements", () => {
-    expect(PLAN_MATRIX.FREE.limits).toEqual({ maxCustomers: null, maxVehicles: null, maxQuotesPerMonth: 10, maxInvoicesPerMonth: 10, maxActiveCustomerSubscriptions: 2 })
+    expect(PLAN_MATRIX.FREE.limits).toEqual({ maxCustomers: null, maxVehicles: null, maxQuotesPerMonth: 10, maxInvoicesPerMonth: 10, maxActiveCustomerSubscriptions: 2, maxTeamMembers: 1 })
   })
 })

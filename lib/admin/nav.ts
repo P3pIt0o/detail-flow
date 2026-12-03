@@ -2,7 +2,6 @@ import type { OnboardingIntentValue } from "@/lib/onboarding/intent"
 import { usesLegacyBookingWizard } from "@/lib/company/publication-shared"
 import { findCategoryByTab } from "@/lib/admin/settings-nav"
 import { isAdminRouteHidden } from "@/lib/admin/custom-site-admin-profile"
-
 /**
  * Construction du menu admin — SOURCE DE VÉRITÉ pure (sans I/O, sans JSX).
  *
@@ -224,7 +223,12 @@ export function buildAdminNavGroups(opts: {
 /*  Les liens métier viennent toujours de `buildAdminNav` (mêmes règles).     */
 /* ------------------------------------------------------------------------- */
 
-export type MainNavIcon = AdminNavIcon | "today" | "more" | "export" | "reviews"
+export type MainNavIcon = AdminNavIcon | "today" | "more" | "export" | "reviews" | "flow" | "shop"
+
+/** L125 : assistant Flow — jamais pour Spirit ACS (écran d'accueil à part). */
+export function showFlow(opts: { customSiteKey: string | null; flow?: boolean }): boolean {
+  return opts.flow !== false && opts.customSiteKey !== "spirit-acs"
+}
 
 export type MainNavItem = { href: string; label: string; icon: MainNavIcon }
 
@@ -253,6 +257,10 @@ export function buildPlusGroups(opts: {
   bookingDistributionMode?: string | null
   /** Droit d'export lu côté serveur (OWNER/ADMIN/super-admin, comme la route `/admin/export`). Défaut : oui. */
   canExport?: boolean
+  /** L125 : droit `flow` lu côté serveur. Défaut : oui (la page /admin/flow revérifie le droit). */
+  flow?: boolean
+  /** L111 : au moins une offre partenaire visible (lu côté serveur). Défaut : non (pas d'entrée sans catalogue). */
+  shop?: boolean
 }): PlusGroup[] {
   const byHref = new Map(buildAdminNav(opts).map((i) => [i.href, i] as const))
   const fromNav = (href: string, label?: string, hint?: string): PlusItem[] => {
@@ -271,6 +279,8 @@ export function buildPlusGroups(opts: {
       items: [
         ...fromNav("/admin/prestations", "Mes prestations", "Vos prestations et leurs prix"),
         ...fromNav("/admin/produits"),
+        // L111 : toutes formules et tous rôles, seulement s'il existe une offre visible.
+        ...(opts.shop === true ? [{ href: "/admin/boutique", label: "Boutique", icon: "shop" as const }] : []),
         ...fromNav("/admin/factures", "Devis & factures"),
         ...(opts.canExport === false
           ? []
@@ -286,6 +296,8 @@ export function buildPlusGroups(opts: {
       id: "connaitre",
       label: "Me faire connaître",
       items: [
+        // L127 (décision de Clément : sans sous-titre) ; L125 : masqué sans le droit `flow` ou sur Spirit ACS (showFlow)
+        ...(showFlow(opts) ? [{ href: "/admin/flow", label: "Flow", icon: "flow" as const }] : []),
         ...fromNav(webNavItem(opts.intent).href),
         ...fromNav("/admin/offres"),
         ...settingsTab("reviews", "Avis clients", "reviews"),

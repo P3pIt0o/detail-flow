@@ -284,12 +284,16 @@ describe("L77 — textes et ordre (3e relecture)", () => {
     })
   })
 
-  it("« Plus » : seul « Mes prestations » a un sous-titre, comme sur la maquette", () => {
+  it("« Plus » : seul « Mes prestations » a un sous-titre (Flow sans sous-titre : décision L127)", () => {
     const withHint = buildPlusGroups({ intent: null, customSiteKey: null })
       .flatMap((g) => g.items)
       .filter((i) => i.hint)
       .map((i) => i.label)
     expect(withHint).toEqual(["Mes prestations"])
+    // Sans le droit `flow`, ou pour Spirit ACS : pas de ligne Flow.
+    const hrefs = (o: Parameters<typeof buildPlusGroups>[0]) => buildPlusGroups(o).flatMap((g) => g.items.map((i) => i.href))
+    expect(hrefs({ intent: null, customSiteKey: null, flow: false })).not.toContain("/admin/flow")
+    expect(hrefs({ intent: null, customSiteKey: "spirit-acs" })).not.toContain("/admin/flow")
   })
 
   it("« prix » propose d'abord Mes prestations", () => {
