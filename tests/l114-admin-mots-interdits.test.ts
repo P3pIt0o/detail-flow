@@ -7,7 +7,7 @@ const FORBIDDEN = /\b(slugs?|tenants?|leads?|checkout|webhooks?|feedbacks?|dashb
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap((n) => {
     const p = join(dir, n)
-    return statSync(p).isDirectory() ? walk(p) : p.endsWith(".tsx") ? [p] : []
+    return statSync(p).isDirectory() ? walk(p) : p.endsWith(".tsx") || (p.startsWith("app/admin") && n === "actions.ts") ? [p] : []
   })
 }
 
@@ -19,9 +19,12 @@ function visibleTexts(src: string): string[] {
   for (const m of src.matchAll(attr)) out.push(m[1] ?? m[2])
   const jsx = />([^<>{}]*[A-Za-zÀ-ÿ][^<>{}]*)</g
   // Ignore les faux positifs de génériques TS (`useState<string | null>(null) // …`).
-  for (const m of src.matchAll(jsx)) if (!/\/\/|=/.test(m[1])) out.push(m[1])
+  for (const m of src.matchAll(jsx)) if (!/\/\/|=>|\)\s*\n|\bfunction\b/.test(m[1])) out.push(m[1])
   const expr = /\{[^{}]*?\?\s*"([^"]+)"\s*:\s*"([^"]+)"[^{}]*\}/g
   for (const m of src.matchAll(expr)) out.push(m[1], m[2])
+  // Messages des server actions : 2e argument de toResult(...) et error: "...".
+  for (const m of src.matchAll(/toResult\([^,()]+,\s*"([^"]+)"/g)) out.push(m[1])
+  for (const m of src.matchAll(/\berror:\s*"([^"]+)"/g)) out.push(m[1])
   return out
 }
 
