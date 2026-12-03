@@ -38,3 +38,6 @@ migration additive `scripts/flow-produits-conso-migration.sql` (IF NOT EXISTS).
 Seuil 25 % exact (24 % non, 26 % oui) ; une alerte par produit et par mois ; économie calculée sur les vrais prix ; pas de calcul avec trop peu de
 données ; rupture annoncée une fois ; pas de dose pré-remplie sans `dilution_fabricant` ; recommandation seulement depuis la banque ;
 désactivation ; tenant B ne voit rien du tenant A.
+
+## Délégation de Clément (26/11)
+Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
