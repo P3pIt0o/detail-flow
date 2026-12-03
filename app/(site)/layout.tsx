@@ -4,7 +4,9 @@ import { Navbar } from "@/components/layout/navbar"
 import { Footer } from "@/components/layout/footer"
 import { WhatsAppButton } from "@/components/layout/whatsapp-button"
 import { SiteTracker } from "@/components/site/site-tracker"
-import { getCurrentTenant } from "@/lib/tenant"
+import { headers } from "next/headers"
+import { notFound } from "next/navigation"
+import { getCurrentTenant, isCustomDomainRequest } from "@/lib/tenant"
 import { getPublicContact } from "@/lib/public-contact"
 import { resolveSiteContent, type SiteContent } from "@/lib/site-content"
 import { resolveCustomSite } from "@/lib/custom-sites/server"
@@ -115,6 +117,8 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
   // Branding par tenant : nom + logo de l'entreprise du site courant.
   // Sur le domaine racine (vitrine DetailFlow), aucun tenant → repli siteConfig.
   const tenant = await getCurrentTenant()
+  // L92 : domaine personnalisé inconnu, en attente ou détaché → 404, aucune donnée.
+  if (!tenant && isCustomDomainRequest(await headers())) notFound()
   const brandName = tenant?.name
   const logoSrc = tenant?.logoUrl ? `/api/company-logo?company=${encodeURIComponent(tenant.slug)}` : undefined
 

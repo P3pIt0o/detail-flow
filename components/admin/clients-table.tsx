@@ -1,6 +1,7 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
+import { FLOW_EMPTY_SEARCH_DELAY_MS, emitFlowSignal } from "@/lib/flow/help"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Pencil, UserPlus } from "lucide-react"
@@ -59,6 +60,14 @@ export function ClientsTable({
         (c.phone ?? "").includes(q),
     )
   }, [clients, query])
+
+  // L125 : recherche sans résultat → l'aide de Flow peut proposer son aide (après une pause).
+  const emptySearch = query.trim() !== "" && filtered.length === 0
+  useEffect(() => {
+    if (!emptySearch) return
+    const t = setTimeout(() => emitFlowSignal("empty_search"), FLOW_EMPTY_SEARCH_DELAY_MS)
+    return () => clearTimeout(t)
+  }, [emptySearch, query])
 
   // Chemin de la fiche : fiche manuelle par clientId, sinon fiche virtuelle
   // ancrée sur une réservation représentative (jamais d'email/téléphone en URL).

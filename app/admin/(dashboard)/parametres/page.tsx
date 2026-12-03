@@ -2,7 +2,9 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { redirect } from "next/navigation"
 import { getCustomSiteAdminProfile, isSettingsTabHidden } from "@/lib/admin/custom-site-admin-profile"
-import { ArrowLeft } from "lucide-react"
+import { ArrowLeft, ChevronRight } from "lucide-react"
+import { customDomainsEnabled } from "@/lib/custom-domains/shared"
+import { getCompanyDomain } from "@/lib/custom-domains/store"
 import { requireCompanyMember } from "@/lib/admin"
 import { TabsContent } from "@/components/ui/tabs"
 import { AdminTabsList, AdminTabsTrigger } from "@/components/admin/admin-tabs"
@@ -241,6 +243,21 @@ export default async function ParametresPage({
         })
       : null
 
+  // L92 : ligne « Mon domaine » (interrupteur allumé uniquement : sinon aucune requête).
+  // Propriétaire/administrateur, hors sites sur mesure et mode « widget seul ».
+  const domainLine =
+    customDomainsEnabled() &&
+    !activeCategory &&
+    (isSuperAdmin || role === "OWNER" || role === "ADMIN") &&
+    !tenant.customSiteKey?.trim() &&
+    (await getBookingDistributionMode(tenant.id)) !== "widget"
+      ? await getCompanyDomain(tenant.id)
+          .then((row) =>
+            row?.status === "ACTIVE" ? "Actif" : row?.status === "PENDING" ? "En attente" : "Non configuré",
+          )
+          .catch(() => "Non configuré")
+      : null
+
   const revolutUrl = process.env.REVOLUT_PAYMENT_URL ?? null
   const revolutQrSrc = process.env.REVOLUT_PAYMENT_QR_URL ?? null
 
@@ -331,6 +348,19 @@ export default async function ParametresPage({
             status={homeStatus}
             tenantParam={tenantParam ?? null}
           />
+          {domainLine ? (
+            <Link
+              href={withTenant("/admin/parametres/domaine", tenantParam ?? null)}
+              className="group flex min-h-14 items-center gap-3 border-y border-border py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:max-w-[calc(50%-1.25rem)]"
+            >
+              <div className="min-w-0 flex-1">
+                <h2 className="text-base font-semibold text-foreground">Mon domaine</h2>
+                <p className="text-sm text-muted-foreground text-pretty">Votre page à votre propre adresse.</p>
+              </div>
+              <span className="text-sm text-muted-foreground">{domainLine}</span>
+              <ChevronRight className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+            </Link>
+          ) : null}
         </>
       ) : (
         <div className="space-y-6">
@@ -671,7 +701,7 @@ export default async function ParametresPage({
                 <SmsSettings
                   featureEnabled={smsFeatureEnabled}
                   balance={smsBalance.balance}
-                  monthlyIncluded={monthlyIncludedSms(tenant.licensePlan)}
+                  monthlyIncluded={monthlyIncludedSms(tenant.licensePlan, tenant.billingMode)}
                   checkoutReturn={smsCheckoutReturn}
                   betaBonusGranted={Boolean(smsCreditRow[0]?.betaBonusGrantedAt)}
                   enabled={settings.smsRemindersEnabled}

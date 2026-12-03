@@ -6,11 +6,27 @@
 
 export const SOCIAL_PROVIDER = "instagram" as const
 
+/** Version de l'API Meta : constante UNIQUE (connexion Instagram et connexion unifiée). */
+export const META_GRAPH_VERSION = "v21.0"
+
 export const OAUTH_AUTHORIZE_URL = "https://www.instagram.com/oauth/authorize"
 export const OAUTH_TOKEN_URL = "https://api.instagram.com/oauth/access_token"
 export const GRAPH_ROOT = "https://graph.instagram.com"
-export const GRAPH_API_BASE = `${GRAPH_ROOT}/v21.0`
+export const GRAPH_API_BASE = `${GRAPH_ROOT}/${META_GRAPH_VERSION}`
 export const OAUTH_SCOPES = ["instagram_business_basic", "instagram_business_content_publish"] as const
+
+/**
+ * L133 — connexion « unifiée » (Facebook Login for Business + identifiant de configuration), imposée
+ * par Meta aux nouvelles applications. Active seulement si META_LOGIN_CONFIG_ID est défini.
+ */
+export const FB_DIALOG_URL = `https://www.facebook.com/${META_GRAPH_VERSION}/dialog/oauth`
+export const FB_GRAPH_API_BASE = `https://graph.facebook.com/${META_GRAPH_VERSION}`
+export const FB_TOKEN_URL = `${FB_GRAPH_API_BASE}/oauth/access_token`
+/** Choix du compte en attente (plusieurs comptes reliés) : cookie chiffré, 10 min, 10 comptes max. */
+export const PICK_COOKIE = "flow_social_pick"
+export const PICK_COOKIE_PATH = "/admin/flow/instagram"
+export const PICK_TTL_MS = 10 * 60 * 1000
+export const MAX_PICK_ACCOUNTS = 10
 
 /** Créneau du soir (heure locale de l'entreprise). */
 export const EVENING_SLOT = { hour: 18, minute: 30 } as const
@@ -41,7 +57,19 @@ export const SOCIAL_FORMATS: Record<SocialFormat, { width: number; height: numbe
 
 type Env = Record<string, string | undefined>
 
-export type MetaConfig = { appId: string; appSecret: string; siteUrl: string }
+export type LoginMode = "instagram" | "unified"
+export type MetaConfig = {
+  appId: string
+  appSecret: string
+  siteUrl: string
+  /** L133 : présent seulement si META_LOGIN_CONFIG_ID est défini (connexion unifiée). */
+  loginConfigId?: string
+}
+
+/** L133 : "unified" si un identifiant de configuration est défini, sinon connexion Instagram de L127. */
+export function getLoginMode(cfg: { loginConfigId?: string | null } | null | undefined): LoginMode {
+  return cfg?.loginConfigId ? "unified" : "instagram"
+}
 
 /** Adresse publique du site, sans « / » final (null si absente ou invalide). */
 export function getSiteUrl(env: Env = process.env): string | null {
@@ -62,7 +90,9 @@ export function getMetaConfig(env: Env = process.env): MetaConfig | null {
   const appSecret = env.META_APP_SECRET?.trim()
   const siteUrl = getSiteUrl(env)
   if (!appId || !appSecret || !siteUrl) return null
-  return { appId, appSecret, siteUrl }
+  const loginConfigId = env.META_LOGIN_CONFIG_ID?.trim()
+  // Sans identifiant : forme de L127 strictement inchangée.
+  return loginConfigId ? { appId, appSecret, siteUrl, loginConfigId } : { appId, appSecret, siteUrl }
 }
 
 export function isSocialPublishingConfigured(env: Env = process.env): boolean {

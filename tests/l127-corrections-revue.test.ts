@@ -26,6 +26,7 @@ vi.mock("@/lib/admin", () => ({
   }),
 }))
 vi.mock("@/lib/flow/social/store", () => h.store)
+vi.mock("@/lib/flow/agent/settings-store", () => ({ pausedCompanyIds: vi.fn(async () => new Set<number>()) }))
 vi.mock("@/lib/flow/social/publisher", async (orig) => {
   const actual = await orig<typeof import("@/lib/flow/social/publisher")>()
   return {
@@ -207,8 +208,8 @@ describe("L127 corrections (boucle 2)", () => {
     expect(read("app/admin/(dashboard)/flow/instagram/page.tsx")).toMatch(/reconnectHref=\{connectHref\(cfg\.siteUrl, tenant \?\? null\)\}/)
   })
 
-  it("aperçu : indice « glisser pour voir l'après » sur mobile, comme la maquette", () => {
-    expect(read("components/flow/social/new-post-wizard.tsx")).toMatch(/md:hidden"> — glisser pour voir l&apos;après/)
+  it("aperçu : bandeau « glisse pour voir l'après » (texte du pack, L134) sur la 1re image du format Glisser", () => {
+    expect(read("components/flow/social/new-post-wizard.tsx")).toMatch(/\{texts\.swipeHint\}/)
   })
 })
 
@@ -226,7 +227,7 @@ describe("L127 corrections — cron avec budget", () => {
       return "published"
     }
     const r = await runSocialCron(NOW, () => t)
-    expect(h.store.findDuePosts).toHaveBeenCalledWith(NOW, CRON_BATCH)
+    expect(h.store.findDuePosts).toHaveBeenCalledWith(NOW, CRON_BATCH, []) // L137 : aucune entreprise en pause
     expect(CRON_BATCH).toBeLessThanOrEqual(4)
     expect(r.published).toBe(2) // départs à 0 s et 15 s ; à 30 s (> 20 s) on s'arrête
     expect(deadlines).toEqual([NOW.getTime() + CRON_CALL_BUDGET_MS, NOW.getTime() + CRON_CALL_BUDGET_MS])
