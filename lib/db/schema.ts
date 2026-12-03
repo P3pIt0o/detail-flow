@@ -1106,6 +1106,8 @@ export const invoices = pgTable(
     issuerLegalRegistrationNumber: text("issuerLegalRegistrationNumber"),
     issuerLegalRegistrationScheme: text("issuerLegalRegistrationScheme"),
     issuerVatNumber: text("issuerVatNumber"),
+    // L326 : forme juridique figée à l'émission ; non nulle = facture émise après L326 (nouvelles mentions).
+    issuerLegalForm: text("issuerLegalForm"),
     issuerLogoPathname: text("issuerLogoPathname"),
     vatExemptNote: text("vatExemptNote"),
     /* -------- Traitement fiscal explicite (LOT 2B.4, additif, nullable) ------

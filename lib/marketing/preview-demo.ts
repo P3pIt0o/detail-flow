@@ -233,6 +233,7 @@ export const DEMO_INVOICE: InvoiceRow = {
   issuerSiret: "912 345 678 00019",
   issuerIban: null,
   issuerBic: null,
+  issuerLegalForm: null,
   issuerLogoPathname: null,
   vatExemptNote: "TVA non applicable, art. 293 B du CGI",
   footerNote: null,

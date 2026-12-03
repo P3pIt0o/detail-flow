@@ -703,6 +703,9 @@ export async function removeDemoData(companyId: number): Promise<number> {
 /*  Suppression DÉFINITIVE et complète d'une entreprise (super-admin)          */
 /* -------------------------------------------------------------------------- */
 
+export const ISSUED_INVOICES_DELETE_REFUSED =
+  "Cette entreprise a des factures émises, à conserver 10 ans : exportez-les avant toute suppression."
+
 export type DeleteCompanyResult = {
   companyId: number
   slug: string
@@ -782,6 +785,16 @@ export async function deleteCompanyCompletely(companyId: number): Promise<Delete
 
   // 3) Suppression transactionnelle (petits-enfants → enfants → entreprise).
   const deletedUsers = await db.transaction(async (tx) => {
+    // L326 : conservation 10 ans. Refus s'il existe une facture ou un avoir
+    // numéroté. Verrou de la ligne settings = même verrou que l'émission :
+    // aucune facture ne peut être émise entre ce contrôle et la suppression.
+    await tx.select({ id: settingsTable.id }).from(settingsTable).where(eq(settingsTable.companyId, companyId)).for("update")
+    const [numbered] = await tx
+      .select({ n: count() })
+      .from(invoices)
+      .where(and(eq(invoices.companyId, companyId), sql`${invoices.number} IS NOT NULL`))
+    if (Number(numbered?.n ?? 0) > 0) throw new Error(ISSUED_INVOICES_DELETE_REFUSED)
+
     // 3a) Petits-enfants sans contrainte FK (sinon orphelins).
     if (bookingItemIds.length) {
       await tx.delete(bookingItemOptions).where(inArray(bookingItemOptions.bookingItemId, bookingItemIds))

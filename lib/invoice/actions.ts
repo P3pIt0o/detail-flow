@@ -43,6 +43,13 @@ import {
   remainingLineQuantity,
   validateCreditReason,
 } from "@/lib/invoice/credit"
+import {
+  billingSetupInputFromSettings,
+  issuanceBlockedMessage,
+  missingMandatoryBillingItems,
+  printedLegalForm,
+} from "@/lib/invoice/legal-mentions"
+import { swissQrUnavailableReason } from "@/lib/invoice/swiss-qr"
 
 export type ActionResult<T = undefined> =
   | { ok: true; data?: T }
@@ -68,6 +75,26 @@ async function loadOwnedInvoice(invoiceId: number, companyId: number) {
     .where(and(eq(invoices.id, invoiceId), eq(invoices.companyId, companyId)))
     .limit(1)
   return inv ?? null
+}
+
+/**
+ * L326 : éléments indispensables manquants pour émettre (nom + liste
+ * « indispensable » de la checklist Facturation). Vide = émission possible.
+ */
+function issuanceMissingItems(
+  s: (typeof settingsTable.$inferSelect) | null | undefined,
+  companyCountry: string | null | undefined,
+): string[] {
+  const missing = s?.businessName?.trim() ? [] : ["le nom de l'entreprise"]
+  return [...missing, ...missingMandatoryBillingItems(billingSetupInputFromSettings(s, companyCountry))]
+}
+
+async function loadIssuerContext(companyId: number) {
+  const [[s], [company]] = await Promise.all([
+    db.select().from(settingsTable).where(eq(settingsTable.companyId, companyId)).limit(1),
+    db.select({ country: companiesTable.country }).from(companiesTable).where(eq(companiesTable.id, companyId)).limit(1),
+  ])
+  return { s, country: company?.country ?? null }
 }
 
 /* -------------------------------------------------------------------------- */
@@ -603,28 +630,19 @@ export async function issueInvoice(invoiceId: number): Promise<ActionResult<{ nu
     .from(settingsTable)
     .where(eq(settingsTable.companyId, companyId))
     .limit(1)
-  const missing: string[] = []
-  if (!issuer?.businessName?.trim()) missing.push("le nom / la raison sociale")
-  if (!(issuer?.invoiceCompanyAddress?.trim() || issuer?.businessAddress?.trim())) missing.push("l'adresse")
-  // Le SIRET n'est volontairement PAS bloquant : DetailFlow accueille des
-  // entreprises étrangères et des bêta-testeurs dont la configuration
-  // administrative n'est pas terminée. L'absence de SIRET n'empêche jamais
-  // l'émission ni le paiement d'une facture ; un avertissement non bloquant
-  // est affiché côté UI (voir InvoiceView) quand l'entreprise est française.
-  if (missing.length) {
-    return {
-      ok: false,
-      error: `Impossible d'émettre la facture : renseignez ${missing.join(", ")} dans les paramètres de facturation.`,
-    }
-  }
-
-  // Snapshot légal vendeur figé à l'émission (logique pure/testée) : confirmé
-  // requis + fallback invoiceSiret réservé au FR confirmé + devise sûre.
   const [company] = await db
     .select({ country: companiesTable.country })
     .from(companiesTable)
     .where(eq(companiesTable.id, companyId))
     .limit(1)
+  // L326 : aucune facture émise sans ses mentions obligatoires. Bloquant tant
+  // qu'un élément indispensable du profil de facturation manque (SIREN/IDE,
+  // forme juridique, situation TVA…). Le brouillon est conservé tel quel.
+  const missing = issuanceMissingItems(issuer, company?.country)
+  if (missing.length) return { ok: false, error: issuanceBlockedMessage(missing) }
+
+  // Snapshot légal vendeur figé à l'émission (logique pure/testée) : confirmé
+  // requis + fallback invoiceSiret réservé au FR confirmé + devise sûre.
   const {
     issuerCountry,
     issuerLegalRegistrationNumber: issuerLegalNumber,
@@ -657,6 +675,9 @@ export async function issueInvoice(invoiceId: number): Promise<ActionResult<{ nu
       .where(eq(settingsTable.companyId, companyId))
       .limit(1)
       .for("update")
+    // L326 : re-contrôle sous verrou (un autre onglet a pu vider le profil depuis).
+    const missingLocked = issuanceMissingItems(s, company?.country)
+    if (missingLocked.length) return missingLocked
     const prefix = s?.invoicePrefix || "FAC"
     // Réinitialisation du compteur au changement d'année.
     const currentYear = s?.invoiceCounterYear ?? 0
@@ -695,6 +716,7 @@ export async function issueInvoice(invoiceId: number): Promise<ActionResult<{ nu
         issuerLegalRegistrationNumber: issuerLegalNumber,
         issuerLegalRegistrationScheme: issuerLegalScheme,
         issuerVatNumber: issuerVatSnapshot,
+        issuerLegalForm: printedLegalForm(s?.legalForm, issuerCountry ?? company?.country),
         currencyCode,
         issuerLogoPathname: s?.invoiceLogoPathname ?? null,
         // Fallback historique : le texte d'exonération des settings n'est copié
@@ -711,10 +733,37 @@ export async function issueInvoice(invoiceId: number): Promise<ActionResult<{ nu
 
     return num
   })
+  if (Array.isArray(number)) return { ok: false, error: issuanceBlockedMessage(number) }
 
   await logEvent(invoiceId, "issued", `Facture émise sous le numéro ${number}.`)
   revalidate()
   return { ok: true, data: { number } }
+}
+
+/**
+ * L326 : ce qui empêcherait l'émission (bloquant) et l'avertissement QR-facture
+ * (non bloquant), affichés dès l'ouverture du brouillon. Lecture seule.
+ */
+export async function getInvoiceIssueReadiness(
+  invoiceId: number,
+): Promise<{ blockedMessage: string | null; qrWarning: string | null }> {
+  const { tenant } = await requireCompanyMember()
+  const companyId = tenant.id
+  const inv = await loadOwnedInvoice(invoiceId, companyId)
+  if (!inv || inv.status !== "draft") return { blockedMessage: null, qrWarning: null }
+  const credit = isCreditNote(inv.documentType)
+  const { s, country } = await loadIssuerContext(companyId)
+  const missing = issuanceMissingItems(s, country)
+  return {
+    blockedMessage: missing.length ? issuanceBlockedMessage(missing, credit ? "avoir" : "facture") : null,
+    qrWarning: credit
+      ? null
+      : swissQrUnavailableReason({
+          issuerCountry: country,
+          issuerIban: s?.invoiceIban ?? null,
+          issuerAddress: s?.invoiceCompanyAddress ?? s?.businessAddress ?? null,
+        }),
+  }
 }
 
 /* -------------------------------------------------------------------------- */
@@ -931,6 +980,7 @@ export async function createCreditNote(
         issuerLegalRegistrationNumber: original.issuerLegalRegistrationNumber,
         issuerLegalRegistrationScheme: original.issuerLegalRegistrationScheme,
         issuerVatNumber: original.issuerVatNumber,
+        issuerLegalForm: original.issuerLegalForm,
         issuerLogoPathname: original.issuerLogoPathname,
         vatExemptNote: original.vatExemptNote,
         footerNote: original.footerNote,
@@ -982,6 +1032,10 @@ export async function issueCreditNote(creditNoteId: number): Promise<ActionResul
   if (!isCreditNote(cn.documentType)) return { ok: false, error: "Ce document n'est pas un avoir." }
   if (cn.status !== "draft") return { ok: false, error: "Cet avoir est déjà émis." }
   if (cn.originalInvoiceId == null) return { ok: false, error: "Avoir non rattaché à une facture." }
+  // L326 : un avoir est une facture rectificative, même exigence de profil complet.
+  const issuerCtx = await loadIssuerContext(companyId)
+  const missing = issuanceMissingItems(issuerCtx.s, issuerCtx.country)
+  if (missing.length) return { ok: false, error: issuanceBlockedMessage(missing, "avoir") }
 
   const year = new Date().getFullYear()
   const originalInvoiceId = cn.originalInvoiceId
@@ -1049,6 +1103,9 @@ export async function issueCreditNote(creditNoteId: number): Promise<ActionResul
 
     // Compteur d'avoirs PROPRE à l'entreprise, verrouillé FOR UPDATE.
     const [s] = await tx.select().from(settingsTable).where(eq(settingsTable.companyId, companyId)).limit(1).for("update")
+    // L326 : re-contrôle sous verrou (un autre onglet a pu vider le profil depuis).
+    const missingLocked = issuanceMissingItems(s, issuerCtx.country)
+    if (missingLocked.length) return { ok: false as const, error: issuanceBlockedMessage(missingLocked, "avoir") }
     const prefix = s?.creditNotePrefix || "AVO"
     const currentYear = s?.creditNoteCounterYear ?? 0
     const nextCounter = currentYear === year ? (s?.creditNoteCounter ?? 0) + 1 : 1

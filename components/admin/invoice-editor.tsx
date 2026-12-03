@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState, useTransition } from "react"
+import { useEffect, useMemo, useState, useTransition } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Plus, Trash2, Save, FileCheck2, CircleCheck, Loader2, AlertCircle, Car, User } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -15,6 +15,7 @@ import {
   saveInvoiceDraft,
   issueInvoice,
   issueCreditNote,
+  getInvoiceIssueReadiness,
   addInvoicePayment,
   deleteDraftInvoice,
   type SaveDraftInput,
@@ -74,6 +75,20 @@ export function InvoiceEditor({
   const [issuing, startIssue] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  // L107 : profil de facturation incomplet (bloquant) / QR-facture impossible (avertissement).
+  const [readiness, setReadiness] = useState<{ blockedMessage: string | null; qrWarning: string | null }>({
+    blockedMessage: null,
+    qrWarning: null,
+  })
+  useEffect(() => {
+    let alive = true
+    getInvoiceIssueReadiness(invoice.id)
+      .then((r) => alive && setReadiness(r))
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [invoice.id])
 
   // -- État éditable ---------------------------------------------------------
   const [lines, setLines] = useState<LineState[]>(
@@ -343,6 +358,18 @@ export function InvoiceEditor({
         </div>
       )}
 
+      {readiness.blockedMessage && !error && (
+        <div className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{readiness.blockedMessage}</span>
+        </div>
+      )}
+      {readiness.qrWarning && (
+        <div className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-900">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{readiness.qrWarning}</span>
+        </div>
+      )}
       {error && (
         <div className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
