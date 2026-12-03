@@ -16,6 +16,3 @@ abonnement, offres, demandes…).
 - Aperçu `.lot-state/L114.apercu.html` : avant/après des écrans modifiés (téléphone 390 px), puis code.
 - Si le lot devient trop gros, le couper en L114a, L114b… (un groupe d'écrans par lot) plutôt que tout faire d'un coup.
 - Tests : rendu des écrans modifiés, absence des mots interdits dans `app/admin/**` et `components/admin/**`.
-
-## Délégation de Clément (26/11)
-Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
