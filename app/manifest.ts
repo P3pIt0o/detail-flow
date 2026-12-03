@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next"
+import { BRAND_ASSETS } from "@/lib/brand"
 
 /**
  * Manifest PWA de DetailFlow (V1 : application admin installable).
@@ -27,9 +28,9 @@ export default function manifest(): MetadataRoute.Manifest {
     lang: "fr",
     categories: ["business", "productivity"],
     icons: [
-      { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
-      { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
-      { src: "/icons/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+      { src: BRAND_ASSETS.icon192, sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: BRAND_ASSETS.icon512, sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: BRAND_ASSETS.iconMaskable512, sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
     // L123 : appui long sur l'icône. Pas de « Nouveau RDV » : aucun écran de
     // création de rendez-vous n'existe dans l'admin.
@@ -38,13 +39,13 @@ export default function manifest(): MetadataRoute.Manifest {
         name: "Agenda",
         short_name: "Agenda",
         url: "/admin/calendrier",
-        icons: [{ src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }],
+        icons: [{ src: BRAND_ASSETS.icon192, sizes: "192x192", type: "image/png" }],
       },
       {
         name: "Nouveau client",
         short_name: "Nouveau client",
         url: "/admin/clients/new",
-        icons: [{ src: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }],
+        icons: [{ src: BRAND_ASSETS.icon192, sizes: "192x192", type: "image/png" }],
       },
     ],
   }

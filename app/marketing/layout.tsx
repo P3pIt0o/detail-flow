@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next"
+import { BRAND_ASSETS } from "@/lib/brand"
 import { MARKETING_MAINTENANCE_ENABLED } from "@/lib/marketing/maintenance"
 import { OFFRE_UNIQUE } from "@/lib/pricing/offer-mode"
 import { getCommercialPlansAt } from "@/lib/pricing/plans"
@@ -42,13 +43,13 @@ export function generateMetadata(): Metadata {
       locale: "fr_FR",
       title: marketingTitle,
       description: marketingDescription,
-      images: [{ url: "/og-image.png", width: 1200, height: 630, alt: "DetailFlow — logiciel de gestion pour detailing automobile" }],
+      images: [{ url: BRAND_ASSETS.og, width: 1200, height: 630, alt: "DetailFlow — logiciel de gestion pour detailing automobile" }],
     },
     twitter: {
       card: "summary_large_image",
       title: marketingTitle,
       description: marketingDescription,
-      images: ["/og-image.png"],
+      images: [BRAND_ASSETS.og],
     },
   }
 }

@@ -4,7 +4,7 @@ import { useState, useTransition } from "react"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { formatDuration } from "@/lib/format"
+import { formatDuration, formatPrice } from "@/lib/format"
 import { setServicePrice } from "@/app/admin/(dashboard)/prestations/actions"
 
 type Service = { id: number; name: string; basePriceCents: number; baseDurationMin: number }
@@ -22,6 +22,14 @@ type Props = {
   prices: PriceCell[]
 }
 
+/** Refus du serveur reformulé : ce qui s'est passé + quoi faire. */
+export function priceErrorMessage(error?: string): string {
+  if (error === "Prestation ou type de véhicule introuvable.") {
+    return "Cette prestation ou ce type de véhicule n'existe plus : rechargez la page."
+  }
+  return error ?? "Le tarif n'a pas été enregistré. Vérifiez le prix et la durée puis réessayez."
+}
+
 /**
  * Éditeur de la matrice tarifaire : chaque cellule = (prestation × type de
  * véhicule). Une cellule vide hérite du prix/durée de base de la prestation.
@@ -32,6 +40,7 @@ export function PriceMatrixEditor({ services, vehicleTypes, prices }: Props) {
   const [priceInput, setPriceInput] = useState("")
   const [durationInput, setDurationInput] = useState("")
   const [pending, startTransition] = useTransition()
+  const [error, setError] = useState<string | null>(null)
 
   function cellFor(serviceId: number, vehicleTypeId: number) {
     return prices.find((p) => p.serviceId === serviceId && p.vehicleTypeId === vehicleTypeId)
@@ -41,6 +50,7 @@ export function PriceMatrixEditor({ services, vehicleTypes, prices }: Props) {
     const cell = cellFor(service.id, vehicleTypeId)
     setPriceInput(cell?.priceCents != null ? (cell.priceCents / 100).toString() : "")
     setDurationInput(cell?.durationMin != null ? cell.durationMin.toString() : "")
+    setError(null)
     setEditing({ s: service.id, v: vehicleTypeId })
   }
 
@@ -51,14 +61,24 @@ export function PriceMatrixEditor({ services, vehicleTypes, prices }: Props) {
     const priceCents =
       trimmedPrice === "" ? null : Math.round(Number.parseFloat(trimmedPrice.replace(",", ".")) * 100)
     const durationMin = durationInput.trim() === "" ? null : Math.round(Number(durationInput))
+    setError(null)
     startTransition(async () => {
-      await setServicePrice({
-        serviceId: editing.s,
-        vehicleTypeId: editing.v,
-        priceCents: priceCents != null && Number.isNaN(priceCents) ? null : priceCents,
-        durationMin,
-      })
-      setEditing(null)
+      try {
+        const res = await setServicePrice({
+          serviceId: editing.s,
+          vehicleTypeId: editing.v,
+          priceCents: priceCents != null && Number.isNaN(priceCents) ? null : priceCents,
+          durationMin,
+        })
+        if (res && !res.ok) {
+          setError(priceErrorMessage(res.error))
+          return
+        }
+        setEditing(null)
+      } catch (e) {
+        console.error(e)
+        setError("Le tarif n'a pas été enregistré. Vérifiez votre connexion puis réessayez.")
+      }
     })
   }
 
@@ -76,6 +96,11 @@ export function PriceMatrixEditor({ services, vehicleTypes, prices }: Props) {
         Définissez le prix et la durée pour chaque combinaison prestation / véhicule. Une cellule
         laissée vide utilise le tarif de base de la prestation.
       </p>
+      {error && (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      )}
       <Card className="overflow-x-auto">
         <table className="w-full border-collapse text-sm">
           <thead>
@@ -93,8 +118,8 @@ export function PriceMatrixEditor({ services, vehicleTypes, prices }: Props) {
               <tr key={service.id} className="border-b last:border-0">
                 <td className="p-3 font-medium sticky left-0 bg-background">
                   <div>{service.name}</div>
-                  <div className="text-xs text-muted-foreground">
-                    Base : {(service.basePriceCents / 100).toFixed(2)} € · {formatDuration(service.baseDurationMin)}
+                  <div className="text-sm font-normal text-muted-foreground">
+                    Base : {formatPrice(service.basePriceCents)} · {formatDuration(service.baseDurationMin)}
                   </div>
                 </td>
                 {vehicleTypes.map((v) => {
@@ -111,7 +136,7 @@ export function PriceMatrixEditor({ services, vehicleTypes, prices }: Props) {
                             value={priceInput}
                             onChange={(e) => setPriceInput(e.target.value)}
                             placeholder="Prix €"
-                            className="h-8 text-center"
+                            className="h-11 text-center"
                             aria-label="Prix en euros"
                           />
                           <Input
@@ -119,18 +144,21 @@ export function PriceMatrixEditor({ services, vehicleTypes, prices }: Props) {
                             value={durationInput}
                             onChange={(e) => setDurationInput(e.target.value)}
                             placeholder="Durée min"
-                            className="h-8 text-center"
+                            className="h-11 text-center"
                             aria-label="Durée en minutes"
                           />
                           <div className="flex gap-1">
-                            <Button size="sm" className="h-7 flex-1" onClick={save} disabled={pending}>
+                            <Button className="h-11 flex-1" onClick={save} disabled={pending}>
                               OK
                             </Button>
                             <Button
-                              size="sm"
                               variant="ghost"
-                              className="h-7"
-                              onClick={() => setEditing(null)}
+                              className="size-11"
+                              aria-label="Annuler"
+                              onClick={() => {
+                                setError(null)
+                                setEditing(null)
+                              }}
                               disabled={pending}
                             >
                               ✕
@@ -141,19 +169,19 @@ export function PriceMatrixEditor({ services, vehicleTypes, prices }: Props) {
                         <button
                           type="button"
                           onClick={() => startEdit(service, v.id)}
-                          className={`w-full rounded-md px-2 py-1.5 transition-colors hover:bg-muted ${
+                          className={`min-h-11 w-full rounded-md px-2 py-1.5 transition-colors hover:bg-muted ${
                             hasCustom ? "font-semibold text-foreground" : "text-muted-foreground"
                           }`}
                         >
                           {hasCustom ? (
                             <>
-                              {(cell!.priceCents! / 100).toFixed(2)} €
-                              <span className="block text-xs font-normal text-muted-foreground">
+                              {formatPrice(cell!.priceCents!)}
+                              <span className="block text-sm font-normal text-muted-foreground">
                                 {formatDuration(cell!.durationMin ?? service.baseDurationMin)}
                               </span>
                             </>
                           ) : (
-                            <span className="text-xs">— base —</span>
+                            <span className="text-sm">Tarif de base</span>
                           )}
                         </button>
                       )}

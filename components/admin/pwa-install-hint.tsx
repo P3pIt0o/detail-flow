@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react"
 import { CheckCircle2, Download, PlusSquare, Share, X } from "lucide-react"
+import { BRAND_ASSETS } from "@/lib/brand"
 import {
   INSTALL_DISMISS_KEY,
   detectIos,
@@ -76,7 +77,7 @@ export function PwaInstallHint({ variant }: { variant: InstallHintVariant | null
   return (
     <div className="mb-4 flex items-start gap-3 rounded-xl border border-border bg-card p-3 text-sm text-card-foreground">
       {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/icons/icon-192.png" alt="" className="size-10 shrink-0 rounded-lg" />
+      <img src={BRAND_ASSETS.icon192} alt="" className="size-10 shrink-0 rounded-lg" />
       <div className="min-w-0 flex-1">
         <p className="font-semibold">Installer l&apos;appli</p>
         {variant === "invite" ? (

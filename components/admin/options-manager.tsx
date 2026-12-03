@@ -26,15 +26,23 @@ type Option = {
   visible: boolean
 }
 
+/** Refus du serveur reformulé : ce qui s'est passé + quoi faire. */
+export function optionErrorMessage(error?: string): string {
+  if (error === "Le nom est requis.") return "Le nom est vide : saisissez un nom puis enregistrez."
+  return error ?? "L'option n'a pas été enregistrée. Vérifiez les champs puis réessayez."
+}
+
 export function OptionsManager({ options }: { options: Option[] }) {
   const [editing, setEditing] = useState<Option | null>(null)
   const [open, setOpen] = useState(false)
 
   return (
-    <div className="space-y-4">
-      <div className="flex justify-end">
+    <div className="space-y-4 pb-24 lg:pb-0">
+      {/* Au téléphone : action principale fixée en bas, au-dessus de la barre d'onglets
+          (pb-6 : le « + » central dépasse de la barre et ne doit pas la recouvrir). */}
+      <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 border-t border-border bg-background/95 px-4 pt-3 pb-6 backdrop-blur lg:static lg:z-auto lg:flex lg:justify-end lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
         <Button
-          size="sm"
+          className="h-11 w-full lg:w-auto"
           onClick={() => {
             setEditing(null)
             setOpen(true)
@@ -45,36 +53,42 @@ export function OptionsManager({ options }: { options: Option[] }) {
       </div>
 
       <div className="space-y-2">
+        {options.length === 0 && (
+          <p className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
+            Aucune option pour le moment. Touchez « Nouvelle option » pour en proposer une avec vos prestations.
+          </p>
+        )}
         {options.map((o) => (
           <div
             key={o.id}
-            className="flex items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3"
+            className="flex flex-col gap-2 rounded-lg border border-border bg-card px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
           >
             <div className="min-w-0">
               <div className="flex items-center gap-2">
                 <p className="truncate font-medium text-foreground">{o.name}</p>
                 {!o.visible && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
-                    <EyeOff className="h-3 w-3" /> Masquée
+                  <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-sm text-muted-foreground">
+                    <EyeOff className="h-3.5 w-3.5" /> Masquée
                   </span>
                 )}
               </div>
-              <p className="text-xs text-muted-foreground">
+              <p className="text-sm text-muted-foreground">
                 {formatPrice(o.priceCents)}
                 {o.durationMin > 0 && ` · +${formatDuration(o.durationMin)}`}
               </p>
             </div>
-            <div className="flex shrink-0 gap-1">
+            <div className="flex shrink-0 justify-end gap-1">
               <Button
-                variant="ghost"
-                size="icon"
-                aria-label="Modifier"
+                variant="outline"
+                className="h-11 px-3"
+                aria-label={`Modifier ${o.name}`}
                 onClick={() => {
                   setEditing(o)
                   setOpen(true)
                 }}
               >
-                <Pencil className="h-4 w-4" />
+                <Pencil className="h-4 w-4" aria-hidden="true" />
+                Modifier
               </Button>
               <DeleteBtn id={o.id} name={o.name} />
             </div>
@@ -93,7 +107,8 @@ function DeleteBtn({ id, name }: { id: number; name: string }) {
     <Button
       variant="ghost"
       size="icon"
-      aria-label="Supprimer"
+      className="size-11"
+      aria-label={`Supprimer ${name}`}
       disabled={pending}
       onClick={() => {
         if (!confirm(`Supprimer l'option « ${name} » ?`)) return
@@ -131,24 +146,37 @@ function OptionDialog({
         visible: formData.get("visible") === "on",
       })
       if (res.ok) onOpenChange(false)
-      else setError(res.error ?? "Erreur")
+      else setError(optionErrorMessage(res.error))
     })
   }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{option ? "Modifier l'option" : "Nouvelle option"}</DialogTitle>
         </DialogHeader>
         <form action={onSubmit} className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="o-name">Nom</Label>
-            <Input id="o-name" name="name" defaultValue={option?.name ?? ""} required />
+            <Input
+              id="o-name"
+              name="name"
+              defaultValue={option?.name ?? ""}
+              placeholder="Ex : Traitement des sièges cuir"
+              className="h-11"
+              required
+            />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="o-desc">Description</Label>
-            <Textarea id="o-desc" name="description" defaultValue={option?.description ?? ""} rows={2} />
+            <Textarea
+              id="o-desc"
+              name="description"
+              defaultValue={option?.description ?? ""}
+              rows={2}
+              placeholder="Ex : Nettoyage et nourrissage du cuir"
+            />
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
@@ -160,6 +188,7 @@ function OptionDialog({
                 step="0.01"
                 min="0"
                 defaultValue={option ? (option.priceCents / 100).toString() : ""}
+                className="h-11"
               />
             </div>
             <div className="space-y-1.5">
@@ -171,6 +200,7 @@ function OptionDialog({
                 min="0"
                 step="5"
                 defaultValue={option?.durationMin ?? 0}
+                className="h-11"
               />
             </div>
           </div>
@@ -180,7 +210,7 @@ function OptionDialog({
           </div>
           {error && <p className="text-sm text-destructive">{error}</p>}
           <DialogFooter>
-            <Button type="submit" disabled={pending}>
+            <Button type="submit" className="h-11" disabled={pending}>
               {pending ? "Enregistrement…" : "Enregistrer"}
             </Button>
           </DialogFooter>
