@@ -1,3 +1,4 @@
+import Image from "next/image"
 import { SectionHeading } from "@/components/ui/section-heading"
 import { Reveal } from "@/components/ui/reveal"
 import { getPublicPhotoGallery } from "@/lib/public-photo-gallery"
@@ -24,10 +25,14 @@ export async function PhotoGallerySection() {
           <Reveal key={item.id}>
             <figure className="flex flex-col">
               <div className="overflow-hidden rounded-xl border border-border">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
+                {/* L78 (D7) : next/image avec tailles ; `unoptimized` car servi par nos routes privées. */}
+                <Image
                   src={item.imageUrl || "/placeholder.svg"}
                   alt={item.altText || item.title || "Réalisation"}
+                  width={800}
+                  height={600}
+                  sizes="(min-width: 1024px) 400px, (min-width: 640px) 50vw, 100vw"
+                  unoptimized
                   loading="lazy"
                   className="aspect-[4/3] w-full object-cover"
                 />
