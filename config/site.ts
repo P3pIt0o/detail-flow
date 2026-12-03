@@ -89,7 +89,7 @@ export const siteConfig = {
     /** Langue du site */
     locale: "fr_FR",
     /** Image Open Graph par défaut (1200x630) dans /public */
-    ogImage: "/og-image.png",
+    ogImage: "/brand/og-1200x630-v2.png",
     /** Compte Twitter/X (ex: "@detailflow") — optionnel */
     twitterHandle: "",
   },
@@ -114,6 +114,17 @@ export const siteConfig = {
     whatsapp: "33612345678",
     /** Message pré-rempli à l'ouverture de WhatsApp */
     whatsappMessage: "Bonjour, je souhaite des informations sur vos prestations de detailing.",
+  },
+
+  /* ----------------------------------------------------------------------- */
+  /*  ASSISTANCE DE LA PLATEFORME (aide « Ça ne m'aide pas » de Flow, L125)   */
+  /*  Surchargeables par SUPPORT_EMAIL / SUPPORT_WHATSAPP (voir .env.example). */
+  /*  Laisser vide "" pour masquer le bouton correspondant.                   */
+  /* ----------------------------------------------------------------------- */
+  support: {
+    email: "support@detailflow.fr",
+    /** Format international sans "+" ni espaces (lien wa.me). */
+    whatsapp: "33674213285",
   },
 
   /* ----------------------------------------------------------------------- */
@@ -193,6 +204,20 @@ export function getWhatsAppUrl(): string {
   const { whatsapp, whatsappMessage } = siteConfig.contact
   const base = `https://wa.me/${whatsapp}`
   return whatsappMessage ? `${base}?text=${encodeURIComponent(whatsappMessage)}` : base
+}
+
+/**
+ * Coordonnées d'assistance (serveur) : variables d'env si définies, sinon le
+ * module de marque. Une valeur vide masque le bouton correspondant.
+ */
+export function getSupportContacts(env: Record<string, string | undefined> = process.env): {
+  email: string
+  whatsapp: string
+} {
+  return {
+    email: (env.SUPPORT_EMAIL ?? siteConfig.support.email).trim(),
+    whatsapp: (env.SUPPORT_WHATSAPP ?? siteConfig.support.whatsapp).trim(),
+  }
 }
 
 /** Adresse complète formatée sur une ligne. */

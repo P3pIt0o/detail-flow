@@ -54,7 +54,7 @@ describe("L83 favicon par hôte", () => {
   })
   it.each(["www.detailflow.fr", "evil.com", "a.com/x", null])("%s → icône DetailFlow", async (h) => {
     const { body } = await favicon(h)
-    expect(body.equals(bytes("public/icons/icon-192.png"))).toBe(true)
+    expect(body.equals(bytes("public/brand/favicon-48-v2.png"))).toBe(true)
   })
   it("Cleanyzer inchangé : pas de /favicon.ico (404 comme avant)", async () => {
     const { res } = await favicon("cleanyzer.fr")

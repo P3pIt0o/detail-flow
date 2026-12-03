@@ -22,6 +22,10 @@ vi.mock("@/lib/company/publication", () => ({
   getPublicationFlags: vi.fn(async () => ({ bookingLinkEnabled: true })),
 }))
 vi.mock("server-only", () => ({}))
+// L125 : le layout lit le droit `flow` et le profil Flow (sans base dans ce test).
+vi.mock("@/lib/licensing/enforce", () => ({ canUseFeature: vi.fn(async () => true) }))
+vi.mock("@/lib/flow/server", () => ({ getFlowProfile: vi.fn(async () => null) }))
+vi.mock("@/app/admin/(dashboard)/flow/actions", () => ({}))
 
 /** L116 — sur « Aujourd'hui » et dans les paramètres, un site sur mesure n'a plus d'invitation à partager. */
 
@@ -80,11 +84,11 @@ const screen = (d: TodayData, customSiteKey: string | null) =>
     }),
   ).replace(/&#x27;/g, "'")
 
-const SHARE = ["Partagez votre lien", "Partager votre lien", "Copier mon lien", "QR code", "WhatsApp"]
+const SHARE = ["Partagez votre lien", "Partager votre lien", "Partager mon lien", "Copier mon lien", "QR code", "WhatsApp"]
 
 const CASES: [string, TodayData][] = [
   ["journée vide sans rendez-vous à venir", data()],
-  ["journée terminée", data({ hasBooking: true, nextBooking: { date: "2026-12-03", startTime: "09:00" }, todayBookings: [
+  ["journée terminée", data({ hasBooking: true, todayBookings: [
     {
       id: 1, customerName: "Marie", customerPhone: null, address: null, startTime: "08:00", status: "completed",
       totalCents: 9000, depositCents: 0, paidOnlineCents: 0, isDemo: false, locationType: null, items: [],
@@ -102,15 +106,15 @@ describe("L116 — accueil « Aujourd'hui »", () => {
 
   it.each(CASES)("%s : tenant B (autre detailer) garde le partage", (_name, d) => {
     for (const key of [null, "rozan", "justclean"]) {
-      expect(screen(d, key), String(key)).toMatch(/Partage(z|r) votre lien/)
+      expect(screen(d, key), String(key)).toMatch(/Partage(z votre|r votre|r mon) lien/)
     }
   })
 
-  it("sans rendez-vous ni étape restante : « Rien aujourd'hui », jamais un écran vide", () => {
+  it("sans rendez-vous ni étape restante : « Aucun rendez-vous à venir », jamais un écran vide", () => {
     const m = buildTodayModel(data({ hasBooking: false }), ctx("cleanyzer"))
     expect(m.setup).toBeNull()
     expect(m.suggestion).toBeNull()
-    expect(m.headline?.title).toBe("Rien aujourd'hui")
+    expect(screen(data({ hasBooking: false }), "cleanyzer")).toContain("Aucun rendez-vous à venir")
   })
 
   it("liste de démarrage : les réglages restent, sans l'étape de partage", () => {
@@ -119,11 +123,12 @@ describe("L116 — accueil « Aujourd'hui »", () => {
     expect(m.setup?.doneCount).toBe(2)
   })
 
-  it("les autres suggestions restent (relancer un client, bloquer la journée)", () => {
-    const lapsed = { name: "Julien", bookingId: 42, lastDate: "2026-09-04" }
-    expect(buildTodayModel(data({ lapsed }), ctx("cleanyzer")).suggestion?.kind).toBe("relaunch")
-    const next = { date: "2026-12-03", startTime: "09:00" }
-    expect(buildTodayModel(data({ nextBooking: next }), ctx("cleanyzer")).suggestion?.kind).toBe("block")
+  it("la relance et le prochain rendez-vous restent ; « Voir mon site » quand aucun n'est à venir", () => {
+    expect(buildTodayModel(data({ lapsed: { count: 2 } }), ctx("cleanyzer")).main?.key).toBe("relaunch")
+    const next = { id: 4, date: "2026-12-03", startTime: "09:00", customerName: "Julien", services: [] }
+    expect(buildTodayModel(data({ nextBooking: next }), ctx("cleanyzer")).upcoming?.href).toBe("/admin/reservations/4")
+    const site = { ...ctx("cleanyzer"), siteUrl: "https://www.cleanyzer.fr" }
+    expect(buildTodayModel(data(), site).suggestion).toEqual({ kind: "site", href: "https://www.cleanyzer.fr" })
   })
 })
 

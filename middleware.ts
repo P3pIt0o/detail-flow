@@ -12,6 +12,12 @@ import {
   tenantSubdomainUrlsEnabled,
   WIDGET_ROBOTS_HEADER,
 } from "@/lib/tenant-shared"
+import {
+  CUSTOM_DOMAIN_KIND,
+  customDomainHost,
+  customDomainRedirect,
+  customDomainsEnabled,
+} from "@/lib/custom-domains/shared"
 
 /**
  * Routage multi-tenant par hostname.
@@ -32,6 +38,23 @@ export function middleware(req: NextRequest) {
   const res = resolveHost(host, rootDomain, queryTenant)
 
   const path = req.nextUrl.pathname
+
+  // ── L92 : DOMAINE PERSONNALISÉ D'UN PRO ──────────────────────────────────
+  // Interrupteur CUSTOM_DOMAINS_ENABLED coupé (défaut) : bloc ignoré, aucun
+  // changement. Allumé : un hôte inconnu (ni DetailFlow, ni Preview, ni la table
+  // fermée Cleanyzer/Spirit) est marqué « custom-domain » SANS slug ; le serveur
+  // le résout UNIQUEMENT via la table des domaines vérifiés (404 sinon).
+  // `?tenant=` est ignoré ; admin, inscription, marketing, /book et /p
+  // renvoient vers detailflow.fr.
+  const customHost = customDomainsEnabled() ? customDomainHost(host, rootDomain) : null
+  if (customHost) {
+    const target = customDomainRedirect(path, req.nextUrl.searchParams, rootDomain)
+    if (target) return NextResponse.redirect(target, 307)
+    const ch = new Headers(req.headers)
+    ch.set("x-tenant-kind", CUSTOM_DOMAIN_KIND)
+    ch.set("x-tenant-slug", "")
+    return NextResponse.next({ request: { headers: ch } })
+  }
 
   // ── L78 : ADRESSE OFFICIELLE SUR SOUS-DOMAINE (interrupteur TENANT_SUBDOMAIN_URLS) ──
   // `www.<racine>/…?tenant=<slug>` et `/p/<slug>/…` → 308 vers `https://<slug>.<racine>/…`,
