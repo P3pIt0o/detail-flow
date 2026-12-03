@@ -28,7 +28,7 @@ let pg: PGlite
 beforeAll(async () => {
   pg = new PGlite()
   await pg.exec(`CREATE TABLE companies (id serial PRIMARY KEY, name text DEFAULT 'G', city text, timezone text); CREATE TABLE services (id serial PRIMARY KEY, "companyId" integer);
-    CREATE TABLE leads (id serial PRIMARY KEY, "companyId" integer, status text, source text DEFAULT 'FLOW', "contactName" text, "contactedAt" timestamp, "lostAt" timestamp, "updatedAt" timestamp DEFAULT now(), "sourceMetadata" jsonb);
+    CREATE TABLE leads (id serial PRIMARY KEY, "companyId" integer, status text, source text DEFAULT 'FLOW', "contactName" text, "contactedAt" timestamp, "lostAt" timestamp, "convertedAt" timestamp, "appointmentBookedAt" timestamp, "updatedAt" timestamp DEFAULT now(), "sourceMetadata" jsonb);
     CREATE TABLE bookings (id serial PRIMARY KEY, "companyId" integer, "customerEmail" text, status text DEFAULT 'confirmed', "totalCents" integer DEFAULT 0, "createdAt" timestamp DEFAULT now());
     CREATE TABLE flow_price_changes (id serial PRIMARY KEY, "companyId" integer, applied_at timestamp DEFAULT now(), undone_at timestamp);
     INSERT INTO companies DEFAULT VALUES; INSERT INTO companies DEFAULT VALUES;`)
@@ -47,8 +47,8 @@ beforeAll(async () => {
       VALUES (1, 1, 't1', '2026-12-08', '10:00', '[]', 'chosen', '2026-12-07', now()), (1, 2, 't2', '2026-12-08', '11:00', '[]', 'proposed', NULL, now()),
              (1, 3, 't3', '2026-10-01', '11:00', '[]', 'chosen', '2026-10-01', now());
     INSERT INTO flow_price_changes ("companyId", applied_at, undone_at) VALUES (1, '2026-12-08', NULL), (1, '2026-12-08', '2026-12-09');
-    INSERT INTO leads ("companyId", status, "contactName", "updatedAt", "sourceMetadata") VALUES (1, 'CLIENT', 'G1', '2026-12-08', '{"category":"repair_shops","website":"https://g1.fr"}'), (1, 'APPOINTMENT_BOOKED', 'G2', '2026-12-08', '{"category":"repair_shops","website":"https://g2.fr"}'),
-      (1, 'CLIENT', 'Hors contact', '2026-12-08', '{"category":"repair_shops","website":"https://g3.fr"}');
+    INSERT INTO leads ("companyId", status, "contactName", "convertedAt", "appointmentBookedAt", "sourceMetadata") VALUES (1, 'CLIENT', 'G1', '2026-12-08', NULL, '{"category":"repair_shops","website":"https://g1.fr"}'), (1, 'APPOINTMENT_BOOKED', 'G2', NULL, '2026-12-08', '{"category":"repair_shops","website":"https://g2.fr"}'),
+      (1, 'CLIENT', 'Hors contact', '2026-12-08', NULL, '{"category":"repair_shops","website":"https://g3.fr"}');
     INSERT INTO flow_outreach ("companyId", "leadId", angle, step, status, sent_at) VALUES (1, 1, 'repair_shops', 1, 'sent', '2026-12-01'), (1, 2, 'repair_shops', 1, 'sent', '2026-12-01');`)
 })
 afterAll(async () => {
