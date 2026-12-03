@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises"
 import path from "node:path"
 import { resolveCustomDomainSlug } from "@/lib/tenant-shared"
+import { BRAND_ASSETS } from "@/lib/brand"
 
 /**
  * `/favicon.ico` par hôte. Les navigateurs et Google le demandent à la racine,
@@ -12,7 +13,7 @@ import { resolveCustomDomainSlug } from "@/lib/tenant-shared"
 const ICON_BY_SLUG: Record<string, string> = {
   "spirit-acs": "/custom-sites/spirit-acs/icon.png",
 }
-const DEFAULT_ICON = "/icons/icon-192.png"
+const DEFAULT_ICON = BRAND_ASSETS.favicon48
 
 function iconForHost(host: string | null | undefined): string | null {
   const clean = (host ?? "").split(",")[0].trim().toLowerCase().replace(/:\d+$/, "")

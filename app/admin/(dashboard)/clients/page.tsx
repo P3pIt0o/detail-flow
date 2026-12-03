@@ -24,23 +24,31 @@ export default async function ClientsPage({
   const clients = lapsedOnly
     ? await loadLapsedClients(company.id, { timezone: company.timezone })
     : await getMergedClients(company.id)
-  const newHref = tenant ? `/admin/clients/new?tenant=${tenant}` : "/admin/clients/new"
+  const newHref = withTenant("/admin/clients/new", tenant ?? null)
+  // Liste vide hors relance : l'état vide porte déjà « Ajouter un client ».
+  const emptyWithButton = !lapsedOnly && clients.length === 0
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pb-24 lg:pb-0">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold text-foreground">{lapsedOnly ? "Clients à relancer" : "Clients"}</h1>
           <p className="text-sm text-muted-foreground">
             {lapsedOnly
               ? `Sans visite depuis plus de ${RELAUNCH_AFTER_DAYS} jours et sans rendez-vous à venir.`
-              : "Vos fiches clients et les clients issus des réservations, dédoublonnés."}
+              : "Tous vos clients, sans doublon."}
           </p>
         </div>
-        <Link href={newHref} className={buttonVariants()}>
-          <UserPlus className="size-4" aria-hidden="true" />
-          Ajouter un client
-        </Link>
+        {/* Téléphone : fixé en bas, au-dessus de la barre d'onglets ; ordinateur : en haut.
+            Liste vide (hors relance) : le bouton est déjà dans la carte, pas de doublon. */}
+        {emptyWithButton ? null : (
+          <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 border-t border-border bg-background/95 px-4 pt-3 pb-6 backdrop-blur lg:static lg:z-auto lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
+            <Link href={newHref} className={cn(buttonVariants(), "h-11 w-full lg:w-auto")}>
+              <UserPlus className="size-4" aria-hidden="true" />
+              Ajouter un client
+            </Link>
+          </div>
+        )}
       </div>
       {lapsedOnly ? (
         <Link
@@ -50,7 +58,11 @@ export default async function ClientsPage({
           Voir tous les clients
         </Link>
       ) : null}
-      <ClientsTable clients={clients} />
+      <ClientsTable
+        clients={clients}
+        newHref={lapsedOnly ? undefined : newHref}
+        emptyText={lapsedOnly ? "Aucun client à relancer pour le moment." : "Aucun client pour le moment."}
+      />
     </div>
   )
 }

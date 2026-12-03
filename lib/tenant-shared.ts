@@ -381,6 +381,202 @@ export function marketingOrigin(rootDomain?: string): string {
   return `https://www.${root}`
 }
 
+/* ------------------------------------------------------------------------- */
+/*  L78 — Adresse officielle sur sous-domaine (interrupteur TENANT_SUBDOMAIN_URLS). */
+/* ------------------------------------------------------------------------- */
+
+/**
+ * Vrai seulement si `TENANT_SUBDOMAIN_URLS` vaut exactement « 1 » (décision D1).
+ * Absente (et côté navigateur, où elle n'existe pas) → comportement historique.
+ */
+export function tenantSubdomainUrlsEnabled(flag: string | undefined = readSubdomainFlag()): boolean {
+  return (flag ?? "").trim() === "1"
+}
+
+function readSubdomainFlag(): string | undefined {
+  return process.env.TENANT_SUBDOMAIN_URLS
+}
+
+/** Domaine racine nu (« detailflow.fr »), sans protocole, `www.` ni slash. Repli : domaine officiel. */
+export function platformRootHost(rootDomain?: string): string {
+  const root = (rootDomain || "")
+    .trim()
+    .toLowerCase()
+    .replace(/^https?:\/\//, "")
+    .replace(/\/.*$/, "")
+    .replace(/:\d+$/, "")
+    .replace(/^www\./, "")
+  return root || new URL(DETAILFLOW_MARKETING_ORIGIN).hostname.replace(/^www\./, "")
+}
+
+/** Vrai si `host` est le domaine racine DetailFlow (apex ou `www.`). Fonction PURE. */
+export function isPlatformRootHost(host: string | null | undefined, rootDomain?: string): boolean {
+  if (!rootDomain?.trim()) return false
+  const clean = (host || "").split(":")[0].toLowerCase().trim()
+  const root = platformRootHost(rootDomain)
+  return clean === root || clean === `www.${root}`
+}
+
+/** Sous-domaine officiel `{slug}.{racine}`, ou null pour un slug invalide ou réservé (dont « detailflow »). */
+export function tenantSubdomainHost(slug: string, rootDomain?: string): string | null {
+  if (!isValidSlug(slug)) return null
+  return `${slug}.${platformRootHost(rootDomain)}`
+}
+
+/**
+ * Hôte OFFICIEL d'un tenant (canonical, sitemap, liens partagés) :
+ *  1. domaine personnalisé de la table fermée (Cleanyzer, Spirit ACS) — inchangé ;
+ *  2. sinon, interrupteur actif → `{slug}.{racine}` ;
+ *  3. sinon → null (forme historique `?tenant=`).
+ */
+export function tenantOfficialHost(
+  slug: string,
+  opts: { subdomainUrls?: boolean; rootDomain?: string } = {},
+): string | null {
+  const custom = tenantCanonicalHost(slug)
+  if (custom) return custom
+  const enabled = opts.subdomainUrls ?? tenantSubdomainUrlsEnabled()
+  if (!enabled) return null
+  return tenantSubdomainHost(slug, opts.rootDomain ?? readRootDomain())
+}
+
+function readRootDomain(): string | undefined {
+  return process.env.NEXT_PUBLIC_ROOT_DOMAIN
+}
+
+/** Origine officielle absolue (`https://garage.detailflow.fr`) d'un tenant, ou null. */
+export function tenantOfficialOrigin(slug: string, opts: { subdomainUrls?: boolean; rootDomain?: string } = {}): string | null {
+  const host = tenantOfficialHost(slug, opts)
+  return host ? `https://${host}` : null
+}
+
+/**
+ * Slug d'un hôte `{slug}.{racine}` quand l'interrupteur est actif, sinon null.
+ * Le slug est validé (jamais un hôte recopié tel quel). Fonction PURE.
+ */
+export function subdomainSlugForHost(
+  host: string | null | undefined,
+  opts: { subdomainUrls?: boolean; rootDomain?: string } = {},
+): string | null {
+  if (!(opts.subdomainUrls ?? tenantSubdomainUrlsEnabled())) return null
+  const rootDomain = opts.rootDomain ?? readRootDomain()
+  const clean = (host || "").split(":")[0].toLowerCase().trim()
+  const root = platformRootHost(rootDomain)
+  if (!clean.endsWith(`.${root}`)) return null
+  const label = clean.slice(0, -(root.length + 1))
+  if (label.includes(".") || !isValidSlug(label) || tenantCanonicalHost(label)) return null
+  return label
+}
+
+/** Premier segment des pages INDEXABLES (décision D3) : LISTE BLANCHE, tout segment inconnu n'est jamais redirigé. */
+const INDEXABLE_SECTIONS = new Set(["prestations", "avis", "contact", "formules", "mentions-legales", "blog", "detailing"])
+const INDEXABLE_NESTED = new Set(["prestations", "blog", "detailing"])
+/**
+ * Pages locales `/[localSlug]` existantes (Rozan, Cleanyzer, Spirit ACS). Recopiées ici pour ne pas charger
+ * le contenu des sites dans le middleware ; `tests/l78-redirections.test.ts` vérifie qu'elles restent synchronisées.
+ */
+export const INDEXABLE_LOCAL_SLUGS: ReadonlySet<string> = new Set([
+  "nettoyage-canape-geneve",
+  "nettoyage-canape-gex",
+  "nettoyage-auto-geneve",
+  "zone-intervention-annecy",
+  "zone-intervention",
+])
+const NON_INDEXABLE_SEGMENTS = new Set([
+  "reservation",
+  "demande",
+  "devis",
+  "rdv",
+  "compte",
+  "admin",
+  "api",
+  "book",
+  "embed",
+  "p",
+  "paiement",
+  "marketing",
+  "super-admin",
+  "demarrer",
+  "abonnement-entretien",
+  "abonnements",
+  "mockups",
+  "rozan-preview",
+  "cleanyzer-preview",
+  "cgv",
+  "conditions",
+  "confidentialite",
+])
+
+/** Vrai si `pathname` est une page publique indexable (D3). Tout le reste n'est jamais redirigé. */
+export function isIndexablePublicPath(pathname: string): boolean {
+  if (pathname === "/" || pathname === "") return true
+  const segments = pathname.split("/").filter(Boolean)
+  if (segments.length === 0) return true
+  if (segments.some((s) => !/^[a-z0-9][a-z0-9-]*$/.test(s))) return false
+  const [first] = segments
+  if (NON_INDEXABLE_SEGMENTS.has(first)) return false
+  if (segments.length === 1) return INDEXABLE_SECTIONS.has(first) || INDEXABLE_LOCAL_SLUGS.has(first)
+  if (segments.length === 2) return INDEXABLE_NESTED.has(first)
+  return false
+}
+
+/** L78 : page servie dans le widget de réservation (`?embed=1`) → jamais indexée (en-tête X-Robots-Tag). */
+export function isWidgetRequest(searchParams: URLSearchParams): boolean {
+  return searchParams.get("embed") === "1"
+}
+
+export const WIDGET_ROBOTS_HEADER = "noindex, nofollow"
+
+/** Vrai si la requête porte un cookie de session Better Auth (visiteur connecté → jamais de redirection). */
+export function hasSessionCookie(cookieNames: Iterable<string>): boolean {
+  for (const name of cookieNames) if (name.endsWith("better-auth.session_token")) return true
+  return false
+}
+
+/**
+ * Cible ABSOLUE de la redirection 308 vers le sous-domaine officiel (D1, D3), ou null.
+ * Sources : `www.<racine>/…?tenant=<slug>` et `www.<racine>/p/<slug>/…`, même chemin, paramètres
+ * conservés sauf `tenant`. Jamais : interrupteur inactif, méthode autre que GET/HEAD, visiteur connecté,
+ * widget (`embed=1`), hôte autre que la racine (donc jamais de boucle), domaine personnalisé
+ * (règles existantes), slug invalide ou réservé, page non indexable. Fonction PURE.
+ */
+export function tenantSubdomainRedirect(input: {
+  enabled: boolean
+  method: string
+  host: string | null | undefined
+  rootDomain: string | undefined
+  pathname: string
+  searchParams: URLSearchParams
+  signedIn: boolean
+}): string | null {
+  if (!input.enabled || input.signedIn) return null
+  if (input.method !== "GET" && input.method !== "HEAD") return null
+  if (!isPlatformRootHost(input.host, input.rootDomain)) return null
+  if (input.searchParams.get("embed") === "1") return null
+
+  let slug: string
+  let rest: string
+  const parsed = parsePublicPagePath(input.pathname)
+  if (parsed) {
+    if (parsePublicPagePath(parsed.rest)) return null
+    slug = parsed.slug
+    rest = parsed.rest
+  } else {
+    const q = (input.searchParams.get("tenant") || "").toLowerCase().trim()
+    if (!q) return null
+    slug = q
+    rest = input.pathname || "/"
+  }
+  if (tenantCanonicalHost(slug)) return null
+  if (!isIndexablePublicPath(rest)) return null
+  const host = tenantSubdomainHost(slug, input.rootDomain)
+  if (!host) return null
+  const params = new URLSearchParams(input.searchParams)
+  params.delete("tenant")
+  const qs = params.toString()
+  return `https://${host}${rest}${qs ? `?${qs}` : ""}`
+}
+
 export type HostResolution =
   | { kind: "root" } // domaine principal DetailFlow (vitrine)
   | { kind: "tenant"; slug: string } // sous-domaine d'une entreprise
