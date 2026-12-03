@@ -1,14 +1,16 @@
 import type { MetadataRoute } from "next"
 import { headers } from "next/headers"
 import { sitemapEntriesForHost } from "@/lib/seo/host-sitemap"
+import { tenantDbSitemapEntriesForHost } from "@/lib/seo/tenant-sitemap.server"
 import { customDomainHost, customDomainsEnabled } from "@/lib/custom-domains/shared"
 import { findActiveTenantByDomain } from "@/lib/custom-domains/store"
 
 /**
  * Sitemap décidé par l'hôte de la requête (voir `lib/seo/host-sitemap.ts`) :
- * domaine personnalisé → pages de ce seul tenant ; sinon plateforme DetailFlow
- * + tenants sans domaine personnalisé. Exclut /admin, API, pages noindex.
- *
+ * domaine personnalisé ou sous-domaine officiel (L78) → pages de ce seul tenant ;
+ * sinon plateforme DetailFlow + tenants sans adresse propre. Exclut /admin, API, pages noindex.
+ * L78 : pages des sites standard sur leur sous-domaine + articles de blog publiés
+ * (échec BDD → partie statique inchangée).
  * L92 (interrupteur allumé) : domaine d'un pro ACTIF → sa seule page d'accueil ;
  * hôte inconnu, en attente ou détaché → sitemap vide (rien de DetailFlow recopié).
  */
@@ -21,5 +23,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     if (!tenant || tenant.noindex) return []
     return [{ url: `https://${domain}/`, lastModified: new Date(), changeFrequency: "weekly", priority: 1 }]
   }
-  return sitemapEntriesForHost(host)
+  const dynamicEntries = await tenantDbSitemapEntriesForHost(host).catch(() => [])
+  return [...sitemapEntriesForHost(host), ...dynamicEntries]
 }
