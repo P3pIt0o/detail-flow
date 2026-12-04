@@ -57,7 +57,11 @@ export function FlowToday({
   const flowHref = withTenant("/admin/flow", tenant)
   const [laterKeys, setLaterKeys] = useState<string[]>([])
   const [, startLater] = useTransition()
-  const shown = next && !laterKeys.includes(next.key) ? next : null
+  // « Plus tard » promeut tout de suite la suivante, sans attendre le rafraîchissement.
+  const queue = [...(next ? [next] : []), ...then].filter((a) => !laterKeys.includes(a.key))
+  const shown = queue[0] ?? null
+  const rest = queue.slice(1, 4)
+  const remaining = Math.max(count - laterKeys.length, 1)
 
   function later(key: string) {
     setLaterKeys((l) => [...l, key])
@@ -84,7 +88,7 @@ export function FlowToday({
             <span className="inline-flex items-center rounded-full bg-primary/15 px-3 py-1 font-semibold text-primary">
               Flow vous propose
             </span>
-            <span className="text-muted-foreground">1 sur {count}</span>
+            <span className="text-muted-foreground">1 sur {remaining}</span>
           </div>
           <FlowIconTile actionKey={shown.key} className="size-14 rounded-2xl" />
           <h2 className="text-xl font-bold text-foreground text-balance">{shown.title}</h2>
@@ -93,11 +97,11 @@ export function FlowToday({
           <button type="button" onClick={() => later(shown.key)} className="min-h-11 text-center text-sm font-semibold text-muted-foreground hover:text-foreground sm:self-start">
             Plus tard
           </button>
-          {then.length > 0 ? (
+          {rest.length > 0 ? (
             <div className="mt-2 flex flex-col">
               <h3 className="text-sm font-semibold text-muted-foreground">Ensuite</h3>
               <ul className="flex flex-col divide-y divide-border">
-                {then.slice(0, 3).map((a) => (
+                {rest.map((a) => (
                   <li key={a.key}>
                     <Link href={flowHref} className="flex min-h-14 items-center gap-3 py-2 text-foreground">
                       <FlowIconTile actionKey={a.key} className="size-9 rounded-lg" />
@@ -112,7 +116,7 @@ export function FlowToday({
             </div>
           ) : null}
           <Link href={flowHref} className="flex min-h-11 items-center gap-1 text-sm font-semibold text-muted-foreground hover:text-foreground">
-            Voir tout ({count})
+            Voir tout ({remaining})
             <ChevronRight className="size-4" aria-hidden="true" />
           </Link>
         </>

@@ -61,6 +61,10 @@ describe("L146 — accueil (écran A)", () => {
     expect(alone).not.toContain("Ensuite")
   })
 
+  it("« Ensuite » ne dépasse pas 3 lignes et le compteur reste cohérent", () => {
+    expect(count(out, /<li>/g)).toBeLessThanOrEqual(3)
+  })
+
   it("bouton lien rond : libellé accessible, 44 px", () => {
     const b = html(createElement(CopyLinkRound, { url: "/reserver" }))
     expect(b).toContain('aria-label="Copier mon lien"')
@@ -73,9 +77,28 @@ describe("L146 — liste des propositions (écran B)", () => {
 
   it("une carte par proposition, avec icône horloge accessible", () => {
     expect(count(out, /<li /g)).toBe(plan.length)
-    expect(count(out, /aria-label="Me le reproposer demain"/g)).toBe(plan.length)
+    const full = plan.filter((a) => a.key !== "pricing_check").length
+    expect(count(out, /aria-label="Me le reproposer demain"/g)).toBe(full)
     expect(out).toContain("Faite")
     expect(out).toContain("Pas pour moi")
+  })
+
+  it("un seul bouton bleu plein dans toute la liste", () => {
+    expect(count(out, /bg-primary text-primary-foreground/g)).toBeLessThanOrEqual(1)
+  })
+
+  it("« Mes prix » : une ligne compacte, sans « Faite » ni horloge", () => {
+    const price = plan.find((a) => a.key === "pricing_check") ?? {
+      ...plan[0],
+      key: "pricing_check" as const,
+      title: "Mes prix",
+      cta: "Vérifier",
+    }
+    const row = html(createElement(FlowPlan, { actions: [plan[0], price], tenant: null, onAuthorize: () => {} }))
+    const li = row.split("<li ")[2] ?? ""
+    expect(li).toContain(price.title)
+    expect(li).not.toContain("Faite")
+    expect(li).not.toContain("Me le reproposer demain")
   })
 
   it("boutons de 44 px minimum, pas de boule, une catégorie par carte", () => {

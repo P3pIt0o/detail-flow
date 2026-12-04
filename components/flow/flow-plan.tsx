@@ -24,17 +24,21 @@ export function FlowActionButton({
   onAuthorize,
   className,
   authorizeLabel = "Autoriser Flow à préparer le message",
+  primary = true,
 }: {
   action: FlowPlanAction
   tenant: string | null
   onAuthorize: () => void
   className?: string
   authorizeLabel?: string
+  /** Un seul bouton bleu plein par écran : les autres cartes passent en contour. */
+  primary?: boolean
 }) {
+  const main = primary ? btnPrimary : btnOutline
   const [open, setOpen] = useState(false)
   if (action.href) {
     return (
-      <Link href={withTenant(action.href, tenant)} className={cn(btnPrimary, className)}>
+      <Link href={withTenant(action.href, tenant)} className={cn(main, className)}>
         {action.cta}
       </Link>
     )
@@ -48,7 +52,7 @@ export function FlowActionButton({
   }
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className={cn(btnPrimary, className)}>
+      <button type="button" onClick={() => setOpen(true)} className={cn(main, className)}>
         {action.cta}
       </button>
       <FlowSheet open={open} onClose={() => setOpen(false)} label={action.title}>
@@ -77,10 +81,12 @@ function ActionCard({
   tenant,
   onAuthorize,
   onAnswered,
+  primary,
 }: {
   action: FlowPlanAction
   tenant: string | null
   onAuthorize: () => void
+  primary: boolean
   onAnswered: (key: string) => void
 }) {
   const [leaving, setLeaving] = useState(false)
@@ -98,6 +104,16 @@ function ActionCard({
         setError(res.error)
       }
     })
+  }
+
+  if (action.key === "pricing_check") {
+    return (
+      <li className={cn(flowCardClass, "flex items-center gap-3", leaving && "flow-out")}>
+        <FlowIconTile actionKey={action.key} />
+        <p className="min-w-0 flex-1 text-base font-semibold text-foreground text-balance">{action.title}</p>
+        <FlowActionButton action={action} tenant={tenant} onAuthorize={onAuthorize} primary={false} className="shrink-0" />
+      </li>
+    )
   }
 
   return (
@@ -122,7 +138,7 @@ function ActionCard({
         </button>
       </div>
       <p className="text-sm text-muted-foreground">{action.why}</p>
-      <FlowActionButton action={action} tenant={tenant} onAuthorize={onAuthorize} className="mt-1 w-full" />
+      <FlowActionButton action={action} tenant={tenant} onAuthorize={onAuthorize} primary={primary} className="mt-1 w-full" />
       <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Votre réponse">
         {(
           [
@@ -173,9 +189,10 @@ export function FlowPlan({
   }
   return (
     <ul className="flex flex-col gap-3">
-      {visible.map((a) => (
+      {visible.map((a, i) => (
         <ActionCard
           key={a.key}
+          primary={i === 0}
           action={a}
           tenant={tenant}
           onAuthorize={onAuthorize}
