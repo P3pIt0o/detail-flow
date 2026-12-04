@@ -22,7 +22,7 @@ async function countsByCategory(companyId: number): Promise<Map<string, MissionC
     await db.execute(sql`
       SELECT l."sourceMetadata"->>'category' AS category,
         count(*)::int AS found,
-        count(*) FILTER (WHERE o1.status = 'no_address' OR (o1.id IS NULL AND coalesce(l."sourceMetadata"->>'website', '') = ''))::int AS no_email,
+        count(*) FILTER (WHERE l.status = 'NEW' AND (o1.status = 'no_address' OR (o1.id IS NULL AND coalesce(l."sourceMetadata"->>'website', '') = '')))::int AS no_email,
         count(*) FILTER (WHERE o1.status = 'pending')::int AS waiting,
         count(*) FILTER (WHERE o1.status IN ('sending', 'sent'))::int AS contacted,
         count(*) FILTER (WHERE o2.status = 'pending')::int AS followups_pending,

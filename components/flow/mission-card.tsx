@@ -44,7 +44,14 @@ export function MissionCard({ mission, planId, tenant }: { mission: MissionView;
         <span className="font-semibold">Suite : </span>
         {mission.next}
       </p>
-      {mission.offNote ? <p className="mt-2 text-sm font-semibold text-foreground">{mission.offNote}</p> : null}
+      {mission.offNote ? (
+        <div className="mt-2 flex flex-col gap-2">
+          <p className="text-sm font-semibold text-foreground">{mission.offNote}</p>
+          <Link href={withTenant("/admin/flow/reglages#envois", tenant)} className={btnOutline}>
+            Réactiver les envois
+          </Link>
+        </div>
+      ) : null}
       {mission.waitingNote ? (
         <div className="mt-2 flex flex-col gap-2">
           <p className="text-sm font-semibold text-foreground">{mission.waitingNote}</p>

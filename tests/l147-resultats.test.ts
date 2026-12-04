@@ -28,7 +28,7 @@ let pg: PGlite
 beforeAll(async () => {
   pg = new PGlite()
   await pg.exec(`CREATE TABLE companies (id serial PRIMARY KEY, name text DEFAULT 'G', city text, timezone text); CREATE TABLE services (id serial PRIMARY KEY, "companyId" integer);
-    CREATE TABLE leads (id serial PRIMARY KEY, "companyId" integer, status text, source text DEFAULT 'FLOW', "contactName" text, "contactedAt" timestamp, "lostAt" timestamp, "convertedAt" timestamp, "appointmentBookedAt" timestamp, "updatedAt" timestamp DEFAULT now(), "sourceMetadata" jsonb);
+    CREATE TABLE leads (id serial PRIMARY KEY, "companyId" integer, status text, source text DEFAULT 'FLOW', "contactName" text, phone text, "contactedAt" timestamp, "lostAt" timestamp, "convertedAt" timestamp, "appointmentBookedAt" timestamp, "updatedAt" timestamp DEFAULT now(), "sourceMetadata" jsonb);
     CREATE TABLE bookings (id serial PRIMARY KEY, "companyId" integer, "customerEmail" text, status text DEFAULT 'confirmed', "totalCents" integer DEFAULT 0, "createdAt" timestamp DEFAULT now());
     CREATE TABLE flow_price_changes (id serial PRIMARY KEY, "companyId" integer, applied_at timestamp DEFAULT now(), undone_at timestamp);
     INSERT INTO companies DEFAULT VALUES; INSERT INTO companies DEFAULT VALUES;`)
@@ -82,6 +82,15 @@ describe("L147 — ce que Flow a rapporté", () => {
   it("montant inconnu : jamais estimé", () => {
     const r = buildResults({ ...zero, followupBookings: 1 }, null, pack)
     expect(r.lines[0]).toBe("1 rendez-vous pris par des clients relancés")
+  })
+
+  it("« sans e-mail » : un prospect passé (LOST) n'est plus compté", async () => {
+    await pg.exec(`INSERT INTO leads ("companyId", status, "contactName", "sourceMetadata") VALUES (1, 'NEW', 'Sans mail', '{"category":"repair_shops"}')`)
+    expect((await loadMission(1, "auto", null))?.noEmail).toBe(1)
+    await pg.exec(`UPDATE leads SET status = 'LOST' WHERE "contactName" = 'Sans mail'`)
+    const m = await loadMission(1, "auto", null)
+    expect(m?.noEmail).toBe(0)
+    expect(m?.noEmailNote).toBeNull()
   })
 
   it("tenant B ne voit rien de A", async () => {
