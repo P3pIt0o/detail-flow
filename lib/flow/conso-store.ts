@@ -123,6 +123,48 @@ export async function setConsoEnabled(companyId: number, enabled: boolean, exec 
 
 export type ProductAlert = { id: number; kind: string; message: string }
 
+type UsageRow = { productId: number; jobs: number; createdAt: Date }
+
+/** Achats de la fenêtre triés par date (≥ 2) : ml purs par prestation, null si < 5 prestations entre le premier et le dernier. */
+function realFor(sorted: { id: number; purchaseDate: string; quantity: number }[], own: UsageRow[], containerMl: number): number | null {
+  const first = sorted[0].purchaseDate
+  const last = sorted[sorted.length - 1].purchaseDate
+  const jobsBetween = own
+    .filter((u) => {
+      const d = u.createdAt.toISOString().slice(0, 10)
+      return d >= first && d < last
+    })
+    .reduce((s, u) => s + u.jobs, 0)
+  return realPureMlPerJob(sorted.map((r) => ({ date: r.purchaseDate, ml: r.quantity * containerMl })), jobsBetween)
+}
+
+/** Consommation réelle (ml purs par prestation) par produit suivi, pour la carte. Aucune valeur sous 2 achats / 5 prestations. */
+export async function getRealConso(companyId: number, now = new Date(), exec = db): Promise<Map<number, number>> {
+  const out = new Map<number, number>()
+  try {
+    const tracked = await listTrackedProducts(companyId, exec)
+    if (!tracked.length) return out
+    const purchases = await exec.select().from(flowProducts).where(eq(flowProducts.companyId, companyId))
+    const usages = await exec
+      .select({ productId: flowProductUsages.productId, jobs: flowProductUsages.jobs, createdAt: flowProductUsages.createdAt })
+      .from(flowProductUsages)
+      .where(and(eq(flowProductUsages.companyId, companyId), inArray(flowProductUsages.productId, purchases.map((r) => r.id))))
+    const start = windowStart(now)
+    for (const p of tracked) {
+      const key = productKey(p.name)
+      const lines = purchases.filter((r) => productKey(r.name) === key)
+      const ids = new Set(lines.map((r) => r.id))
+      const sorted = lines.filter((r) => r.purchaseDate >= start).sort((a, b) => a.purchaseDate.localeCompare(b.purchaseDate))
+      if (sorted.length < 2) continue
+      const real = realFor(sorted, usages.filter((u) => ids.has(u.productId)), p.containerMl)
+      if (real != null) out.set(p.id, real)
+    }
+  } catch {
+    // migration absente : pas de valeur
+  }
+  return out
+}
+
 /**
  * Calcule et enregistre les alertes du jour (économie : une par produit et par mois ; rupture : une par
  * cycle d'achat), puis renvoie celles des 3 derniers jours. Désactivé : aucun calcul. null si la migration manque.
@@ -155,13 +197,7 @@ export async function refreshProductAlerts(companyId: number, now = new Date(), 
         const jobsInWindow = own.filter((u) => u.createdAt.toISOString().slice(0, 10) >= start).reduce((s, u) => s + u.jobs, 0)
 
         if (sorted.length >= 2) {
-          const first = sorted[0].purchaseDate
-          const last = sorted[sorted.length - 1].purchaseDate
-          const jobsBetween = own.filter((u) => {
-            const d = u.createdAt.toISOString().slice(0, 10)
-            return d >= first && d < last
-          }).reduce((s, u) => s + u.jobs, 0)
-          const real = realPureMlPerJob(sorted.map((r) => ({ date: r.purchaseDate, ml: r.quantity * p.containerMl })), jobsBetween)
+          const real = realFor(sorted, own, p.containerMl)
           const f = fields.get(p.id)
           const advised = advisedPureMlPerJob({
             doseMl: f?.doseConseilleeMl ?? null,
@@ -198,10 +234,16 @@ export async function refreshProductAlerts(companyId: number, now = new Date(), 
       .from(flowProductAlerts)
       .where(and(eq(flowProductAlerts.companyId, companyId), gte(flowProductAlerts.createdAt, since)))
       .orderBy(desc(flowProductAlerts.createdAt), desc(flowProductAlerts.id))
+    // Rupture déjà annoncée pour le cycle d'achat en cours (même passé 3 jours) : le rappel L131 ne revient pas.
+    const lowIds = new Set((await listTrackedProducts(companyId, exec)).filter((p) => p.low).map((p) => String(p.id)))
+    const stock = await exec
+      .select({ productKey: flowProductAlerts.productKey, period: flowProductAlerts.period })
+      .from(flowProductAlerts)
+      .where(and(eq(flowProductAlerts.companyId, companyId), eq(flowProductAlerts.kind, "stock")))
     return {
       alerts: alerts.map(({ id, kind, message }) => ({ id, kind, message })),
       enabled: true,
-      stockKeys: alerts.filter((a) => a.kind === "stock").map((a) => a.productKey),
+      stockKeys: stock.filter((a) => lowIds.has(a.period)).map((a) => a.productKey),
     }
   } catch {
     return null

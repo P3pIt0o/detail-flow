@@ -23,6 +23,7 @@ export function ProductTrackingSetting({ enabled }: { enabled: boolean }) {
           {error}
         </p>
       ) : null}
+      <p className="text-sm font-semibold text-foreground">{enabled ? "Activé" : "Désactivé"}</p>
       <button
         type="button"
         role="switch"

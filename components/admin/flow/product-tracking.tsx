@@ -320,7 +320,7 @@ function Rebuy({ p, onDone }: { p: TrackedProduct; onDone: () => void }) {
   )
 }
 
-export type ConsoView = { dilutionFabricant: string | null; doseConseilleeMl: number | null; suggested: string | null }
+export type ConsoView = { dilutionFabricant: string | null; doseConseilleeMl: number | null; suggested: string | null; realMl?: number | null }
 
 /** L142 — carte « Suivi des produits » : dilution utilisée, dilution et dose conseillées par le fabricant. */
 function ConsoCard({ p, c }: { p: TrackedProduct; c: ConsoView | undefined }) {
@@ -346,8 +346,13 @@ function ConsoCard({ p, c }: { p: TrackedProduct; c: ConsoView | undefined }) {
         <p className="text-sm text-muted-foreground">
           {p.name} · {liters(p.containerMl)} · {formatPrice(p.priceCents)} · votre dilution : {p.isConcentrate && p.dilutionParts ? `1:${p.dilutionParts}` : "prêt à l'emploi"}
         </p>
+        <p className="text-sm text-muted-foreground">
+          Consommation réelle sur 3 semaines :{" "}
+          {c?.realMl != null ? `environ ${Math.round(c.realMl)} ml de produit pur par ${PACK_TEXTS.jobWord}` : "pas encore assez de données (2 achats et 5 prestations)"}
+        </p>
         <label className="text-sm text-muted-foreground">
           Dilution conseillée par le fabricant
+          {!dilution && !c?.suggested ? <span className="block text-foreground">{CONSO_TEXTS.labelOnPackage}</span> : null}
           <input className={input} value={dilution} onChange={(e) => setDilution(e.target.value)} placeholder={c?.suggested ?? CONSO_TEXTS.labelOnPackage} maxLength={60} />
         </label>
         <label className="text-sm text-muted-foreground">

@@ -50,9 +50,11 @@ export function DayBrief({ brief, productsHref }: { brief: Brief; productsHref: 
       {alerts.map((a) => (
         <div key={a.id} className={card}>
           <p className="text-base text-foreground">{a.message}</p>
-          <Link href={productsHref} className={cn(btnOutline, "mt-3 w-full sm:w-auto")}>
-            Voir mes produits
-          </Link>
+          {a.kind === "saving" ? (
+            <Link href={productsHref} className={cn(btnOutline, "mt-3 w-full sm:w-auto")}>
+              Voir mes produits
+            </Link>
+          ) : null}
         </div>
       ))}
       {lowProducts.map((p) => (

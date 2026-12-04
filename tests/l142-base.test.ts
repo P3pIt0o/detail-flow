@@ -146,7 +146,7 @@ describe("L142 — alertes", () => {
     expect(brief.lowProducts).toEqual([])
     const later = await loadDayBrief(A, { day: "2026-12-07", companyCreatedAt: null, canProducts: true, now: new Date("2026-12-07T10:00:00Z") })
     expect(later.alerts?.some((a) => a.kind === "saving")).toBe(false)
-    expect(later.lowProducts.length).toBeGreaterThan(0) // l'alerte a expiré : le rappel L131 revient
+    expect(later.lowProducts).toEqual([]) // rupture déjà annoncée pour ce cycle : pas de rappel L131 quotidien
   })
 
   it("suivi désactivé : le rappel de rupture L131 reste dans le point du jour", async () => {
