@@ -27,7 +27,7 @@ async function countsByCategory(companyId: number): Promise<Map<string, MissionC
         count(*) FILTER (WHERE o1.status IN ('sending', 'sent'))::int AS contacted,
         count(*) FILTER (WHERE o2.status = 'pending')::int AS followups_pending,
         count(*) FILTER (WHERE o1.status = 'sent' AND o1.replied_at IS NULL AND l.status = 'CONTACTED' AND o2.id IS NULL)::int AS awaiting_relaunch,
-        count(*) FILTER (WHERE o1.replied_at IS NOT NULL AND o1.answer IS NULL)::int AS replied_unanswered,
+        count(*) FILTER (WHERE o1.replied_at IS NOT NULL AND (o1.answer IS NULL OR o1.answer = 'call_back'))::int AS replied_unanswered,
         count(*) FILTER (WHERE o1.answer = 'interested' AND l.status NOT IN ('CLIENT', 'APPOINTMENT_BOOKED', 'LOST'))::int AS interested_open,
         count(*) FILTER (WHERE l.status = 'CLIENT')::int AS clients
       FROM leads l
@@ -60,7 +60,7 @@ async function loadToAnswer(companyId: number, category: string): Promise<Array<
   return rowsOf<{ id: number; name: string }>(
     await db.execute(sql`
       SELECT o.id, l."contactName" AS name FROM flow_outreach o JOIN leads l ON l.id = o."leadId" AND l."companyId" = ${companyId}
-      WHERE o."companyId" = ${companyId} AND o.step = 1 AND o.status = 'sent' AND o.answer IS NULL
+      WHERE o."companyId" = ${companyId} AND o.step = 1 AND o.status = 'sent' AND (o.answer IS NULL OR o.answer = 'call_back')
         AND l."sourceMetadata"->>'category' = ${category} AND l.status IN ('CONTACTED', 'NEW')
       ORDER BY o.id DESC LIMIT 5`),
   ).map((r) => ({ id: Number(r.id), name: r.name }))

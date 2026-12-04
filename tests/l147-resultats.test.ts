@@ -93,6 +93,15 @@ describe("L147 — ce que Flow a rapporté", () => {
     expect(m?.noEmailNote).toBeNull()
   })
 
+  it("« à rappeler » reste ouvert : visible dans le suivi, le cercle n'est pas traité", async () => {
+    await pg.exec(`INSERT INTO leads ("companyId", status, "contactName", "sourceMetadata") VALUES (1, 'CONTACTED', 'Rappel', '{"category":"repair_shops","website":"https://r.fr"}')`)
+    const id = (await pg.query<{ id: number }>(`SELECT id FROM leads WHERE "contactName" = 'Rappel'`)).rows[0].id
+    await pg.exec(`INSERT INTO flow_outreach ("companyId", "leadId", angle, step, status, sent_at, replied_at, answer) VALUES (1, ${id}, 'repair_shops', 1, 'sent', '2026-12-01', '2026-12-02', 'call_back')`)
+    const m = await loadMission(1, "auto", null)
+    expect(m?.treated).toBe(false)
+    expect(m?.toAnswer.map((p) => p.name)).toContain("Rappel")
+  })
+
   it("tenant B ne voit rien de A", async () => {
     expect(await loadResultCounts(2, NOW)).toEqual(zero)
     const r = await loadResults(2, NOW, null)
