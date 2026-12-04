@@ -76,6 +76,6 @@ export function monthlySavingCents(o: { real: number; advised: number; jobsInWin
 
 /** Jours restants d'après le rythme des 21 derniers jours ; null sans rythme. */
 export function daysLeft(remainingJobs: number, jobsInWindow: number): number | null {
-  if (!(jobsInWindow > 0)) return null
+  if (!(jobsInWindow >= MIN_JOBS)) return null // pas de rythme sous 5 prestations
   return Math.max(1, Math.round(remainingJobs / (jobsInWindow / WINDOW_DAYS)))
 }

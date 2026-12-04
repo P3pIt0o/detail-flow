@@ -64,6 +64,9 @@ describe("L142 — économie sur les vrais prix (centimes entiers)", () => {
   it("jours restants d'après le rythme des 21 jours", () => {
     expect(daysLeft(8, 12)).toBe(14)
     expect(daysLeft(8, 0)).toBeNull()
+    expect(daysLeft(8, 1)).toBeNull() // jamais « 168 jours » sur 1 prestation
+    expect(daysLeft(8, 4)).toBeNull()
+    expect(daysLeft(8, 5)).not.toBeNull()
   })
   it("même nom = même produit (casse et espaces ignorés)", () => {
     expect(productKey("  Nettoyant   JANTES ")).toBe(productKey("nettoyant jantes"))

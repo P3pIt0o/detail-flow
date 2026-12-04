@@ -5,7 +5,7 @@ import { ProductPurchasesTable } from "@/components/admin/product-purchases-tabl
 import { requireAdminCompanyId } from "@/lib/admin/admin-company"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { listTrackedProducts } from "@/lib/flow/store"
-import { getConsoFields, getRealConso } from "@/lib/flow/conso-store"
+import { getConsoFields, getRealConso, isConsoEnabled } from "@/lib/flow/conso-store"
 import { bankDilution } from "@/lib/flow/packs/detailing/conso"
 import { getServices } from "@/lib/booking/queries"
 import { ProductTracking } from "@/components/admin/flow/product-tracking"
@@ -21,7 +21,8 @@ export default async function ProduitsPage() {
   const canExpenses = await canUseFeature(companyId, "expense_management")
   const tracked = canExpenses ? await listTrackedProducts(companyId) : []
   const fields = canExpenses ? await getConsoFields(companyId) : new Map()
-  const real = canExpenses ? await getRealConso(companyId) : new Map<number, number>()
+  // Suivi désactivé : plus aucun calcul affiché.
+  const real = canExpenses && (await isConsoEnabled(companyId)) ? await getRealConso(companyId) : new Map<number, number>()
 
   return (
     <div className="space-y-6">
