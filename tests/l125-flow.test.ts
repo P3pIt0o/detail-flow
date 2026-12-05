@@ -146,7 +146,6 @@ describe("L125 — plan de la semaine", () => {
       buildWeekPlan(profile({ blockers: [blocker], channels: [] }), ctx(), pack, NOW).map((a) => a.key)
     expect(top("pricing")).toContain("pricing_check")
     expect(top("no_shows")).toContain("no_show_deposit")
-    expect(top("phone_time")).toContain("quick_replies")
     expect(top("reviews")[0]).toBe("review_requests")
     expect(top("admin")).toContain("invoices_followup")
     expect(top("find_clients")).toContain("partners_outreach")
@@ -197,8 +196,8 @@ describe("L125 — plan de la semaine", () => {
       pack,
       NOW,
     ).map((a) => a.key)
-    // Seule action restante du classement : « quick_replies » (score de base). Aucun complément.
-    expect(keys).toEqual(["quick_replies"])
+    // Plus aucune action restante dans le classement. Aucun complément.
+    expect(keys).toEqual([])
     for (const k of paused) expect(keys).not.toContain(k)
   })
 
@@ -211,7 +210,7 @@ describe("L125 — plan de la semaine", () => {
       pack,
       NOW,
     ).map((a) => a.key)
-    expect(keys).toEqual(["word_of_mouth", "quick_replies"])
+    expect(keys).toEqual(["word_of_mouth"])
   })
 
   it("tout en pause : liste vide, aucune action en pause réaffichée", () => {
@@ -414,13 +413,7 @@ describe("L125 — pack métier et réutilisation", () => {
     }
   })
 
-  it("« Partager mon lien » ouvre l'écran qui copie le lien ; aucune promesse chiffrée sur l'acompte", () => {
-    const quick = buildWeekPlan(profile({ blockers: ["phone_time"] }), ctx(), pack, NOW).find(
-      (a) => a.key === "quick_replies",
-    )
-    expect(quick?.href).toBe("/admin/ma-reservation")
-    const page = readFileSync(join(process.cwd(), "app/admin/(dashboard)/ma-reservation/page.tsx"), "utf8")
-    expect(page).toContain("LinkActions")
+  it("aucune promesse chiffrée sur l'acompte", () => {
     const c = ctx()
     expect(pack.actions.no_show_deposit.why({ ...c, emptyDayLabel: null }).toLowerCase()).not.toContain("fortement")
   })

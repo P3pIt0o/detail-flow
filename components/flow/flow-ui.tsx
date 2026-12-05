@@ -1,7 +1,21 @@
 "use client"
 
 import { useEffect, useState, type ReactNode } from "react"
-import { Check, Copy, MessageCircle, MessageSquare, X } from "lucide-react"
+import {
+  BadgeEuro,
+  Camera,
+  Check,
+  Copy,
+  Handshake,
+  MapPin,
+  MessageCircle,
+  MessageSquare,
+  Share2,
+  Sparkles,
+  Star,
+  X,
+  type LucideIcon,
+} from "lucide-react"
 import { btnOutline, btnPrimary } from "@/components/admin/booking-hub/styles"
 import { cn } from "@/lib/utils"
 
@@ -9,21 +23,46 @@ import { cn } from "@/lib/utils"
 
 export const FLOW_NAME = "Flow"
 
-export function FlowOrb({ className }: { className?: string }) {
-  return <span aria-hidden="true" className={cn("flow-orb inline-block size-[22px] shrink-0 rounded-full", className)} />
+/** L146 — Icône simple de Flow (plus de boule en dégradé). */
+export function FlowMark({ className }: { className?: string }) {
+  return <Sparkles aria-hidden="true" className={cn("size-5 shrink-0 text-primary", className)} />
 }
 
 export function FlowBadge({ children = FLOW_NAME }: { children?: ReactNode }) {
   return (
     <span className="inline-flex items-center gap-2 font-bold text-foreground">
-      <FlowOrb />
+      <FlowMark />
       {children}
     </span>
   )
 }
 
-export const flowCardClass =
-  "flow-in rounded-2xl border border-primary/50 bg-gradient-to-br from-primary/20 to-card p-4 sm:p-5"
+/** L146 — Icône, couleur et petite catégorie d'une proposition (valeur par défaut pour une clé inconnue). */
+const META: Record<string, { icon: LucideIcon; color: string; category: string }> = {
+  empty_day: { icon: MapPin, color: "bg-sky-500/15 text-sky-400", category: "Agenda" },
+  review_requests: { icon: Star, color: "bg-amber-500/15 text-amber-400", category: "Avis" },
+  share_work: { icon: Camera, color: "bg-fuchsia-500/15 text-fuchsia-400", category: "Réseaux" },
+  linkedin_post: { icon: Share2, color: "bg-fuchsia-500/15 text-fuchsia-400", category: "Réseaux" },
+  pricing_check: { icon: BadgeEuro, color: "bg-emerald-500/15 text-emerald-400", category: "Mes prix" },
+  partners_outreach: { icon: Handshake, color: "bg-violet-500/15 text-violet-400", category: "Prospection" },
+  companies_outreach: { icon: Handshake, color: "bg-violet-500/15 text-violet-400", category: "Prospection" },
+}
+const META_DEFAULT = { icon: Sparkles, color: "bg-primary/15 text-primary", category: "Flow" }
+
+export function flowMeta(key: string) {
+  return META[key] ?? META_DEFAULT
+}
+
+export function FlowIconTile({ actionKey, className }: { actionKey: string; className?: string }) {
+  const { icon: Icon, color } = flowMeta(actionKey)
+  return (
+    <span aria-hidden="true" className={cn("inline-flex size-11 shrink-0 items-center justify-center rounded-xl", color, className)}>
+      <Icon className="size-5" />
+    </span>
+  )
+}
+
+export const flowCardClass = "flow-in rounded-2xl border border-border bg-card p-4 sm:p-5"
 
 /** Feuille qui monte du bas (mobile) / carte centrée (ordinateur). Échap ou fond : fermer. */
 export function FlowSheet({
