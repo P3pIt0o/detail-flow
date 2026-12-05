@@ -26,7 +26,7 @@ import { FEATURE_REGISTRY, PLAN_MATRIX, buildPlanMatrix } from "@/lib/licensing/
 import { resolveFeature, type LicenseContext } from "@/lib/licensing/resolver"
 import type { LicensePlan } from "@/lib/licensing/types"
 import { getCommercialPlans } from "@/lib/pricing/plans"
-import { LANDING_FAQ } from "@/components/marketing/v4/faq-data"
+import { getLandingFaq } from "@/components/marketing/v4/faq-data"
 import { buildPlusGroups } from "@/lib/admin/nav"
 import { NAV_ICONS } from "@/components/admin/nav-icons"
 
@@ -67,7 +67,7 @@ describe("L100 — offres (D11), ancienne grille", () => {
     const team = COMMERCIAL_PLANS.find((p) => p.id === "entreprise")!
     expect(pro.includedFeatures).not.toContain("ad_campaigns")
     expect(team.includedFeatures).toEqual([])
-    expect(JSON.stringify(COMMERCIAL_PLANS) + JSON.stringify(LANDING_FAQ)).not.toContain("Marketing avancé")
+    expect(JSON.stringify(COMMERCIAL_PLANS) + JSON.stringify(getLandingFaq(NOW))).not.toContain("Marketing avancé")
   })
 })
 
