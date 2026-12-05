@@ -35,12 +35,17 @@ export function NewBookingForm(props: {
   defaultTime: string
   /** L106 : fiche présélectionnée (déjà vérifiée côté serveur). */
   defaultClientId?: number | null
+  /** L106 : client sans fiche, coordonnées reprises de sa dernière réservation. */
+  defaultNewClient?: { name: string; phone: string; email: string; address: string } | null
 }) {
   const router = useRouter()
   const [search, setSearch] = useState("")
   const [clientId, setClientId] = useState<number | null>(props.defaultClientId ?? null)
-  const [isNew, setIsNew] = useState(false)
-  const [newClient, setNewClient] = useState({ name: "", phone: "", email: "" })
+  const [isNew, setIsNew] = useState(Boolean(props.defaultNewClient))
+  const [newClient, setNewClient] = useState(() => {
+    const d = props.defaultNewClient
+    return { name: d?.name ?? "", phone: d?.phone ?? "", email: d?.email ?? "" }
+  })
   const [vehicleTypeId, setVehicleTypeId] = useState<number | null>(props.gabarits.length === 1 ? props.gabarits[0].id : null)
   const [brand, setBrand] = useState("")
   const [model, setModel] = useState("")
@@ -63,7 +68,7 @@ export function NewBookingForm(props: {
   }, [date])
   const workshopOnly = props.location.workshop && !props.location.mobile
   const [atWorkshop, setAtWorkshop] = useState(workshopOnly)
-  const [address, setAddress] = useState(() => props.clients.find((c) => c.id === props.defaultClientId)?.address ?? "")
+  const [address, setAddress] = useState(() => props.clients.find((c) => c.id === props.defaultClientId)?.address ?? props.defaultNewClient?.address ?? "")
   const [notes, setNotes] = useState("")
   const [sendEmail, setSendEmail] = useState(false)
 

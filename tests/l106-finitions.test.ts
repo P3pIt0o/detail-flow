@@ -92,7 +92,15 @@ describe("L106 — confirmations", () => {
     "components/admin/offres/offers-manager.tsx",
     "components/admin/leads/lead-follow-up-controls.tsx",
     "components/public-page/hero-image-field.tsx",
+    "components/flow/memory-view.tsx",
+    "components/admin/visit/visit-flow.tsx",
+    "components/flow/social/social-dashboard.tsx",
   ]
+
+  it("règle de Flow et photo de visite : rien n'est supprimé avant la réponse", () => {
+    expect(read("components/flow/memory-view.tsx")).toMatch(/if \(!\(await ask\([\s\S]{0,200}?removeRuleAction/)
+    expect(read("components/admin/visit/visit-flow.tsx")).toMatch(/if \(!\(await ask\([\s\S]{0,200}?deleteVisitPhotoAction/)
+  })
 
   it("chaque suppression, annulation ou réinitialisation passe par le même dialogue", () => {
     for (const f of FILES) {
@@ -106,6 +114,8 @@ describe("L106 — confirmations", () => {
     const src = read("components/admin/booking-status-actions.tsx")
     expect(src).toContain("Annuler ce rendez-vous ?")
     expect(src).toContain("Oui, annuler le rendez-vous")
+    // Un client sans e-mail n'est pas prévenu : le dialogue ne doit pas le promettre.
+    expect(src).toContain("S'il a indiqué une adresse e-mail, le client sera prévenu. Sinon, prévenez-le vous-même.")
   })
 })
 

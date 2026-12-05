@@ -12,6 +12,7 @@ import {
   saveVisitNoteAction,
 } from "@/app/admin/(dashboard)/reservations/[id]/fin-de-visite/actions"
 import { btnOutline, btnPrimary } from "@/components/admin/booking-hub/styles"
+import { useConfirm } from "@/components/ui/confirm-dialog"
 import { formatPrice } from "@/lib/format"
 import { withTenant } from "@/lib/tenant-link"
 import { cn } from "@/lib/utils"
@@ -154,7 +155,10 @@ export function VisitFlow(p: {
     }
   }
 
+  const [ask, confirmDialog] = useConfirm()
+
   async function removePhoto(pathname: string) {
+    if (!(await ask({ title: "Supprimer cette photo ?", description: "Elle sera définitivement perdue." }))) return
     setError(null)
     const r = await deleteVisitPhotoAction(p.bookingId, pathname)
     if (!r.ok) return setError(r.error)
@@ -397,6 +401,7 @@ export function VisitFlow(p: {
           {copied ? "Message copié" : "Copier le message avec mon lien"}
         </button>
       </section>
+      {confirmDialog}
     </div>
   )
 }

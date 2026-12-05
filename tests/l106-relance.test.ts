@@ -27,6 +27,8 @@ import {
   type RebookRow,
   groupRebookRows,
   type RebookEntry,
+  countRebookClients,
+  getBookingPrefill,
 } from "@/lib/admin/rebook"
 import { buildTodayModel, RELAUNCH_AFTER_DAYS, type TodayData, type TodayContext } from "@/lib/admin/today"
 import { loadTodayData } from "@/lib/admin/today-query"
@@ -227,6 +229,62 @@ describe("L106 — « à relancer » sur une vraie base", () => {
     expect(model.suggestion?.kind).not.toBe("relaunch")
     const empty = await loadTodayData(99, { timezone: "Europe/Paris", canStats: false, canLeads: false, now: new Date(`${TODAY}T10:00:00Z`) })
     expect(buildTodayModel(empty as TodayData, ctx).todo.some((t) => t.href.includes("a-relancer"))).toBe(false)
+  })
+})
+
+describe("L106 — relecture : visites sans véhicule, rendez-vous non clôturés, clients en ligne", () => {
+  const entry = (o: Partial<RebookEntry>): RebookEntry => ({
+    bookingId: 1,
+    date: "2026-07-01",
+    status: "completed",
+    name: "Client A",
+    phone: "06 11 22 33 44",
+    email: "a@x.fr",
+    brand: "Renault",
+    model: "Clio",
+    plate: null,
+    ...o,
+  })
+  const noVehicle = { brand: null, model: null, plate: null }
+  const list = (entries: RebookEntry[]) => buildRebookList(groupRebookRows(entries, TODAY), TODAY)
+
+  it("visite récente sans véhicule : aucun véhicule du client n'est relancé", () => {
+    expect(list([entry({}), entry({ bookingId: 2, date: "2026-11-21", ...noVehicle })])).toEqual([])
+  })
+
+  it("ancienne visite sans véhicule : elle ne forme pas un véhicule à part", () => {
+    expect(list([entry({ date: "2026-08-01", ...noVehicle }), entry({ bookingId: 2, date: "2026-11-21" })])).toEqual([])
+    expect(list([entry({ date: "2026-06-01", ...noVehicle }), entry({ bookingId: 2 })]).map((i) => i.vehicle)).toEqual(["Renault Clio"])
+  })
+
+  it("rendez-vous passé resté confirmé ou en attente d'acompte : l'échéance repart de sa date", () => {
+    for (const status of ["confirmed", "pending_deposit"]) {
+      expect(list([entry({}), entry({ bookingId: 2, date: "2026-11-21", status })])).toEqual([])
+    }
+    const old = list([entry({ date: "2026-05-01" }), entry({ bookingId: 2, date: "2026-07-01", status: "confirmed" })])
+    expect(old[0]).toMatchObject({ lastVisit: "2026-05-01", dueDate: "2026-08-30" })
+  })
+
+  it("le compte est en clients : deux véhicules d'un même client comptent pour un", () => {
+    const two = list([entry({ plate: "AA-111-AA" }), entry({ bookingId: 2, plate: "BB-222-BB" })])
+    expect(two).toHaveLength(2)
+    expect(countRebookClients(two)).toBe(1)
+  })
+
+  it("sans fiche client : « Nouveau RDV » reçoit la réservation à reprendre", () => {
+    expect(newBookingPath(null, 12)).toBe("/admin/reservations/nouveau?booking=12")
+    expect(newBookingPath(5, 12)).toBe("/admin/reservations/nouveau?client=5")
+  })
+
+  it("coordonnées reprises d'une réservation du seul tenant", async () => {
+    expect(await getBookingPrefill(A, "1001")).toEqual({
+      name: "Relance 1",
+      phone: "06 00 00 00 01",
+      email: "rel1@x.fr",
+      address: "",
+    })
+    expect(await getBookingPrefill(B, "1001")).toBeNull()
+    for (const bad of [undefined, "", "abc", "-1", "99999999999"]) expect(await getBookingPrefill(A, bad)).toBeNull()
   })
 })
 

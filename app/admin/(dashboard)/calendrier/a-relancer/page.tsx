@@ -6,7 +6,7 @@ import { requireCompanyMember } from "@/lib/admin"
 import { db } from "@/lib/db"
 import { clients } from "@/lib/db/schema"
 import { todayInTimezone } from "@/lib/admin/queries"
-import { findClientRecordId, getRebookList, newBookingPath, rebookMessage } from "@/lib/admin/rebook"
+import { countRebookClients, findClientRecordId, getRebookList, newBookingPath, rebookMessage } from "@/lib/admin/rebook"
 import { formatDateShort } from "@/lib/format"
 import { withTenant } from "@/lib/tenant-link"
 
@@ -36,6 +36,7 @@ export default async function ARelancerPage({ searchParams }: { searchParams: Pr
         .where(eq(clients.companyId, company.id))
     : []
   const companyName = company.name || "votre detailer"
+  const clientCount = countRebookClients(items)
 
   return (
     <div className="mx-auto flex max-w-5xl flex-col gap-4">
@@ -43,7 +44,7 @@ export default async function ARelancerPage({ searchParams }: { searchParams: Pr
         <h1 className="text-2xl font-bold tracking-tight text-foreground">À relancer</h1>
         <p className="text-sm text-muted-foreground">
           {items.length > 0
-            ? `${items.length} ${items.length > 1 ? "clients à recontacter" : "client à recontacter"}, selon la fréquence habituelle de leur véhicule.`
+            ? `${clientCount} ${clientCount > 1 ? "clients à recontacter" : "client à recontacter"}, selon la fréquence habituelle de leur véhicule.`
             : "Personne à relancer pour le moment."}
         </p>
       </header>
@@ -85,7 +86,7 @@ export default async function ARelancerPage({ searchParams }: { searchParams: Pr
                 </div>
                 <div className="mt-3 flex flex-wrap gap-2 md:mt-0 md:shrink-0">
                   <Link
-                    href={withTenant(newBookingPath(findClientRecordId(i.clientKey, records, i.phone)), tenantParam ?? null)}
+                    href={withTenant(newBookingPath(findClientRecordId(i.clientKey, records, i.phone), i.bookingId), tenantParam ?? null)}
                     className={`${btnMain} basis-full md:basis-auto`}
                   >
                     <CalendarPlus className="size-4" aria-hidden="true" />

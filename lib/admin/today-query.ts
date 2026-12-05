@@ -5,7 +5,7 @@ import { invoices } from "@/lib/db/schema"
 import { todayInTimezone, TODAY_BOOKINGS_MAX, type MergedClient } from "@/lib/admin/queries"
 import { COLLECTED_STATUSES } from "@/lib/admin/financials"
 import { RELAUNCH_AFTER_DAYS, samePeriod, TO_FINISH_DAYS, TO_FINISH_SHOWN, type TodayData } from "@/lib/admin/today"
-import { buildRebookList, groupRebookRows, rebookRowsSql, type RebookEntry } from "@/lib/admin/rebook"
+import { buildRebookList, countRebookClients, groupRebookRows, rebookRowsSql, type RebookEntry } from "@/lib/admin/rebook"
 import {
   netRevenueSumExpr,
   revenuePeriodDateExpr,
@@ -340,11 +340,11 @@ export async function loadTodayData(companyId: number, o: Options): Promise<Toda
     }
   }
 
-  // L106 : seul le nombre de véhicules à relancer sort d'ici (la liste a sa page).
+  // L106 : seul le nombre de clients à relancer sort d'ici (la liste a sa page).
   const { rebook, ...rest } = data
   return {
     ...rest,
-    rebookCount: buildRebookList(groupRebookRows(rebook ?? [], today), today).length,
+    rebookCount: countRebookClients(buildRebookList(groupRebookRows(rebook ?? [], today), today)),
     today,
     settings: data.settings ?? {
       businessName: null,

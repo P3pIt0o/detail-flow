@@ -10,6 +10,7 @@ import { toPublicLocation } from "@/lib/booking/location-shared"
 import { minutesToTime } from "@/lib/booking/slot-times"
 import { isValidIsoDate, nextRoundTime } from "@/lib/booking/admin-booking"
 import { NewBookingForm } from "@/components/admin/new-booking-form"
+import { getBookingPrefill } from "@/lib/admin/rebook"
 
 export const metadata = { title: "Nouveau RDV" }
 export const dynamic = "force-dynamic"
@@ -18,7 +19,7 @@ export const dynamic = "force-dynamic"
  * L103 — écran « Nouveau RDV ». Tout est chargé côté serveur en un seul aller, scopé par l'entreprise de la session.
  * `?date=` et `?time=` (créneau touché dans l'agenda) ne sont que des suggestions : le serveur revérifie tout.
  */
-export default async function NewBookingPage({ searchParams }: { searchParams: Promise<{ date?: string; time?: string; client?: string }> }) {
+export default async function NewBookingPage({ searchParams }: { searchParams: Promise<{ date?: string; time?: string; client?: string; booking?: string }> }) {
   const pre = await searchParams
   const { tenant } = await requireCompanyMember()
   const companyId = tenant.id
@@ -47,6 +48,11 @@ export default async function NewBookingPage({ searchParams }: { searchParams: P
     getLocationConfig(companyId).then(toPublicLocation),
   ])
 
+  // L106 : `?client=` n'est retenu que s'il figure parmi les fiches de CETTE entreprise ;
+  // `?booking=` (client sans fiche) est relu en base avec le même filtre `companyId`.
+  const defaultClientId = clientRows.find((c) => String(c.id) === pre.client)?.id ?? null
+  const prefill = defaultClientId == null ? await getBookingPrefill(companyId, pre.booking) : null
+
   const now = zonedNow(tenant.timezone)
   const date = isValidIsoDate(pre.date) ? pre.date : now.date
   const time = pre.time && /^([01]\d|2[0-3]):[0-5]\d$/.test(pre.time) ? pre.time : nextRoundTime(minutesToTime(now.minutes))
@@ -60,8 +66,8 @@ export default async function NewBookingPage({ searchParams }: { searchParams: P
       location={{ mobile: location.mobile, workshop: location.workshop, workshopAddress: location.workshopAddress }}
       defaultDate={date}
       defaultTime={time}
-      // L106 : `?client=` n'est retenu que s'il figure parmi les fiches de CETTE entreprise.
-      defaultClientId={clientRows.find((c) => String(c.id) === pre.client)?.id ?? null}
+      defaultClientId={defaultClientId}
+      defaultNewClient={prefill}
     />
   )
 }

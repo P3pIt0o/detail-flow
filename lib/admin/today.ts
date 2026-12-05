@@ -89,7 +89,7 @@ export type TodayData = {
   week?: { date: string; count: number }[]
   /** Clients à relancer. */
   lapsed: { count: number } | null
-  /** L106 : véhicules à relancer selon leur rythme habituel (`lib/admin/rebook.ts`). */
+  /** L106 : clients à relancer selon le rythme habituel de leurs véhicules (`lib/admin/rebook.ts`). */
   rebookCount?: number
   pendingDeposit: number
   /** L'une des réservations en attente (sert au lien direct quand il n'y en a qu'une). */

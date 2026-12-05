@@ -29,6 +29,8 @@ export type RebookRow = {
   /** Dates (AAAA-MM-JJ) des visites terminées. */
   visits: string[]
   hasUpcoming: boolean
+  /** Dernier rendez-vous passé non annulé et non clôturé : la visite a probablement eu lieu. */
+  pendingDate?: string
   /** Dernière réservation terminée (ancre de la fiche client). */
   bookingId: number
 }
@@ -108,13 +110,15 @@ export function groupRebookRows(entries: RebookEntry[], today: string): RebookRo
         if (!row.visits.includes(e.date)) row.visits.push(e.date)
       } else if (e.date >= today) {
         row.hasUpcoming = true
+      } else {
+        row.pendingDate ??= e.date
       }
     }
   }
   return [...groups.values()]
 }
 
-export type RebookItem = Omit<RebookRow, "visits" | "hasUpcoming"> & {
+export type RebookItem = Omit<RebookRow, "visits" | "hasUpcoming" | "pendingDate"> & {
   lastVisit: string
   intervalDays: number
   dueDate: string
@@ -139,14 +143,21 @@ export function medianIntervalDays(dates: string[]): number | null {
 export function buildRebookList(rows: RebookRow[], today: string): RebookItem[] {
   // Un rendez-vous à venir sans véhicule précisé couvre tous les véhicules du client (prudence).
   const bookedClients = new Set(rows.filter((r) => r.hasUpcoming && r.vehicleKey === "").map((r) => r.clientKey))
+  // Une visite sans véhicule précisé a pu concerner n'importe lequel : elle repousse tous
+  // les véhicules du client et ne forme un « véhicule » à part que s'il n'en a aucun autre.
+  const keyless = new Map(rows.filter((r) => r.vehicleKey === "").map((r) => [r.clientKey, r]))
+  const withVehicle = new Set(rows.filter((r) => r.vehicleKey !== "" && r.visits.length > 0).map((r) => r.clientKey))
+  const latest = (dates: (string | undefined)[]) => dates.filter((d): d is string => Boolean(d)).sort().at(-1)!
   return rows
     .flatMap((r) => {
       if (r.hasUpcoming || bookedClients.has(r.clientKey) || r.visits.length === 0) return []
-      const lastVisit = Array.from(r.visits).sort().at(-1)!
+      if (r.vehicleKey === "" && withVehicle.has(r.clientKey)) return []
+      const other = keyless.get(r.clientKey)
+      const lastVisit = latest([...r.visits, ...(other?.visits ?? [])])
       const intervalDays = medianIntervalDays(r.visits) ?? REBOOK_DEFAULT_DAYS
-      const dueDate = addDays(lastVisit, intervalDays)
+      const dueDate = addDays(latest([lastVisit, r.pendingDate, other?.pendingDate]), intervalDays)
       if (dueDate > today) return []
-      const { visits: _v, hasUpcoming: _h, ...rest } = r
+      const { visits: _v, hasUpcoming: _h, pendingDate: _p, ...rest } = r
       return [{ ...rest, lastVisit, intervalDays, dueDate, daysLate: Math.round((toTime(today) - toTime(dueDate)) / DAY_MS) }]
     })
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.name.localeCompare(b.name, "fr"))
@@ -164,9 +175,33 @@ export function findClientRecordId(
   return (byKey ?? (wanted ? records.find((c) => phoneKey(c.phone) === wanted) : undefined))?.id ?? null
 }
 
-/** Écran « Nouveau RDV » de l'admin, client présélectionné quand sa fiche existe. */
-export const newBookingPath = (clientId: number | null) =>
-  clientId == null ? "/admin/reservations/nouveau" : `/admin/reservations/nouveau?client=${clientId}`
+/** Nombre de CLIENTS à recontacter (un client avec deux véhicules compte pour un). */
+export const countRebookClients = (items: { clientKey: string }[]) => new Set(items.map((i) => i.clientKey)).size
+
+/**
+ * Écran « Nouveau RDV » de l'admin : client présélectionné quand sa fiche existe, sinon
+ * coordonnées reprises de sa dernière réservation (client venu par la réservation en ligne).
+ */
+export const newBookingPath = (clientId: number | null, bookingId?: number) =>
+  clientId != null
+    ? `/admin/reservations/nouveau?client=${clientId}`
+    : bookingId
+      ? `/admin/reservations/nouveau?booking=${bookingId}`
+      : "/admin/reservations/nouveau"
+
+export type BookingPrefill = { name: string; phone: string; email: string; address: string }
+
+/** Coordonnées d'une réservation, UNIQUEMENT si elle appartient à l'entreprise `companyId`. */
+export async function getBookingPrefill(companyId: number, bookingId: string | undefined): Promise<BookingPrefill | null> {
+  if (!bookingId || !/^\d{1,9}$/.test(bookingId)) return null
+  const { db } = await import("@/lib/db")
+  const result = await db.execute(sql`
+    select "customerName" as name, "customerPhone" as phone, "customerEmail" as email, address
+    from bookings where id = ${Number(bookingId)} and "companyId" = ${companyId}`)
+  const row = (result as unknown as { rows: Record<keyof BookingPrefill, string | null>[] }).rows[0]
+  if (!row) return null
+  return { name: row.name ?? "", phone: row.phone ?? "", email: row.email ?? "", address: row.address ?? "" }
+}
 
 /** SMS prérempli : le detailer le relit et l'envoie depuis son téléphone. */
 export function rebookMessage(vehicle: string | null, companyName: string): string {
