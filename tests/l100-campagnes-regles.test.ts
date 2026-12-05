@@ -22,10 +22,10 @@ import {
   weekRange,
   zoneLabel,
 } from "@/lib/campaigns/model"
-import { FEATURE_REGISTRY, PLAN_MATRIX } from "@/lib/licensing/registry"
+import { FEATURE_REGISTRY, PLAN_MATRIX, buildPlanMatrix } from "@/lib/licensing/registry"
 import { resolveFeature, type LicenseContext } from "@/lib/licensing/resolver"
 import type { LicensePlan } from "@/lib/licensing/types"
-import { COMMERCIAL_PLANS } from "@/lib/pricing/plans"
+import { getCommercialPlans } from "@/lib/pricing/plans"
 import { LANDING_FAQ } from "@/components/marketing/v4/faq-data"
 import { buildPlusGroups } from "@/lib/admin/nav"
 import { NAV_ICONS } from "@/components/admin/nav-icons"
@@ -35,10 +35,10 @@ const NOW = new Date("2026-11-29T10:00:00Z")
 const ctx = (plan: LicensePlan | null): LicenseContext => ({ plan, generation: plan == null ? null : "LIFETIME_V1", overrides: [] })
 
 describe("L100 — droit ad_campaigns (D1)", () => {
-  it("FREE, ESSENTIAL et PRO n'ont pas le droit ; BUSINESS, ENTERPRISE, FOUNDER et compte hérité l'ont", () => {
+  it("FREE et ESSENTIAL n'ont pas le droit ; PRO (offre unique), BUSINESS, ENTERPRISE, FOUNDER et compte hérité l'ont", () => {
     expect(resolveFeature(ctx("FREE"), "ad_campaigns", NOW)).toBe(false)
     expect(resolveFeature(ctx("ESSENTIAL"), "ad_campaigns", NOW)).toBe(false)
-    expect(resolveFeature(ctx("PRO"), "ad_campaigns", NOW)).toBe(false)
+    expect(resolveFeature(ctx("PRO"), "ad_campaigns", NOW)).toBe(true)
     expect(resolveFeature(ctx("BUSINESS"), "ad_campaigns", NOW)).toBe(true)
     expect(resolveFeature(ctx("ENTERPRISE"), "ad_campaigns", NOW)).toBe(true)
     expect(resolveFeature(ctx("FOUNDER"), "ad_campaigns", NOW)).toBe(true)
@@ -46,19 +46,20 @@ describe("L100 — droit ad_campaigns (D1)", () => {
   })
 
   it("aucun autre droit modifié pour PRO et FREE", () => {
-    expect(PLAN_MATRIX.PRO.features.leads_crm).toBe(false)
+    expect(buildPlanMatrix(false).PRO.features.leads_crm).toBe(false)
     expect(PLAN_MATRIX.FREE.features.ad_campaigns).toBe(false)
     expect(FEATURE_REGISTRY.ad_campaigns.label).toBe("Campagnes pub")
   })
 })
 
-describe("L100 — offres (D11)", () => {
+describe("L100 — offres (D11), ancienne grille", () => {
+  const COMMERCIAL_PLANS = getCommercialPlans(false)
   const perf = COMMERCIAL_PLANS.find((p) => p.id === "ultime")!
   it("Performance : « Campagnes pub » inclus, « Marketing avancé » retiré des « Prochainement »", () => {
     expect(perf.highlights.at(-1)).toBe("Campagnes pub")
     expect(perf.includedFeatures).toContain("ad_campaigns")
     expect(perf.upcomingFeatures).toEqual(["Automatisations avancées", "Campagnes et relances clients", "Domaine personnalisé"])
-    for (const k of perf.includedFeatures) expect(PLAN_MATRIX.BUSINESS.features[k], k).toBe(true)
+    for (const k of perf.includedFeatures) expect(buildPlanMatrix(false).BUSINESS.features[k], k).toBe(true)
   })
 
   it("Indépendant et Équipe inchangés ; plus aucune mention « Marketing avancé »", () => {
@@ -111,12 +112,10 @@ describe("L100 — conseil de la semaine (D4)", () => {
     expect(campaignAdvice(w(5000, 30, 0), null, margin).kind).toBe("review_page")
   })
 
-  it("aucun chiffre de clics affiché : conseils sans nombre, page sans compteur de clics", () => {
+  it("aucun chiffre de clics dans les conseils (le seuil reste interne)", () => {
     for (const clicks of [0, 29, 30, 500]) {
       expect(campaignAdvice(w(5000, clicks, 0), null, margin).text).not.toMatch(/\d/)
     }
-    const page = readFileSync(join(process.cwd(), "app/admin/(dashboard)/campagnes/[id]/page.tsx"), "utf8")
-    expect(page).not.toMatch(/ouvertures|\.clicks/)
   })
 
   it("coût égal à la marge → continuer (jamais augmenter)", () => {

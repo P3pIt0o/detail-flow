@@ -223,7 +223,11 @@ const SINGLE_OFFER_CATEGORIES: CompareCategory[] = [
         description: "Vendez des cartes cadeaux utilisables sur vos prestations.",
       },
       {
-        label: "Campagnes pub et automatisations",
+        label: "Campagnes pub",
+        values: paid,
+      },
+      {
+        label: "Automatisations",
         values: soon,
         description: "Automatisez vos relances et vos actions de fidélisation.",
       },

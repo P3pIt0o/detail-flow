@@ -227,7 +227,8 @@ export function campaignAdvice(current: WeekStats, previous: WeekStats | null, m
       text: `Votre coût est sous votre marge (${margin}) deux semaines de suite : augmentez le budget par paliers.`,
     }
   }
-  return { kind: "continue", text: `Votre coût est sous votre marge (${margin}) : continuez encore une semaine.` }
+  const position = strictlyUnderMargin(current, marginCents) ? "est sous" : "ne dépasse pas"
+  return { kind: "continue", text: `Votre coût ${position} votre marge (${margin}) : continuez encore une semaine.` }
 }
 
 export type CampaignWeek = WeekStats & { week: number; start: string; end: string; costCents: number | null }

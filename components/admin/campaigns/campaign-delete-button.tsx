@@ -18,6 +18,7 @@ export function CampaignDeleteButton({ campaignId, backHref }: { campaignId: num
         startTransition(async () => {
           const res = await deleteCampaignAction(campaignId)
           if (res.ok) router.push(backHref)
+          else window.alert(res.error)
         })
       }}
     >

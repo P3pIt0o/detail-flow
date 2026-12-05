@@ -48,7 +48,8 @@ describe("L13 — A1 : fonctions futures séparées des droits", () => {
   it("PLAN_MATRIX figée (L138 : offre unique)", () => {
     const hash = createHash("sha256").update(JSON.stringify(PLAN_MATRIX)).digest("hex")
     // L112/L138 : PRO, BUSINESS et ENTERPRISE reçoivent tous les droits ; maxTeamMembers ajouté.
-    expect(hash).toBe("d24f95ce6934089b653eb66a2bf1d60aecdf22aa470797586f9f8600bfe2420a")
+    // L100 : ajout de ad_campaigns.
+    expect(hash).toBe("c17f3a94f0018abd8ba42ee0c7b6544c68e9872c24d91695ca736ea35c7c6756")
   })
 })
 
@@ -86,7 +87,7 @@ describe("L13 — A5 : annonces identiques partout", () => {
   })
 
   it("comparateur : non livré en « soon », jamais coché ; livré sur main coché", () => {
-    for (const label of ["Facture électronique", "Cartes cadeaux", "Campagnes pub et automatisations", "Blog et référencement", "Équipe jusqu'à 3 personnes"]) {
+    for (const label of ["Facture électronique", "Cartes cadeaux", "Automatisations","Blog et référencement", "Équipe jusqu'à 3 personnes"]) {
       expect(row(label)?.values, label).toEqual({ starter: false, detailflow: "soon" })
     }
     expect(row("Domaine personnalisé")?.values).toEqual({ starter: false, detailflow: true })
