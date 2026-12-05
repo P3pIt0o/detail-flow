@@ -4,7 +4,7 @@ import Link from "next/link"
 import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { Loader2 } from "lucide-react"
-import { btnOutline, btnPrimary } from "@/components/admin/booking-hub/styles"
+import { btnPrimary } from "@/components/admin/booking-hub/styles"
 import { cn } from "@/lib/utils"
 import { withTenant } from "@/lib/tenant-link"
 import { getFlowPack } from "@/lib/flow/packs"
@@ -14,7 +14,8 @@ import { answerFlowProposalAction } from "@/app/admin/(dashboard)/flow/automatis
 import { FlowActionButton } from "./flow-plan"
 
 const btn = "min-h-11 flex-1 whitespace-nowrap sm:flex-none"
-const btnLater = "min-h-11 shrink-0 whitespace-nowrap px-3 text-sm"
+const btnLater =
+  "inline-flex min-h-11 shrink-0 items-center justify-center whitespace-nowrap rounded-xl px-3 text-sm font-semibold text-muted-foreground hover:bg-muted hover:text-foreground"
 
 /**
  * L132 / L136 — 3 actions du jour au maximum : une phrase, ce que vous y gagnez, un bouton
@@ -96,7 +97,7 @@ export function FlowHomeActions({
                 </Link>
               )}
               {canSnooze || item.kind === "plan" ? (
-                <button type="button" disabled={pending} onClick={() => later(item)} className={cn(btnOutline, btnLater)}>
+                <button type="button" disabled={pending} onClick={() => later(item)} className={btnLater}>
                   {t.later}
                 </button>
               ) : null}

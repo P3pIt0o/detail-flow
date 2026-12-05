@@ -157,6 +157,43 @@ export const detailingAgentPack: AgentPack = {
     },
   },
   goals: { business: "2 nouveaux clients pros", bookings: "2 rendez-vous de plus" },
+  mission: {
+    steps: (noun) => ({
+      find: { title: `Trouver les ${noun} autour de vous`, next: `Lancez une recherche : je trouve les ${noun} autour de vous.` },
+      contact: { title: "Les contacter par e-mail", next: "Validez l'envoi : les e-mails partent en semaine, de 9 h à 18 h." },
+      relaunch: { title: "Relancer une seule fois, après 5 jours", next: "Je relance une seule fois, 5 jours après le premier e-mail, sauf si vous signalez une réponse." },
+      answers: { title: "Suivre les réponses", next: "Notez chaque réponse en une touche : intéressé, pas intéressé ou à rappeler." },
+      proposal: { title: "Faire votre proposition aux intéressés", next: "Copiez la proposition ci-dessous, puis fixez un rendez-vous depuis la fiche du prospect." },
+      partner: { title: "Gagner un partenaire", next: "Passez le prospect en « Client » dans sa fiche : il rejoint vos clients pros." },
+    }),
+    noEmail: (n, noun) => `${plural(n, "prospect n'a", "prospects n'ont")} pas d'adresse e-mail publique (${noun} concernés) : appelez-les ou passez votre chemin.`,
+    waitingApproval: (n) => `${plural(n, "e-mail attend", "e-mails attendent")} votre accord : rien ne part tant que vous n'avez pas appuyé sur « Envoyer ces e-mails ».`,
+    prospectingOff: "La prospection est désactivée : rien ne part. Vous pouvez la réactiver dans vos réglages.",
+    treated: (noun, nextCircle) =>
+      nextCircle
+        ? `Tous les ${noun} sont traités. Je vous propose maintenant de passer à ${nextCircle}.`
+        : `Tous les ${noun} sont traités, et je n'ai pas d'autre cercle à vous proposer pour l'instant.`,
+    proposal: ({ pitch, priceLine }) =>
+      ["Bonjour,", `Merci pour votre réponse. Je peux ${pitch}.`, priceLine, "Quand seriez-vous disponible pour un premier rendez-vous ?"].filter(Boolean).join("\n"),
+    answerLabels: { interested: "Intéressé", not_interested: "Pas intéressé", call_back: "À rappeler" },
+  },
+  results: {
+    title: "Ce que Flow vous a rapporté ces 30 derniers jours",
+    lines: (c) => {
+      const out: string[] = []
+      if (c.followupBookings > 0) {
+        const amount = c.followupCents != null ? ` (${(c.followupCents / 100).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} € de prestations)` : ""
+        out.push(`${plural(c.followupBookings, "rendez-vous pris", "rendez-vous pris")} par des clients relancés${amount}`)
+      }
+      if (c.savedFromRain > 0) out.push(`${plural(c.savedFromRain, "rendez-vous sauvé", "rendez-vous sauvés")} de la pluie, décalés au lieu d'être annulés`)
+      if (c.partners > 0) out.push(plural(c.partners, "partenaire pro gagné", "partenaires pros gagnés"))
+      if (c.partnerMeetings > 0) out.push(plural(c.partnerMeetings, "rendez-vous avec un prospect pro", "rendez-vous avec des prospects pros"))
+      if (c.priceChanges > 0) out.push(plural(c.priceChanges, "changement de prix accepté", "changements de prix acceptés"))
+      return out
+    },
+    none: "Pas encore de résultat ce mois-ci.",
+    suggest: (mission) => (mission ? `Le plus utile maintenant : ${mission}` : null),
+  },
   digest: ({ contacted, contactedNoun, followups, posts, replies, next }) => {
     const items: Array<{ text: string; href: string }> = []
     const who = contacted > 1 ? `${contacted} ${contactedNoun ?? "prospects"}` : "1 prospect"

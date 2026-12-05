@@ -51,10 +51,10 @@ type AvailabilityBase = [
  */
 export type AvailabilityContext = { load: () => Promise<AvailabilityBase> }
 
-export function createAvailabilityContext(): AvailabilityContext {
+export function createAvailabilityContext(companyId?: number): AvailabilityContext {
   let base: Promise<AvailabilityBase> | null = null
   return {
-    load: () => (base ??= Promise.all([getSettings(), getBusinessHours(), getTimeOff()])),
+    load: () => (base ??= Promise.all([getSettings(companyId), getBusinessHours(companyId), getTimeOff(companyId)])),
   }
 }
 
@@ -64,6 +64,7 @@ export function createAvailabilityContext(): AvailabilityContext {
  * @param durationMin Durée totale de la prestation (véhicules + options).
  * @param vehicleCount Nombre de véhicules demandés (capacité journalière).
  * @param context Facultatif (L84) : réglages/horaires/congés partagés au sein d'une seule recherche.
+ * @param companyId Facultatif (L103) : entreprise de la session côté pro ; absent = entreprise de la requête publique.
  */
 export async function getAvailability(
   dateStr: string,

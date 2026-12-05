@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
-import { Check, MapPin } from "lucide-react"
+import { Check, Clock, MapPin } from "lucide-react"
 import { btnOutline, btnPrimary } from "@/components/admin/booking-hub/styles"
 import { cn } from "@/lib/utils"
 import { withTenant } from "@/lib/tenant-link"
@@ -11,7 +11,7 @@ import { getFlowPack } from "@/lib/flow/packs"
 import type { FlowPlanAction } from "@/lib/flow/plan"
 import type { FlowActionState } from "@/lib/flow/types"
 import { markFlowActionAction } from "@/app/admin/(dashboard)/flow/actions"
-import { FlowSheet, MessageBox, flowCardClass } from "./flow-ui"
+import { FlowIconTile, FlowSheet, MessageBox, flowCardClass, flowMeta } from "./flow-ui"
 
 /**
  * L125 — Bouton principal d'une action : ouvre un écran, ou une feuille avec
@@ -24,17 +24,21 @@ export function FlowActionButton({
   onAuthorize,
   className,
   authorizeLabel = "Autoriser Flow à préparer le message",
+  primary = true,
 }: {
   action: FlowPlanAction
   tenant: string | null
   onAuthorize: () => void
   className?: string
   authorizeLabel?: string
+  /** Un seul bouton bleu plein par écran : les autres cartes passent en contour. */
+  primary?: boolean
 }) {
+  const main = primary ? btnPrimary : btnOutline
   const [open, setOpen] = useState(false)
   if (action.href) {
     return (
-      <Link href={withTenant(action.href, tenant)} className={cn(btnPrimary, className)}>
+      <Link href={withTenant(action.href, tenant)} className={cn(main, className)}>
         {action.cta}
       </Link>
     )
@@ -48,7 +52,7 @@ export function FlowActionButton({
   }
   return (
     <>
-      <button type="button" onClick={() => setOpen(true)} className={cn(btnPrimary, className)}>
+      <button type="button" onClick={() => setOpen(true)} className={cn(main, className)}>
         {action.cta}
       </button>
       <FlowSheet open={open} onClose={() => setOpen(false)} label={action.title}>
@@ -70,24 +74,19 @@ export function FlowActionButton({
   )
 }
 
-/** « Me le reproposer demain » passe à la ligne, sur toute la largeur. */
-const STATES: { state: FlowActionState; label: string; wide?: boolean }[] = [
-  { state: "done", label: "Faite" },
-  { state: "dismissed", label: "Pas pour moi" },
-  { state: "later", label: getFlowPack().home.later, wide: true },
-]
+const LATER_LABEL = getFlowPack().home.later
 
 function ActionCard({
   action,
-  first,
   tenant,
   onAuthorize,
   onAnswered,
+  primary,
 }: {
   action: FlowPlanAction
-  first: boolean
   tenant: string | null
   onAuthorize: () => void
+  primary: boolean
   onAnswered: (key: string) => void
 }) {
   const [leaving, setLeaving] = useState(false)
@@ -107,28 +106,52 @@ function ActionCard({
     })
   }
 
+  if (action.key === "pricing_check") {
+    return (
+      <li className={cn(flowCardClass, "flex items-center gap-3", leaving && "flow-out")}>
+        <FlowIconTile actionKey={action.key} />
+        <p className="min-w-0 flex-1 text-base font-semibold text-foreground text-balance">{action.title}</p>
+        <FlowActionButton action={action} tenant={tenant} onAuthorize={onAuthorize} primary={false} className="shrink-0" />
+      </li>
+    )
+  }
+
   return (
     <li
-      className={cn(
-        first ? flowCardClass : "flow-in rounded-2xl border border-border bg-card p-4 sm:p-5",
-        "flex flex-col gap-2",
-        leaving && "flow-out",
-      )}
+      className={cn(flowCardClass, "flex flex-col gap-2", leaving && "flow-out")}
     >
-      <p className="text-base font-semibold text-foreground text-balance">{action.title}</p>
+      <div className="flex items-start gap-3">
+        <FlowIconTile actionKey={action.key} />
+        <div className="min-w-0 flex-1">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{flowMeta(action.key).category}</p>
+          <p className="text-base font-semibold text-foreground text-balance">{action.title}</p>
+        </div>
+        <button
+          type="button"
+          disabled={leaving}
+          onClick={() => answer("later")}
+          aria-label={LATER_LABEL}
+          title={LATER_LABEL}
+          className="inline-flex size-11 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-muted disabled:opacity-50"
+        >
+          <Clock className="size-5" aria-hidden="true" />
+        </button>
+      </div>
       <p className="text-sm text-muted-foreground">{action.why}</p>
-      <FlowActionButton action={action} tenant={tenant} onAuthorize={onAuthorize} className="mt-1 w-full" />
+      <FlowActionButton action={action} tenant={tenant} onAuthorize={onAuthorize} primary={primary} className="mt-1 w-full" />
       <div className="grid grid-cols-2 gap-1.5" role="group" aria-label="Votre réponse">
-        {STATES.map(({ state, label, wide }) => (
+        {(
+          [
+            { state: "done", label: "Faite" },
+            { state: "dismissed", label: "Pas pour moi" },
+          ] as { state: FlowActionState; label: string }[]
+        ).map(({ state, label }) => (
           <button
             key={state}
             type="button"
             disabled={leaving}
             onClick={() => answer(state)}
-            className={cn(
-              "inline-flex min-h-11 items-center justify-center gap-1 rounded-xl border border-border px-1.5 text-sm font-semibold text-foreground transition-colors hover:bg-muted disabled:opacity-50",
-              wide && "col-span-2",
-            )}
+            className="inline-flex min-h-11 items-center justify-center gap-1 rounded-xl px-1.5 text-sm font-semibold text-muted-foreground transition-colors hover:bg-muted hover:text-foreground disabled:opacity-50"
           >
             {state === "done" ? <Check className="size-4" aria-hidden="true" /> : null}
             {label}
@@ -169,8 +192,8 @@ export function FlowPlan({
       {visible.map((a, i) => (
         <ActionCard
           key={a.key}
+          primary={i === 0}
           action={a}
-          first={i === 0}
           tenant={tenant}
           onAuthorize={onAuthorize}
           onAnswered={(key) => {

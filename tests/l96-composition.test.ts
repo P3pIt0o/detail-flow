@@ -313,7 +313,7 @@ describe("chiffres", () => {
     const m = buildTodayModel(data({ figures }), ctx())
     expect(m.figures?.map((f) => f.label)).toEqual(["Facturé", "RDV"])
     expect(m.figures?.[0].previous.replace(/\s/g, " ")).toBe("1 090 € le mois dernier à la même date")
-    expect(m.traffic).toBe("42 visites · 2 réservations sur 30 jours")
+    expect(m.traffic).toBe("42 visiteurs · 2 réservations sur 30 jours")
   })
 
   it("paiements en ligne : « Encaissé » (reçu moins remboursé), « 0 € » quand il est nul", () => {

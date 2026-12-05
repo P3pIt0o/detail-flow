@@ -163,6 +163,7 @@ export default async function DashboardPage({
           profile={profile}
           next={plan[0] ?? null}
           count={plan.length}
+          then={plan.slice(1, 4)}
           tenant={tenant ?? null}
           // Jamais d'ouverture automatique pour un super-admin en assistance, ni avant la
           // présentation de Flow (L136).

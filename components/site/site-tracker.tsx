@@ -27,11 +27,25 @@ function getVisitorId(): string {
  * `(site)` → l'espace admin n'est jamais compté. L'appel est non bloquant
  * (keepalive) et n'impacte pas le rendu. Le companyId est résolu côté serveur
  * dans /api/track (jamais envoyé par le navigateur).
+ *
+ * `tenant` : slug public résolu côté serveur par le layout. Sans lui, un
+ * `fetch("/api/track")` relatif perd le tenant sur le domaine racine (sous
+ * `/p/<slug>` notamment). Sur sous-domaine et domaine personnalisé, le
+ * middleware ignore ce paramètre : l'hôte reste prioritaire.
  */
-export function SiteTracker() {
+export function SiteTracker({ tenant }: { tenant: string }) {
   const pathname = usePathname()
 
   useEffect(() => {
+    // Aperçu affiché dans l'admin (`?preview=`) : pas une visite.
+    // Mémorisé pour l'onglet : un clic sur un lien interne perd `?preview=`.
+    try {
+      if (new URLSearchParams(window.location.search).has("preview")) sessionStorage.setItem("df_preview", "1")
+      if (sessionStorage.getItem("df_preview")) return
+    } catch {
+      if (new URLSearchParams(window.location.search).has("preview")) return
+    }
+
     const visitorId = getVisitorId()
     // L100 — code de campagne lu dans l'adresse (utm_campaign), envoyé tel quel
     // et revérifié côté serveur. Jamais stocké (ni cookie ni stockage navigateur).
@@ -43,20 +57,7 @@ export function SiteTracker() {
     }
     if (!visitorId && !campaign) return
 
-    // Le tenant est porté par `?tenant=<slug>` sur le domaine racine (routage
-    // multi-tenant de production) ET en aperçu/dev. Un `fetch("/api/track")`
-    // relatif PERD cette query → le middleware ne peut plus résoudre le tenant
-    // (x-tenant-slug vide) et la route répond 204 sans rien enregistrer. On
-    // reconduit donc explicitement `?tenant=` depuis l'URL courante. Sur un vrai
-    // sous-domaine ({slug}.detailflow.fr) il n'y a pas de query : l'hôte suffit,
-    // et l'URL reste `/api/track` sans query (comportement identique).
-    let url = "/api/track"
-    try {
-      const tenant = new URLSearchParams(window.location.search).get("tenant")
-      if (tenant) url = `/api/track?tenant=${encodeURIComponent(tenant)}`
-    } catch {
-      // Environnement sans window (défensif) : on garde l'URL relative simple.
-    }
+    const url = `/api/track?tenant=${encodeURIComponent(tenant)}`
 
     const controller = new AbortController()
     // Léger délai : évite de compter les prefetch/navigations instantanées et
@@ -75,7 +76,7 @@ export function SiteTracker() {
       clearTimeout(t)
       controller.abort()
     }
-  }, [pathname])
+  }, [pathname, tenant])
 
   return null
 }

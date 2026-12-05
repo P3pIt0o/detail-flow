@@ -57,7 +57,25 @@ const short = (s) => (s || "").slice(0, 8)
 function load() { return readJson(SP) }
 function save(st) { st.updatedAt = now(); writeFileSync(SP, JSON.stringify(st, null, 2) + "\n") }
 function log(st, event) { (st.history ||= []).push({ at: now(), event, head: short(head()) }); if (st.history.length > 200) st.history.shift() }
-function requireState() { const st = load(); if (!st) fail(`aucun état pour ${LOT} : lance « start ${LOT} »`); return st }
+function requireState() { const st = load(); if (!st) fail(`aucun état pour ${LOT} : lance « start ${LOT} »`); syncBase(st); return st }
+// Kit 2.1.8 : quand main est fusionné dans la branche du lot après son démarrage, la base suit le dernier commit commun
+// avec main. Sinon le travail des autres lots (arrivé avec main) est compté comme celui du lot : faux « hors plan »,
+// faux nouveaux échecs, lot bloqué. La base n'avance que vers un descendant de l'ancienne : rien n'est retiré des contrôles.
+function syncBase(st) {
+  if (branch !== st.branch || !st.base) return
+  const isAnc = (a, b) => spawnSync("git", ["-C", top, "merge-base", "--is-ancestor", a, b]).status === 0
+  let best = st.base
+  for (const ref of ["main", "origin/main"]) {
+    const mb = git(top, ["merge-base", ref, "HEAD"])
+    if (mb && mb !== best && isAnc(best, mb)) best = mb
+  }
+  if (best === st.base) return
+  const old = st.base
+  st.base = best
+  delete st.baseline; delete st.typecheckBaseline   // reprise automatiquement au prochain verify, sur la nouvelle base
+  log(st, `base mise à jour après fusion de main (${short(old)} → ${short(best)})`)
+  save(st)
+}
 function requireBranch(st) {
   if (branch !== st.branch) fail(`branche courante « ${branch} » ≠ branche du lot « ${st.branch} ». Fais « git switch ${st.branch} »`)
 }
@@ -313,6 +331,7 @@ function nextAction(st) {
 
 function statusCmd() {
   const st = load()
+  if (st) syncBase(st)
   if (!st) {
     out([`LOT ${LOT} : aucun état.`, lotIdFromBranch(branch) === LOT ? `Branche ${branch} OK → « start ${LOT} ».` : `Crée la branche : « git switch main && git switch -c lot/${LOT}-<slug> » puis « start ${LOT} ».`])
     return
