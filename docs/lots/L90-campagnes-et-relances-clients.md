@@ -26,6 +26,8 @@ Aperçu : les 3 écrans de création sur téléphone.
 8. Plafonds de 100 par heure provisoires ; consentement, horaires SMS, crédits et `CAMPAIGNS_ENABLED` inchangés.
 9. La désinscription vaut dans les deux sens : les désinscrits des campagnes sont aussi exclus des relances et offres Flow
    (à signaler à Clément).
+10. La proposition de prochain rendez-vous exclut aussi les désinscrits des campagnes (aucun envoi ; lecture ratée = aucun
+    envoi). La demande d'avis, non promotionnelle, reste inchangée.
 
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
