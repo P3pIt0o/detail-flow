@@ -93,7 +93,9 @@ export function CampaignWizard({ services, smsAllowed, historyHref, smsSettingsH
     if (step === 2) return
     let cancelled = false
     startTransition(async () => {
-      const r = await previewCampaignAction({ ...draft, sendMode: "now" })
+      // Étape 1 : le comptage ne doit pas échouer sur un message en cours d'écriture.
+      const counted = step === 1 ? { ...draft, ...DEFAULT_TEMPLATES[channel] } : draft
+      const r = await previewCampaignAction({ ...counted, sendMode: "now" })
       if (!cancelled) setPreview(r)
       if (step !== 1 || !smsAllowed) return
       const other: CampaignChannel = channel === "email" ? "sms" : "email"
@@ -185,7 +187,10 @@ export function CampaignWizard({ services, smsAllowed, historyHref, smsSettingsH
               <>
                 {count} destinataire{count > 1 ? "s" : ""} par {channel === "sms" ? "SMS" : "e-mail"}
                 {smsAllowed && otherCount !== null ? ` · ${otherCount} par ${channel === "sms" ? "e-mail" : "SMS"}` : ""}
-                {preview?.ok && preview.excludedUnsubscribed > 0 ? ` · ${preview.excludedUnsubscribed} désinscrit${preview.excludedUnsubscribed > 1 ? "s" : ""} exclu${preview.excludedUnsubscribed > 1 ? "s" : ""}` : ""}.
+                .
+                <br />
+                Désinscrits (campagnes ou relances Flow) exclus.
+                {preview?.ok && preview.excludedUnsubscribed > 0 ? ` (${preview.excludedUnsubscribed})` : ""}
                 <br />
                 Seuls les clients ayant déjà réservé sont contactés.
               </>
@@ -309,7 +314,7 @@ export function CampaignWizard({ services, smsAllowed, historyHref, smsSettingsH
                 checked={smsConsent}
                 onChange={(e) => setSmsConsent(e.target.checked)}
               />
-              <span>Je confirme que ces clients ont accepté de recevoir mes SMS.</span>
+              <span>Je confirme que ces clients ont accepté de recevoir mes messages.</span>
             </label>
           )}
           {error && (
