@@ -35,6 +35,7 @@ import { DailyActivate } from "@/components/flow/daily-activate"
 import { loadAgentView } from "@/lib/flow/agent/view"
 import { AgentDigest } from "@/components/flow/agent-digest"
 import { WeekPlanCard } from "@/components/flow/week-plan"
+import { FlowResults } from "@/components/flow/flow-results"
 import { FlowBilans } from "@/components/flow/bilan-sheet"
 import { loadBilans } from "@/lib/flow/bilans/facts"
 import { listPriceChanges } from "@/lib/flow/bilans/store"
@@ -252,6 +253,7 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
       {/* L137 — ce que Flow a fait, puis le plan de la semaine (gérant, droit Flow, migration appliquée). */}
       {agent ? (
         <>
+          {agent.results ? <FlowResults results={agent.results} /> : null}
           <AgentDigest digest={agent.digest} tenant={tenant ?? null} />
           <WeekPlanCard view={agent} tenant={tenant ?? null} />
         </>

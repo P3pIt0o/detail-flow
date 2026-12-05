@@ -24,3 +24,6 @@ C6. **Adresses avec `?tenant=spirit-acs`** : sur le domaine spiritacs.com, toute
 - Tests : chaque grille de prix ci-dessus vérifiée par un test (montants exacts), lien Facebook présent, horaires présents, canonical sans `?tenant`.
 - Aperçu `.lot-state/L150.apercu.html` des pages Nettoyage automobile, Protection céramique et du pied de page.
 - Aucun texte ne mentionne d'outil ni d'intelligence artificielle.
+
+## Délégation de Clément (26/11)
+Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.

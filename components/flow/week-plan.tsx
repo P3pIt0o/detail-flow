@@ -16,6 +16,7 @@ import {
 } from "@/app/admin/(dashboard)/flow/plan-actions"
 import type { AgentView } from "@/lib/flow/agent/view"
 import { flowCardClass } from "./flow-ui"
+import { MissionCard } from "./mission-card"
 
 const RESULTS = [
   ["reply", "Réponse"],
@@ -124,6 +125,8 @@ export function WeekPlanCard({ view, tenant }: { view: AgentView; tenant: string
           ) : null}
         </section>
       ) : null}
+
+      {view.mission ? <MissionCard mission={view.mission} planId={plan && plan.status !== "skipped" ? plan.id : null} tenant={tenant} /> : null}
 
       {view.offerAuto ? (
         <section className={flowCardClass}>
