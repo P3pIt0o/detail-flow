@@ -1,10 +1,15 @@
 import { NextResponse } from "next/server"
 import { processDueNotifications } from "@/lib/notifications/outbox"
 import { rejectUnauthorizedCron } from "@/lib/cron/auth"
+import { runFlowAutomations } from "@/lib/flow/automation/run"
 import { processFlowCalls } from "@/lib/flow/calls-store"
+import { processCustomDomains } from "@/lib/custom-domains/service"
+import { runFlowDailyPass } from "@/lib/flow/daily/service"
 
 // Toujours dynamique : ne jamais mettre en cache l'exécution du cron.
 export const dynamic = "force-dynamic"
+// Passes Flow (appels, relances, point du jour) après les notifications : même plafond que les autres crons.
+export const maxDuration = 60
 
 /**
  * Passe des notifications LOT D, toutes les 30 minutes (vercel.json) :
@@ -32,11 +37,47 @@ export async function GET(request: Request) {
     flow = { ran: false, error: "flow_error" }
   }
 
+  // L130 — passe Flow (météo, relances, offres de saison), même garde
+  // NOTIFICATIONS_ENABLED. Isolée : une erreur Flow ne touche pas les notifications.
+  let automations: unknown = { ran: false }
   try {
-    const result = await processDueNotifications(now)
-    return NextResponse.json({ ok: true, ...result, flow })
+    automations = await runFlowAutomations(now)
+  } catch (e) {
+    console.error("[cron/notifications] flow_error", { kind: e instanceof Error ? e.name : "unknown" })
+    automations = { ran: false, reason: "error" }
+  }
+
+  // Notifications clients AVANT le point du jour (plus lent) : un dépassement de
+  // durée de la passe Flow ne retarde jamais les rappels ni les demandes d'avis.
+  let result: Awaited<ReturnType<typeof processDueNotifications>> | null = null
+  try {
+    result = await processDueNotifications(now)
   } catch (e) {
     console.error("[cron/notifications] unexpected_error", { kind: e instanceof Error ? e.name : "unknown" })
-    return NextResponse.json({ ok: false, error: "internal_error" }, { status: 500 })
   }
+
+  // L92 — domaines personnalisés (vérification, délai de 30 jours, détachement).
+  // APRÈS les notifications : un Vercel ou un DNS lent ne retarde jamais les e-mails/SMS.
+  // Interrupteur CUSTOM_DOMAINS_ENABLED coupé => aucune requête. Isolée, budget de temps.
+  let customDomains: unknown = { ran: false }
+  try {
+    customDomains = await processCustomDomains()
+  } catch (e) {
+    console.error("[cron/notifications] custom_domains_error", { kind: e instanceof Error ? e.name : "unknown" })
+    customDomains = { ran: false, reason: "error" }
+  }
+
+
+  // L129 — point du jour de Flow (une rédaction par jour et par entreprise, SMS du matin),
+  // même garde NOTIFICATIONS_ENABLED, budget de temps borné. Isolée : une erreur ne touche pas les notifications.
+  let daily: unknown = { ran: false }
+  try {
+    daily = await runFlowDailyPass(now)
+  } catch (e) {
+    console.error("[cron/notifications] flow_error", { kind: e instanceof Error ? e.name : "unknown" })
+    daily = { ran: false, reason: "error" }
+  }
+
+  if (!result) return NextResponse.json({ ok: false, error: "internal_error" }, { status: 500 })
+  return NextResponse.json({ ok: true, ...result, flow, automations, customDomains, daily })
 }

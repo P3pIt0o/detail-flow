@@ -28,7 +28,9 @@ import {
   resolveTenantOrigin,
   type TenantSeoIdentity,
 } from "./tenant-url"
-import { tenantCanonicalHost, tenantCanonicalPathPrefix } from "@/lib/tenant-shared"
+import { tenantCanonicalHost, tenantCanonicalPathPrefix, tenantOfficialHost } from "@/lib/tenant-shared"
+import { customDomainsEnabled } from "@/lib/custom-domains/shared"
+import { getSeoSettings } from "./settings.server"
 import { buildTenantPageMetadata } from "./tenant-metadata"
 import { buildLocalBusinessJsonLd, LOCAL_BUSINESS_ID_FRAGMENT, type LocalBusinessInput } from "./structured-data"
 import { resolvePublicRobots } from "./robots"
@@ -86,7 +88,9 @@ export const resolveTenantSeo = cache(async (): Promise<ResolvedTenantSeo> => {
     // Domaine personnalisé VÉRIFIÉ (table fermée `TENANT_CANONICAL_HOST`) :
     // Spirit ACS bascule sur `www.spiritacs.com`. Tout autre tenant reste `null`
     // → forme historique `?tenant=` (aucun changement pour les autres tenants).
-    publicDomain: tenantCanonicalHost(tenant.slug),
+    // L92 : domaine personnalisé ACTIF de la table (interrupteur allumé) ;
+    // L78 : sinon sous-domaine officiel `{slug}.{racine}` si TENANT_SUBDOMAIN_URLS est actif.
+    publicDomain: tenantCanonicalHost(tenant.slug) ?? (await activeCustomDomain(tenant.id)) ?? tenantOfficialHost(tenant.slug),
     // Site servi sous `/p/<slug>` (table fermée `TENANT_PATH_CANONICAL`, ex.
     // Cleanyzer) : canonique sur ce chemin plutôt que `?tenant=`.
     publicPathPrefix: tenantCanonicalPathPrefix(tenant.slug),
@@ -100,6 +104,17 @@ export const resolveTenantSeo = cache(async (): Promise<ResolvedTenantSeo> => {
     siteName: tenant.name || siteConfig.brand.name,
   }
 })
+
+/** L92 : domaine personnalisé actif du tenant, ou null (interrupteur coupé : aucune requête). */
+async function activeCustomDomain(companyId: number): Promise<string | null> {
+  if (!customDomainsEnabled()) return null
+  try {
+    const { getActiveDomainForCompany } = await import("@/lib/custom-domains/store")
+    return await getActiveDomainForCompany(companyId, new Date())
+  } catch {
+    return null
+  }
+}
 
 /**
  * Directive robots de la page publique du TENANT COURANT, ou `undefined`
@@ -272,7 +287,13 @@ export async function buildTenantLocalBusiness(args?: {
 
   // sameAs = réseaux réels du tenant + fiche Google vérifiée (déduplication et
   // validation HTTP(S) assurées par le constructeur pur `sanitizeSameAs`).
-  const sameAs = [...extractSameAs(tenant), ...(googleUrl ? [googleUrl] : [])]
+  // L78 : lien de la fiche Google saisi dans « Référencement » (validé https + domaine Google).
+  const seoSettings = await getSeoSettings(tenant.id)
+  const sameAs = [
+    ...extractSameAs(tenant),
+    ...(googleUrl ? [googleUrl] : []),
+    ...(seoSettings.googleBusinessUrl ? [seoSettings.googleBusinessUrl] : []),
+  ]
 
   const logoAbsolute = tenant.logoUrl
     ? `${BASE}/api/company-logo?company=${encodeURIComponent(tenant.slug)}`

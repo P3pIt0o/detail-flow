@@ -1,9 +1,24 @@
-import { GRAPH_API_BASE, GRAPH_ROOT, OAUTH_AUTHORIZE_URL, OAUTH_SCOPES, OAUTH_TOKEN_URL } from "./config"
+import {
+  FB_DIALOG_URL,
+  FB_GRAPH_API_BASE,
+  FB_TOKEN_URL,
+  getLoginMode,
+  GRAPH_API_BASE,
+  GRAPH_ROOT,
+  OAUTH_AUTHORIZE_URL,
+  OAUTH_SCOPES,
+  OAUTH_TOKEN_URL,
+  type LoginMode,
+} from "./config"
 
 /**
  * L127 — client de l'API officielle (Instagram API with Instagram Login).
+ * L133 — avec `loginConfigId` : connexion « unifiée » (Facebook Login for Business), publication via
+ * graph.facebook.com. Sans : comportement L127 strictement inchangé.
  * `fetch` injecté (simulé dans les tests). Le jeton n'est jamais journalisé ni renvoyé dans une erreur.
  */
+
+export type InstagramAccountRef = { id: string; username: string }
 
 export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>
 
@@ -44,8 +59,18 @@ export type ContainerStatus = "FINISHED" | "IN_PROGRESS" | "ERROR" | "EXPIRED" |
 
 export type ProviderClient = ReturnType<typeof createProviderClient>
 
-export function createProviderClient(opts: { appId: string; appSecret: string; fetch?: FetchLike }) {
+export function createProviderClient(opts: {
+  appId: string
+  appSecret: string
+  /** L133 : identifiant de configuration Facebook Login for Business (connexion unifiée). */
+  loginConfigId?: string | null
+  fetch?: FetchLike
+}) {
   const doFetch: FetchLike = opts.fetch ?? ((url, init) => fetch(url, init))
+  const mode: LoginMode = getLoginMode(opts)
+  const unified = mode === "unified"
+  /** Hôte des appels de publication et de statut. */
+  const apiBase = unified ? FB_GRAPH_API_BASE : GRAPH_API_BASE
 
   async function call(url: string, init: RequestInit | undefined, onNetwork: ProviderErrorKind = "transient"): Promise<Record<string, unknown>> {
     let res: Response
@@ -80,7 +105,20 @@ export function createProviderClient(opts: { appId: string; appSecret: string; f
   }
 
   return {
+    mode,
+
     authorizeUrl(input: { redirectUri: string; state: string }): string {
+      if (unified) {
+        // Facebook Login for Business : les droits viennent de la configuration (aucun `scope`).
+        const q = new URLSearchParams({
+          client_id: opts.appId,
+          config_id: String(opts.loginConfigId),
+          redirect_uri: input.redirectUri,
+          response_type: "code",
+          state: input.state,
+        })
+        return `${FB_DIALOG_URL}?${q.toString()}`
+      }
       const q = new URLSearchParams({
         client_id: opts.appId,
         redirect_uri: input.redirectUri,
@@ -109,6 +147,39 @@ export function createProviderClient(opts: { appId: string; appSecret: string; f
       return { accessToken, userId }
     },
 
+    /**
+     * L133 — échange du code (connexion unifiée), appel serveur à serveur en GET (forme documentée par Meta).
+     * L'adresse contient le secret de l'application : jamais journalisée. `expiresIn` null si Meta n'en renvoie pas.
+     */
+    async exchangeCodeUnified(input: { code: string; redirectUri: string }): Promise<{ accessToken: string; expiresIn: number | null }> {
+      const q = new URLSearchParams({
+        client_id: opts.appId,
+        client_secret: opts.appSecret,
+        redirect_uri: input.redirectUri,
+        code: input.code,
+      })
+      const body = await call(`${FB_TOKEN_URL}?${q.toString()}`, undefined)
+      const accessToken = str(body.access_token)
+      if (!accessToken) throw new ProviderError("rejected", "bad_token_response")
+      const expiresIn = Number(body.expires_in)
+      return { accessToken, expiresIn: Number.isFinite(expiresIn) && expiresIn > 0 ? expiresIn : null }
+    },
+
+    /** L133 — comptes Instagram reliés au jeton de la connexion unifiée (`/me/assigned_instagram_accounts`). */
+    async assignedAccounts(token: string): Promise<InstagramAccountRef[]> {
+      const q = new URLSearchParams({ fields: "id,username", access_token: token })
+      const body = await call(`${FB_GRAPH_API_BASE}/me/assigned_instagram_accounts?${q.toString()}`, undefined)
+      const rows = Array.isArray(body.data) ? body.data : []
+      const out: InstagramAccountRef[] = []
+      for (const r of rows) {
+        const row = (r ?? {}) as Record<string, unknown>
+        const id = str(row.id)
+        const username = str(row.username)
+        if (id && username && id.length <= 64 && !out.some((a) => a.id === id)) out.push({ id, username: username.slice(0, 64) })
+      }
+      return out
+    },
+
     async longLived(shortToken: string): Promise<{ accessToken: string; expiresIn: number }> {
       const q = new URLSearchParams({ grant_type: "ig_exchange_token", client_secret: opts.appSecret, access_token: shortToken })
       const body = await call(`${GRAPH_ROOT}/access_token?${q.toString()}`, undefined)
@@ -118,6 +189,8 @@ export function createProviderClient(opts: { appId: string; appSecret: string; f
     },
 
     async refresh(token: string): Promise<{ accessToken: string; expiresIn: number }> {
+      // L133 : aucun renouvellement Instagram en connexion unifiée (par sécurité, même si appelé).
+      if (unified) throw new ProviderError("rejected", "refresh_unavailable")
       const q = new URLSearchParams({ grant_type: "ig_refresh_token", access_token: token })
       const body = await call(`${GRAPH_ROOT}/refresh_access_token?${q.toString()}`, undefined)
       const accessToken = str(body.access_token)
@@ -142,7 +215,7 @@ export function createProviderClient(opts: { appId: string; appSecret: string; f
       const data: Record<string, string> = { image_url: input.imageUrl, access_token: token }
       if (input.carouselItem) data.is_carousel_item = "true"
       else if (input.caption) data.caption = input.caption
-      const body = await call(`${GRAPH_API_BASE}/${encodeURIComponent(accountUserId)}/media`, form(data))
+      const body = await call(`${apiBase}/${encodeURIComponent(accountUserId)}/media`, form(data))
       const id = str(body.id)
       if (!id) throw new ProviderError("transient", "bad_container")
       return id
@@ -150,7 +223,7 @@ export function createProviderClient(opts: { appId: string; appSecret: string; f
 
     async createCarousel(token: string, accountUserId: string, input: { children: string[]; caption: string }): Promise<string> {
       const body = await call(
-        `${GRAPH_API_BASE}/${encodeURIComponent(accountUserId)}/media`,
+        `${apiBase}/${encodeURIComponent(accountUserId)}/media`,
         form({ media_type: "CAROUSEL", children: input.children.join(","), caption: input.caption, access_token: token }),
       )
       const id = str(body.id)
@@ -160,7 +233,7 @@ export function createProviderClient(opts: { appId: string; appSecret: string; f
 
     async containerStatus(token: string, containerId: string): Promise<ContainerStatus> {
       const q = new URLSearchParams({ fields: "status_code", access_token: token })
-      const body = await call(`${GRAPH_API_BASE}/${encodeURIComponent(containerId)}?${q.toString()}`, undefined)
+      const body = await call(`${apiBase}/${encodeURIComponent(containerId)}?${q.toString()}`, undefined)
       const s = str(body.status_code)
       return s === "FINISHED" || s === "IN_PROGRESS" || s === "ERROR" || s === "EXPIRED" || s === "PUBLISHED" ? s : "UNKNOWN"
     },
@@ -170,7 +243,7 @@ export function createProviderClient(opts: { appId: string; appSecret: string; f
       let body: Record<string, unknown>
       try {
         body = await call(
-          `${GRAPH_API_BASE}/${encodeURIComponent(accountUserId)}/media_publish`,
+          `${apiBase}/${encodeURIComponent(accountUserId)}/media_publish`,
           form({ creation_id: containerId, access_token: token }),
           "unknown_outcome",
         )

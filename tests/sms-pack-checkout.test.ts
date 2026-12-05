@@ -43,11 +43,11 @@ function deps(over: Partial<SmsPackWebhookDeps> = {}) {
 }
 
 describe("SMS — politique FREE / PRO et prix des packs", () => {
-  it("feature sms ouverte FREE/PRO, quotas mensuels 0 / 20", () => {
+  it("feature sms ouverte FREE/PRO, quotas mensuels 0 / 30 (L112)", () => {
     expect(planFeature("FREE", "sms")).toBe(true)
     expect(planFeature("PRO", "sms")).toBe(true)
     expect(SMS_MONTHLY_INCLUDED_BY_PLAN.FREE).toBe(0)
-    expect(SMS_MONTHLY_INCLUDED_BY_PLAN.PRO).toBe(20)
+    expect(SMS_MONTHLY_INCLUDED_BY_PLAN.PRO).toBe(30)
   })
   it("packs inchangés et montant recalculé serveur", () => {
     expect(SMS_PACKS.map((p) => [p.quantity, amountForQuantity(p.quantity)])).toEqual([

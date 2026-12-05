@@ -1252,7 +1252,7 @@ function NettoyageChooser({ s, patch }: { s: State; patch: (p: Partial<State>) =
   )
 }
 
-const ENTRETIEN_FREQS: EntretienFrequency[] = ["mensuel", "trimestriel"]
+const ENTRETIEN_FREQS: EntretienFrequency[] = ["mensuel", "bimestriel"]
 
 function EntretienChooser({ s, patch }: { s: State; patch: (p: Partial<State>) => void }) {
   return (
@@ -1271,7 +1271,7 @@ function EntretienChooser({ s, patch }: { s: State; patch: (p: Partial<State>) =
               <span className="rq-formula-main">
                 <span className="rq-formula-label">{ENTRETIEN_FREQUENCY_LABEL[f]}</span>
                 <span className="rq-formula-note">
-                  {f === "mensuel" ? "Une intervention par mois" : "Une intervention par trimestre"}
+                  {f === "mensuel" ? "Une intervention par mois" : "Une intervention tous les deux mois"}
                 </span>
               </span>
               <span className="rq-formula-price">dès {euros(ENTRETIEN_FLOOR[f])}</span>

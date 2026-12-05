@@ -14,9 +14,9 @@ import { HELP } from "@/lib/customer-subscriptions/admin-labels"
 import { CUSTOMER_SUBSCRIPTION_PLATFORM_FEE_BPS, getCustomerSubscriptionPlatformFeeBps } from "@/lib/customer-subscriptions/plan-policy"
 import { resolvePlatformFeeBps } from "@/lib/customer-subscriptions/contract"
 import { buildCheckoutSessionParams, type ContractForCheckout } from "@/lib/customer-subscriptions/stripe-mapping"
-import { COMMERCIAL_PLANS } from "@/lib/pricing/plans"
+import { COMMERCIAL_PLANS, LEGACY_COMMERCIAL_PLANS } from "@/lib/pricing/plans"
 import { COMPARE_CATEGORIES } from "@/components/marketing/v4/pricing-data"
-import { LANDING_FAQ } from "@/components/marketing/v4/faq-data"
+import { getLandingFaq } from "@/components/marketing/v4/faq-data"
 import { FeatureCompare, PlanCard, Pricing } from "@/components/marketing/v4/pricing"
 
 const read = (f: string) => readFileSync(join(process.cwd(), f), "utf8")
@@ -138,17 +138,25 @@ describe("L29 — A11 / A12 : non-rétroactivité", () => {
   })
 })
 
-describe("L29 — A13 : textes", () => {
+describe("L29 — A13 : textes (L112 : offre unique ; l'ancienne grille reste vérifiée)", () => {
   const byId = Object.fromEntries(COMMERCIAL_PLANS.map((p) => [p.id, p]))
+  const legacy = Object.fromEntries(LEGACY_COMMERCIAL_PLANS.map((p) => [p.id, p]))
   const nonZero = /(?<![\d,])(?!0 %)\d+(?:,\d+)? ?% de commission/
 
-  it("Indépendant : une seule ligne de commission", () => {
-    expect(byId.pro.highlights).toContain("0 % de commission sur vos paiements et abonnements")
-    expect(byId.pro.highlights.filter((h) => /commission/.test(h))).toEqual(["0 % de commission sur vos paiements et abonnements"])
+  it("ancienne grille : Indépendant, une seule ligne de commission", () => {
+    expect(legacy.pro.highlights).toContain("0 % de commission sur vos paiements et abonnements")
+    expect(legacy.pro.highlights.filter((h) => /commission/.test(h))).toEqual(["0 % de commission sur vos paiements et abonnements"])
   })
 
-  it("Performance : textes de la fiche, ordre conservé", () => {
-    expect(byId.ultime.highlights).toEqual([
+  it("L112 — DetailFlow : lignes de commission toutes à 0 %", () => {
+    expect(byId.detailflow.highlights.filter((h) => /commission/.test(h))).toEqual([
+      "Paiements en ligne : 0 % de commission DetailFlow",
+      "Abonnements clients illimités, 0 % de commission",
+    ])
+  })
+
+  it("ancienne grille : Performance, textes de la fiche, ordre conservé", () => {
+    expect(legacy.ultime.highlights).toEqual([
       "Tout Indépendant",
       "Abonnements clients illimités, 0 % de commission",
       "0 % de commission sur vos paiements en ligne",
@@ -166,29 +174,30 @@ describe("L29 — A13 : textes", () => {
     )
   })
 
-  it("aucune commission non nulle pour Indépendant, Performance et Équipe (rendu serveur)", () => {
-    for (const id of ["pro", "ultime", "entreprise"]) {
-      const html = renderToStaticMarkup(createElement(PlanCard, { plan: byId[id] }))
-      expect(html, id).not.toMatch(nonZero)
+  it("aucune commission non nulle pour l'offre payante, ni dans les anciennes cartes (rendu serveur)", () => {
+    for (const plan of [byId.detailflow, legacy.pro, legacy.ultime, legacy.entreprise]) {
+      const html = renderToStaticMarkup(createElement(PlanCard, { plan }))
+      expect(html, plan.id).not.toMatch(nonZero)
       expect(html).not.toMatch(/plafonnée à 5/)
     }
     const row = COMPARE_CATEGORIES.flatMap((c) => c.rows).find((r) => r.label === "Abonnements clients récurrents")
-    expect(row?.notes).toEqual({ starter: "2 actifs · 7 % de commission", pro: "10 actifs · 0 % de commission" })
-    expect(renderToStaticMarkup(createElement(FeatureCompare))).toContain("10 actifs · 0 % de commission")
+    expect(row?.notes).toEqual({ starter: "2 actifs · 7 % de commission", detailflow: "Illimités · 0 % de commission" })
+    expect(renderToStaticMarkup(createElement(FeatureCompare))).toContain("Illimités · 0 % de commission")
   })
 
-  it("FAQ, phrase sous les cartes, Paramètres › Paiements : textes validés mot pour mot", () => {
+  it("FAQ, phrase sous les cartes, Paramètres › Paiements : textes L112 mot pour mot", () => {
+    const LANDING_FAQ = getLandingFaq(new Date("2026-12-01T12:00:00Z"))
     expect(LANDING_FAQ.find((f) => f.q === "Comment fonctionne la commission DetailFlow ?")?.a).toBe(
-      "Vous ne payez une commission DetailFlow que sur l'offre Essentiel, lorsque vous encaissez en ligne : 2 %, plafonnée à 19,90 €/mois. Indépendant, Performance et Équipe : 0 % de commission. Les frais Stripe restent distincts.",
+      "Vous ne payez une commission DetailFlow que sur l'offre Essentiel, lorsque vous encaissez en ligne : 2 %, plafonnée à 19,90 €/mois. Avec DetailFlow : 0 % de commission. Les frais Stripe restent distincts.",
     )
     // L41 : la phrase est dérivée de COMMISSION_RULES, on vérifie le rendu serveur (apostrophe échappée en HTML).
     expect(renderToStaticMarkup(createElement(Pricing)).replace(/&#x27;/g, "'")).toContain(
-      "Avec Essentiel, une commission DetailFlow s'applique uniquement lorsque vous encaissez en ligne, plafonnée chaque mois. Indépendant, Performance et Équipe : 0 % de commission. Les frais Stripe restent distincts.",
+      "Avec Essentiel, une commission DetailFlow s'applique uniquement lorsque vous encaissez en ligne, plafonnée chaque mois. Avec DetailFlow : 0 % de commission. Les frais Stripe restent distincts.",
     )
     expect(read("components/admin/settings/payments-settings.tsx")).toContain(
-      "Avec Essentiel, DetailFlow prélève une commission sur chaque paiement encaissé en ligne (2 %, plafonnée à 19,90 €/mois). Avec Indépendant, Performance et Équipe : 0 % de commission. Les frais de traitement Stripe s'appliquent en plus, côté Stripe.",
+      "Avec Essentiel, DetailFlow prélève une commission sur chaque paiement encaissé en ligne (2 %, plafonnée à 19,90 €/mois). Avec DetailFlow : 0 % de commission. Les frais de traitement Stripe s'appliquent en plus, côté Stripe.",
     )
-    expect(JSON.stringify(LANDING_FAQ)).not.toMatch(/Indépendant : 1 %/)
+    expect(JSON.stringify(LANDING_FAQ)).not.toMatch(/Indépendant/)
   })
 })
 
@@ -207,7 +216,7 @@ describe("L29 — boucle 1 : affichage aligné sur ce qui est prélevé", () => 
 
   it("HELP.commission : texte validé mot pour mot", () => {
     expect(HELP.commission).toBe(
-      "Avec Essentiel, DetailFlow prélève une commission sur chaque paiement d'abonnement. Avec Indépendant, Performance et Équipe : 0 % de commission.",
+      "Avec Essentiel, DetailFlow prélève une commission sur chaque paiement d'abonnement. Avec DetailFlow : 0 % de commission.",
     )
   })
 })

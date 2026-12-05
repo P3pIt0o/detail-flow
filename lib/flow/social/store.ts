@@ -1,5 +1,5 @@
 import "server-only"
-import { and, asc, desc, eq, gt, isNull, lte, ne, or } from "drizzle-orm"
+import { and, asc, desc, eq, gt, isNull, lte, ne, notInArray, or } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { bookingItems, bookings, flowSocialPosts, socialAccounts } from "@/lib/db/schema"
 import { SOCIAL_PROVIDER, STUCK_AFTER_MS, type SocialFormat } from "./config"
@@ -285,7 +285,7 @@ export async function retryPost(companyId: number, postId: number, now: Date): P
 }
 
 /** Cron : publications dues (toutes entreprises), chaque ligne garde son companyId. */
-export async function findDuePosts(now: Date, limit = 10): Promise<QueuedPost[]> {
+export async function findDuePosts(now: Date, limit = 10, excludedCompanyIds: number[] = []): Promise<QueuedPost[]> {
   return orEmpty(async () => {
     const rows = await db
       .select({
@@ -301,6 +301,7 @@ export async function findDuePosts(now: Date, limit = 10): Promise<QueuedPost[]>
           eq(flowSocialPosts.status, "scheduled"),
           lte(flowSocialPosts.scheduledAt, now),
           or(isNull(flowSocialPosts.nextAttemptAt), lte(flowSocialPosts.nextAttemptAt, now)),
+          ...(excludedCompanyIds.length ? [notInArray(flowSocialPosts.companyId, excludedCompanyIds)] : []),
         ),
       )
       .orderBy(asc(flowSocialPosts.scheduledAt))
@@ -346,6 +347,56 @@ export async function findAccountsExpiringBefore(now: Date, before: Date, limit 
       .limit(limit)
     return rows as ConnectedAccount[]
   }, [])
+}
+
+/**
+ * L134 — légendes des dernières publications de CETTE entreprise (tous statuts, la plus récente
+ * d'abord) : rotation des titres sans nouvelle colonne.
+ */
+export async function recentPostCaptions(companyId: number, limit = 5): Promise<string[]> {
+  return orEmpty(async () => {
+    const rows = await db
+      .select({ caption: flowSocialPosts.caption })
+      .from(flowSocialPosts)
+      .where(eq(flowSocialPosts.companyId, companyId))
+      .orderBy(desc(flowSocialPosts.createdAt), desc(flowSocialPosts.id))
+      .limit(limit)
+    return rows.map((r) => r.caption ?? "")
+  }, [])
+}
+
+export type VisitPostDetails = {
+  id: number
+  serviceName: string | null
+  brand: string | null
+  model: string | null
+  durationMin: number | null
+}
+
+/** L134 — visite terminée de CETTE entreprise avec prestation, marque/modèle (1re prestation) et durée ; null sinon. */
+export async function getVisitPostDetails(companyId: number, bookingId: number): Promise<VisitPostDetails | null> {
+  if (!Number.isInteger(bookingId) || bookingId <= 0) return null
+  const [b] = await db
+    .select({ id: bookings.id, status: bookings.status, totalDurationMin: bookings.totalDurationMin })
+    .from(bookings)
+    .where(and(eq(bookings.id, bookingId), eq(bookings.companyId, companyId)))
+    .limit(1)
+  if (!b || b.status !== "completed") return null
+  const items = await db
+    .select({ serviceName: bookingItems.serviceName, brand: bookingItems.vehicleBrand, model: bookingItems.vehicleModel })
+    .from(bookingItems)
+    .where(eq(bookingItems.bookingId, b.id))
+    .orderBy(asc(bookingItems.id))
+    .limit(2)
+  const item = items[0]
+  return {
+    id: b.id,
+    serviceName: item?.serviceName ?? null,
+    brand: item?.brand ?? null,
+    model: item?.model ?? null,
+    // Plusieurs prestations : la durée du rendez-vous n'est pas celle de la prestation publiée → non affichée.
+    durationMin: items.length <= 1 && typeof b.totalDurationMin === "number" ? b.totalDurationMin : null,
+  }
 }
 
 /** Visite terminée de CETTE entreprise (pour la légende) ; null sinon. */

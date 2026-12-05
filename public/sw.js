@@ -52,8 +52,9 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(title, {
       body: typeof data.body === "string" ? data.body : "",
-      icon: "/icons/icon-192.png",
-      badge: "/icons/icon-192.png",
+      // Fichier statique : mêmes chemins que BRAND_ASSETS.icon192 (lib/brand.ts).
+      icon: "/brand/icon-192-v2.png",
+      badge: "/brand/icon-192-v2.png",
       tag: typeof data.tag === "string" ? data.tag : undefined,
       data: { url: safeAdminUrl(data.url) },
     }),

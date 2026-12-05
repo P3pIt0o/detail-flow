@@ -133,11 +133,11 @@ beforeEach(() => {
   vi.spyOn(console, "log").mockImplementation(() => {})
 })
 
-describe("Checkout SaaS admin", () => {
+describe("Checkout SaaS admin — ancienne grille (OFFRE_UNIQUE à faux, retour arrière L112)", () => {
   it.each(["PRO"] as const)("1-2. OWNER tenant A + %s => Checkout du tenant A", async (plan) => {
     const { store } = memoryStore([company(A.id), company(B.id)])
     const { stripe, created, raw } = checkoutStripe(priceById)
-    const result = await startSaasAdminCheckout({ member: owner(), plan, origin: ORIGIN }, { stripe, store, env: ENV })
+    const result = await startSaasAdminCheckout({ member: owner(), plan, origin: ORIGIN }, { stripe, store, env: ENV, singleOffer: false })
     expect(result.url).toContain("checkout.stripe.test")
     expect(created).toHaveLength(1)
     expect(created[0].line_items).toEqual([{ price: PRICE_IDS[plan], quantity: 1 }])
@@ -153,7 +153,7 @@ describe("Checkout SaaS admin", () => {
       const { store, reads } = memoryStore([company(A.id)])
       const { stripe, raw } = checkoutStripe(priceById)
       await expect(
-        startSaasAdminCheckout({ member: owner(), plan, origin: ORIGIN }, { stripe, store, env: ENV }),
+        startSaasAdminCheckout({ member: owner(), plan, origin: ORIGIN }, { stripe, store, env: ENV, singleOffer: false }),
       ).rejects.toMatchObject({ code: "PLAN_NOT_SUBSCRIBABLE" })
       expect(raw.prices.retrieve).not.toHaveBeenCalled()
       expect(raw.customers.create).not.toHaveBeenCalled()
@@ -162,18 +162,18 @@ describe("Checkout SaaS admin", () => {
     },
   )
 
-  it("parseSaasAdminCheckoutPlan n'accepte que PRO (phase de lancement)", () => {
-    expect(parseSaasAdminCheckoutPlan("PRO")).toBe("PRO")
-    expect(() => parseSaasAdminCheckoutPlan("BUSINESS")).toThrow()
-    expect(() => parseSaasAdminCheckoutPlan("ENTERPRISE")).toThrow()
-    expect(() => parseSaasAdminCheckoutPlan("pro")).toThrow()
+  it("ancienne grille : parseSaasAdminCheckoutPlan n'accepte que PRO", () => {
+    expect(parseSaasAdminCheckoutPlan("PRO", false)).toBe("PRO")
+    expect(() => parseSaasAdminCheckoutPlan("BUSINESS", false)).toThrow()
+    expect(() => parseSaasAdminCheckoutPlan("ENTERPRISE", false)).toThrow()
+    expect(() => parseSaasAdminCheckoutPlan("pro", false)).toThrow()
   })
 
   it.each(["ADMIN", "EMPLOYEE", "MEMBER"])("6. rôle %s refusé avant Stripe", async (role) => {
     const { store } = memoryStore([company(A.id)])
     const { stripe, raw } = checkoutStripe(priceById)
     await expect(
-      startSaasAdminCheckout({ member: { role, tenant: A }, plan: "PRO", origin: ORIGIN }, { stripe, store, env: ENV }),
+      startSaasAdminCheckout({ member: { role, tenant: A }, plan: "PRO", origin: ORIGIN }, { stripe, store, env: ENV, singleOffer: false }),
     ).rejects.toMatchObject({ code: "NOT_OWNER" })
     expect(raw.checkout.sessions.create).not.toHaveBeenCalled()
   })
@@ -182,7 +182,7 @@ describe("Checkout SaaS admin", () => {
     const src = read("app/admin/(dashboard)/abonnement/actions.ts")
     expect(src).not.toMatch(/FormData|formData/)
     expect(src).not.toMatch(/companyId|priceId|customerId|stripeCustomerId|licensePlan/)
-    expect(src).toMatch(/startSaasCheckoutAction\(plan: string\)/)
+    expect(src).toMatch(/startSaasCheckoutAction\(plan: string, interval\?: string\)/)
     expect(src).toMatch(/requireCompanyMember\(\["OWNER"\]\)/)
     expect(src).not.toMatch(/assertPreviewTestGuards|isLifetimePreviewTestEnabled|detailflow_environment_guard/)
     const core = read("lib/billing/saas-admin.ts")
@@ -193,7 +193,7 @@ describe("Checkout SaaS admin", () => {
     const { store } = memoryStore([company(A.id, { stripeCustomerId: "cus_B" })])
     const { stripe, raw } = checkoutStripe(priceById, String(B.id))
     await expect(
-      startSaasAdminCheckout({ member: owner(), plan: "PRO", origin: ORIGIN }, { stripe, store, env: ENV }),
+      startSaasAdminCheckout({ member: owner(), plan: "PRO", origin: ORIGIN }, { stripe, store, env: ENV, singleOffer: false }),
     ).rejects.toMatchObject({ code: "CUSTOMER_MISMATCH" })
     expect(raw.checkout.sessions.create).not.toHaveBeenCalled()
   })
