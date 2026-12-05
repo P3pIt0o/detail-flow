@@ -437,13 +437,16 @@ export function passPorts(): PassPorts {
       ).length
     },
     async sendingCampaigns() {
-      // Toutes les campagnes en cours (le budget de temps borne la passe), les moins
-      // récemment servies d'abord : aucune entreprise n'en affame une autre.
+      // Toutes les campagnes en cours (le budget de temps borne la passe), les entreprises
+      // les moins récemment servies d'abord : aucune n'en affame une autre.
       return rowsOf<DueCampaign>(
         await db.execute(sql`
           SELECT c.id, c."companyId" AS "companyId", c.channel, c.subject, c.body, c.segment FROM client_campaigns c
           WHERE c.status = 'sending'
           ORDER BY (
+            SELECT MAX(r."attemptAt") FROM client_campaign_recipients r
+            WHERE r."companyId" = c."companyId"
+          ) ASC NULLS FIRST, (
             SELECT MAX(r."attemptAt") FROM client_campaign_recipients r
             WHERE r."campaignId" = c.id AND r."companyId" = c."companyId"
           ) ASC NULLS FIRST, c.id`),
@@ -511,6 +514,7 @@ export type CampaignHistoryRow = {
   uncertain: number
   unsubscribed: number
   pending: number
+  notRelaunched: number
   clicks: number
   bookingsFromLink: number
 }
@@ -525,6 +529,7 @@ export async function listCampaigns(companyId: number): Promise<CampaignHistoryR
              COUNT(r.id) FILTER (WHERE r.status = 'uncertain')::int AS uncertain,
              COUNT(r.id) FILTER (WHERE r.status = 'unsubscribed')::int AS unsubscribed,
              COUNT(r.id) FILTER (WHERE r.status IN ('pending', 'sending'))::int AS pending,
+             COUNT(r.id) FILTER (WHERE r.status = 'cancelled' AND r."errorCode" = 'no_longer_inactive')::int AS not_relaunched,
              COUNT(r.id) FILTER (WHERE r."clickedAt" IS NOT NULL)::int AS clicks,
              COUNT(r.id) FILTER (WHERE r."clickedAt" IS NOT NULL AND EXISTS (
                SELECT 1 FROM bookings b
@@ -555,6 +560,7 @@ export async function listCampaigns(companyId: number): Promise<CampaignHistoryR
     uncertain: Number(r.uncertain ?? 0),
     unsubscribed: Number(r.unsubscribed ?? 0),
     pending: Number(r.pending ?? 0),
+    notRelaunched: Number(r.not_relaunched ?? 0),
     clicks: Number(r.clicks ?? 0),
     bookingsFromLink: Number(r.bookings_from_link ?? 0),
   }))

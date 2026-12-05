@@ -452,6 +452,7 @@ export type CampaignSummaryInput = {
   uncertain: number
   unsubscribed: number
   pending: number
+  notRelaunched?: number
   bookingsFromLink: number
 }
 
@@ -484,6 +485,7 @@ export function campaignSummary(c: CampaignSummaryInput, timeZone: string): { ti
   }
   if (c.uncertain > 0) parts.push(`${c.uncertain} à vérifier`)
   if (c.unsubscribed > 0) parts.push(plural(c.unsubscribed, "désinscrit", "désinscrits"))
+  if (c.notRelaunched) parts.push(`${plural(c.notRelaunched, "non relancé", "non relancés")} (revenus ou RDV pris)`)
   if (c.status !== "sending") {
     if (c.channel === "email") parts.push("ouvertures non disponibles")
     parts.push(plural(c.bookingsFromLink, "réservation depuis le lien", "réservations depuis le lien"))

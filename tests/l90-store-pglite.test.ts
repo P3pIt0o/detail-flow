@@ -184,6 +184,29 @@ describe("L90 — stockage des campagnes sur base réelle (PGlite)", () => {
     await pg.exec(`UPDATE sms_credits SET balance = 10`)
   })
 
+  it("passe : la campagne neuve d'une entreprise déjà servie ne passe pas devant les autres", async () => {
+    const first = await create(A, 2, new Date())
+    const waiting = await create(B, 1, new Date())
+    const ports = passPorts()
+    await ports.claim(A, first.id, new Date(), () => 1)
+    const fresh = await create(A, 1, new Date())
+    const order = (await ports.sendingCampaigns()).map((c) => c.id)
+    expect(order.indexOf(waiting.id)).toBeLessThan(order.indexOf(fresh.id))
+    await pg.exec(`UPDATE client_campaigns SET status = 'done'; UPDATE client_campaign_recipients SET "attemptAt" = NULL`)
+    await pg.exec(`UPDATE sms_credits SET balance = 10`)
+  })
+
+  it("historique : un client non relancé est compté et son crédit rendu", async () => {
+    const c = await create(A, 2, new Date())
+    const ports = passPorts()
+    const [claimed] = await ports.claim(A, c.id, new Date(), () => 1)
+    await ports.finish(A, claimed.id, "cancelled", new Date(), "no_longer_inactive")
+    expect((await listCampaigns(A)).find((x) => x.id === c.id)?.notRelaunched).toBe(1)
+    expect(await balanceOf(A)).toBe(9)
+    await cancelScheduledCampaign(A, c.id)
+    expect(await balanceOf(A)).toBe(10)
+  })
+
   it("SMS : une réservation après clic est attribuée par le téléphone, chez le seul tenant A", async () => {
     const c = await create(A, 1, new Date())
     expect(await recordClickSigned(c.refs[0], makeCampaignToken("c", A, c.refs[0], SECRET))).not.toBeUndefined()

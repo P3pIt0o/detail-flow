@@ -134,7 +134,7 @@ export function CampaignWizard({ services, smsAllowed, historyHref, smsSettingsH
             ? `La campagne partira à la date choisie, vers ${done.recipients} client${done.recipients > 1 ? "s" : ""}${channel === "sms" ? " (les SMS partent entre 8 h et 20 h, hors dimanche)" : ""}.`
             : channel === "sms"
               ? `Envoi enregistré vers ${done.recipients} client${done.recipients > 1 ? "s" : ""} : les SMS partent entre 8 h et 20 h, hors dimanche, ${CAMPAIGN_HOURLY_LIMIT} par heure maximum.`
-              : `Envoi lancé vers ${done.recipients} client${done.recipients > 1 ? "s" : ""} : les premiers messages partent dans les 30 prochaines minutes, ${CAMPAIGN_HOURLY_LIMIT} par heure maximum.`}
+              : `Envoi enregistré vers ${done.recipients} client${done.recipients > 1 ? "s" : ""} : les messages partent progressivement, ${CAMPAIGN_HOURLY_LIMIT} par heure maximum.`}
         </p>
         <Link href={historyHref} className={buttonVariants({ className: "w-full" })}>
           Voir l&apos;historique
@@ -295,7 +295,7 @@ export function CampaignWizard({ services, smsAllowed, historyHref, smsSettingsH
             </p>
           )}
           <p className="mt-3 rounded-xl border border-border bg-card p-3 text-sm text-muted-foreground">
-            {CAMPAIGN_HOURLY_LIMIT} messages par heure maximum.
+            {CAMPAIGN_HOURLY_LIMIT} messages par heure maximum. L&apos;envoi peut durer plus longtemps que prévu.
             {channel === "sms" ? ` SMS envoyés de ${SMS_START_HOUR} h à ${SMS_END_HOUR} h, jamais le dimanche.` : ""}
           </p>
           {channel === "sms" && (

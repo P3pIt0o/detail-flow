@@ -346,27 +346,57 @@ export async function runCampaignPass(now: Date, ports: PassPorts, opts: PassOpt
   acc.campaigns = due.length
   const links = ports.linkContext()
 
-  for (const c of due) {
-    if (!hasTime()) break
-    try {
+  // Un paquet par entreprise à tour de rôle : le quota commun d'e-mails est partagé.
+  const prepared = new Map<number, { company: CompanyInfo; eligible: Set<string> | null }>()
+  let queue = due
+  let served = new Set<number>()
+  let waiting: DueCampaign[] = []
+  while (queue.length > 0 && hasTime()) {
+    const [c, ...rest] = queue
+    queue = rest
+    if (served.has(c.companyId)) waiting.push(c)
+    else {
+      const more = await serveOneBatch(c)
+      if (more !== null) served.add(c.companyId)
+      if (more) waiting.push(c)
+    }
+    if (queue.length === 0) {
+      queue = waiting
+      waiting = []
+      served = new Set()
+    }
+  }
+  return acc
+
+  async function prepare(c: DueCampaign) {
+      const known = prepared.get(c.id)
+      if (known) return known
       const allowed =
         (await ports.canUse(c.companyId, "client_campaigns")) && (c.channel !== "sms" || (await ports.canUse(c.companyId, "sms")))
       const company = allowed ? await ports.company(c.companyId) : null
       // Droit perdu, compte suspendu ou archivé : campagne annulée, crédits rendus.
       if (!allowed || company?.status === "SUSPENDED" || company?.status === "ARCHIVED") {
         await ports.cancelCampaign(c.companyId, c.id, now)
-        continue
+        return null
       }
-      if (!company) continue
-      if (c.channel === "sms" && !smsWindowOpen(now, company.timezone)) continue
-      if (c.channel === "email" && !links) continue
-      const eligible = await stillInactive(c, company, ports, now)
+      if (!company) return null
+      if (c.channel === "sms" && !smsWindowOpen(now, company.timezone)) return null
+      if (c.channel === "email" && !links) return null
+      const ready = { company, eligible: await stillInactive(c, company, ports, now) }
+      prepared.set(c.id, ready)
+      return ready
+  }
 
+  /** null = rien réservé ; true = paquet plein, d'autres destinataires peuvent suivre. */
+  async function serveOneBatch(c: DueCampaign): Promise<boolean | null> {
+    try {
+      const ready = await prepare(c)
+      if (!ready) return null
+      const { company, eligible } = ready
       // Après un report (budget, panne, cadence), plus de réservation : on ne reprend pas
       // les mêmes lignes en boucle, la passe suivante s'en charge.
       let stopped = false
       let refused = false
-      for (;;) {
         const batch = await ports.claim(c.companyId, c.id, now, (sent) => Math.min(CAMPAIGN_CLAIM_SIZE, hourlyAllowance(sent)))
         for (const r of batch) {
           if (refused || !hasTime()) {
@@ -407,12 +437,12 @@ export async function runCampaignPass(now: Date, ports: PassPorts, opts: PassOpt
           await ports.finish(c.companyId, r.id, outcome, now, code)
           if (c.channel === "email") await opts.pause?.()
         }
-        if (stopped || batch.length < CAMPAIGN_CLAIM_SIZE || !hasTime()) break
-      }
       await ports.completeIfDrained(c.companyId, c.id, now)
+      if (batch.length === 0) return null
+      return !stopped && batch.length >= CAMPAIGN_CLAIM_SIZE
     } catch {
       console.error("[campaigns] campaign_pass_error", { campaignId: c.id, companyId: c.companyId })
+      return null
     }
   }
-  return acc
 }
