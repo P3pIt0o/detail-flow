@@ -348,7 +348,7 @@ function ConsoCard({ p, c }: { p: TrackedProduct; c: ConsoView | undefined }) {
         </p>
         <p className="text-sm text-muted-foreground">
           Consommation réelle sur 3 semaines :{" "}
-          {c?.realMl != null ? `environ ${Math.round(c.realMl)} ml de produit pur par ${PACK_TEXTS.jobWord}` : "pas encore assez de données (2 achats et 5 prestations)"}
+          {c?.realMl != null ? `environ ${Math.round(c.realMl)} ml de produit pur par ${PACK_TEXTS.jobWord}${p.isConcentrate && p.dilutionParts ? `, soit environ ${Math.round(c.realMl * (1 + p.dilutionParts))} ml dilué` : ""}` : "pas encore assez de données (2 achats et 5 prestations)"}
         </p>
         <label className="text-sm text-muted-foreground">
           Dilution conseillée par le fabricant

@@ -19,7 +19,7 @@ export const CONSO_TEXTS = {
   formula: "Plusieurs detailers du terrain utilisent",
   advice: {
     dilution: "Vérifiez la dilution sur l'étiquette : un cran de moins suffit souvent.",
-    sprays: "Essayez une pulvérisation de moins par zone : le résultat change rarement.",
+    sprays: "Essayez d'en mettre un peu moins par zone : le résultat change rarement.",
     foam: "Un pulvérisateur moussant fait mieux adhérer le produit et en demande moins.",
   },
 }
@@ -47,10 +47,11 @@ const jobsText = (n: number) => `${n} ${n > 1 ? "prestations" : "prestation"}`
 
 export function savingMessage(o: { name: string; gapPct: number; euros: number; advice: string; bank: BankEntry | null }): string {
   const gain = o.euros >= 1 ? ` Vous économiseriez à peu près ${o.euros} € par mois.` : ""
-  // Jamais de reproche ni de marque citée à qui l'utilise déjà : on ne reprend que les conseils neutres de la banque.
+  // Un seul conseil : l'entrée neutre de la banque (si le produit y est) remplace le conseil générique.
+  // Jamais de reproche ni de marque citée à qui l'utilise déjà : on ne reprend que les conseils neutres.
   const tip = o.bank?.conseil_terrain
-  const reco = tip && !tip.startsWith("Plusieurs detailers") ? ` ${CONSO_TEXTS.formula} ce repère : ${tip}` : ""
-  return `Votre ${o.name.toLowerCase()} part un peu vite : environ ${Math.round(o.gapPct)} % au-dessus de la dose conseillée.${gain} ${o.advice}${reco}`
+  const advice = tip && !tip.startsWith("Plusieurs detailers") ? `${CONSO_TEXTS.formula} ce repère : ${tip}` : o.advice
+  return `Votre « ${o.name} » part un peu vite : environ ${Math.round(o.gapPct)} % au-dessus de la dose conseillée.${gain} ${advice}`
 }
 
 export function stockMessage(o: { name: string; jobs: number; days: number | null }): string {

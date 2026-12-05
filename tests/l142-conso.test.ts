@@ -97,6 +97,7 @@ describe("L142 — banque de produits et textes", () => {
     const bank = findBankEntry("Mon super foam", withDilution)
     const msg = savingMessage({ name: "Foam", gapPct: 30, euros: 9, advice: "Conseil.", bank })
     expect(msg).toContain("Plusieurs detailers du terrain utilisent ce repère : Astuce du terrain.")
+    expect(msg).not.toContain("Conseil.") // un seul conseil : la banque remplace le générique
     expect(msg).not.toContain("Super Foam")
   })
   it("rupture : « une dizaine de jours » plutôt qu'un nombre exact", () => {
