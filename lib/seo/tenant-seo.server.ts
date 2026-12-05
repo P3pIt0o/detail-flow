@@ -36,7 +36,7 @@ import { buildLocalBusinessJsonLd, LOCAL_BUSINESS_ID_FRAGMENT, type LocalBusines
 import { resolvePublicRobots } from "./robots"
 import { hasFeature } from "@/lib/licensing/server"
 import { getEffectivePublicPageForCurrentTenant } from "@/lib/public-page/config"
-import { SPIRIT_TENANT_SLUG, SPIRIT_BUSINESS } from "@/components/custom-sites/spirit-acs/seo-content"
+import { SPIRIT_TENANT_SLUG, SPIRIT_BUSINESS, SPIRIT_OPENING_HOURS, SPIRIT_SOCIALS } from "@/components/custom-sites/spirit-acs/seo-content"
 
 /** Chemin de l'image Open Graph propre à Spirit ACS (existe dans /public). */
 const SPIRIT_OG_IMAGE = "/custom-sites/spirit-acs/og-spirit-acs.png"
@@ -271,7 +271,7 @@ export async function buildTenantLocalBusiness(args?: {
   if (!seo.identity || !seo.tenant) return null
   const tenant = seo.tenant
 
-  const hours = await getPublicHours()
+  const hours = seo.isSpirit ? SPIRIT_OPENING_HOURS : await getPublicHours()
 
   // Fiche Google VÉRIFIÉE du tenant (lien réel `googleMapsUri`), réutilisée
   // depuis l'intégration Google existante. `null` si aucun établissement Google
@@ -291,6 +291,7 @@ export async function buildTenantLocalBusiness(args?: {
   const seoSettings = await getSeoSettings(tenant.id)
   const sameAs = [
     ...extractSameAs(tenant),
+    ...(seo.isSpirit && SPIRIT_SOCIALS.facebook ? [SPIRIT_SOCIALS.facebook] : []),
     ...(googleUrl ? [googleUrl] : []),
     ...(seoSettings.googleBusinessUrl ? [seoSettings.googleBusinessUrl] : []),
   ]

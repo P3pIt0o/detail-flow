@@ -16,7 +16,7 @@ import { siteConfig } from "@/config/site"
 import { withTenant } from "@/lib/tenant-link"
 import { toTelHref } from "@/lib/phone"
 import { SPIRIT_SECTIONS } from "./tokens"
-import { SPIRIT_BUSINESS, SPIRIT_CITY_PAGES, SPIRIT_SOCIALS, SPIRIT_ZONE_PATH, spiritCityPath } from "./seo-content"
+import { SPIRIT_BUSINESS, SPIRIT_CITY_PAGES, SPIRIT_OPENING_HOURS, SPIRIT_OPENING_NOTE, SPIRIT_SOCIALS, SPIRIT_ZONE_PATH, spiritCityPath } from "./seo-content"
 
 /* Icônes de marque en SVG inline (monochromes, reconnaissables) — aucune
    dépendance externe, aucune icône lucide dédiée pour Instagram/TikTok ici. */
@@ -190,6 +190,14 @@ export function SpiritFooter({ brandName, logoSrc, phone, phoneRaw, email, city,
                   </a>
                 </li>
               )}
+              <li className="leading-relaxed">
+                <span className="block text-white/90">Horaires ({SPIRIT_OPENING_NOTE.toLowerCase()})</span>
+                {SPIRIT_OPENING_HOURS.map((h) => (
+                  <span key={h.day} className="block">
+                    {h.label} : {h.open ? `${h.from} – ${h.to}` : "fermé"}
+                  </span>
+                ))}
+              </li>
               {email && (
                 <li>
                   <a href={`mailto:${email}`} className="flex items-start gap-2 transition-colors hover:text-white">
