@@ -225,12 +225,18 @@ describe("L100 — préparation et isolation des tenants", () => {
       )
     const ua = "Mozilla/5.0 (iPhone)"
     h.currentTenant = { id: A, status: "ACTIVE", timezone: "Europe/Paris" }
+    // Hors production (L120), aucun clic n'est compté.
+    vi.stubEnv("VERCEL_ENV", "preview")
+    await post(ua, codeA)
+    expect(await rows(`SELECT id FROM ad_campaign_stats`)).toHaveLength(0)
+    vi.stubEnv("VERCEL_ENV", "production")
     expect((await post(ua, codeA)).status).toBe(204)
     await post(ua, codeA) // un rechargement compte à nouveau (D7)
     await post("facebookexternalhit/1.1", codeA)
     await post(ua, "df-inconnu12")
     h.currentTenant = { id: B, status: "ACTIVE", timezone: "Europe/Paris" }
     await post(ua, codeA)
+    vi.unstubAllEnvs()
     const stats = await rows(`SELECT "companyId", clicks FROM ad_campaign_stats`)
     expect(stats).toEqual([{ companyId: A, clicks: 2 }])
   })

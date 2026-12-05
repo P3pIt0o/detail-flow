@@ -52,7 +52,7 @@ describe("L100 — mesure", () => {
   })
 
   it("le programme pub est documenté, sans chiffre", () => {
-    const doc = readFileSync(join(process.cwd(), "docs/lots/L100-programme-pub.md"), "utf8")
+    const doc = readFileSync(join(process.cwd(), "docs/programme-pub-L100.md"), "utf8")
     expect(doc.replace(/L100/g, "")).not.toMatch(/\d/)
   })
 })
