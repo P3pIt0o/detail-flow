@@ -68,7 +68,7 @@ export function DashboardAnalytics({ stats }: { stats: VisitStats }) {
             <Users className="size-4" aria-hidden="true" />
           </div>
           <p className="text-xl font-bold text-foreground sm:text-2xl">{stats.uniqueVisitors30.toLocaleString("fr-FR")}</p>
-          <p className="text-xs text-muted-foreground">Visiteurs uniques</p>
+          <p className="text-xs text-muted-foreground">Visiteurs</p>
         </div>
 
         <div>
