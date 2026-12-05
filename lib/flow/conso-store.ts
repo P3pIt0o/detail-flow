@@ -209,15 +209,16 @@ export async function refreshProductAlerts(companyId: number, now = new Date(), 
             const gap = gapPct(real, advised)
             if (isOverThreshold(gap)) {
               const cents = monthlySavingCents({ real, advised, jobsInWindow, priceCents: sorted[sorted.length - 1].priceCents, containerMl: p.containerMl })
-              if (Math.round(cents / 100) < 1) continue // pas d'alerte sans économie chiffrable
-              const message = getConsoPack().savingMessage({
-                name: p.name,
-                gapPct: gap,
-                euros: Math.round(cents / 100),
-                advice: getConsoPack().adviceFor(p.name, p.isConcentrate),
-                bank: getConsoPack().findBankEntry(p.name),
-              })
-              await exec.insert(flowProductAlerts).values({ companyId, productKey: key, kind: "saving", period, message, createdAt: now }).onConflictDoNothing()
+              if (Math.round(cents / 100) >= 1) { // pas d'alerte sans économie chiffrable
+                const message = getConsoPack().savingMessage({
+                  name: p.name,
+                  gapPct: gap,
+                  euros: Math.round(cents / 100),
+                  advice: getConsoPack().adviceFor(p.name, p.isConcentrate),
+                  bank: getConsoPack().findBankEntry(p.name),
+                })
+                await exec.insert(flowProductAlerts).values({ companyId, productKey: key, kind: "saving", period, message, createdAt: now }).onConflictDoNothing()
+              }
             }
           }
         }
