@@ -38,7 +38,13 @@ export function SiteTracker({ tenant }: { tenant: string }) {
 
   useEffect(() => {
     // Aperçu affiché dans l'admin (`?preview=`) : pas une visite.
-    if (new URLSearchParams(window.location.search).has("preview")) return
+    // Mémorisé pour l'onglet : un clic sur un lien interne perd `?preview=`.
+    try {
+      if (new URLSearchParams(window.location.search).has("preview")) sessionStorage.setItem("df_preview", "1")
+      if (sessionStorage.getItem("df_preview")) return
+    } catch {
+      if (new URLSearchParams(window.location.search).has("preview")) return
+    }
 
     const visitorId = getVisitorId()
     if (!visitorId) return

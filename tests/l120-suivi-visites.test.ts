@@ -111,9 +111,13 @@ afterEach(() => {
 })
 
 /** Monte le tracker sur une page donnée et renvoie les URL appelées. */
-function mountTracker(pageUrl: string, slug: string): string[] {
+function mountTracker(pageUrl: string, slug: string, session = new Map<string, string>()): string[] {
   vi.useFakeTimers()
   const calls: string[] = []
+  vi.stubGlobal("sessionStorage", {
+    getItem: (k: string) => session.get(k) ?? null,
+    setItem: (k: string, v: string) => void session.set(k, v),
+  })
   vi.stubGlobal("window", { location: new URL(pageUrl) })
   vi.stubGlobal("localStorage", { getItem: () => "v1", setItem: () => {} })
   vi.stubGlobal("fetch", (url: string) => {
@@ -145,6 +149,12 @@ describe("tracker : le tenant résolu côté serveur est toujours transmis", () 
 
   it("aperçu de l'admin (?preview=) → aucun appel", () => {
     expect(mountTracker("https://www.detailflow.fr/?tenant=garage-a&preview=0", "garage-a")).toEqual([])
+  })
+
+  it("aperçu de l'admin : un lien interne qui perd ?preview= n'est pas compté non plus", () => {
+    const session = new Map<string, string>()
+    expect(mountTracker("https://www.detailflow.fr/p/garage-a?preview=1", "garage-a", session)).toEqual([])
+    expect(mountTracker("https://www.detailflow.fr/p/garage-a/tarifs", "garage-a", session)).toEqual([])
   })
 
   it("le layout (site) passe le slug du tenant aux deux montages du tracker", () => {
