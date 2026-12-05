@@ -216,14 +216,14 @@ export async function refreshProductAlerts(companyId: number, now = new Date(), 
                 advice: getConsoPack().adviceFor(p.name, p.isConcentrate),
                 bank: getConsoPack().findBankEntry(p.name),
               })
-              await exec.insert(flowProductAlerts).values({ companyId, productKey: key, kind: "saving", period, message }).onConflictDoNothing()
+              await exec.insert(flowProductAlerts).values({ companyId, productKey: key, kind: "saving", period, message, createdAt: now }).onConflictDoNothing()
             }
           }
         }
 
         if (p.low) {
           const message = getConsoPack().stockMessage({ name: p.name, jobs: p.remainingJobs, days: daysLeft(p.remainingJobs, jobsInWindow) })
-          await exec.insert(flowProductAlerts).values({ companyId, productKey: key, kind: "stock", period: String(p.id), message }).onConflictDoNothing()
+          await exec.insert(flowProductAlerts).values({ companyId, productKey: key, kind: "stock", period: String(p.id), message, createdAt: now }).onConflictDoNothing()
         }
       }
     }
