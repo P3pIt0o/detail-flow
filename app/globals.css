@@ -307,15 +307,10 @@ html.df-bv2-bar [data-df-whatsapp] a {
 .flow-out {
   animation: flow-out 0.28s ease-in both;
 }
-.flow-orb {
-  background: radial-gradient(circle at 30% 30%, #fff, var(--primary) 55%, oklch(0.4 0.18 280));
-  animation: flow-breathe 2.4s ease-in-out infinite;
-}
 @media (prefers-reduced-motion: reduce) {
   .flow-in,
   .flow-up,
-  .flow-out,
-  .flow-orb {
+  .flow-out {
     animation: none;
   }
 }

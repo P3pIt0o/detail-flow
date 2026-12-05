@@ -184,6 +184,8 @@ export type TodayModel = {
   figures: Figure[] | null
   traffic: string | null
   shareUrl: string
+  /** L146 : site sur mesure, pas de bouton de partage. */
+  hideShare: boolean
   /** L105 : somme des rendez-vous du jour non annulés ; null sans rendez-vous. */
   dayTotalCents: number | null
   vehicleCount: number
@@ -594,6 +596,7 @@ export function buildTodayModel(data: TodayData, ctx: TodayContext): TodayModel 
     figures: stats.figures,
     traffic: stats.traffic,
     shareUrl: ctx.shareUrl,
+    hideShare: getCustomSiteAdminProfile(ctx.customSiteKey).hideShareActions,
     // Vrais rendez-vous du jour seulement : ni annulés, ni démonstration (comme la tournée).
     ...dayFigures(data.todayBookings.filter((b) => b.status !== "cancelled" && !b.isDemo)),
     toFinish: toFinish(data, ctx),
