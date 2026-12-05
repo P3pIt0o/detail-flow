@@ -1,0 +1,23 @@
+# L101 — Facturation annuelle des abonnements (reprise de L3, décisions prises le 27/11)
+
+Risque : critique (Stripe Billing). Après L89. Fiche de référence : `docs/lots/L3-facturation-annuelle.md`.
+Clément a délégué les décisions (27/11 : « je te laisse prendre les meilleures décisions »). **Décisions retenues** (à reporter dans la fiche L3) :
+- Prix annuel = 10 × le mensuel (« 2 mois offerts », −17 %) : Indépendant **199 €/an**, Performance **349 €/an**, Équipe **599 €/an**, même convention
+  HT/TTC que les prix mensuels affichés aujourd'hui. Montants en centimes dérivés de `monthlyPriceCents` × 10 dans `plans.ts` (une seule source).
+- Annuel proposé pour toutes les offres payantes ; Price IDs annuels en variables d'env (`STRIPE_PRICE_*_YEARLY`, documentées), offre annuelle masquée si la
+  variable manque.
+- Passage mensuel → annuel : autorisé à tout moment (prorata Stripe). Annuel → mensuel : à l'échéance seulement.
+- Remise de fidélité existante : **non cumulable** avec l'annuel (elle reste sur le mensuel). Promotion de lancement : aucune n'existe, rien à cumuler.
+- Essai : inchangé (même règle d'essai avant le premier prélèvement, mensuel ou annuel).
+- Résiliation en cours d'année : pas de remboursement au prorata, accès jusqu'à la fin de la période payée. E-mail de rappel 15 jours avant le
+  renouvellement annuel.
+- Page tarifs : bascule « Mensuel / Annuel (2 mois offerts) », mensuel affiché par défaut.
+
+## À faire
+Cases à cocher « Réussite » de la fiche L3 (Checkout, webhook, Price absent, prix affiché = prix facturé) + tests fidélité non appliquée à l'annuel,
+passage mensuel → annuel, rappel 15 jours. Aperçu : page tarifs avec la bascule (téléphone).
+
+## Décision de Clément (27/11/2026)
+Une seule offre payante à 39 €/mois tout compris (lot L112) : **un seul prix annuel, 390 €/an**. Les prix annuels 199 / 349 / 599 € ci-dessus sont
+abandonnés. Si L112 a déjà mis en place l'annuel, ce lot se limite au rappel 15 jours avant l'échéance et aux règles de résiliation.
+Ne pas redemander cette décision.
