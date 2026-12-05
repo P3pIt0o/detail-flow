@@ -13,21 +13,5 @@ Risque : critique (envois de masse, données clients, quotas SMS). Fonction anno
 - Texte des offres : déplacer « Campagnes et relances clients » de « Prochainement » vers les points inclus de Performance et Équipe (aucun autre texte de vente).
 Aperçu : les 3 écrans de création sur téléphone.
 
-## Décisions (05/12, raccordement à l'offre unique, remplacent les mentions « Performance et Équipe » ci-dessus)
-1. Offre unique : droit `client_campaigns` accordé à PRO, BUSINESS, ENTERPRISE, FOUNDER dérivé ; comptes sans offre refusés.
-2. « Campagnes et relances clients » ajouté à la carte DetailFlow et au comparateur (coché pour l'offre payante), texte
-   « Créez des campagnes et des relances clients par e-mail ou SMS. ». « Campagnes pub et automatisations » reste « arrive bientôt ».
-   Message de refus : « Les campagnes sont incluses dans l'offre DetailFlow. ».
-3. Ancienne grille : comparateur coché pour Performance et Équipe, campagnes retirées de la phrase FAQ « en préparation ».
-4. Les désinscrits des relances Flow sont exclus des campagnes (à la sélection et à l'envoi).
-5. Cron : la passe des campagnes vient après le point du jour.
-6. Limite affichée pour l'e-mail : le plus petit des deux plafonds.
-7. « Non relancés » et désinscrits ne consomment pas le quota horaire.
-8. Plafonds de 100 par heure provisoires ; consentement, horaires SMS, crédits et `CAMPAIGNS_ENABLED` inchangés.
-9. La désinscription vaut dans les deux sens : les désinscrits des campagnes sont aussi exclus des relances et offres Flow
-   (à signaler à Clément).
-10. La proposition de prochain rendez-vous exclut aussi les désinscrits des campagnes (aucun envoi ; lecture ratée = aucun
-    envoi). La demande d'avis, non promotionnelle, reste inchangée.
-
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
