@@ -620,17 +620,6 @@ export async function getClients(companyId?: number) {
       reserved: sql<string>`coalesce(sum(case when ${bookings.status} <> 'cancelled' and ${bookings.isDemoData} = false then ${bookings.totalCents} else 0 end), 0)`,
       anchorBookingId: sql<number>`max(${bookings.id})`,
       lastDate: sql<string>`max(${bookings.date})`,
-      // L106 : véhicules et plaques du client (recherche). Sous-requête filtrée par le même tenant ;
-      // plaque lue via `to_jsonb` (colonne ajoutée par migration : jamais d'erreur si absente).
-      vehicles: sql<string[] | null>`(
-        select coalesce(jsonb_agg(distinct s.v), '[]'::jsonb) from (
-          select nullif(btrim(concat_ws(' ', nullif(btrim(i."vehicleBrand"), ''), nullif(btrim(i."vehicleModel"), ''),
-            nullif(btrim(to_jsonb(i)->>'vehiclePlate'), ''))), '') as v
-          from booking_items i
-          inner join bookings b2 on b2.id = i."bookingId"
-          where b2."companyId" = ${cid} and b2."customerEmail" is not distinct from ${bookings.customerEmail}
-        ) s where s.v is not null
-      )`,
     })
     .from(bookings)
     .where(eq(bookings.companyId, cid))
@@ -638,10 +627,26 @@ export async function getClients(companyId?: number) {
     .orderBy(desc(sql`max(${bookings.date})`))
   return rows.map((r) => ({
     ...r,
-    vehicles: Array.isArray(r.vehicles) ? r.vehicles : [],
     reservedCents: Number(r.reserved ?? 0),
     anchorBookingId: r.anchorBookingId != null ? Number(r.anchorBookingId) : null,
   }))
+}
+
+/**
+ * L106 : véhicules et plaques de chaque réservation du tenant (recherche client).
+ * Plaque lue via `to_jsonb` (colonne ajoutée par migration : jamais d'erreur si absente).
+ */
+async function getClientVehicles(companyId: number) {
+  return db
+    .select({
+      email: bookings.customerEmail,
+      phone: bookings.customerPhone,
+      vehicle: sql<string>`concat_ws(' ', nullif(btrim(${bookingItems.vehicleBrand}), ''), nullif(btrim(${bookingItems.vehicleModel}), ''),
+        nullif(btrim(to_jsonb(${sql.identifier("booking_items")})->>'vehiclePlate'), ''))`,
+    })
+    .from(bookingItems)
+    .innerJoin(bookings, eq(bookings.id, bookingItems.bookingId))
+    .where(eq(bookings.companyId, companyId))
 }
 
 /** Client fusionné pour l'affichage : carnet d'adresses + agrégat réservations. */
@@ -676,9 +681,10 @@ const normPhone = normalizePhone
  */
 export async function getMergedClients(companyId?: number): Promise<MergedClient[]> {
   const cid = companyId ?? (await requireAdminCompanyId())
-  const [manual, aggregated] = await Promise.all([
+  const [manual, aggregated, vehicleRows] = await Promise.all([
     db.select().from(clients).where(eq(clients.companyId, cid)).orderBy(desc(clients.createdAt)),
     getClients(cid),
+    getClientVehicles(cid),
   ])
 
   const records: MergedClient[] = []
@@ -747,11 +753,10 @@ export async function getMergedClients(companyId?: number): Promise<MergedClient
         reservedCents: a.reservedCents,
         lastDate: a.lastDate ?? null,
         source: "booking",
-        vehicles: [...a.vehicles],
+        vehicles: [],
       }
       records.push(rec)
     } else {
-      rec.vehicles = Array.from(new Set([...rec.vehicles, ...a.vehicles]))
       rec.name = rec.name || a.name
       rec.email = rec.email ?? (a.email?.trim() || null)
       rec.phone = rec.phone ?? (a.phone?.trim() || null)
@@ -762,6 +767,13 @@ export async function getMergedClients(companyId?: number): Promise<MergedClient
       rec.source = rec.source === "manual" ? "both" : rec.source
     }
     indexRecord(rec, email, phone)
+  }
+
+  // Véhicules rattachés réservation par réservation : les réservations sans e-mail,
+  // agrégées ensemble ci-dessus, sont départagées par leur téléphone.
+  for (const v of vehicleRows) {
+    const rec = findExisting(normEmail(v.email), normPhone(v.phone))
+    if (rec && v.vehicle && !rec.vehicles.includes(v.vehicle)) rec.vehicles.push(v.vehicle)
   }
 
   records.sort((a, b) => {

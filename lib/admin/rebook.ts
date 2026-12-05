@@ -33,6 +33,87 @@ export type RebookRow = {
   bookingId: number
 }
 
+/** Un véhicule d'une réservation, tel que lu en base. */
+export type RebookEntry = {
+  bookingId: number
+  date: string
+  status: string
+  name: string
+  phone: string | null
+  email: string | null
+  brand: string | null
+  model: string | null
+  plate: string | null
+}
+
+/** Chiffres seuls, +33 / 0033 ramenés à 0. */
+function phoneKey(value: string | null | undefined): string {
+  const raw = (value ?? "").trim()
+  const digits = raw.replace(/[^0-9]/g, "")
+  if (raw.startsWith("+33")) return `0${digits.slice(2).replace(/^0/, "")}`
+  if (digits.startsWith("0033")) return `0${digits.slice(4).replace(/^0/, "")}`
+  return digits
+}
+
+const emailKey = (value: string | null | undefined) => (value ?? "").trim().toLowerCase()
+const plateKey = (value: string | null | undefined) => (value ?? "").replace(/[^A-Za-z0-9]/g, "").toLowerCase()
+const modelName = (e: RebookEntry) => [e.brand, e.model].map((s) => (s ?? "").trim()).filter(Boolean).join(" ")
+
+/**
+ * Regroupe les réservations par client puis par véhicule.
+ * Client : e-mail ; une saisie avec le seul téléphone rejoint le client connu par e-mail
+ * sous ce numéro. Véhicule : plaque ; une saisie sans plaque rejoint le ou les véhicules
+ * de même marque et modèle qui en ont une (prudence : mieux vaut ne pas relancer à tort).
+ */
+export function groupRebookRows(entries: RebookEntry[], today: string): RebookRow[] {
+  const sorted = [...entries].sort((a, b) => b.date.localeCompare(a.date) || b.bookingId - a.bookingId)
+  const emailByPhone = new Map<string, string>()
+  for (const e of sorted) {
+    const phone = phoneKey(e.phone)
+    const email = emailKey(e.email)
+    if (email && phone.length >= 6 && !emailByPhone.has(phone)) emailByPhone.set(phone, email)
+  }
+  const clientOf = (e: RebookEntry) => emailKey(e.email) || emailByPhone.get(phoneKey(e.phone)) || phoneKey(e.phone)
+
+  const plates = new Map<string, Set<string>>()
+  for (const e of sorted) {
+    const plate = plateKey(e.plate)
+    if (!plate || !modelName(e)) continue
+    const k = JSON.stringify([clientOf(e), modelName(e).toLowerCase()])
+    plates.set(k, (plates.get(k) ?? new Set<string>()).add(plate))
+  }
+
+  const groups = new Map<string, RebookRow>()
+  for (const e of sorted) {
+    const clientKey = clientOf(e)
+    if (!clientKey) continue
+    const plate = plateKey(e.plate)
+    const model = modelName(e)
+    const known = plates.get(JSON.stringify([clientKey, model.toLowerCase()]))
+    const vehicleKeys = plate ? [plate] : known ? [...known] : [model.toLowerCase()]
+    for (const vehicleKey of vehicleKeys) {
+      const k = JSON.stringify([clientKey, vehicleKey])
+      let row = groups.get(k)
+      if (!row) {
+        row = { clientKey, vehicleKey, name: "", phone: null, email: null, vehicle: null, visits: [], hasUpcoming: false, bookingId: 0 }
+        groups.set(k, row)
+      }
+      // Lignes lues de la plus récente à la plus ancienne : la première valeur gagne.
+      row.vehicle ??= model || e.plate?.trim() || null
+      if (e.status === "completed") {
+        row.name ||= e.name
+        row.phone ??= e.phone?.trim() || null
+        row.email ??= e.email?.trim() || null
+        row.bookingId ||= e.bookingId
+        if (!row.visits.includes(e.date)) row.visits.push(e.date)
+      } else if (e.date >= today) {
+        row.hasUpcoming = true
+      }
+    }
+  }
+  return [...groups.values()]
+}
+
 export type RebookItem = Omit<RebookRow, "visits" | "hasUpcoming"> & {
   lastVisit: string
   intervalDays: number
@@ -71,14 +152,16 @@ export function buildRebookList(rows: RebookRow[], today: string): RebookItem[] 
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.name.localeCompare(b.name, "fr"))
 }
 
-/** Fiche client correspondant à une ligne « à relancer » (même clé : e-mail, sinon téléphone). */
+/** Fiche client d'une ligne « à relancer » : clé (e-mail, sinon téléphone), puis téléphone connu. */
 export function findClientRecordId(
   clientKey: string,
   records: { id: number; email: string | null; phone: string | null }[],
+  phone?: string | null,
 ): number | null {
   if (!clientKey) return null
-  const match = records.find((c) => (c.email?.trim().toLowerCase() || (c.phone ?? "").replace(/[^0-9]/g, "")) === clientKey)
-  return match?.id ?? null
+  const byKey = records.find((c) => (emailKey(c.email) || phoneKey(c.phone)) === clientKey)
+  const wanted = phoneKey(phone)
+  return (byKey ?? (wanted ? records.find((c) => phoneKey(c.phone) === wanted) : undefined))?.id ?? null
 }
 
 /** Écran « Nouveau RDV » de l'admin, client présélectionné quand sa fiche existe. */
@@ -92,40 +175,20 @@ export function rebookMessage(vehicle: string | null, companyName: string): stri
 }
 
 /**
- * Une ligne JSON par véhicule de client (tableau `jsonb`), filtrée par `companyId`.
+ * Un objet JSON par véhicule de réservation (tableau `jsonb`), filtré par `companyId` ;
+ * le regroupement est fait par `groupRebookRows`.
  * Colonnes optionnelles (`vehiclePlate`) lues via `to_jsonb(...)` : jamais d'erreur si absentes.
  */
-export function rebookRowsSql(companyId: number, today: string): SQL {
+export function rebookRowsSql(companyId: number): SQL {
   return sql`(
     select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) from (
-      select v.client_key as "clientKey", v.vehicle_key as "vehicleKey",
-        coalesce((array_agg(v.name order by v.date desc, v.id desc) filter (where v.status = 'completed'))[1], '') as name,
-        (array_agg(v.phone order by v.date desc, v.id desc) filter (where v.status = 'completed'))[1] as phone,
-        (array_agg(v.email order by v.date desc, v.id desc) filter (where v.status = 'completed'))[1] as email,
-        (array_agg(v.vehicle order by v.date desc, v.id desc) filter (where v.vehicle is not null))[1] as vehicle,
-        coalesce(array_agg(distinct to_char(v.date, 'YYYY-MM-DD')) filter (where v.status = 'completed'), '{}') as visits,
-        coalesce(bool_or(v.date >= ${today}::date and v.status in ('confirmed', 'pending_deposit')), false) as "hasUpcoming",
-        coalesce((array_agg(v.id order by v.date desc, v.id desc) filter (where v.status = 'completed'))[1], 0) as "bookingId"
-      from (
-        select bk.id, bk.date, bk.status,
-          bk."customerName" as name, nullif(btrim(bk."customerPhone"), '') as phone, nullif(btrim(bk."customerEmail"), '') as email,
-          coalesce(nullif(lower(btrim(bk."customerEmail")), ''), regexp_replace(coalesce(bk."customerPhone", ''), '[^0-9]', '', 'g')) as client_key,
-          coalesce(
-            nullif(lower(regexp_replace(coalesce(to_jsonb(i)->>'vehiclePlate', ''), '[^A-Za-z0-9]', '', 'g')), ''),
-            nullif(lower(btrim(concat_ws(' ', nullif(btrim(i."vehicleBrand"), ''), nullif(btrim(i."vehicleModel"), '')))), ''),
-            ''
-          ) as vehicle_key,
-          coalesce(
-            nullif(btrim(concat_ws(' ', nullif(btrim(i."vehicleBrand"), ''), nullif(btrim(i."vehicleModel"), ''))), ''),
-            nullif(btrim(to_jsonb(i)->>'vehiclePlate'), '')
-          ) as vehicle
-        from bookings bk
-        left join booking_items i on i."bookingId" = bk.id
-        where bk."companyId" = ${companyId} and bk."isDemoData" = false
-          and bk.status in ('completed', 'confirmed', 'pending_deposit')
-      ) v
-      where v.client_key <> ''
-      group by v.client_key, v.vehicle_key
+      select bk.id as "bookingId", to_char(bk.date, 'YYYY-MM-DD') as date, bk.status,
+        bk."customerName" as name, bk."customerPhone" as phone, bk."customerEmail" as email,
+        i."vehicleBrand" as brand, i."vehicleModel" as model, to_jsonb(i)->>'vehiclePlate' as plate
+      from bookings bk
+      left join booking_items i on i."bookingId" = bk.id
+      where bk."companyId" = ${companyId} and bk."isDemoData" = false
+        and bk.status in ('completed', 'confirmed', 'pending_deposit')
     ) r
   )`
 }
@@ -134,7 +197,7 @@ export function rebookRowsSql(companyId: number, today: string): SQL {
 export async function getRebookList(companyId: number, today: string): Promise<RebookItem[]> {
   // Import tardif : la logique pure ci-dessus reste testable sans base.
   const { db } = await import("@/lib/db")
-  const result = await db.execute(sql`select ${rebookRowsSql(companyId, today)} as data`)
-  const rows = (result as unknown as { rows: { data: RebookRow[] | null }[] }).rows[0]?.data ?? []
-  return buildRebookList(rows, today)
+  const result = await db.execute(sql`select ${rebookRowsSql(companyId)} as data`)
+  const rows = (result as unknown as { rows: { data: RebookEntry[] | null }[] }).rows[0]?.data ?? []
+  return buildRebookList(groupRebookRows(rows, today), today)
 }

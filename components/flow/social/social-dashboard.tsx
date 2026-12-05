@@ -88,7 +88,14 @@ export function SocialDashboard({
             <button
               type="button"
               disabled={pending}
-              onClick={() => run(() => cancelSocialPostAction(p.id))}
+              onClick={async () => {
+                const ok = await ask({
+                  title: "Annuler cette publication ?",
+                  description: "Elle ne sera pas publiée sur Instagram.",
+                  confirmLabel: "Oui, annuler la publication",
+                })
+                if (ok) run(() => cancelSocialPostAction(p.id))
+              }}
               className="min-h-[48px] rounded-xl border border-border font-semibold text-foreground disabled:opacity-50"
             >
               Annuler

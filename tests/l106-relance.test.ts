@@ -25,6 +25,8 @@ import {
   rebookMessage,
   REBOOK_DEFAULT_DAYS,
   type RebookRow,
+  groupRebookRows,
+  type RebookEntry,
 } from "@/lib/admin/rebook"
 import { buildTodayModel, RELAUNCH_AFTER_DAYS, type TodayData, type TodayContext } from "@/lib/admin/today"
 import { loadTodayData } from "@/lib/admin/today-query"
@@ -225,5 +227,46 @@ describe("L106 — « à relancer » sur une vraie base", () => {
     expect(model.suggestion?.kind).not.toBe("relaunch")
     const empty = await loadTodayData(99, { timezone: "Europe/Paris", canStats: false, canLeads: false, now: new Date(`${TODAY}T10:00:00Z`) })
     expect(buildTodayModel(empty as TodayData, ctx).todo.some((t) => t.href.includes("a-relancer"))).toBe(false)
+  })
+})
+
+describe("L106 — même véhicule, même client malgré une saisie incomplète", () => {
+  const entry = (o: Partial<RebookEntry>): RebookEntry => ({
+    bookingId: 1,
+    date: "2026-07-01",
+    status: "completed",
+    name: "Client A",
+    phone: "06 11 22 33 44",
+    email: "a@x.fr",
+    brand: "Renault",
+    model: "Clio",
+    plate: null,
+    ...o,
+  })
+  const list = (entries: RebookEntry[]) => buildRebookList(groupRebookRows(entries, TODAY), TODAY)
+
+  it("visite sans plaque puis avec plaque : un seul véhicule", () => {
+    expect(list([entry({}), entry({ bookingId: 2, date: "2026-11-21", plate: "AB-123-CD" })])).toEqual([])
+  })
+
+  it("rendez-vous à venir sans plaque : le véhicule connu par sa plaque n'est pas relancé", () => {
+    expect(list([entry({ plate: "AB-123-CD" }), entry({ bookingId: 2, date: "2026-12-10", status: "confirmed" })])).toEqual([])
+  })
+
+  it("deux plaques du même modèle restent deux véhicules", () => {
+    expect(list([entry({ plate: "AA-111-AA" }), entry({ bookingId: 2, plate: "BB-222-BB" })])).toHaveLength(2)
+  })
+
+  it("téléphone seul (+33 compris) rattaché au client connu par e-mail", () => {
+    const later = entry({ bookingId: 2, date: "2026-12-10", status: "confirmed", email: null, phone: "+33 6 11 22 33 44" })
+    expect(list([entry({}), later])).toEqual([])
+  })
+
+  it("deux e-mails différents ne sont pas fusionnés par un téléphone commun", () => {
+    expect(list([entry({}), entry({ bookingId: 2, email: "b@x.fr" })])).toHaveLength(2)
+  })
+
+  it("présélection : repli sur le téléphone quand la fiche n'a pas l'e-mail", () => {
+    expect(findClientRecordId("a@x.fr", [{ id: 6, email: null, phone: "06 11 22 33 44" }], "+33611223344")).toBe(6)
   })
 })

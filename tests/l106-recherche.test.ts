@@ -98,3 +98,24 @@ describe("L106 — véhicules des clients sur une vraie base", () => {
     expect(list[0].vehicles.join(" ")).toContain("Marque1 Modele1")
   })
 })
+
+describe("L106 — plusieurs clients dans la même entreprise", () => {
+  it("chaque fiche n'a que ses véhicules, avec ou sans e-mail", async () => {
+    await pg.exec(`
+      INSERT INTO bookings(id, "companyId", "customerName", "customerEmail", "customerPhone", date, status) VALUES
+        (301, 3, 'Alice', 'alice@x.fr', '0611111111', '2026-10-01', 'completed'),
+        (302, 3, 'Bruno', 'bruno@x.fr', '0622222222', '2026-10-02', 'completed'),
+        (303, 3, 'Chloe', NULL, '0633333333', '2026-10-03', 'completed'),
+        (304, 3, 'David', '', '0644444444', '2026-10-04', 'completed');
+      INSERT INTO clients("companyId", name, phone) VALUES (3, 'Chloe', '06 33 33 33 33'), (3, 'David', '06 44 44 44 44');
+      INSERT INTO booking_items("bookingId", "vehicleBrand", "vehicleModel") VALUES
+        (301, 'VA', 'A'), (302, 'VB', 'B'), (303, 'VC', 'C'), (304, 'VD', 'D');
+    `)
+    const list = await getMergedClients(3)
+    const of = (name: string) => list.find((c) => c.name === name)!.vehicles
+    expect(of("Alice")).toEqual(["VA A"])
+    expect(of("Bruno")).toEqual(["VB B"])
+    expect(of("Chloe")).toEqual(["VC C"])
+    expect(of("David")).toEqual(["VD D"])
+  })
+})

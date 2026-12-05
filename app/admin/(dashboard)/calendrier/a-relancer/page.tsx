@@ -85,7 +85,7 @@ export default async function ARelancerPage({ searchParams }: { searchParams: Pr
                 </div>
                 <div className="mt-3 flex flex-wrap gap-2 md:mt-0 md:shrink-0">
                   <Link
-                    href={withTenant(newBookingPath(findClientRecordId(i.clientKey, records)), tenantParam ?? null)}
+                    href={withTenant(newBookingPath(findClientRecordId(i.clientKey, records, i.phone)), tenantParam ?? null)}
                     className={`${btnMain} basis-full md:basis-auto`}
                   >
                     <CalendarPlus className="size-4" aria-hidden="true" />

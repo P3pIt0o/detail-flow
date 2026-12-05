@@ -47,7 +47,7 @@ export function BookingStatusActions({
       to === "cancelled" &&
       !(await ask({
         title: "Annuler ce rendez-vous ?",
-        description: "Le client sera prévenu par e-mail.",
+        description: "S'il a indiqué une adresse e-mail, le client sera prévenu. Sinon, prévenez-le vous-même.",
         confirmLabel: "Oui, annuler le rendez-vous",
       }))
     ) {

@@ -241,7 +241,14 @@ export function CalendarSyncPanel(props: {
               <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => run(refreshExternalCalendarAction, "Agenda actualisé.")}>
                 Actualiser maintenant
               </Button>
-              <Button type="button" variant="ghost" size="sm" disabled={pending} onClick={() => run(removeExternalCalendarAction, "Agenda délié.")}>
+              <Button type="button" variant="ghost" size="sm" disabled={pending} onClick={async () => {
+                const ok = await ask({
+                  title: "Délier cet agenda ?",
+                  description: "Ses indisponibilités ne seront plus reprises.",
+                  confirmLabel: "Délier",
+                })
+                if (ok) run(removeExternalCalendarAction, "Agenda délié.")
+              }}>
                 Délier
               </Button>
             </div>
