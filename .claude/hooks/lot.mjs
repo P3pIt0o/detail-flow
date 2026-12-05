@@ -306,8 +306,29 @@ function runTests(mode, relatedFiles, dir = top) {
     if (bad.length) failed.push(...bad)
     else if (tr.status === "failed") failed.push(`${file} › (erreur de chargement du fichier)`)
   }
+  // Kit 2.1.9 : sur un PC chargé, des fichiers échouent parfois AU CHARGEMENT pendant la vérification complète alors
+  // qu'ils passent seuls (L90 : 7 fichiers, 169/169 seuls). Ces fichiers sont relancés seuls une fois ; ils ne sont
+  // retirés des échecs que s'ils passent vraiment (tous leurs tests réussis). Un vrai échec reste un échec.
+  const LOAD = " › (erreur de chargement du fichier)"
+  const loadFails = failed.filter((x) => x.endsWith(LOAD)).map((x) => x.slice(0, -LOAD.length))
+  const retried = []
+  if (mode === "full" && loadFails.length && loadFails.length <= 30) {
+    const rf = path.join(stateDir(top), `${LOT}.vitest-relance.json`)
+    spawnSync(vitest, ["run", ...loadFails, "--config", cfg, "--reporter=json", `--outputFile=${rf}`, "--passWithNoTests"], {
+      cwd: dir, env: scrubbedEnv(), encoding: "utf8", timeout: 15 * 60 * 1000, maxBuffer: 64 * 1024 * 1024,
+    })
+    const rj = readJson(rf)
+    for (const tr of rj?.testResults || []) {
+      const file = path.relative(realOr(dir), realOr(tr.name || "")).split(path.sep).join("/")
+      const as = tr.assertionResults || []
+      if (loadFails.includes(file) && tr.status === "passed" && as.length && as.every((a) => a.status === "passed" || a.status === "skipped" || a.status === "pending")) retried.push(file)
+    }
+    for (const f of retried) failed.splice(failed.indexOf(`${f}${LOAD}`), 1)
+  }
+  const suitesOk = retried.length ? failed.length === 0 : (j.numFailedTestSuites ?? 0) === 0
   return {
-    ok: failed.length === 0 && (j.numFailedTestSuites ?? 0) === 0,
+    retried,
+    ok: failed.length === 0 && suitesOk,
     summary: `${j.numPassedTests ?? "?"} réussis, ${j.numFailedTests ?? failed.length} échoués, ${j.numPendingTests ?? 0} ignorés (dont tests BDD/réseau sans configuration)`,
     failed,
   }
@@ -490,6 +511,7 @@ function verifyCmd() {
   if (!tests.failed.length && !tests.ok) F.push(`tests : ${tests.summary}`)
   if (newFails.length) F.push(`tests : ${newFails.length} NOUVEL(S) échec(s)`)
   if (oldFails.length) W.push(`${oldFails.length} test(s) déjà en échec avant le lot (baseline)`)
+  if (tests.retried?.length) W.push(`${tests.retried.length} fichier(s) en échec de chargement pendant la vérification complète, relancé(s) seul(s) : tous réussis (${tests.retried.slice(0, 5).join(", ")}${tests.retried.length > 5 ? ", …" : ""})`)
   if (!st.baseline) W.push("pas de baseline : impossible de distinguer les échecs préexistants")
 
   const result = F.length ? "ECHEC" : "OK"
