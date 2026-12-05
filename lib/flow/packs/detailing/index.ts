@@ -205,12 +205,6 @@ export const detailingPack: FlowPack = {
       gain: "Moins de rendez-vous oubliés.",
       cta: "Voir",
     },
-    quick_replies: {
-      title: () => "Envoyez votre lien au lieu de répondre au téléphone",
-      why: () => "Vos clients réservent seuls, vous gardez les mains libres.",
-      gain: "Moins d'appels, plus de temps pour travailler.",
-      cta: "Voir",
-    },
     invoices_followup: {
       title: () => "Relancez vos factures non payées",
       why: () => "Deux minutes suffisent.",

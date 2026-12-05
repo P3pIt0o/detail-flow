@@ -82,7 +82,6 @@ export const FLOW_ACTION_KEYS = [
   "linkedin_post",
   "pricing_check",
   "no_show_deposit",
-  "quick_replies",
   "invoices_followup",
   "prospect_followup",
 ] as const
