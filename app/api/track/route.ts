@@ -72,10 +72,14 @@ export async function POST(req: NextRequest) {
       return new NextResponse(null, { status: 204 })
     }
 
+    // Le detailer (ou un super-admin) sur son propre site n'est pas un visiteur.
+    // Vérifié côté serveur, scopé à CE tenant.
+    const isPreviewer = await isCurrentTenantPreviewer(tenant.id)
+
     // L100 — ouverture d'un lien de campagne : code revérifié pour CE tenant
     // (un code d'un autre tenant ne compte rien). Indépendant de l'identifiant
     // navigateur : aucun cookie ni stockage n'est utilisé pour la campagne.
-    if (event === "pageview" && body.campaign != null) {
+    if (!isPreviewer && event === "pageview" && body.campaign != null) {
       await recordCampaignClick(tenant.id, body.campaign, tenant.timezone).catch((err) => {
         logTrack("error", "campaign_click_failed", { hasTenant, event, message: err instanceof Error ? err.message : "unknown error" })
       })
@@ -87,9 +91,7 @@ export async function POST(req: NextRequest) {
       return new NextResponse(null, { status: 204 })
     }
 
-    // Le detailer (ou un super-admin) sur son propre site n'est pas un visiteur.
-    // Vérifié côté serveur, scopé à CE tenant.
-    if (await isCurrentTenantPreviewer(tenant.id)) {
+    if (isPreviewer) {
       return new NextResponse(null, { status: 204 })
     }
 

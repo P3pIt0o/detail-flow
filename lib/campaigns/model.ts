@@ -110,6 +110,8 @@ export function parseZone(input: { mode?: unknown; radiusKm?: unknown; center?: 
 
 /** « de Lyon » / « d'Annecy » (élision devant une voyelle ou un h). */
 function deCity(city: string): string {
+  if (/^le /i.test(city)) return `du ${city.slice(3)}`
+  if (/^les /i.test(city)) return `des ${city.slice(4)}`
   return /^[aeiouyhàâäéèêëîïôöùûü]/i.test(city) ? `d'${city}` : `de ${city}`
 }
 
@@ -134,6 +136,14 @@ export function adTextTemplates(p: { serviceName: string; fromPriceCents: number
     `Votre voiture mérite mieux. ${p.serviceName} ${at}, dès ${price}. Choisissez votre date.`,
     `Vous êtes ${at} ? ${p.serviceName} dès ${price}. Réservez en ligne.`,
   ]
+}
+
+/**
+ * Texte affiché à l'écran 4. Un texte choisi ou modifié n'est gardé que pour la
+ * prestation et la zone (`basis`) avec lesquelles il a été écrit.
+ */
+export function chosenAdText(saved: { basis: string; text: string } | null, basis: string, fallback: string): string {
+  return saved && saved.basis === basis ? saved.text : fallback
 }
 
 export function cleanAdText(v: unknown): string | null {

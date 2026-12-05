@@ -24,7 +24,6 @@ vi.mock("@/lib/company/publication", () => ({
 vi.mock("@/lib/licensing/enforce", () => ({ canUseFeature: vi.fn(async () => true) }))
 vi.mock("server-only", () => ({}))
 // L125 : le layout lit le droit `flow` et le profil Flow (sans base dans ce test).
-vi.mock("@/lib/licensing/enforce", () => ({ canUseFeature: vi.fn(async () => true) }))
 vi.mock("@/lib/flow/server", () => ({ getFlowProfile: vi.fn(async () => null) }))
 vi.mock("@/app/admin/(dashboard)/flow/actions", () => ({}))
 

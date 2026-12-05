@@ -7,7 +7,9 @@ import { createCampaignAction } from "@/app/admin/(dashboard)/campagnes/actions"
 import {
   CAMPAIGN_PHOTO_COUNT,
   adTextTemplates,
+  chosenAdText,
   formatEuros,
+  parseEurosToCents,
   parseZone,
   zoneLabel,
   type CampaignZone,
@@ -49,11 +51,11 @@ export function CampaignWizard({
   const [serviceId, setServiceId] = useState<number | null>(services[0]?.id ?? null)
   const [margin, setMargin] = useState("")
   const [zoneMode, setZoneMode] = useState<"radius" | "communes">("radius")
-  const [radiusKm, setRadiusKm] = useState(String(defaultRadiusKm))
+  const [radiusKm, setRadiusKm] = useState(defaultRadiusKm ? String(defaultRadiusKm) : "")
   const [center, setCenter] = useState(defaultCenter)
   const [communes, setCommunes] = useState("")
   const [photoIds, setPhotoIds] = useState<number[]>([])
-  const [adText, setAdText] = useState<string | null>(null)
+  const [savedText, setSavedText] = useState<{ basis: string; text: string } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
 
@@ -63,11 +65,14 @@ export function CampaignWizard({
     [zoneMode, radiusKm, center, communes],
   )
   const templates = service && zone ? adTextTemplates({ serviceName: service.name, fromPriceCents: service.fromPriceCents, zone }) : []
-  const text = adText ?? templates[0] ?? ""
+  const basis = `${serviceId}|${zone ? zoneLabel(zone) : ""}`
+  const text = chosenAdText(savedText, basis, templates[0] ?? "")
+  const setAdText = (value: string) => setSavedText({ basis, text: value })
+  const marginCents = parseEurosToCents(margin)
   const firstPhoto = photos.find((p) => p.id === photoIds[0])
 
   const canNext =
-    (step === 1 && service != null && /^\d+([.,]\d{1,2})?$/.test(margin.trim()) && Number(margin.replace(",", ".")) > 0) ||
+    (step === 1 && service != null && marginCents != null && marginCents > 0) ||
     (step === 2 && zone != null) ||
     (step === 3 && photoIds.length === CAMPAIGN_PHOTO_COUNT)
 
@@ -131,7 +136,7 @@ export function CampaignWizard({
           </div>
           {services.length === 0 ? (
             <p className="rounded-xl border border-border bg-card p-3 text-sm">
-              Aucune prestation visible.{" "}
+              Aucune prestation visible avec un prix.{" "}
               <Link href={withTenant("/admin/prestations", tenant)} className="font-medium text-primary underline">
                 Ajouter une prestation
               </Link>

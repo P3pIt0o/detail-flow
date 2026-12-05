@@ -11,6 +11,7 @@ const h = vi.hoisted(() => ({
   tenantId: 1,
   allowed: true,
   currentTenant: null as null | { id: number; status: string; timezone: string },
+  previewer: false,
 }))
 
 vi.mock("@/lib/db", () => ({
@@ -26,7 +27,10 @@ vi.mock("@/lib/licensing/enforce", () => ({
   FEATURE_LOCKED_MESSAGE: "Cette fonctionnalité n'est pas incluse dans votre licence.",
 }))
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }))
-vi.mock("@/lib/tenant", () => ({ getCurrentTenant: async () => h.currentTenant }))
+vi.mock("@/lib/tenant", () => ({
+  getCurrentTenant: async () => h.currentTenant,
+  isCurrentTenantPreviewer: async () => h.previewer,
+}))
 vi.mock("@/lib/analytics/queries", () => ({ recordPageView: async () => {}, recordBookingClick: async () => {} }))
 
 import {
@@ -290,5 +294,52 @@ describe("L100 — préparation et isolation des tenants", () => {
     expect(await rows(`SELECT id FROM ad_campaign_stats`)).toHaveLength(0)
     expect(await rows(`SELECT id FROM ad_campaign_bookings`)).toHaveLength(0)
     expect(await rows(`SELECT id FROM bookings`)).toHaveLength(4)
+  })
+})
+
+describe("L100 — correctifs de relecture", () => {
+  const create = async () => {
+    as(A)
+    const res = await createCampaignAction(valid)
+    const id = (res as { id: number }).id
+    const [c] = await rows(`SELECT code FROM ad_campaigns WHERE id = ${id}`)
+    return { id, code: String(c.code) }
+  }
+
+  it("le pro connecté qui ouvre son lien n'est pas compté", async () => {
+    const { id, code } = await create()
+    h.currentTenant = { id: A, status: "ACTIVE", timezone: "Europe/Paris" }
+    h.previewer = true
+    vi.stubEnv("VERCEL_ENV", "production")
+    await trackPost(
+      new Request("https://x.test/api/track", {
+        method: "POST",
+        headers: { "user-agent": "Mozilla/5.0 (iPhone)", "content-type": "application/json" },
+        body: JSON.stringify({ visitorId: "v1", event: "pageview", campaign: code }),
+      }) as never,
+    )
+    vi.unstubAllEnvs()
+    h.previewer = false
+    expect(await rows(`SELECT id FROM ad_campaign_stats WHERE "campaignId" = ${id}`)).toHaveLength(0)
+  })
+
+  it("« J'ai lancé » cliqué en retard : les ouvertures et réservations antérieures sont mesurées", async () => {
+    const { id, code } = await create()
+    const threeDaysAgo = new Date(Date.now() - 3 * 86_400_000)
+    expect(await recordCampaignClick(A, code, "Europe/Paris", threeDaysAgo)).toBe(true)
+    await pg.exec(`INSERT INTO bookings ("companyId", status) VALUES (1, 'confirmed')`)
+    const [b] = await rows(`SELECT max(id) AS id FROM bookings`)
+    expect(await recordCampaignBooking(A, Number(b.id), code)).toBe(true)
+    await pg.exec(`UPDATE ad_campaign_bookings SET "createdAt" = now() - interval '2 days' WHERE "campaignId" = ${id}`)
+    expect((await markLaunchedAction(id)).ok).toBe(true)
+    const m = (await getCampaignMeasure(A, (await getCampaign(A, id))!, "Europe/Paris"))!
+    expect(m.current).toMatchObject({ week: 1, clicks: 1, bookings: 1 })
+  })
+
+  it("prestation à 0 € : ni proposée ni acceptée", async () => {
+    await pg.exec(`INSERT INTO services ("companyId", name, slug, "basePriceCents") VALUES (1, 'Sur devis', 'sd', 0)`)
+    const [s] = await rows(`SELECT id FROM services WHERE slug = 'sd'`)
+    expect((await loadCampaignSetup(A)).services.map((x) => x.id)).not.toContain(Number(s.id))
+    expect((await createCampaignAction({ ...valid, serviceId: Number(s.id) })).ok).toBe(false)
   })
 })

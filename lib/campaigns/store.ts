@@ -85,7 +85,10 @@ export async function loadServicesWithFromPrice(companyId: number): Promise<Setu
     if (typeIds.has(p.vehicleTypeId)) priceMap[`${p.serviceId}-${p.vehicleTypeId}`] = { priceCents: p.priceCents, durationMin: p.durationMin }
   }
   const list = rows as unknown as ServiceRow[]
-  return list.map((s) => ({ id: s.id, name: s.name, fromPriceCents: servicePriceRange(s, types, list, priceMap).minCents }))
+  // Sans prix « dès » réel, la pub annoncerait « dès 0 € » : prestation écartée.
+  return list
+    .map((s) => ({ id: s.id, name: s.name, fromPriceCents: servicePriceRange(s, types, list, priceMap).minCents }))
+    .filter((s) => s.fromPriceCents > 0)
 }
 
 /** Photos PUBLIÉES de la galerie du tenant, dans l'ordre d'affichage. */
@@ -119,7 +122,8 @@ export async function loadCampaignSetup(companyId: number): Promise<CampaignSetu
   return {
     services: svc,
     photos,
-    defaultRadiusKm: Number.isFinite(km) && km >= 1 ? Math.min(km, CAMPAIGN_MAX_RADIUS_KM) : 10,
+    // 0 = aucun rayon configuré : le champ reste vide.
+    defaultRadiusKm: Number.isFinite(km) && km >= 1 ? Math.min(km, CAMPAIGN_MAX_RADIUS_KM) : 0,
     defaultCenter: c?.city?.trim() ?? "",
     accent,
   }
@@ -243,11 +247,32 @@ export async function getCampaign(companyId: number, id: number): Promise<Campai
 
 /* -------------------------------- Mutations ------------------------------- */
 
-/** « J'ai lancé ma campagne » : fixe le jour 1 de la mesure (une seule fois). */
+/**
+ * « J'ai lancé ma campagne » : fixe le jour 1 de la mesure (une seule fois).
+ * Clic tardif : le jour 1 remonte à la première ouverture ou réservation déjà
+ * reçue par le lien, pour qu'aucune ne sorte des semaines ni du coût.
+ */
 export async function markCampaignLaunched(companyId: number, id: number, now = new Date()): Promise<boolean> {
+  const [[click], [booking]] = await Promise.all([
+    db
+      .select({ day: adCampaignStats.day })
+      .from(adCampaignStats)
+      .where(and(eq(adCampaignStats.campaignId, id), eq(adCampaignStats.companyId, companyId)))
+      .orderBy(asc(adCampaignStats.day))
+      .limit(1),
+    db
+      .select({ createdAt: adCampaignBookings.createdAt })
+      .from(adCampaignBookings)
+      .where(and(eq(adCampaignBookings.campaignId, id), eq(adCampaignBookings.companyId, companyId)))
+      .orderBy(asc(adCampaignBookings.createdAt))
+      .limit(1),
+  ])
+  // Midi UTC : même jour calendaire dans le fuseau du pro (métropole et Antilles).
+  const starts = [now, click ? new Date(`${click.day}T12:00:00Z`) : null, booking?.createdAt ?? null]
+  const start = new Date(Math.min(...starts.filter((d): d is Date => d != null).map((d) => d.getTime())))
   const rows = await db
     .update(adCampaigns)
-    .set({ launchedAt: sql`COALESCE(${adCampaigns.launchedAt}, ${now.toISOString()}::timestamp)`, updatedAt: now })
+    .set({ launchedAt: sql`COALESCE(${adCampaigns.launchedAt}, ${start.toISOString()}::timestamp)`, updatedAt: now })
     .where(and(eq(adCampaigns.id, id), eq(adCampaigns.companyId, companyId)))
     .returning({ id: adCampaigns.id })
   return rows.length > 0
