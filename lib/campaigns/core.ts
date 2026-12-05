@@ -191,7 +191,9 @@ export function buildAudience(input: {
   }
   const byKey = new Map<string, Acc>()
   for (const r of input.rows) {
-    if (r.isDemo || !VISIT_STATUSES.has(r.status)) continue
+    // Acompte en attente : jamais une visite, mais un RDV à venir à ne pas relancer.
+    const awaitingDeposit = r.status === "pending_deposit" && r.date >= input.today
+    if (r.isDemo || (!VISIT_STATUSES.has(r.status) && !awaitingDeposit)) continue
     const email = normalizeCampaignEmail(r.email)
     const phone = normalizeCampaignPhone(r.phone)
     const key = input.channel === "email" ? email : phone
@@ -330,6 +332,11 @@ export function insufficientCreditsMessage(needed: number, balance: number): str
   return `Il vous manque ${missing} ${word} SMS (${needed} nécessaires, ${balance} disponibles). Aucun message n'a été envoyé.`
 }
 
+/** Refus Resend passager (cadence, quota, clé absente) : rien n'est parti, à retenter plus tard. */
+export function classifyEmailFailure(error: string | undefined): "failed" | "retry" {
+  return /too many requests|rate.?limit|quota|RESEND_API_KEY/i.test(error ?? "") ? "retry" : "failed"
+}
+
 /** Erreurs où le SMS a pu partir : jamais renvoyé, crédit non rendu, ligne « à vérifier ». */
 export function classifySmsFailure(error: string | undefined): "failed" | "uncertain" {
   return error === "Erreur réseau AllMySMS" || error === "Réponse AllMySMS invalide" ? "uncertain" : "failed"
@@ -459,7 +466,7 @@ export function campaignSummary(c: CampaignSummaryInput, timeZone: string): { ti
     }
   }
   const status = c.status === "sending" ? "En cours" : c.status === "cancelled" ? "Annulée" : "Envoyée"
-  return { title, status, detail: parts.join(" · "), cancellable: false }
+  return { title, status, detail: parts.join(" · "), cancellable: c.status === "sending" }
 }
 
 /* --------------------------------- Schéma --------------------------------- */

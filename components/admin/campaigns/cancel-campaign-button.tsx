@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react"
 import { cancelCampaignAction } from "@/app/admin/(dashboard)/clients/campagnes/actions"
 
-/** L90 — Annule une campagne programmée (crédits SMS rendus côté serveur). */
+/** L90 — Annule une campagne programmée ou en cours (crédits SMS non utilisés rendus côté serveur). */
 export function CancelCampaignButton({ campaignId }: { campaignId: number }) {
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
@@ -14,7 +14,7 @@ export function CancelCampaignButton({ campaignId }: { campaignId: number }) {
         disabled={pending}
         className="text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground disabled:opacity-50"
         onClick={() => {
-          if (!window.confirm("Annuler cette campagne ? Aucun message ne sera envoyé.")) return
+          if (!window.confirm("Annuler cette campagne ? Les messages pas encore partis ne seront pas envoyés.")) return
           setError(null)
           startTransition(async () => {
             const r = await cancelCampaignAction(campaignId)

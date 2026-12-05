@@ -29,7 +29,7 @@ beforeAll(async () => {
   process.env.BETTER_AUTH_SECRET = SECRET
   pg = new PGlite()
   await pg.exec(`
-    CREATE TABLE companies (id serial PRIMARY KEY, name text, slug text, timezone text DEFAULT 'Europe/Paris');
+    CREATE TABLE companies (id serial PRIMARY KEY, name text, slug text, timezone text DEFAULT 'Europe/Paris', email text);
     CREATE TABLE sms_credits (id serial PRIMARY KEY, "companyId" int UNIQUE, balance int NOT NULL DEFAULT 0, "updatedAt" timestamp DEFAULT now());
     CREATE TABLE bookings (id serial PRIMARY KEY, "companyId" int, "customerEmail" text, "customerPhone" text, "customerName" text,
       date date, status text, "isDemoData" boolean DEFAULT false, "createdAt" timestamp DEFAULT now());
@@ -47,11 +47,12 @@ const statusesOf = async (id: number) =>
   (await rows<{ status: string }>(`SELECT status FROM client_campaign_recipients WHERE "campaignId" = ${id} ORDER BY id`)).map((r) => r.status)
 
 /** Création par le vrai port `persist` : `n` SMS, un crédit chacun. */
-async function create(companyId: number, n: number, scheduledAt: Date) {
+let serial = 0
+async function create(companyId: number, n: number, scheduledAt: Date, body = `Bonjour ${++serial}`) {
   const refs = Array.from({ length: n }, () => newRecipientRef())
   const res = await createPorts().persist({
     companyId,
-    draft: { segment: "all", serviceId: null, channel: "sms", subject: null, body: "Bonjour", scheduledAt },
+    draft: { segment: "all", serviceId: null, channel: "sms", subject: null, body, scheduledAt },
     serviceName: null,
     createdByUserId: null,
     creditsNeeded: n,
@@ -95,6 +96,27 @@ describe("L90 — stockage des campagnes sur base réelle (PGlite)", () => {
     await expect(create(A, 11, tomorrow())).rejects.toThrow("insufficient_credits")
     expect((await listCampaigns(A)).length).toBe(before)
     expect(await balanceOf(A)).toBe(10)
+  })
+
+  it("double validation : la même campagne n'est ni recréée ni redébitée", async () => {
+    const at = new Date(Date.now() + 2 * 86_400_000)
+    const c = await create(B, 2, at, "Identique")
+    await expect(create(B, 2, at, "Identique")).rejects.toThrow("duplicate")
+    expect(await balanceOf(B)).toBe(8)
+    expect(await cancelScheduledCampaign(B, c.id)).toBe(true)
+    expect(await balanceOf(B)).toBe(10)
+  })
+
+  it("campagne en cours arrêtée : crédits rendus, y compris un envoi réservé puis remis en attente", async () => {
+    const c = await create(B, 3, new Date())
+    const ports = passPorts()
+    const [claimed] = await ports.claim(B, c.id, new Date(), () => 1)
+    expect(await cancelScheduledCampaign(B, c.id)).toBe(true)
+    expect(await balanceOf(B)).toBe(9)
+    await ports.finish(B, claimed.id, "retry", new Date())
+    await ports.finish(B, claimed.id, "retry", new Date())
+    expect(await balanceOf(B)).toBe(10)
+    expect(await statusesOf(c.id)).toEqual(["cancelled", "cancelled", "cancelled"])
   })
 
   it("passe : B ne réclame rien de A ; limite respectée ; échec recrédité une fois", async () => {

@@ -123,8 +123,10 @@ export function CampaignWizard({ services, smsAllowed, historyHref, smsSettingsH
         <h1 className="text-2xl font-semibold">Campagne enregistrée</h1>
         <p className="rounded-xl border border-border bg-card p-4 text-sm">
           {done.scheduled
-            ? `La campagne partira à la date choisie, vers ${done.recipients} client${done.recipients > 1 ? "s" : ""}.`
-            : `Envoi lancé vers ${done.recipients} client${done.recipients > 1 ? "s" : ""} : les messages partent dans les 30 prochaines minutes, ${CAMPAIGN_HOURLY_LIMIT} par heure maximum.`}
+            ? `La campagne partira à la date choisie, vers ${done.recipients} client${done.recipients > 1 ? "s" : ""}${channel === "sms" ? " (les SMS partent entre 8 h et 20 h, hors dimanche)" : ""}.`
+            : channel === "sms"
+              ? `Envoi enregistré vers ${done.recipients} client${done.recipients > 1 ? "s" : ""} : les SMS partent entre 8 h et 20 h, hors dimanche, ${CAMPAIGN_HOURLY_LIMIT} par heure maximum.`
+              : `Envoi lancé vers ${done.recipients} client${done.recipients > 1 ? "s" : ""} : les messages partent dans les 30 prochaines minutes, ${CAMPAIGN_HOURLY_LIMIT} par heure maximum.`}
         </p>
         <Link href={historyHref} className={buttonVariants({ className: "w-full" })}>
           Voir l&apos;historique

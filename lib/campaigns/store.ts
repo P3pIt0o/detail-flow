@@ -44,6 +44,7 @@ import {
   type LinkContext,
   type PassPorts,
   type PersistArgs,
+  type PersistResult,
 } from "./engine"
 
 /** Classe de verrou advisory « campagnes » (distincte de SMS_ALLOCATION_LOCK_CLASS). */
@@ -83,10 +84,10 @@ export async function campaignsSchemaReady(): Promise<boolean> {
 /* -------------------------------- Lectures -------------------------------- */
 
 export async function getCompanyInfo(companyId: number): Promise<CompanyInfo | null> {
-  const row = rowsOf<{ name: string; timezone: string | null; slug: string }>(
-    await db.execute(sql`SELECT name, timezone, slug FROM companies WHERE id = ${companyId} LIMIT 1`),
+  const row = rowsOf<{ name: string; timezone: string | null; slug: string; email: string | null }>(
+    await db.execute(sql`SELECT name, timezone, slug, email FROM companies WHERE id = ${companyId} LIMIT 1`),
   )[0]
-  return row ? { name: row.name, timezone: row.timezone || "Europe/Paris", slug: row.slug } : null
+  return row ? { name: row.name, timezone: row.timezone || "Europe/Paris", slug: row.slug, email: row.email } : null
 }
 
 export async function listCompanyServices(companyId: number): Promise<{ id: number; name: string }[]> {
@@ -102,7 +103,7 @@ async function serviceNameFor(companyId: number, serviceId: number): Promise<str
   return row?.name ?? null
 }
 
-/** Historique des réservations réelles (hors démo, confirmées ou terminées) du tenant. */
+/** Historique des réservations réelles (hors démo) du tenant ; l'acompte en attente sert à repérer les RDV à venir. */
 async function historyFor(companyId: number): Promise<HistoryRow[]> {
   const rows = rowsOf<{
     email: string | null
@@ -118,7 +119,7 @@ async function historyFor(companyId: number): Promise<HistoryRow[]> {
              COALESCE(array_agg(DISTINCT bi."serviceId") FILTER (WHERE bi."serviceId" IS NOT NULL), '{}') AS service_ids
       FROM bookings b
       LEFT JOIN booking_items bi ON bi."bookingId" = b.id
-      WHERE b."companyId" = ${companyId} AND b."isDemoData" = false AND b.status IN ('confirmed', 'completed')
+      WHERE b."companyId" = ${companyId} AND b."isDemoData" = false AND b.status IN ('confirmed', 'completed', 'pending_deposit')
       GROUP BY b.id`),
   )
   return rows.map((r) => ({
@@ -158,6 +159,9 @@ function linkContext(): LinkContext | null {
 /* ------------------------------ Création ------------------------------ */
 
 const RECIPIENT_CHUNK = 500
+const DUPLICATE_WINDOW_MINUTES = 10
+/** Entre deux e-mails : reste sous la limite de 2 requêtes par seconde de Resend. */
+const EMAIL_PAUSE_MS = 600
 
 /**
  * UNE transaction : réservation des crédits (UPDATE conditionnel « balance ≥
@@ -165,8 +169,25 @@ const RECIPIENT_CHUNK = 500
  * toutes deux passer), puis campagne et destinataires. Solde insuffisant : rien
  * n'est écrit.
  */
-async function persistCampaign(args: PersistArgs): Promise<{ ok: true; campaignId: number } | { ok: false; reason: "insufficient_credits"; balance: number }> {
+async function persistCampaign(args: PersistArgs): Promise<PersistResult> {
   return db.transaction(async (tx) => {
+    // Double validation (deux onglets, réponse perdue puis nouveau clic) : sous le verrou
+    // de l'entreprise, une campagne identique et récente n'est ni recréée ni redébitée.
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(${CAMPAIGN_LOCK_CLASS}::int, ${args.companyId}::int)`)
+    const { draft } = args
+    const when = draft.scheduledAt.getTime() <= Date.now() ? sql`"scheduledAt" <= ${iso(new Date())}` : sql`"scheduledAt" = ${iso(draft.scheduledAt)}`
+    const twin = rowsOf(
+      await tx.execute(sql`
+        SELECT 1 FROM client_campaigns
+        WHERE "companyId" = ${args.companyId} AND status <> 'cancelled'
+          AND segment = ${draft.segment} AND channel = ${draft.channel} AND body = ${draft.body}
+          AND "serviceId" IS NOT DISTINCT FROM ${draft.serviceId}::int
+          AND subject IS NOT DISTINCT FROM ${draft.subject}::text
+          AND ${when}
+          AND "createdAt" > NOW() - make_interval(mins => ${DUPLICATE_WINDOW_MINUTES}::int)
+        LIMIT 1`),
+    )
+    if (twin.length > 0) return { ok: false as const, reason: "duplicate" as const }
     if (args.creditsNeeded > 0) {
       const debited = rowsOf(
         await tx.execute(sql`
@@ -278,9 +299,9 @@ async function cancelCampaignRow(companyId: number, campaignId: number, from: st
   return Number(res?.cancelled ?? 0) > 0
 }
 
-/** Action admin : seules les campagnes encore programmées peuvent être annulées. */
+/** Action admin : annule une campagne programmée, ou arrête ce qui n'est pas encore parti. */
 export async function cancelScheduledCampaign(companyId: number, campaignId: number): Promise<boolean> {
-  return cancelCampaignRow(companyId, campaignId, ["scheduled"], new Date())
+  return cancelCampaignRow(companyId, campaignId, ["scheduled", "sending"], new Date())
 }
 
 /* --------------------------------- Passe --------------------------------- */
@@ -348,9 +369,19 @@ async function finishRecipient(
     return
   }
   if (outcome === "retry") {
+    // Rien n'est parti : ne compte pas dans la limite horaire. Si la campagne a été
+    // arrêtée entre-temps, la ligne est annulée et son crédit rendu (une fois).
     await db.execute(sql`
-      UPDATE client_campaign_recipients SET status = 'pending'
-      WHERE id = ${recipientId} AND "companyId" = ${companyId} AND status = 'sending'`)
+      WITH upd AS (
+        UPDATE client_campaign_recipients r
+        SET status = CASE WHEN c.status = 'cancelled' THEN 'cancelled' ELSE 'pending' END, "attemptAt" = NULL
+        FROM client_campaigns c
+        WHERE c.id = r."campaignId" AND c."companyId" = ${companyId}
+          AND r.id = ${recipientId} AND r."companyId" = ${companyId} AND r.status = 'sending'
+        RETURNING CASE WHEN c.status = 'cancelled' THEN r."creditsHeld" ELSE 0 END AS held
+      )
+      UPDATE sms_credits SET balance = balance + (SELECT COALESCE(SUM(held), 0) FROM upd), "updatedAt" = ${iso(now)}
+      WHERE "companyId" = ${companyId} AND (SELECT COALESCE(SUM(held), 0) FROM upd) > 0`)
     return
   }
   // Échec net ou désinscription : crédit rendu UNE fois (transition gardée « sending »).
@@ -432,7 +463,10 @@ export function passPorts(): PassPorts {
  */
 export function processDueCampaigns(now: Date = new Date(), routeStartMs: number = Date.now()): Promise<CampaignPassResult> {
   const deadline = campaignPassDeadline(routeStartMs, Date.now())
-  return runCampaignPass(now, passPorts(), { timeLeftMs: () => deadline - Date.now() })
+  return runCampaignPass(now, passPorts(), {
+    timeLeftMs: () => deadline - Date.now(),
+    pause: () => new Promise((resolve) => setTimeout(resolve, EMAIL_PAUSE_MS)),
+  })
 }
 
 /* ------------------------------- Historique ------------------------------- */

@@ -126,15 +126,15 @@ describe("L90 — isolation des requêtes admin", () => {
     expect(q(0).params).not.toContain(1)
   })
 
-  it("annulation : seulement une campagne programmée DU tenant, crédits rendus en une instruction", async () => {
+  it("annulation : seulement une campagne programmée ou en cours DU tenant, crédits rendus en une instruction", async () => {
     m.execute.mockResolvedValueOnce(rows([{ cancelled: 0, refunded: 0 }]))
     expect(await cancelScheduledCampaign(2, 7)).toBe(false)
     const { sql, params } = q(0)
     expect(sql).toContain('WHERE id = $')
     expect(sql).toContain('"companyId" = $')
     expect(sql).toContain("UPDATE sms_credits")
-    expect(params).toEqual(expect.arrayContaining([7, 2, "scheduled"]))
-    expect(params).not.toContain("sending")
+    expect(params).toEqual(expect.arrayContaining([7, 2, "scheduled", "sending"]))
+    expect(params).not.toContain("done")
   })
 })
 
@@ -166,7 +166,12 @@ describe("L90 — passe : écritures gardées", () => {
   })
 
   it("création, solde insuffisant : rien n'est inséré", async () => {
-    m.execute.mockResolvedValueOnce(rows([])).mockResolvedValueOnce(rows([{ balance: 3 }]))
+    // Verrou, recherche d'une campagne identique, débit refusé, lecture du solde.
+    m.execute
+      .mockResolvedValueOnce(rows([]))
+      .mockResolvedValueOnce(rows([]))
+      .mockResolvedValueOnce(rows([]))
+      .mockResolvedValueOnce(rows([{ balance: 3 }]))
     const res = await createPorts().persist({
       companyId: 1,
       createdByUserId: "u",
@@ -177,6 +182,8 @@ describe("L90 — passe : écritures gardées", () => {
     })
     expect(res).toEqual({ ok: false, reason: "insufficient_credits", balance: 3 })
     expect(m.insertValues).not.toHaveBeenCalled()
-    expect(q(0).sql).toContain("balance >= $")
+    expect(q(0).sql).toContain("pg_advisory_xact_lock")
+    expect(q(1).params).toContain(1)
+    expect(q(2).sql).toContain("balance >= $")
   })
 })

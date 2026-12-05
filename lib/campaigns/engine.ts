@@ -13,6 +13,7 @@ import {
   buildAudience,
   buildCampaignEmailHtml,
   buildSmsText,
+  classifyEmailFailure,
   classifySmsFailure,
   firstNameOf,
   hourlyAllowance,
@@ -31,7 +32,7 @@ import {
 import { campaignLinkUrl } from "./tokens"
 
 export type CampaignFeature = "client_campaigns" | "sms"
-export type CompanyInfo = { name: string; timezone: string; slug: string }
+export type CompanyInfo = { name: string; timezone: string; slug: string; email?: string | null }
 export type LinkContext = { base: string; secret: string }
 
 export type PreparedRecipient = AudienceRecipient & { ref: string; smsText: string | null; creditsHeld: number }
@@ -58,8 +59,16 @@ export type CreatePorts = {
   linkContext(): LinkContext | null
   newRef(): string
   /** Insère campagne + destinataires ET réserve les crédits en UNE transaction (solde ≥ besoin). */
-  persist(args: PersistArgs): Promise<{ ok: true; campaignId: number } | { ok: false; reason: "insufficient_credits"; balance: number }>
+  persist(args: PersistArgs): Promise<PersistResult>
 }
+
+export type PersistResult =
+  | { ok: true; campaignId: number }
+  | { ok: false; reason: "insufficient_credits"; balance: number }
+  /** Campagne identique enregistrée il y a quelques minutes : rien n'est écrit ni débité. */
+  | { ok: false; reason: "duplicate" }
+
+export const DUPLICATE_CAMPAIGN_ERROR = "Cette campagne vient déjà d'être enregistrée. Consultez l'historique."
 
 type Fail = { ok: false; error: string; missingCredits?: number }
 
@@ -168,6 +177,7 @@ export async function createCampaign(
     creditsNeeded: p.creditsNeeded,
   })
   if (!res.ok) {
+    if (res.reason === "duplicate") return { ok: false, error: DUPLICATE_CAMPAIGN_ERROR }
     return {
       ok: false,
       error: insufficientCreditsMessage(p.creditsNeeded, res.balance),
@@ -211,7 +221,7 @@ export type PassPorts = {
   claim(companyId: number, campaignId: number, now: Date, allowance: (sentLastHour: number) => number): Promise<ClaimedRecipient[]>
   isUnsubscribed(companyId: number, email: string | null, phone: string | null): Promise<boolean>
   linkContext(): LinkContext | null
-  sendEmail(args: { to: string; subject: string; html: string; fromName: string }): Promise<SendResult>
+  sendEmail(args: { to: string; subject: string; html: string; fromName: string; replyTo?: string }): Promise<SendResult>
   sendSms(args: { to: string; message: string; companyId: number }): Promise<SendResult>
   /** Fige le résultat d'un destinataire « en cours » ; échec / désinscription rendent son crédit (une fois). */
   finish(companyId: number, recipientId: number, outcome: FinishOutcome, now: Date, errorCode?: string | null): Promise<void>
@@ -257,8 +267,15 @@ async function deliver(
         clickUrl: campaignLinkUrl(links.base, "c", c.companyId, r.ref, links.secret),
         unsubscribeUrl: campaignLinkUrl(links.base, "u", c.companyId, r.ref, links.secret),
       })
-      const res = await ports.sendEmail({ to: r.email, subject: c.subject ?? company.name, html, fromName: company.name })
-      return res.ok ? { outcome: "sent", code: null } : { outcome: "failed", code: "email_failed" }
+      const res = await ports.sendEmail({
+        to: r.email,
+        subject: c.subject ?? company.name,
+        html,
+        fromName: company.name,
+        ...(company.email ? { replyTo: company.email } : {}),
+      })
+      if (res.ok) return { outcome: "sent", code: null }
+      return { outcome: classifyEmailFailure(res.error), code: "email_failed" }
     }
     if (!r.phone || !r.smsText) return { outcome: "failed", code: "no_phone" }
     const res = await ports.sendSms({ to: r.phone, message: r.smsText, companyId: c.companyId })
@@ -274,9 +291,17 @@ async function deliver(
 /** Marge minimale pour traiter un destinataire de plus (appel fournisseur + écriture). */
 const MIN_TIME_PER_RECIPIENT_MS = 5_000
 
+/**
+ * Destinataires réservés à la fois : si la fonction est coupée, seuls ceux-là passent
+ * « à vérifier » ; les suivants restent « en attente » avec leur crédit.
+ */
+export const CAMPAIGN_CLAIM_SIZE = 10
+
 export type PassOptions = {
   /** Temps restant avant la fin de la fonction ; absent = pas de budget (tests, appels manuels). */
   timeLeftMs?: () => number
+  /** Pause après chaque e-mail (cadence Resend) ; absente = aucune. */
+  pause?: () => Promise<void>
 }
 
 /** Passe cron (toutes les 30 min, dans /api/cron/notifications). */
@@ -306,33 +331,47 @@ export async function runCampaignPass(now: Date, ports: PassPorts, opts: PassOpt
       if (c.channel === "sms" && !smsWindowOpen(now, company.timezone)) continue
       if (c.channel === "email" && !links) continue
 
-      const batch = await ports.claim(c.companyId, c.id, now, (sent) => hourlyAllowance(sent))
-      for (const r of batch) {
-        if (!hasTime()) {
-          // Budget épuisé : rien n'est parti pour ce destinataire, il repasse « en attente »
-          // (jamais « à vérifier » : son crédit n'est pas perdu).
-          acc.deferred += 1
-          await ports.finish(c.companyId, r.id, "retry", now)
-          continue
+      // Après un report (budget, panne, cadence), plus de réservation : on ne reprend pas
+      // les mêmes lignes en boucle, la passe suivante s'en charge.
+      let stopped = false
+      let refused = false
+      for (;;) {
+        const batch = await ports.claim(c.companyId, c.id, now, (sent) => Math.min(CAMPAIGN_CLAIM_SIZE, hourlyAllowance(sent)))
+        for (const r of batch) {
+          if (refused || !hasTime()) {
+            // Rien n'est parti pour ce destinataire, il repasse « en attente »
+            // (jamais « à vérifier » : son crédit n'est pas perdu).
+            stopped = true
+            acc.deferred += 1
+            await ports.finish(c.companyId, r.id, "retry", now)
+            continue
+          }
+          let unsub: boolean
+          try {
+            unsub = await ports.isUnsubscribed(c.companyId, r.email, r.phone)
+          } catch {
+            stopped = true
+            acc.deferred += 1
+            await ports.finish(c.companyId, r.id, "retry", now)
+            continue
+          }
+          if (unsub) {
+            acc.unsubscribed += 1
+            await ports.finish(c.companyId, r.id, "unsubscribed", now)
+            continue
+          }
+          const { outcome, code } = await deliver(c, company, r, links, ports)
+          if (outcome === "sent") acc.sent += 1
+          else if (outcome === "uncertain") acc.uncertain += 1
+          else if (outcome === "retry") {
+            refused = true
+            stopped = true
+            acc.deferred += 1
+          } else acc.failed += 1
+          await ports.finish(c.companyId, r.id, outcome, now, code)
+          if (c.channel === "email") await opts.pause?.()
         }
-        let unsub: boolean
-        try {
-          unsub = await ports.isUnsubscribed(c.companyId, r.email, r.phone)
-        } catch {
-          acc.deferred += 1
-          await ports.finish(c.companyId, r.id, "retry", now)
-          continue
-        }
-        if (unsub) {
-          acc.unsubscribed += 1
-          await ports.finish(c.companyId, r.id, "unsubscribed", now)
-          continue
-        }
-        const { outcome, code } = await deliver(c, company, r, links, ports)
-        if (outcome === "sent") acc.sent += 1
-        else if (outcome === "uncertain") acc.uncertain += 1
-        else acc.failed += 1
-        await ports.finish(c.companyId, r.id, outcome, now, code)
+        if (stopped || batch.length < CAMPAIGN_CLAIM_SIZE || !hasTime()) break
       }
       await ports.completeIfDrained(c.companyId, c.id, now)
     } catch {
