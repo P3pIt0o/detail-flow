@@ -22,6 +22,30 @@ export type NewsItem = {
 /** Ordre : la plus récente en premier ; à date égale, l'ordre de la liste fait foi. */
 export const NEWS: readonly NewsItem[] = [
   {
+    id: "L115",
+    date: "2026-11-28",
+    title: "Remboursez depuis votre espace",
+    body: "Remboursez vous-même, en totalité ou en partie, le paiement en ligne d'une réservation. Les frais Stripe ne sont pas rendus.",
+  },
+  {
+    id: "L118",
+    date: "2026-11-28",
+    title: "Votre carte de visite digitale",
+    body: "Une carte à votre nom, avec un QR code à montrer à vos clients.",
+  },
+  {
+    id: "L122",
+    date: "2026-11-28",
+    title: "Vos prestations dans l'ordre voulu",
+    body: "Montez ou descendez vos prestations : votre page de réservation suit le même ordre.",
+  },
+  {
+    id: "L123",
+    date: "2026-11-28",
+    title: "DetailFlow sur l'écran d'accueil de votre téléphone",
+    body: "Ajoutez-le en quelques gestes : il s'ouvre en plein écran, comme une application.",
+  },
+  {
     id: "L97",
     date: "2026-11-27",
     title: "Des réglages enfin faciles à trouver",
@@ -70,14 +94,37 @@ export function listNews(items: readonly NewsItem[] = NEWS): NewsItem[] {
 /** Nombre maximal de nouveautés reprises dans un e-mail. */
 export const MAX_NEWS_PER_EMAIL = 4
 
-/** Nouveautés jamais envoyées (toutes) et celles affichées dans l'e-mail (4 plus récentes au maximum). */
+/** Premier e-mail : les nouveautés les plus utiles, dans cet ordre (fiche L109, décision du 28/11). */
+export const FIRST_EMAIL_IDS: readonly string[] = ["L82", "L123", "L115", "L75"]
+/** Le premier e-mail ne reprend aucune nouveauté plus ancienne. */
+export const FIRST_EMAIL_MAX_AGE_DAYS = 30
+
+function parisDay(now: Date): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).format(now)
+}
+
+/**
+ * Nouveautés jamais envoyées (`all`) et celles affichées dans l'e-mail (`shown`, 4 au maximum).
+ * `all` commence toujours par `shown`, dans le même ordre (voir `newsIdsInEmail`).
+ * Premier envoi : la liste `FIRST_EMAIL_IDS` parmi les 30 derniers jours ; à défaut, les plus récentes de ces 30 jours.
+ * Envois suivants : les plus récentes.
+ */
 export function pickFreshNews(
   sentIds: Iterable<string>,
   items: readonly NewsItem[] = NEWS,
+  today: string = parisDay(new Date()),
 ): { all: NewsItem[]; shown: NewsItem[] } {
   const sent = new Set(sentIds)
-  const all = listNews(items).filter((item) => !sent.has(item.id))
-  return { all, shown: all.slice(0, MAX_NEWS_PER_EMAIL) }
+  const fresh = listNews(items).filter((item) => !sent.has(item.id))
+  let candidates = fresh
+  if (sent.size === 0) {
+    const oldest = new Date(Date.parse(today) - FIRST_EMAIL_MAX_AGE_DAYS * 86_400_000).toISOString().slice(0, 10)
+    const recent = fresh.filter((item) => item.date >= oldest)
+    const useful = FIRST_EMAIL_IDS.flatMap((id) => recent.filter((item) => item.id === id))
+    candidates = useful.length ? useful : recent
+  }
+  const shown = candidates.slice(0, MAX_NEWS_PER_EMAIL)
+  return { all: [...shown, ...fresh.filter((item) => !shown.includes(item))], shown }
 }
 
 /**

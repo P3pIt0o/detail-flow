@@ -162,12 +162,12 @@ describe("L109 — webhook Resend", () => {
     expect(store.blockEmail).not.toHaveBeenCalled()
   })
 
-  it("seuil de plaintes ≥ 0,1 % sur 30 jours → suspension automatique (limite exacte)", async () => {
+  it("seuil de plaintes au-delà de 0,1 % sur 30 jours → suspension automatique (limite exacte)", async () => {
     expect(COMPLAINT_RATE_LIMIT).toBe(0.001)
-    store.complaintStats.mockResolvedValueOnce({ sent: 1000, complaints: 1 })
+    store.complaintStats.mockResolvedValueOnce({ sent: 999, complaints: 1 })
     expect(await handleResendEvent("e3", JSON.parse(complained), store)).toBe("suspended")
     expect(store.pause).toHaveBeenCalledTimes(1)
-    store.complaintStats.mockResolvedValueOnce({ sent: 1001, complaints: 1 })
+    store.complaintStats.mockResolvedValueOnce({ sent: 1000, complaints: 1 })
     expect(await handleResendEvent("e4", JSON.parse(complained), store)).toBe("blocked")
     expect(store.pause).toHaveBeenCalledTimes(1)
   })

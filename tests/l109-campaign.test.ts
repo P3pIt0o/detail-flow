@@ -422,6 +422,43 @@ describe("L109 — campagne", () => {
   })
 })
 
+describe("L109 — premier envoi : les 4 nouveautés les plus utiles des 30 derniers jours", () => {
+  const FIRST = ["L82", "L123", "L115", "L75"]
+
+  it("exactement L82, L123, L115, L75 ; objet de L82 ; toutes marquées envoyées ; puis plus rien", async () => {
+    const { state, store } = fakeStore({ accounts: accounts(1) })
+    await runNewsletterTick({ now: WED_WINTER_10H, store, sender, config: READY, news: REAL_NEWS })
+    const c = state.campaigns[0]
+    expect(c.subject).toBe("Nouveau : Votre agenda iPhone ou Google relié")
+    expect(newsIdsInEmail(c.newsIds, c.items.length)).toEqual(FIRST)
+    expect(c.items.map((i) => i.title)).toEqual(FIRST.map((id) => REAL_NEWS.find((n) => n.id === id)!.title))
+    expect([...c.newsIds].sort()).toEqual(REAL_NEWS.map((n) => n.id).sort())
+    const next = await runNewsletterTick({ now: SUN_18H, store, sender, config: READY, news: REAL_NEWS })
+    expect(next).toEqual({ status: "skipped", reason: "rien-de-nouveau" })
+  })
+
+  it("une entrée de plus de 30 jours est écartée (30 jours pile : gardée)", () => {
+    // L75 est datée du 24/11/2026.
+    expect(pickFreshNews([], REAL_NEWS, "2026-12-24").shown.map((n) => n.id)).toEqual(FIRST)
+    expect(pickFreshNews([], REAL_NEWS, "2026-12-25").shown.map((n) => n.id)).toEqual(["L82", "L123", "L115"])
+  })
+
+  it("tout a plus de 30 jours au premier envoi → aucun e-mail", () => {
+    expect(pickFreshNews([], REAL_NEWS, "2027-03-01").shown).toEqual([])
+  })
+
+  it("envoi suivant : les plus récentes non envoyées", () => {
+    const later: NewsItem = { id: "L200", date: "2026-12-04", title: "Suite", body: "b" }
+    const sentIds = REAL_NEWS.map((n) => n.id)
+    expect(pickFreshNews(sentIds, [later, ...REAL_NEWS], "2026-12-06").shown).toEqual([later])
+  })
+
+  it("liste : L115, L118, L122, L123 datées du 28/11", () => {
+    for (const id of ["L115", "L118", "L122", "L123"]) expect(REAL_NEWS.find((n) => n.id === id)?.date).toBe("2026-11-28")
+    expect(REAL_NEWS).toHaveLength(10)
+  })
+})
+
 describe("L109 — super-admin : compteur et journal alignés sur l'e-mail", () => {
   it("le journal n'affiche que les nouveautés présentes dans l'e-mail", () => {
     expect(newsIdsInEmail(["L97", "L96", "L82", "L77", "L75", "L73"], 4)).toEqual(["L97", "L96", "L82", "L77"])
@@ -430,7 +467,7 @@ describe("L109 — super-admin : compteur et journal alignés sur l'e-mail", () 
   })
 
   it("« nouveautés prêtes » = nombre repris dans le prochain e-mail (4 au départ, pas 6)", () => {
-    expect(pickFreshNews([], REAL_NEWS).shown).toHaveLength(4)
+    expect(pickFreshNews([], REAL_NEWS, "2026-12-02").shown).toHaveLength(4)
     const page = readFileSync(join(process.cwd(), "app/super-admin/nouveautes/page.tsx"), "utf8")
     expect(page).not.toMatch(/pickFreshNews\([^)]*\)\.all\.length/)
     expect(page.match(/pickFreshNews\([^)]*\)\.shown\.length/g)).toHaveLength(2)

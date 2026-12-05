@@ -180,7 +180,7 @@ export async function runNewsletterTick(deps: TickDeps): Promise<TickResult> {
   let campaign: CampaignRow | null = (await store.listOpenCampaigns())[0] ?? null
   if (!campaign) {
     if (sentToday > 0) return { status: "skipped", reason: "deja-envoye-aujourdhui" }
-    const fresh = pickFreshNews(await store.listSentNewsIds(), deps.news ?? NEWS)
+    const fresh = pickFreshNews(await store.listSentNewsIds(), deps.news ?? NEWS, clock.dayKey)
     if (!fresh.shown.length) return { status: "skipped", reason: "rien-de-nouveau" }
     const items = fresh.shown.map((n) => ({ title: n.title, body: n.body }))
     campaign = await store.createCampaign({

@@ -9,7 +9,7 @@ import { normalizeEmail } from "./token"
 
 export const SIGNATURE_TOLERANCE_SECONDS = 5 * 60
 /**
- * Arrêt automatique à 0,1 % de plaintes sur 30 jours (seuil Gmail sous lequel rester).
+ * Arrêt automatique au-delà de 0,1 % de plaintes sur 30 jours (seuil Gmail sous lequel rester).
  * Pas de minimum d'envois : sous 1 000 envois, une seule plainte suspend tout (réactivation à la main).
  */
 export const COMPLAINT_RATE_LIMIT = 0.001
@@ -86,7 +86,7 @@ export async function handleResendEvent(eventId: string, event: ResendEvent, sto
     for (const e of emails) await store.blockEmail(e, "complained")
     if (messageId) await store.markDeliveryByMessageId(messageId, "complained")
     const stats = await store.complaintStats(30)
-    if (stats.sent > 0 && stats.complaints / stats.sent >= COMPLAINT_RATE_LIMIT) {
+    if (stats.sent > 0 && stats.complaints / stats.sent > COMPLAINT_RATE_LIMIT) {
       await store.pause(`Arrêt automatique : ${stats.complaints} plainte(s) pour ${stats.sent} envois sur 30 jours`)
       return "suspended"
     }

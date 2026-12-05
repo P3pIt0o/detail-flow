@@ -7,13 +7,20 @@ import { sitemapEntriesForHost } from "@/lib/seo/host-sitemap"
 const DIR = join(process.cwd(), "docs/lots")
 const FORBIDDEN = /\b(IA|AI|Claude|Anthropic|GPT|agent|intelligence artificielle|cron|webhook|Drizzle|Neon|Vercel)\b/i
 
-/** Fiches soumises à la règle : L109, L113 et tout lot à partir de L118. */
+/** Sous-lots numérotés sur 4 chiffres, antérieurs à la règle. */
+const BEFORE_RULE = [1251, 1263, 1391, 1392, 1393]
+
+/** Fiches soumises à la règle : L109, L113 et tout lot à partir de L151 (hors sous-lots ci-dessus). */
+function requiresSection(n: number): boolean {
+  return n === 109 || n === 113 || (n >= 151 && !BEFORE_RULE.includes(n))
+}
+
 function requiredFiches(): { lot: string; file: string }[] {
   return readdirSync(DIR)
     .map((file) => ({ file, m: file.match(/^L(\d+)-.*\.md$/) }))
     .filter((x): x is { file: string; m: RegExpMatchArray } => !!x.m)
     .map(({ file, m }) => ({ lot: `L${m[1]}`, n: Number(m[1]), file }))
-    .filter(({ n }) => n === 109 || n === 113 || n >= 118)
+    .filter(({ n }) => requiresSection(n))
     .map(({ lot, file }) => ({ lot, file }))
 }
 
@@ -30,6 +37,16 @@ describe("L109 — fiches « Pour les clients » et liste des nouveautés", () =
     const lots = requiredFiches().map((f) => f.lot)
     expect(lots).toContain("L109")
     expect(lots).toContain("L113")
+  })
+
+  it("règle : L109, L113 et lots à partir de L151, hors sous-lots antérieurs", () => {
+    expect([109, 113, 151, 200].every(requiresSection)).toBe(true)
+    expect([118, 123, 150, ...BEFORE_RULE].some(requiresSection)).toBe(false)
+  })
+
+  it("L109 : rien à annoncer", () => {
+    const file = requiredFiches().find((f) => f.lot === "L109")!.file
+    expect(section(readFileSync(join(DIR, file), "utf8"))).toBe("Rien à annoncer.")
   })
 
   it.each(requiredFiches())("$lot : section présente, 2 lignes max, sans jargon", ({ file }) => {

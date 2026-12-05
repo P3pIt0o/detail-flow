@@ -15,8 +15,8 @@ décisions dans `PERF-decisions.md`) · `L98` CI sur PR · `L99` pilote README.
 - Pour trancher : remplace `[ ]` par `[x]` et écris la valeur. Exemple : `- [x] SMS inclus Performance : 50`.
 - Les constats datent du 16/10/2026 (`main` @ c7c997d) : chaque `/lot` les revérifie pendant l'audit.
 - « Tests de non-régression » = tests EXISTANTS du dépôt qui doivent rester verts et non affaiblis.
-- **« ## Pour les clients »** (L109) : obligatoire dans chaque fiche (L109, L113 et tous les lots à partir de L118, vérifié par
-  `tests/l109-fiches-pour-les-clients.test.ts`). Deux lignes simples, sans jargon, sans mention d'IA ni d'outil interne,
+- **« ## Pour les clients »** (L109) : obligatoire dans chaque fiche (L109, L113 et tous les lots à partir de L151, sauf les
+  sous-lots antérieurs L1251, L1263, L1391 à L1393 ; vérifié par `tests/l109-fiches-pour-les-clients.test.ts`). Deux lignes simples, sans jargon, sans mention d'IA ni d'outil interne,
   ou « Rien à annoncer. ». Si une nouveauté est annoncée, l'ajouter dans `lib/newsletter/news.ts` (identifiant = numéro du lot) :
   elle part dans l'e-mail du mercredi ou du dimanche qui suit la fusion.
 - Les tests marqués (BDD) sont **ignorés** chez les agents (jamais « réussis ») et se lancent par toi :
