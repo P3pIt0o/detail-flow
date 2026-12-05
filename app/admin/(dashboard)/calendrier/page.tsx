@@ -9,6 +9,7 @@ import { buildMyAvailabilityText } from "@/lib/admin/my-availability"
 import { getBusinessHours, getServices, getSettings, getTimeOff } from "@/lib/booking/queries"
 import { externalBlocksForDay, type BusyBlock } from "@/lib/calendar-sync/ics-parse"
 import { AdminCalendar, AgendaProvider } from "@/components/admin/admin-calendar"
+import { parseCalendarDate } from "@/lib/admin/today"
 
 export const metadata = { title: "Calendrier" }
 export const dynamic = "force-dynamic"
@@ -31,7 +32,8 @@ async function externalBlocks(companyId: number, from: string, to: string): Prom
   }
 }
 
-export default async function CalendrierPage() {
+export default async function CalendrierPage({ searchParams }: { searchParams: Promise<{ date?: string | string[] }> }) {
+  const requested = parseCalendarDate((await searchParams).date)
   // L103 : entreprise de la session uniquement ; toutes les lectures ci-dessous filtrent par ce companyId.
   const { tenant } = await requireCompanyMember()
   const companyId = tenant.id
@@ -67,11 +69,13 @@ export default async function CalendrierPage() {
     today: now.date,
     notice: zonedNow(tz, new Date(Date.now() + settings.minNoticeHours * 3_600_000)),
   })
+  // Hors de la fenêtre chargée, le jour paraîtrait libre à tort : date ignorée.
+  const date = requested && requested >= start && requested <= end ? requested : null
   const myAvailability = settings.vacationMode ? null : buildMyAvailabilityText(days, now.date, durationMin)
 
   return (
     <AgendaProvider value={{ today: now.date, from: start, to: end, days, myAvailability }}>
-      <AdminCalendar bookings={bookings} phoneSync />
+      <AdminCalendar bookings={bookings} initialDate={date} phoneSync />
     </AgendaProvider>
   )
 }

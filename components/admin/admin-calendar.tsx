@@ -70,15 +70,19 @@ const dayNum = (iso: string) => Number(iso.slice(8, 10))
 export function AdminCalendar({
   bookings,
   phoneSync = false,
+  initialDate = null,
 }: {
   bookings: CalendarBooking[]
   /** Bouton vers « Mon agenda » (absent des captures marketing). */
   phoneSync?: boolean
+  /** Jour demandé (AAAA-MM-JJ, déjà validé) : ouvre la vue « jour ». */
+  initialDate?: string | null
 }) {
   const agenda = useContext(AgendaContext)
   const today = agenda?.today ?? localToday()
-  const [view, setView] = useState<ViewMode>("week")
-  const [anchor, setAnchor] = useState(today)
+  // Fusion L103 + main : ?date=AAAA-MM-JJ ouvre directement ce jour (vue jour), sinon la semaine d'aujourd'hui.
+  const [view, setView] = useState<ViewMode>(initialDate ? "day" : "week")
+  const [anchor, setAnchor] = useState(initialDate ?? today)
   const [selected, setSelected] = useState<CalendarBooking | null>(null)
 
   // Regroupe les réservations par date ISO pour un accès O(1).

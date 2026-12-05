@@ -115,7 +115,7 @@ const CLEANING_EXTERIOR: Record<CleaningLevel, Record<CleaningVehicleKey, number
  * à choisir).
  */
 const CLEANING_COMBO: Record<CleaningVehicleKey, number> = {
-  citadine: 16000, berline: 18000, sportive: 18000, suv: 20000, monospace5: 22000, monospace7: 23000,
+  citadine: 16000, berline: 18000, sportive: 18000, suv: 20000, monospace5: 22000, monospace7: 24000, // 01/12 : familiale 7 places 240 € (Spirit ACS)
 }
 
 /** Plancher « dès » affiché à l'étape Formules (citadine, véhicule inconnu). */
@@ -260,21 +260,22 @@ export function cleaningVehicleKey(vehType: string | null): CleaningVehicleKey |
 /*  GRILLE ENTRETIEN RÉGULIER (officielle Spirit ACS — en centimes)           */
 /* -------------------------------------------------------------------------- */
 
-export type EntretienFrequency = "mensuel" | "trimestriel"
+export type EntretienFrequency = "mensuel" | "bimestriel"
 
 const ENTRETIEN: Record<EntretienFrequency, Record<CleaningVehicleKey, number>> = {
-  mensuel: { citadine: 7500, berline: 8000, sportive: 8000, suv: 9000, monospace5: 10000, monospace7: 11000 },
-  trimestriel: { citadine: 9500, berline: 10000, sportive: 10000, suv: 11000, monospace5: 13000, monospace7: 14000 },
+  // 01/12/2026 — nouveaux tarifs de Spirit ACS : mensuel / bimestriel.
+  mensuel: { citadine: 9000, berline: 10000, sportive: 10000, suv: 11000, monospace5: 12000, monospace7: 13000 },
+  bimestriel: { citadine: 11000, berline: 12000, sportive: 12000, suv: 13000, monospace5: 14000, monospace7: 15000 },
 }
 
 export const ENTRETIEN_FLOOR: Record<EntretienFrequency, number> = {
   mensuel: ENTRETIEN.mensuel.citadine,
-  trimestriel: ENTRETIEN.trimestriel.citadine,
+  bimestriel: ENTRETIEN.bimestriel.citadine,
 }
 
 export const ENTRETIEN_FREQUENCY_LABEL: Record<EntretienFrequency, string> = {
   mensuel: "Entretien mensuel",
-  trimestriel: "Entretien trimestriel",
+  bimestriel: "Entretien bimestriel",
 }
 
 /** Prix entretien (centimes) pour une fréquence + gabarit, ou `null` hors grille. */
@@ -354,23 +355,23 @@ export const FAMILIES: Family[] = [
         note: "Nécessite un polissage préalable — sélectionnez d'abord un niveau ci-dessus.",
         formulas: [
           {
-            label: "Cire (~9 à 12 mois)",
+            label: "Cire 1 an",
             priceCents: 12000,
             kind: "exact",
             requiresPolish: true,
             blurb:
-              "Une cire de protection qui ravive la brillance et fait perler l'eau. Protection d'entrée idéale, d'une durée d'environ 9 à 12 mois, à renouveler ensuite.",
+              "Une cire de protection qui ravive la brillance et fait perler l'eau. Protection d'entrée idéale, d'une durée d'environ 1 an, à renouveler ensuite.",
           },
           {
-            label: "Céramique CarPro CQ.UK 3.0 (~2 ans)",
-            priceCents: 17000,
+            label: "Céramique CarPro 2 ans",
+            priceCents: 20000,
             kind: "exact",
             requiresPolish: true,
             blurb:
               "Une protection céramique qui facilite l'entretien et préserve l'aspect du vernis, pour une tenue d'environ 2 ans. Bon compromis entre durée et budget.",
           },
           {
-            label: "Céramique Gyeon (~36 mois)",
+            label: "Céramique Gyeon 36 mois",
             priceCents: 30000,
             kind: "exact",
             requiresPolish: true,
@@ -378,7 +379,7 @@ export const FAMILIES: Family[] = [
               "Une protection céramique haut de gamme, d'une durée annoncée d'environ 36 mois. Pour ceux qui veulent une protection longue durée et un entretien simplifié.",
           },
           {
-            label: "Céramique Gtechniq — bicouche, garantie ~5 ans",
+            label: "Céramique bicouche Gtechniq 5 ans",
             priceCents: 35000,
             kind: "exact",
             requiresPolish: true,
@@ -535,7 +536,7 @@ export const FAMILIES: Family[] = [
     kind: "entretien",
     included: [
       "Entretien récurrent à tarif préférentiel",
-      "Fréquence mensuelle ou trimestrielle au choix",
+      "Fréquence mensuelle ou bimestrielle au choix",
       "Véhicule maintenu propre toute l'année",
     ],
     formulaGroups: [],

@@ -38,6 +38,13 @@ type Service = {
   highlightLabel: string | null
 }
 
+/** Refus du serveur reformulé : ce qui s'est passé + quoi faire. */
+export function serviceErrorMessage(error?: string): string {
+  if (error === "Le nom est requis.") return "Le nom est vide : saisissez un nom puis enregistrez."
+  if (error === "Prestation introuvable.") return "Cette prestation n'existe plus : rechargez la page."
+  return error ?? "La prestation n'a pas été enregistrée. Vérifiez les champs puis réessayez."
+}
+
 export function ServicesManager({
   services,
   companyId,
@@ -80,9 +87,11 @@ export function ServicesManager({
   }
 
   return (
-    <div className="space-y-4">
-      <div className="flex justify-end">
-        <Button size="sm" onClick={openNew}>
+    <div className="space-y-4 pb-24 lg:pb-0">
+      {/* Au téléphone : action principale fixée en bas, au-dessus de la barre d'onglets
+          (pb-6 : le « + » central dépasse de la barre et ne doit pas la recouvrir). */}
+      <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 border-t border-border bg-background/95 px-4 pt-3 pb-6 backdrop-blur lg:static lg:z-auto lg:flex lg:justify-end lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
+        <Button className="h-11 w-full lg:w-auto" onClick={openNew}>
           <Plus className="mr-1 h-4 w-4" /> Nouvelle prestation
         </Button>
       </div>
@@ -101,7 +110,7 @@ export function ServicesManager({
       <div className="space-y-2">
         {ordered.length === 0 ? (
           <p className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-            Aucune prestation. Créez-en une pour commencer.
+            Aucune prestation pour le moment. Touchez « Nouvelle prestation » pour créer la première.
           </p>
         ) : (
           ordered.map((s, index) => (
@@ -114,12 +123,12 @@ export function ServicesManager({
                   <p className="truncate font-medium text-foreground">{s.name}</p>
                   <ServiceHighlightBadge kind={s.highlightKind} label={s.highlightLabel} />
                   {!s.visible && (
-                    <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[11px] text-muted-foreground">
-                      <EyeOff className="h-3 w-3" /> Masquée
+                    <span className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-sm text-muted-foreground">
+                      <EyeOff className="h-3.5 w-3.5" /> Masquée
                     </span>
                   )}
                 </div>
-                <p className="text-xs text-muted-foreground">
+                <p className="text-sm text-muted-foreground">
                   À partir de {formatPrice(s.basePriceCents)} · {formatDuration(s.durationMin)}
                 </p>
               </div>
@@ -144,8 +153,14 @@ export function ServicesManager({
                 >
                   <ArrowDown className="h-4 w-4" />
                 </Button>
-                <Button variant="ghost" size="icon" onClick={() => openEdit(s)} aria-label="Modifier">
-                  <Pencil className="h-4 w-4" />
+                <Button
+                  variant="outline"
+                  className="h-11 px-3"
+                  onClick={() => openEdit(s)}
+                  aria-label={`Modifier ${s.name}`}
+                >
+                  <Pencil className="h-4 w-4" aria-hidden="true" />
+                  Modifier
                 </Button>
                 <DeleteButton id={s.id} name={s.name} />
               </div>
@@ -172,7 +187,8 @@ function DeleteButton({ id, name }: { id: number; name: string }) {
     <Button
       variant="ghost"
       size="icon"
-      aria-label="Supprimer"
+      className="size-11"
+      aria-label={`Supprimer ${name}`}
       disabled={pending}
       onClick={() => {
         if (!confirm(`Supprimer la prestation « ${name} » ? Les tarifs associés seront aussi supprimés.`)) return
@@ -204,11 +220,11 @@ function ImageField({
   async function handleFile(file: File) {
     setUploadError(null)
     if (!ALLOWED_TYPES.has(file.type)) {
-      setUploadError("Format non supporté (JPG, PNG ou WEBP uniquement).")
+      setUploadError("Ce format n'est pas accepté. Choisissez une image JPG, PNG ou WEBP.")
       return
     }
     if (file.size > MAX_IMAGE_BYTES) {
-      setUploadError("Image trop lourde (max 6 Mo).")
+      setUploadError("Cette image est trop lourde (6 Mo maximum). Choisissez une image plus légère.")
       return
     }
     setUploading(true)
@@ -224,8 +240,9 @@ function ImageField({
         { access: "private", handleUploadUrl: "/api/admin/service-image" },
       )
       onChange(result.pathname)
-    } catch (e) {
-      setUploadError(e instanceof Error ? e.message : "Échec de l'envoi de l'image.")
+    } catch (error) {
+      console.error(error)
+      setUploadError("L'image n'a pas été envoyée. Vérifiez votre connexion puis réessayez.")
     } finally {
       setUploading(false)
     }
@@ -252,7 +269,7 @@ function ImageField({
           <Button
             type="button"
             variant="outline"
-            size="sm"
+            className="h-11"
             disabled={uploading}
             onClick={() => inputRef.current?.click()}
           >
@@ -267,7 +284,7 @@ function ImageField({
             <Button
               type="button"
               variant="ghost"
-              size="sm"
+              className="h-11"
               disabled={uploading}
               onClick={() => onChange(null)}
             >
@@ -288,7 +305,7 @@ function ImageField({
           e.target.value = ""
         }}
       />
-      <p className="text-xs text-muted-foreground">
+      <p className="text-sm text-muted-foreground">
         {value ? "Image personnalisée active." : "Aucune image : l'image par défaut sera utilisée."}
       </p>
       {uploadError && <p className="text-sm text-destructive">{uploadError}</p>}
@@ -343,20 +360,27 @@ function ServiceDialog({
         highlightLabel: highlightKind === "custom" ? highlightLabel : null,
       })
       if (res.ok) onOpenChange(false)
-      else setError(res.error ?? "Erreur")
+      else setError(serviceErrorMessage(res.error))
     })
   }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>{service ? "Modifier la prestation" : "Nouvelle prestation"}</DialogTitle>
         </DialogHeader>
         <form action={onSubmit} className="space-y-4">
           <div className="space-y-1.5">
             <Label htmlFor="name">Nom</Label>
-            <Input id="name" name="name" defaultValue={service?.name ?? ""} required />
+            <Input
+              id="name"
+              name="name"
+              defaultValue={service?.name ?? ""}
+              placeholder="Ex : Lavage complet intérieur"
+              className="h-11"
+              required
+            />
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="description">Description</Label>
@@ -365,6 +389,7 @@ function ServiceDialog({
               name="description"
               defaultValue={service?.description ?? ""}
               rows={2}
+              placeholder="Ex : Aspiration, sièges, plastiques et vitres intérieures"
             />
           </div>
           <ImageField value={image} onChange={setImage} companyId={companyId} slug={slug} />
@@ -378,6 +403,7 @@ function ServiceDialog({
                 step="0.01"
                 min="0"
                 defaultValue={service ? (service.basePriceCents / 100).toString() : ""}
+                className="h-11"
               />
             </div>
             <div className="space-y-1.5">
@@ -389,6 +415,7 @@ function ServiceDialog({
                 min="0"
                 step="5"
                 defaultValue={service?.durationMin ?? 60}
+                className="h-11"
               />
             </div>
           </div>
@@ -404,7 +431,7 @@ function ServiceDialog({
               id="highlightKind"
               value={highlightKind}
               onChange={(e) => setHighlightKind(e.target.value as HighlightKind | "none")}
-              className="h-10 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
+              className="h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
             >
               {HIGHLIGHT_SELECT_OPTIONS.map((o) => (
                 <option key={o.value} value={o.value}>
@@ -416,6 +443,7 @@ function ServiceDialog({
             {highlightKind === "custom" && (
               <Input
                 aria-label="Libellé personnalisé du badge"
+                className="h-11"
                 value={highlightLabel}
                 maxLength={HIGHLIGHT_LABEL_MAX}
                 onChange={(e) => setHighlightLabel(e.target.value)}
@@ -426,7 +454,7 @@ function ServiceDialog({
             {/* Aperçu du badge tel qu'il apparaîtra sur le site. */}
             {highlightKind !== "none" && (
               <div className="flex items-center gap-2 pt-1">
-                <span className="text-xs text-muted-foreground">Aperçu :</span>
+                <span className="text-sm text-muted-foreground">Aperçu :</span>
                 <ServiceHighlightBadge
                   kind={highlightKind}
                   label={highlightKind === "custom" ? highlightLabel : null}
@@ -434,14 +462,14 @@ function ServiceDialog({
               </div>
             )}
 
-            <p className="text-xs text-muted-foreground">
+            <p className="text-sm text-muted-foreground">
               Libellé choisi manuellement ; veillez à ce qu&apos;il corresponde à votre activité.
             </p>
           </div>
 
           {error && <p className="text-sm text-destructive">{error}</p>}
           <DialogFooter>
-            <Button type="submit" disabled={pending}>
+            <Button type="submit" className="h-11" disabled={pending}>
               {pending ? "Enregistrement…" : "Enregistrer"}
             </Button>
           </DialogFooter>

@@ -3,6 +3,7 @@ import { Navigation } from "lucide-react"
 import type { DayBrief as Brief } from "@/lib/flow/store"
 import { PACK_TEXTS } from "@/lib/flow/packs/detailing/products"
 import { btnOutline, btnPrimary } from "@/components/admin/booking-hub/styles"
+import { displayPersonName } from "@/lib/admin/person-name"
 import { cn } from "@/lib/utils"
 
 const card = "rounded-2xl border border-border bg-card p-4"
@@ -29,7 +30,8 @@ export function DayBrief({ brief, productsHref }: { brief: Brief; productsHref: 
           <ol className="mt-2 flex flex-col gap-1 text-base text-foreground">
             {tour.stops.map((s, i) => (
               <li key={s.id}>
-                {i + 1}. {s.name} <span className="text-muted-foreground">({s.time})</span>
+                {i + 1}. {displayPersonName(s.name)}{" "}
+                <span className="text-muted-foreground">({s.time})</span>
               </li>
             ))}
           </ol>

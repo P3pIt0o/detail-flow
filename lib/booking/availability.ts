@@ -71,6 +71,7 @@ export async function getAvailability(
   durationMin: number,
   vehicleCount = 1,
   context?: AvailabilityContext,
+  /** L137 — SERVEUR seulement (cron, page à jeton) ; absent : tenant de la requête. Jamais fourni par le navigateur. */
   companyId?: number,
 ): Promise<AvailabilityResult> {
   const empty = (reason: AvailabilityResult["reason"]): AvailabilityResult => ({
