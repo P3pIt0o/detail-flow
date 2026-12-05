@@ -51,6 +51,7 @@ describe("L78 — liste blanche des pages indexables synchronisée avec les rout
         "/demande/[token]",
         "/detailing/[commune]",
         "/prestations/[service]",
+        "/reservation/deplacer/[token]", // ajoutée depuis L78 : sous /reservation, non indexable
         "/reservation/gerer/[token]",
         "/reservation/paiement/[bookingId]",
       ].sort(),
