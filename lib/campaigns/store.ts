@@ -21,6 +21,7 @@ import { humanReservationUrl } from "@/lib/admin/public-link"
 import {
   CAMPAIGNS_REQUIRED_COLUMNS,
   CAMPAIGNS_REQUIRED_UNIQUE_INDEXES,
+  CAMPAIGN_HOURLY_WINDOW_MS,
   CLICK_ATTRIBUTION_DAYS,
   STALE_SENDING_MINUTES,
   campaignPassDeadline,
@@ -315,7 +316,7 @@ async function claimBatch(
   return db.transaction(async (tx) => {
     // Verrou par entreprise : comptage + réclamation sérialisés (limite horaire stricte).
     await tx.execute(sql`SELECT pg_advisory_xact_lock(${CAMPAIGN_LOCK_CLASS}::int, ${companyId}::int)`)
-    const since = new Date(now.getTime() - 3600_000)
+    const since = new Date(now.getTime() - CAMPAIGN_HOURLY_WINDOW_MS)
     const count = rowsOf<{ n: number }>(
       await tx.execute(sql`
         SELECT COUNT(*)::int AS n FROM client_campaign_recipients
@@ -499,10 +500,12 @@ export async function listCampaigns(companyId: number): Promise<CampaignHistoryR
              COUNT(r.id) FILTER (WHERE r.status = 'unsubscribed')::int AS unsubscribed,
              COUNT(r.id) FILTER (WHERE r.status IN ('pending', 'sending'))::int AS pending,
              COUNT(r.id) FILTER (WHERE r."clickedAt" IS NOT NULL)::int AS clicks,
-             COUNT(r.id) FILTER (WHERE r."clickedAt" IS NOT NULL AND r.email IS NOT NULL AND EXISTS (
+             COUNT(r.id) FILTER (WHERE r."clickedAt" IS NOT NULL AND EXISTS (
                SELECT 1 FROM bookings b
                WHERE b."companyId" = c."companyId" AND b."isDemoData" = false AND b.status <> 'cancelled'
-                 AND lower(trim(b."customerEmail")) = r.email
+                 -- Même contact : e-mail, ou 9 derniers chiffres du téléphone (06… et 336…).
+                 AND (lower(trim(b."customerEmail")) = r.email
+                   OR right(regexp_replace(b."customerPhone", '[^0-9]', '', 'g'), 9) = right(r.phone, 9))
                  AND b."createdAt" >= r."clickedAt"
                  AND b."createdAt" <= r."clickedAt" + make_interval(days => ${CLICK_ATTRIBUTION_DAYS})
              ))::int AS bookings_from_link

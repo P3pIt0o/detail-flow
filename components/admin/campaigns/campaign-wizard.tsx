@@ -12,6 +12,7 @@ import {
   SEGMENT_LABELS,
   SMS_END_HOUR,
   SMS_START_HOUR,
+  channelForContinue,
   estimatedSendLabel,
   personalize,
   smsSegmentCount,
@@ -77,6 +78,8 @@ export function CampaignWizard({ services, smsAllowed, historyHref, smsSettingsH
   const [scheduledLocal, setScheduledLocal] = useState("")
   const [smsConsent, setSmsConsent] = useState(false)
   const [preview, setPreview] = useState<PreviewResult | null>(null)
+  // Destinataires de l'autre canal (étape 1) : un fichier sans e-mail reste joignable par SMS.
+  const [otherCount, setOtherCount] = useState<number | null>(null)
   const [error, setError] = useState<{ message: string; missingCredits?: number } | null>(null)
   const [done, setDone] = useState<{ recipients: number; scheduled: boolean } | null>(null)
   const [pending, startTransition] = useTransition()
@@ -90,6 +93,10 @@ export function CampaignWizard({ services, smsAllowed, historyHref, smsSettingsH
     startTransition(async () => {
       const r = await previewCampaignAction({ ...draft, sendMode: "now" })
       if (!cancelled) setPreview(r)
+      if (step !== 1 || !smsAllowed) return
+      const other: CampaignChannel = channel === "email" ? "sms" : "email"
+      const o = await previewCampaignAction({ ...draft, ...DEFAULT_TEMPLATES[other], channel: other, sendMode: "now" })
+      if (!cancelled) setOtherCount(o.ok ? o.recipients : null)
     })
     return () => {
       cancelled = true
@@ -116,6 +123,7 @@ export function CampaignWizard({ services, smsAllowed, historyHref, smsSettingsH
 
   const count = preview?.ok ? preview.recipients : null
   const smsExample = channel === "sms" && preview?.ok ? preview.example : null
+  const nextChannel = channelForContinue(channel, count, otherCount)
 
   if (done) {
     return (
@@ -126,7 +134,7 @@ export function CampaignWizard({ services, smsAllowed, historyHref, smsSettingsH
             ? `La campagne partira à la date choisie, vers ${done.recipients} client${done.recipients > 1 ? "s" : ""}${channel === "sms" ? " (les SMS partent entre 8 h et 20 h, hors dimanche)" : ""}.`
             : channel === "sms"
               ? `Envoi enregistré vers ${done.recipients} client${done.recipients > 1 ? "s" : ""} : les SMS partent entre 8 h et 20 h, hors dimanche, ${CAMPAIGN_HOURLY_LIMIT} par heure maximum.`
-              : `Envoi lancé vers ${done.recipients} client${done.recipients > 1 ? "s" : ""} : les messages partent dans les 30 prochaines minutes, ${CAMPAIGN_HOURLY_LIMIT} par heure maximum.`}
+              : `Envoi lancé vers ${done.recipients} client${done.recipients > 1 ? "s" : ""} : les premiers messages partent dans les 30 prochaines minutes, ${CAMPAIGN_HOURLY_LIMIT} par heure maximum.`}
         </p>
         <Link href={historyHref} className={buttonVariants({ className: "w-full" })}>
           Voir l&apos;historique
@@ -172,14 +180,23 @@ export function CampaignWizard({ services, smsAllowed, historyHref, smsSettingsH
               "Calcul des destinataires…"
             ) : (
               <>
-                {count} destinataire{count > 1 ? "s" : ""}
+                {count} destinataire{count > 1 ? "s" : ""} par {channel === "sms" ? "SMS" : "e-mail"}
+                {smsAllowed && otherCount !== null ? ` · ${otherCount} par ${channel === "sms" ? "e-mail" : "SMS"}` : ""}
                 {preview?.ok && preview.excludedUnsubscribed > 0 ? ` · ${preview.excludedUnsubscribed} désinscrit${preview.excludedUnsubscribed > 1 ? "s" : ""} exclu${preview.excludedUnsubscribed > 1 ? "s" : ""}` : ""}.
                 <br />
                 Seuls les clients ayant déjà réservé sont contactés.
               </>
             )}
           </p>
-          <Button className="mt-4 w-full" onClick={() => setStep(2)} disabled={!count}>
+          <Button
+            className="mt-4 w-full"
+            onClick={() => {
+              if (!nextChannel) return
+              switchChannel(nextChannel)
+              setStep(2)
+            }}
+            disabled={!nextChannel || pending}
+          >
             Continuer
           </Button>
         </section>
@@ -224,7 +241,11 @@ export function CampaignWizard({ services, smsAllowed, historyHref, smsSettingsH
                 <div className="mt-2 text-xs text-muted-foreground underline">Se désinscrire</div>
               </>
             ) : (
-              <div className="mt-2 text-xs text-muted-foreground">Se désinscrire : lien personnel ajouté à la fin</div>
+              <div className="mt-2 text-xs text-muted-foreground">
+                Réserver : lien personnel
+                <br />
+                Se désinscrire : lien personnel
+              </div>
             )}
           </div>
           <p className="mt-2 text-xs text-muted-foreground">Le lien de désinscription est ajouté automatiquement et ne peut pas être retiré.</p>
@@ -270,7 +291,7 @@ export function CampaignWizard({ services, smsAllowed, historyHref, smsSettingsH
           </div>
           {smsExample && (
             <p className="mt-2 text-xs text-muted-foreground">
-              Un SMS fait {smsSegmentCount(smsExample)} crédit{smsSegmentCount(smsExample) > 1 ? "s" : ""} (lien de désinscription compris).
+              Un SMS fait {smsSegmentCount(smsExample)} crédit{smsSegmentCount(smsExample) > 1 ? "s" : ""} (liens de réservation et de désinscription compris).
             </p>
           )}
           <p className="mt-3 rounded-xl border border-border bg-card p-3 text-sm text-muted-foreground">

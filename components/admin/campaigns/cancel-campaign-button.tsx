@@ -14,7 +14,7 @@ export function CancelCampaignButton({ campaignId }: { campaignId: number }) {
         disabled={pending}
         className="text-sm text-muted-foreground underline underline-offset-2 hover:text-foreground disabled:opacity-50"
         onClick={() => {
-          if (!window.confirm("Annuler cette campagne ? Les messages pas encore partis ne seront pas envoyés.")) return
+          if (!window.confirm("Annuler cette campagne ? Les messages en attente ne seront pas envoyés ; quelques-uns déjà en cours d'envoi peuvent encore partir.")) return
           setError(null)
           startTransition(async () => {
             const r = await cancelCampaignAction(campaignId)

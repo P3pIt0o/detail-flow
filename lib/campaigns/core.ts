@@ -24,6 +24,11 @@ const SEGMENT_MONTHS: Partial<Record<CampaignSegment, number>> = { inactive_3m: 
 
 /** Décision technique (à confirmer par Clément) : 100 messages / heure / entreprise. */
 export const CAMPAIGN_HOURLY_LIMIT = 100
+/**
+ * Fenêtre glissante de la limite : 55 min et non 60, pour que la passe cron située
+ * une heure plus tard (toutes les 30 min, avec un léger décalage) ne soit pas repoussée.
+ */
+export const CAMPAIGN_HOURLY_WINDOW_MS = 55 * 60_000
 export const SMS_START_HOUR = 8
 export const SMS_END_HOUR = 20
 export const CLICK_ATTRIBUTION_DAYS = 30
@@ -273,13 +278,23 @@ export function smsSegmentCount(text: string): number {
   return len <= 70 ? 1 : Math.ceil(len / 67)
 }
 
-/** Texte SMS final : entreprise, message, lien de désinscription (toujours présent, compté). */
+/** Texte SMS final : entreprise, message, liens de réservation et de désinscription (comptés). */
 export function buildSmsText(
   body: string,
-  ctx: { firstName: string; companyName: string; unsubscribeUrl: string },
+  ctx: { firstName: string; companyName: string; bookingUrl: string; unsubscribeUrl: string },
 ): string {
   const company = ctx.companyName.replace(/[\r\n]+/g, " ").trim()
-  return `${company} : ${personalize(body, ctx.firstName).trim()}\nSe désinscrire : ${ctx.unsubscribeUrl}`
+  return `${company} : ${personalize(body, ctx.firstName).trim()}\nRéserver : ${ctx.bookingUrl}\nSe désinscrire : ${ctx.unsubscribeUrl}`
+}
+
+/**
+ * Canal avec lequel passer l'étape « À qui ? » : le canal courant s'il a des
+ * destinataires, sinon l'autre ; null si personne n'est joignable.
+ */
+export function channelForContinue(channel: CampaignChannel, count: number | null, otherCount: number | null): CampaignChannel | null {
+  if (count) return channel
+  if (otherCount) return channel === "email" ? "sms" : "email"
+  return null
 }
 
 function escapeHtml(s: string): string {
@@ -460,10 +475,8 @@ export function campaignSummary(c: CampaignSummaryInput, timeZone: string): { ti
   if (c.uncertain > 0) parts.push(`${c.uncertain} à vérifier`)
   if (c.unsubscribed > 0) parts.push(plural(c.unsubscribed, "désinscrit", "désinscrits"))
   if (c.status !== "sending") {
-    if (c.channel === "email") {
-      parts.push("ouvertures non disponibles")
-      parts.push(plural(c.bookingsFromLink, "réservation depuis le lien", "réservations depuis le lien"))
-    }
+    if (c.channel === "email") parts.push("ouvertures non disponibles")
+    parts.push(plural(c.bookingsFromLink, "réservation depuis le lien", "réservations depuis le lien"))
   }
   const status = c.status === "sending" ? "En cours" : c.status === "cancelled" ? "Annulée" : "Envoyée"
   return { title, status, detail: parts.join(" · "), cancellable: c.status === "sending" }

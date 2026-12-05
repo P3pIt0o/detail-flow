@@ -138,7 +138,7 @@ describe("L90 — SMS : segments, texte, heures", () => {
 
   it("le texte SMS contient le nom de l'entreprise et le lien de désinscription (compté dans le coût)", () => {
     const url = "https://www.detailflow.fr/api/campaigns/desinscription?r=AAAAAAAAAAAAAAAA&t=" + "b".repeat(32)
-    const t = buildSmsText("Bonjour {prénom}, on se revoit ?", { firstName: "Camille", companyName: "Lavage Pro", unsubscribeUrl: url })
+    const t = buildSmsText("Bonjour {prénom}, on se revoit ?", { firstName: "Camille", companyName: "Lavage Pro", bookingUrl: "https://exemple.fr/r", unsubscribeUrl: url })
     expect(t).toContain("Lavage Pro")
     expect(t).toContain("Bonjour Camille, on se revoit ?")
     expect(t.endsWith(url)).toBe(true)

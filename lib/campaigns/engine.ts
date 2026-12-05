@@ -118,6 +118,7 @@ async function prepare(
     const smsText = buildSmsText(draft.body, {
       firstName: firstNameOf(r.name),
       companyName: company.name,
+      bookingUrl: campaignLinkUrl(links.base, "c", companyId, ref, links.secret),
       unsubscribeUrl: campaignLinkUrl(links.base, "u", companyId, ref, links.secret),
     })
     return { ...r, ref, smsText, creditsHeld: smsSegmentCount(smsText) }

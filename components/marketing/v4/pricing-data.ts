@@ -212,7 +212,7 @@ export const COMPARE_CATEGORIES: CompareCategory[] = [
         // L90 — `client_campaigns` accordé à BUSINESS et ENTERPRISE (PLAN_MATRIX).
         label: "Campagnes et relances clients",
         values: ultimeUp,
-        description: "Automatisez certaines relances et actions de fidélisation.",
+        description: "Créez des campagnes et des relances clients par e-mail ou SMS.",
       },
     ],
   },

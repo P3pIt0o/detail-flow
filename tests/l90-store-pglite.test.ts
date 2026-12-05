@@ -136,6 +136,28 @@ describe("L90 — stockage des campagnes sur base réelle (PGlite)", () => {
     expect(await balanceOf(B)).toBe(10)
   })
 
+  it("limite horaire : la passe située une heure plus tard n'est pas repoussée par un léger décalage", async () => {
+    await pg.exec(`UPDATE client_campaign_recipients SET "attemptAt" = NULL`)
+    const c = await create(A, 2, new Date())
+    const ports = passPorts()
+    const one = (sent: number) => Math.max(0, 1 - sent)
+    const start = Date.now()
+    expect(await ports.claim(A, c.id, new Date(start), one)).toHaveLength(1)
+    expect(await ports.claim(A, c.id, new Date(start + 30 * 60_000), one)).toEqual([])
+    expect(await ports.claim(A, c.id, new Date(start + 59 * 60_000), one)).toHaveLength(1)
+  })
+
+  it("SMS : une réservation après clic est attribuée par le téléphone, chez le seul tenant A", async () => {
+    const c = await create(A, 1, new Date())
+    expect(await recordClickSigned(c.refs[0], makeCampaignToken("c", A, c.refs[0], SECRET))).not.toBeUndefined()
+    await pg.exec(`
+      INSERT INTO bookings ("companyId", "customerEmail", "customerPhone", status, "createdAt")
+      VALUES (1, 'x@ex.fr', '06 12 34 00 00', 'confirmed', now() + interval '1 minute'),
+             (2, 'x@ex.fr', '06 12 34 00 00', 'confirmed', now() + interval '1 minute')`)
+    expect((await listCampaigns(A)).find((x) => x.id === c.id)?.bookingsFromLink).toBe(1)
+    expect((await listCampaigns(B)).find((x) => x.id === c.id)).toBeUndefined()
+  })
+
   it("liens signés : jeton d'un autre tenant refusé ; clic et désinscription limités à A", async () => {
     const c = await create(A, 1, new Date())
     const ref = c.refs[0]
