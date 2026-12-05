@@ -265,6 +265,16 @@ describe("L106 — relecture : visites sans véhicule, rendez-vous non clôturé
     expect(old[0]).toMatchObject({ lastVisit: "2026-05-01", dueDate: "2026-08-30" })
   })
 
+  it("ligne sans véhicule : un rendez-vous non clôturé d'un autre véhicule repousse l'échéance", () => {
+    const entries = [entry({ date: "2026-05-01", ...noVehicle }), entry({ bookingId: 2, date: "2026-11-21", status: "confirmed" })]
+    expect(list(entries)).toEqual([])
+  })
+
+  it("quitter « nouveau client » vide l'adresse reprise", () => {
+    const form = readFileSync("components/admin/new-booking-form.tsx", "utf8")
+    expect(form).toMatch(/address === props\.defaultNewClient\?\.address\) setAddress\(""\)/)
+  })
+
   it("le compte est en clients : deux véhicules d'un même client comptent pour un", () => {
     const two = list([entry({ plate: "AA-111-AA" }), entry({ bookingId: 2, plate: "BB-222-BB" })])
     expect(two).toHaveLength(2)

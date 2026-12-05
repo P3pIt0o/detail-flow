@@ -155,7 +155,9 @@ export function buildRebookList(rows: RebookRow[], today: string): RebookItem[] 
       const other = keyless.get(r.clientKey)
       const lastVisit = latest([...r.visits, ...(other?.visits ?? [])])
       const intervalDays = medianIntervalDays(r.visits) ?? REBOOK_DEFAULT_DAYS
-      const dueDate = addDays(latest([lastVisit, r.pendingDate, other?.pendingDate]), intervalDays)
+      // Ligne sans véhicule : le rendez-vous non clôturé de n'importe quel véhicule du client compte.
+      const pending = r.vehicleKey === "" ? rows.filter((o) => o.clientKey === r.clientKey).map((o) => o.pendingDate) : [r.pendingDate, other?.pendingDate]
+      const dueDate = addDays(latest([lastVisit, ...pending]), intervalDays)
       if (dueDate > today) return []
       const { visits: _v, hasUpcoming: _h, pendingDate: _p, ...rest } = r
       return [{ ...rest, lastVisit, intervalDays, dueDate, daysLate: Math.round((toTime(today) - toTime(dueDate)) / DAY_MS) }]

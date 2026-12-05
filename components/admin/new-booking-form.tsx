@@ -197,7 +197,11 @@ export function NewBookingForm(props: {
             <Input className={fieldClass} placeholder="Nom et prénom" value={newClient.name} onChange={(e) => setNewClient({ ...newClient, name: e.target.value })} />
             <Input className={fieldClass} placeholder="Téléphone" inputMode="tel" value={newClient.phone} onChange={(e) => setNewClient({ ...newClient, phone: e.target.value })} />
             <Input className={fieldClass} placeholder="E-mail (facultatif)" type="email" value={newClient.email} onChange={(e) => setNewClient({ ...newClient, email: e.target.value })} />
-            <Button variant="ghost" size="sm" className="self-start" onClick={() => setIsNew(false)}>
+            <Button variant="ghost" size="sm" className="self-start" onClick={() => {
+              setIsNew(false)
+              // L'adresse reprise appartient à cette personne : elle ne suit pas une autre fiche.
+              if (address === props.defaultNewClient?.address) setAddress("")
+            }}>
               Choisir une fiche existante
             </Button>
           </div>

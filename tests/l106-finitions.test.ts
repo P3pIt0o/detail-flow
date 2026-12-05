@@ -95,7 +95,12 @@ describe("L106 — confirmations", () => {
     "components/flow/memory-view.tsx",
     "components/admin/visit/visit-flow.tsx",
     "components/flow/social/social-dashboard.tsx",
+    "components/flow/social/new-post-wizard.tsx",
   ]
+
+  it("nouvelle publication : « Annuler la publication » attend la réponse", () => {
+    expect(read("components/flow/social/new-post-wizard.tsx")).toMatch(/if \(!\(await ask\([\s\S]{0,200}?cancelSocialPostAction/)
+  })
 
   it("règle de Flow et photo de visite : rien n'est supprimé avant la réponse", () => {
     expect(read("components/flow/memory-view.tsx")).toMatch(/if \(!\(await ask\([\s\S]{0,200}?removeRuleAction/)
@@ -166,7 +171,7 @@ describe("L106 — textes de 14 px minimum dans l'admin", () => {
     })
 
   it("aucun texte de 10 ou 11 px", () => {
-    const files = [...walk("components/admin"), ...walk("app/admin"), "components/public-page/hero-image-field.tsx"]
+    const files = [...walk("components/admin"), ...walk("app/admin"), ...walk("components/flow"), "components/public-page/hero-image-field.tsx"]
     const bad = files.filter((f) => /text-\[1[01]px\]/.test(read(f)))
     expect(bad).toEqual([])
   })
