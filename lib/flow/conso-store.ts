@@ -209,6 +209,7 @@ export async function refreshProductAlerts(companyId: number, now = new Date(), 
             const gap = gapPct(real, advised)
             if (isOverThreshold(gap)) {
               const cents = monthlySavingCents({ real, advised, jobsInWindow, priceCents: sorted[sorted.length - 1].priceCents, containerMl: p.containerMl })
+              if (Math.round(cents / 100) < 1) continue // pas d'alerte sans économie chiffrable
               const message = getConsoPack().savingMessage({
                 name: p.name,
                 gapPct: gap,

@@ -149,11 +149,11 @@ describe("L142 — alertes", () => {
     expect(later.lowProducts).toEqual([]) // rupture déjà annoncée pour ce cycle : pas de rappel L131 quotidien
   })
 
-  it("suivi désactivé : le rappel de rupture L131 reste dans le point du jour", async () => {
+  it("suivi désactivé : plus aucune alerte produit dans le point du jour (rappel L131 compris)", async () => {
     await setProductTrackingAction(false)
     const brief = await loadDayBrief(A, { day: "2026-12-02", companyCreatedAt: null, canProducts: true, now })
     expect(brief.alerts).toEqual([])
-    expect(brief.lowProducts.length).toBeGreaterThan(0)
+    expect(brief.lowProducts).toEqual([])
     await setProductTrackingAction(true)
   })
 
@@ -209,7 +209,7 @@ describe("L142 — fiche produit et tenants", () => {
     expect((await getConsoFields(B)).has(Number(p.id))).toBe(false)
     expect((await rows(`SELECT "dilutionFabricant" FROM products WHERE id = ${p.id}`))[0].dilutionFabricant).toBe("1:10")
     const seen = await refreshProductAlerts(B, now)
-    expect(seen?.alerts.every((a) => !a.message.includes("nettoyant"))).toBe(true)
+    expect(seen?.alerts.every((a) => !a.message.toLowerCase().includes("nettoyant"))).toBe(true)
     expect(await alertsOf(B)).toEqual([])
     await setProductTrackingAction(false)
     expect(await isConsoEnabled(A)).toBe(true)

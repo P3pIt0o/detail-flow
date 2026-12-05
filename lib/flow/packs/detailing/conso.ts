@@ -7,7 +7,7 @@
 import banque from "./banque-produits.json"
 import { productKey } from "../../conso"
 
-export type BankEntry = { id: string; nom: string; conseil_terrain: string; dilution_fabricant: string | null }
+export type BankEntry = { id: string; nom: string; categorie?: string; conseil_terrain: string; dilution_fabricant: string | null }
 
 export const PRODUCT_BANK: BankEntry[] = banque.produits as BankEntry[]
 
@@ -18,7 +18,7 @@ export const CONSO_TEXTS = {
   settingSentence: "Flow suit votre consommation et vous prévient.",
   formula: "Plusieurs detailers du terrain utilisent",
   advice: {
-    dilution: "Vérifiez la dilution sur l'étiquette : un cran de moins suffit souvent.",
+    dilution: "Vérifiez la dilution sur l'étiquette : un cran de moins peut suffire.",
     sprays: "Essayez d'en mettre un peu moins par zone : le résultat change rarement.",
     foam: "Un pulvérisateur moussant fait mieux adhérer le produit et en demande moins.",
   },
@@ -34,7 +34,16 @@ export function adviceFor(name: string, isConcentrate: boolean): string {
 export function findBankEntry(name: string, bank: BankEntry[] = PRODUCT_BANK): BankEntry | null {
   const key = productKey(name)
   if (!key) return null
-  return bank.find((e) => key.includes(productKey(e.nom.replace(/\(.*?\)/g, "")))) ?? null
+  return (
+    bank.find((e) => {
+      const base = productKey(e.nom.replace(/\(.*?\)/g, ""))
+      if (!base || !key.includes(base)) return false
+      // Nom générique (= la catégorie, ex. « Prélavage ») : la marque doit aussi y figurer, sinon n'importe quel prélavage correspondrait.
+      if (!productKey(e.categorie ?? "").includes(base)) return true
+      const brand = /\(([^)]*)\)/.exec(e.nom)?.[1]
+      return !!brand && key.includes(productKey(brand))
+    }) ?? null
+  )
 }
 
 /** Dilution à pré-remplir : seulement si le produit est dans la banque ET `dilution_fabricant` est renseigné. */
@@ -52,7 +61,7 @@ export function savingMessage(o: { name: string; gapPct: number; euros: number; 
   const tip = o.bank?.conseil_terrain
   // Seulement un conseil qui parle de dilution, de dose ou de pulvérisation : sinon il serait hors sujet pour cette alerte.
   const onTopic = !!tip && /dilu|dos[ée]|dosage|quantit|pulv[ée]ris|mousse|surdos/i.test(tip)
-  const advice = tip && onTopic && !tip.startsWith("Plusieurs detailers") ?`${CONSO_TEXTS.formula} ce repère : ${tip}` : o.advice
+  const advice = tip && onTopic && !tip.startsWith("Plusieurs detailers") ?`${CONSO_TEXTS.formula} ce conseil : « ${tip} »` : o.advice
   return `Votre « ${o.name} » part un peu vite : environ ${Math.round(o.gapPct)} % au-dessus de la dose conseillée.${gain} ${advice}`
 }
 

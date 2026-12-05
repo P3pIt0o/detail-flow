@@ -378,6 +378,8 @@ export async function loadDayBrief(
         const { productKey } = await import("./conso")
         const alerted = new Set(conso.stockKeys)
         brief.lowProducts = products.filter((p) => p.low && !alerted.has(productKey(p.name))).map((p) => ({ name: p.name, remainingJobs: p.remainingJobs }))
+      } else {
+        brief.lowProducts = [] // suivi désactivé : plus aucune alerte produit
       }
     }
   }

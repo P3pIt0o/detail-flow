@@ -96,7 +96,7 @@ describe("L142 — banque de produits et textes", () => {
   it("conseil neutre de la banque repris sans citer de marque", () => {
     const bank = findBankEntry("Mon super foam", withDilution)
     const msg = savingMessage({ name: "Foam", gapPct: 30, euros: 9, advice: "Conseil.", bank })
-    expect(msg).toContain("Plusieurs detailers du terrain utilisent ce repère : Astuce : un cran de dilution en moins.")
+    expect(msg).toContain("Plusieurs detailers du terrain utilisent ce conseil : « Astuce : un cran de dilution en moins. »")
     expect(msg).not.toContain("Conseil.") // un seul conseil : la banque remplace le générique
     expect(msg).not.toContain("Super Foam")
   })
@@ -105,6 +105,12 @@ describe("L142 — banque de produits et textes", () => {
     const msg = savingMessage({ name: "Foam", gapPct: 30, euros: 9, advice: "Conseil.", bank })
     expect(msg).toContain("Conseil.")
     expect(msg).not.toContain("traces")
+  })
+  it("nom générique : la marque doit aussi correspondre", () => {
+    expect(findBankEntry("Prélavage Autosmart")).toBeNull()
+    expect(findBankEntry("Prélavage Koch Chemie")?.id).toBe("prelavage-koch-pw")
+    expect(findBankEntry("Nettoyant tout usage")).toBeNull()
+    expect(findBankEntry("Green Star")).not.toBeNull()
   })
   it("rupture : « une dizaine de jours » plutôt qu'un nombre exact", () => {
     expect(stockMessage({ name: "A", jobs: 8, days: 10 })).toContain("soit une dizaine de jours")
