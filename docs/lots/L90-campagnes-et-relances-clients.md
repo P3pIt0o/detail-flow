@@ -24,6 +24,8 @@ Aperçu : les 3 écrans de création sur téléphone.
 6. Limite affichée pour l'e-mail : le plus petit des deux plafonds.
 7. « Non relancés » et désinscrits ne consomment pas le quota horaire.
 8. Plafonds de 100 par heure provisoires ; consentement, horaires SMS, crédits et `CAMPAIGNS_ENABLED` inchangés.
+9. La désinscription vaut dans les deux sens : les désinscrits des campagnes sont aussi exclus des relances et offres Flow
+   (à signaler à Clément).
 
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
