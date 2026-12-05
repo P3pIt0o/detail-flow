@@ -312,13 +312,16 @@ async function claimBatch(
       creditsHeld: number
     }>(
       await tx.execute(sql`
-        UPDATE client_campaign_recipients r SET status = 'sending', "attemptAt" = ${iso(now)}
-        WHERE r.id IN (
+        WITH picked AS MATERIALIZED (
+          -- Matérialisée : en « id IN (… LIMIT) », PostgreSQL peut réévaluer la sous-requête et dépasser la limite.
           SELECT id FROM client_campaign_recipients
           WHERE "campaignId" = ${campaignId} AND "companyId" = ${companyId} AND status = 'pending'
           ORDER BY id LIMIT ${allow}
           FOR UPDATE SKIP LOCKED
-        ) AND r.status = 'pending' AND r."companyId" = ${companyId}
+        )
+        UPDATE client_campaign_recipients r SET status = 'sending', "attemptAt" = ${iso(now)}
+        FROM picked
+        WHERE r.id = picked.id AND r.status = 'pending' AND r."companyId" = ${companyId}
         RETURNING r.id, r.ref, r.email, r.phone, r.name, r."smsText" AS "smsText", r."creditsHeld" AS "creditsHeld"`),
     )
     return rows.map((r) => ({ ...r, id: Number(r.id), creditsHeld: Number(r.creditsHeld) }))
