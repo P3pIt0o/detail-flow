@@ -2,11 +2,14 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { redirect } from "next/navigation"
 import { getCustomSiteAdminProfile, isSettingsTabHidden } from "@/lib/admin/custom-site-admin-profile"
-import { ArrowLeft } from "lucide-react"
+import { ArrowLeft, ChevronRight } from "lucide-react"
+import { customDomainsEnabled } from "@/lib/custom-domains/shared"
+import { getCompanyDomain } from "@/lib/custom-domains/store"
 import { requireCompanyMember } from "@/lib/admin"
 import { TabsContent } from "@/components/ui/tabs"
 import { AdminTabsList, AdminTabsTrigger } from "@/components/admin/admin-tabs"
 import { SettingsTabs } from "@/components/admin/settings/settings-tabs"
+import { HideOnTab } from "@/components/admin/settings/hide-on-tab"
 import { getSettings, getBusinessHours, getTimeOff, getServices } from "@/lib/booking/queries"
 import { getFullSettings } from "@/lib/invoice/queries"
 import { BusinessContact } from "@/components/admin/settings/business-contact"
@@ -240,6 +243,21 @@ export default async function ParametresPage({
         })
       : null
 
+  // L92 : ligne « Mon domaine » (interrupteur allumé uniquement : sinon aucune requête).
+  // Propriétaire/administrateur, hors sites sur mesure et mode « widget seul ».
+  const domainLine =
+    customDomainsEnabled() &&
+    !activeCategory &&
+    (isSuperAdmin || role === "OWNER" || role === "ADMIN") &&
+    !tenant.customSiteKey?.trim() &&
+    (await getBookingDistributionMode(tenant.id)) !== "widget"
+      ? await getCompanyDomain(tenant.id)
+          .then((row) =>
+            row?.status === "ACTIVE" ? "Actif" : row?.status === "PENDING" ? "En attente" : "Non configuré",
+          )
+          .catch(() => "Non configuré")
+      : null
+
   const revolutUrl = process.env.REVOLUT_PAYMENT_URL ?? null
   const revolutQrSrc = process.env.REVOLUT_PAYMENT_QR_URL ?? null
 
@@ -330,6 +348,19 @@ export default async function ParametresPage({
             status={homeStatus}
             tenantParam={tenantParam ?? null}
           />
+          {domainLine ? (
+            <Link
+              href={withTenant("/admin/parametres/domaine", tenantParam ?? null)}
+              className="group flex min-h-14 items-center gap-3 border-y border-border py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:max-w-[calc(50%-1.25rem)]"
+            >
+              <div className="min-w-0 flex-1">
+                <h2 className="text-base font-semibold text-foreground">Mon domaine</h2>
+                <p className="text-sm text-muted-foreground text-pretty">Votre page à votre propre adresse.</p>
+              </div>
+              <span className="text-sm text-muted-foreground">{domainLine}</span>
+              <ChevronRight className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+            </Link>
+          ) : null}
         </>
       ) : (
         <div className="space-y-6">
@@ -345,15 +376,18 @@ export default async function ParametresPage({
             <h1 className="text-2xl font-bold tracking-tight text-balance text-foreground">{activeCategory.label}</h1>
           </div>
 
+          {/* L124 : absent de l'onglet carte digitale, qui a son propre lien et son QR code. */}
           {activeCategory.id === "site" && reservationUrl ? (
-            <section id="reglage-lien" aria-label="Lien et QR code" className="max-w-2xl space-y-3 border-b border-border pb-6">
-              <h3 className="text-base font-semibold text-foreground">Votre lien de réservation</h3>
-              <p className="text-sm text-muted-foreground text-pretty">
-                Vos clients réservent depuis ce lien ou en scannant le QR code.
-              </p>
-              <LinkDisplay url={reservationUrl} />
-              <LinkActions url={reservationUrl} />
-            </section>
+            <HideOnTab tab="digital-card" defaultTab={activeTab}>
+              <section id="reglage-lien" aria-label="Lien et QR code" className="max-w-2xl space-y-3 border-b border-border pb-6">
+                <h3 className="text-base font-semibold text-foreground">Votre lien de réservation</h3>
+                <p className="text-sm text-muted-foreground text-pretty">
+                  Vos clients réservent depuis ce lien ou en scannant le QR code.
+                </p>
+                <LinkDisplay url={reservationUrl} />
+                <LinkActions url={reservationUrl} />
+              </section>
+            </HideOnTab>
           ) : null}
 
           {/* Onglet piloté par l'adresse : un résultat de recherche cliqué depuis
@@ -667,7 +701,7 @@ export default async function ParametresPage({
                 <SmsSettings
                   featureEnabled={smsFeatureEnabled}
                   balance={smsBalance.balance}
-                  monthlyIncluded={monthlyIncludedSms(tenant.licensePlan)}
+                  monthlyIncluded={monthlyIncludedSms(tenant.licensePlan, tenant.billingMode)}
                   checkoutReturn={smsCheckoutReturn}
                   betaBonusGranted={Boolean(smsCreditRow[0]?.betaBonusGrantedAt)}
                   enabled={settings.smsRemindersEnabled}

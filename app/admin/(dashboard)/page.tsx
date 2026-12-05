@@ -2,11 +2,34 @@ import { TodayScreen } from "@/components/admin/today/today-screen"
 import { buildTodayModel, shouldShareReservation } from "@/lib/admin/today"
 import { loadTodayData } from "@/lib/admin/today-query"
 import { humanReservationUrl, humanSiteUrl } from "@/lib/admin/public-link"
+import { firstNameOf } from "@/lib/admin/person-name"
 import { withTenant } from "@/lib/tenant-link"
-import { requireCompanyMember, getCompanyOwnerName } from "@/lib/admin"
+import { requireCompanyMember, getCompanyOwnerName, getCompanyMemberContext } from "@/lib/admin"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { resolveDashboardIntent } from "@/lib/onboarding/intent"
+import type React from "react"
+import { FlowToday } from "@/components/flow/flow-today"
+import { buildWeekPlan } from "@/lib/flow/plan"
+import { contextFromRaw, profileFromRaw } from "@/lib/flow/query"
+import { getFlowPack } from "@/lib/flow/packs"
+import { defaultProfile } from "@/lib/flow/types"
+import { flowSchemaReady, getFlowSettings, ownerSmsReady } from "@/lib/flow/calls-store"
+import { flowInviteVisible } from "@/lib/flow/calls"
+import { getVoiceProvider } from "@/lib/flow/voice"
 import { SpiritDashboardHome } from "./spirit-dashboard-home"
+import { loadDayBrief, PRODUCTS_FEATURE } from "@/lib/flow/store"
+import { DayBrief } from "@/components/admin/flow/day-brief"
+import { getFlowBrief } from "@/lib/flow/automation/run"
+import { AutomationBrief } from "@/components/flow/automation-brief"
+import { briefHasContent, FLOW_INTRO_KEY } from "@/lib/flow/home"
+import { TourMap, TravelFees } from "@/components/admin/today/tour-map"
+import { ShareTour } from "@/components/admin/today/share-tour"
+import { planTour, shareText, shouldShowTour, tourStops, travelFeesLabel } from "@/lib/admin/day-tour"
+import { beforePhotosFor } from "@/lib/visits/store"
+import { loadDailyView } from "@/lib/flow/daily/service"
+import { getFlowDailyPack } from "@/lib/flow/packs"
+import { DailyBrief } from "@/components/flow/daily-brief"
+import { DailyActivate } from "@/components/flow/daily-activate"
 
 export const dynamic = "force-dynamic"
 
@@ -27,8 +50,7 @@ export default async function DashboardPage({
   // prénom du PROPRIÉTAIRE du tenant consulté, jamais le sien. On n'invente
   // jamais un prénom (email ou vide → accueil neutre).
   const greetingSourceName = isSuperAdmin ? await getCompanyOwnerName(companyId) : user.name
-  const rawName = (greetingSourceName ?? "").trim()
-  const firstName = rawName && !rawName.includes("@") ? rawName.split(/\s+/)[0] : null
+  const firstName = firstNameOf(greetingSourceName)
 
   // Spirit ACS (site sur mesure, sans réservation) garde son écran, strictement
   // gaté par `customSiteKey`.
@@ -39,13 +61,17 @@ export default async function DashboardPage({
 
   // Droits (moteur central) : les chiffres ne sont calculés qu'avec
   // `business_stats`, les prospects qu'avec `leads_crm`.
-  const [canStats, canLeads] = await Promise.all([
+  const [canStats, canLeads, canProducts, canFlow] = await Promise.all([
     canUseFeature(companyId, "business_stats"),
     canUseFeature(companyId, "leads_crm"),
+    canUseFeature(companyId, PRODUCTS_FEATURE),
+    canUseFeature(companyId, "flow"),
   ])
 
   // UNE seule requête groupée pour tout l'écran, filtrée par `companyId`.
-  const data = await loadTodayData(companyId, { timezone: company.timezone, canStats, canLeads })
+  const data = await loadTodayData(companyId, { timezone: company.timezone, canStats, canLeads, canFlow })
+  // L131 : point du jour Flow (tournée, produits). Ne lève jamais.
+  const brief = await loadDayBrief(companyId, { day: data.today, companyCreatedAt: company.createdAt ?? null, canProducts })
 
   const intent = resolveDashboardIntent({
     persisted: company.onboardingIntent,
@@ -64,9 +90,175 @@ export default async function DashboardPage({
     distributionMode: company.bookingDistributionMode,
     siteTextComplete: Boolean(company.heroTitle?.trim() || company.heroSubtitle?.trim()),
     paymentsEnabled: company.paymentsEnabled,
+    siteUrl: pageUrl,
     // Page non publiée, « réservation seule », widget ou site sur mesure : le lien de réservation.
     shareUrl: shouldShareReservation({ publishedPage: data.publishedPage, intent, distributionMode: company.bookingDistributionMode, customSiteKey: company.customSiteKey }) ? reservationUrl : pageUrl,
   })
 
-  return <TodayScreen model={model} firstName={firstName} tenant={tenant ?? null} statsHref={href("/admin/analyse")} />
+  // L130 — bloc Flow (météo, relances, offre de saison). Masqué sans la migration.
+  // Réservé au gérant : les actions refusent un employé, on ne lui montre pas de boutons morts.
+  // (rôle relu à part : la ligne de contexte ci-dessus est verrouillée par tests/l77-corrections.test.ts)
+  const { role } = await requireCompanyMember()
+  const flowBrief = role !== "EMPLOYEE" || isSuperAdmin ? await getFlowBrief(companyId) : null
+  // L132 : bloc vide (seulement son lien de réglages) → non rendu.
+  const automationBrief = briefHasContent(flowBrief) ? <AutomationBrief brief={flowBrief} settingsHref={href("/admin/flow/automatisations")} /> : null
+
+  // L128 : encart / lien Flow, propriétaire seulement ; sans migration ou en erreur : rien.
+  const flow = await (async () => {
+    const member = await getCompanyMemberContext()
+    if (member?.role !== "OWNER" || member.tenant.id !== companyId || !(await flowSchemaReady())) return null
+    const s = await getFlowSettings(companyId)
+    const voice = getVoiceProvider() != null
+    return {
+      invite: await flowInviteVisible({ ...s, phone: company.phone, voice, smsReady: () => ownerSmsReady(companyId) }),
+      callTime: s.callTime,
+      voice,
+      href: href("/admin/flow"),
+    }
+  })().catch(() => null)
+
+  // L129 : point du jour (OWNER / ADMIN, droit `flow`, migration appliquée ; sinon rien).
+  // Jamais pour un super-admin en assistance : afficher le point le créerait (envois autorisés compris).
+  const dailyView =
+    canFlow && !isSuperAdmin && (role === "OWNER" || role === "ADMIN")
+      ? await loadDailyView(companyId, { timezone: company.timezone, fallbackName: company.name ?? "", phone: company.phone })
+      : null
+  const dpack = getFlowDailyPack()
+  const daily = dailyView ? (
+    dailyView.memory.enabled ? (
+      <DailyBrief
+        compact
+        point={dailyView.point}
+        nextAt={dailyView.nextAt}
+        tenant={tenant ?? null}
+        texts={{ openQuestion: dpack.openQuestion, quietLine: dpack.quietLine, calibrationIntro: dpack.calibrationIntro }}
+      />
+    ) : (
+      <DailyActivate intro={dpack.calibrationIntro} defaultTime={dailyView.memory.briefTime} smsPossible={dailyView.smsPossible} />
+    )
+  ) : null
+
+  // L125 : bloc Flow (règles, aucune IA), à partir des données de la même requête.
+  let flowPlan: React.ReactNode = null
+  if (canFlow && data.flow) {
+    const profile = profileFromRaw(data.flow)
+    const context = contextFromRaw(
+      data.flow,
+      {
+        businessName: data.settings.businessName,
+        city: data.settings.workshopCity || null,
+        serviceCount: data.serviceCount,
+        openDayCount: data.openDayCount,
+        unpaidCount: data.unpaid.count,
+        paymentsReady: Boolean(company.paymentsEnabled && company.stripeChargesEnabled && company.stripeAccountId),
+      },
+      data.today,
+      company.name ?? "",
+    )
+    const plan = buildWeekPlan(profile ?? defaultProfile(), context, getFlowPack(), new Date())
+    flowPlan = (
+      <>
+        {daily}
+        <FlowToday
+          profile={profile}
+          next={plan[0] ?? null}
+          count={plan.length}
+          tenant={tenant ?? null}
+          // Jamais d'ouverture automatique pour un super-admin en assistance, ni avant la
+          // présentation de Flow (L136).
+          autoOpen={!isSuperAdmin && Boolean(profile?.actions[FLOW_INTRO_KEY])}
+        />
+      </>
+    )
+  }
+
+  // L105 : tournée du jour, seulement pour les detailers qui se déplacent et avec au moins
+  // un rendez-vous à domicile déjà géolocalisé (aucun géocodage ici). Ne lève jamais.
+  const dayTour = await (async () => {
+    const stops = tourStops(
+      data.todayBookings
+        .filter((b) => !b.isDemo)
+        .map((b) => ({
+          id: b.id,
+          time: b.startTime,
+          customerName: b.customerName,
+          vehicle: vehicleOf(b.items),
+          address: b.address,
+          lat: b.lat ?? null,
+          lng: b.lng ?? null,
+          atWorkshop: b.locationType ? b.locationType === "workshop" : !data.settings.mobileEnabled,
+        })),
+    )
+    if (!shouldShowTour(data.settings.mobileEnabled, stops)) return null
+    const { baseLat, baseLng } = data.settings
+    const origin = baseLat != null && baseLng != null && Number.isFinite(baseLat) && Number.isFinite(baseLng) ? { lat: baseLat, lng: baseLng } : null
+    const [plan, photos] = await Promise.all([planTour({ origin, stops }), beforePhotosFor(companyId, stops.map((s) => s.id))])
+    const number = new Map(stops.map((s, i) => [s.id, i + 1]))
+    const travelHref = href("/admin/parametres?tab=travel")
+    const orderNote =
+      stops.length < 2
+        ? null
+        : plan.differsFromSchedule
+          ? `Ordre proposé : ${plan.orderIds.map((id) => number.get(id)).join(" puis ")}${
+              plan.savedKm >= 1 ? ` (environ ${plan.savedKm} km de moins)` : ""
+            }. Vos horaires ne changent pas.`
+          : "L'ordre de vos horaires est déjà le plus court."
+    return {
+      route: { km: plan.km, minutes: plan.minutes, approximate: plan.approximate },
+      fees: (
+        <TravelFees
+          label={travelFeesLabel({ pricePerKmCents: data.settings.pricePerKmCents ?? 0, freeDistanceKm: data.settings.freeDistanceKm ?? 0 })}
+          href={travelHref}
+        />
+      ),
+      share: (
+        <ShareTour
+          text={shareText({ dateLabel: model.dateLabel, stops, withAddresses: false })}
+          fullText={shareText({ dateLabel: model.dateLabel, stops, withAddresses: true })}
+        />
+      ),
+      map: (
+          <TourMap
+            origin={origin}
+            stops={stops.map((s) => ({
+              id: s.id,
+              n: number.get(s.id) ?? 0,
+              initial: (firstNameOf(s.customerName) ?? "?").charAt(0).toUpperCase(),
+              photoUrl: photos.has(s.id) ? `/api/admin/visit-photo/media?p=${encodeURIComponent(photos.get(s.id) as string)}` : null,
+              lat: s.lat,
+              lng: s.lng,
+              time: s.time,
+            }))}
+            orderNote={orderNote}
+            originHref={origin ? null : travelHref}
+          />
+      ),
+    }
+  })().catch((err) => {
+    console.error("[today] tournée ignorée", err)
+    return null
+  })
+
+  return (
+    <TodayScreen
+      model={model}
+      firstName={firstName}
+      tenant={tenant ?? null}
+      statsHref={href("/admin/analyse")}
+      flow={flow}
+      dayBrief={<DayBrief brief={brief} productsHref={href("/admin/produits")} />}
+      automationBrief={automationBrief}
+      flowPlan={flowPlan}
+      route={dayTour?.route ?? null}
+      tourMap={dayTour?.map ?? null}
+      tourShare={dayTour?.share ?? null}
+      tourFees={dayTour?.fees ?? null}
+    />
+  )
+}
+
+/** Véhicule affiché dans le partage : marque et modèle, sinon gabarit. */
+function vehicleOf(items: { brand: string | null; model: string | null; type: string | null }[]): string | null {
+  const names = items.map((i) => [i.brand, i.model].filter(Boolean).join(" ").trim() || i.type || "").filter(Boolean)
+  return Array.from(new Set(names)).join(", ") || null
 }

@@ -69,27 +69,17 @@ export function Hero() {
           id="hero-title"
           className="df-rise mt-5 max-w-4xl text-balance text-[2.35rem] font-semibold leading-[1.04] tracking-[-0.035em] text-foreground [animation-delay:80ms] sm:mt-7 sm:text-6xl sm:leading-[1.02] lg:text-7xl"
         >
-          Gérez votre activité.
-          <span className="block text-muted-foreground/70">Développez votre detailing.</span>
+          La première plateforme de France avec votre assistant personnel.
+          <span className="block text-muted-foreground/70">Flow s&apos;occupe de tout.</span>
         </h1>
 
-        <p className="df-rise mt-4 max-w-2xl text-pretty text-base leading-relaxed text-muted-foreground [animation-delay:160ms] sm:mt-6 sm:text-lg">
-          Réservations, clients, paiements, facturation et croissance réunis dans une seule plateforme.
-        </p>
-
-        <div className="df-rise mt-6 flex w-full flex-col items-center justify-center gap-2.5 [animation-delay:240ms] sm:mt-9 sm:w-auto sm:flex-row sm:gap-3">
+        <div className="df-rise mt-6 flex w-full justify-center [animation-delay:240ms] sm:mt-9">
           <Link
-            href="/demarrer"
-            className="group inline-flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-6 text-sm font-semibold text-background transition-transform hover:-translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:w-auto"
+            href="/demarrer?plan=PRO"
+            className="group inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-6 py-3 text-center text-sm font-semibold text-background transition-transform hover:-translate-y-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:w-auto"
           >
-            Créer mon espace gratuitement
-            <ArrowRight className="size-4 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
-          </Link>
-          <Link
-            href="#reservation"
-            className="inline-flex h-12 w-full items-center justify-center rounded-full border border-border bg-card px-6 text-sm font-semibold text-foreground transition-colors hover:border-foreground/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background sm:w-auto"
-          >
-            Voir la plateforme
+            Essayer Flow 30 jours gratuitement
+            <ArrowRight className="size-4 shrink-0 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
           </Link>
         </div>
         <p className="df-rise mt-3 text-xs text-muted-foreground [animation-delay:280ms] sm:mt-4">
