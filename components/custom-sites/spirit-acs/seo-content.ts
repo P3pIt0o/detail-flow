@@ -129,17 +129,25 @@ export const SPIRIT_ZONE_TEXTILE_NOTE =
 /*  RÉSEAUX SOCIAUX OFFICIELS                                                  */
 /* -------------------------------------------------------------------------- */
 
-/**
- * Profils sociaux officiels de Spirit ACS. Le compte Facebook existe (« Spirit
- * Acs ») mais son URL officielle complète n'a pas été fournie : `facebook`
- * reste donc `null` — on n'invente jamais de lien. Renseigner l'URL réelle ici
- * pour que l'icône Facebook apparaisse automatiquement dans le footer.
- */
+/** Profils sociaux officiels de Spirit ACS (URL Facebook fournie par Corentin le 03/12/2026). */
 export const SPIRIT_SOCIALS: { instagram: string | null; tiktok: string | null; facebook: string | null } = {
   instagram: "https://www.instagram.com/spiritacs?stkn=eDZkZ3BmMjhocTRh",
   tiktok: "https://tiktok.com/@spiritacs",
-  facebook: null,
+  facebook: "https://www.facebook.com/share/19A8aeRPXs/",
 }
+
+/** Horaires officiels (Corentin, 03/12/2026). Forme de `PublicHours` (0 = dimanche), affichage lundi → dimanche. */
+export const SPIRIT_OPENING_HOURS = [
+  { day: 1, label: "Lundi", open: true, from: "09:00", to: "18:00" },
+  { day: 2, label: "Mardi", open: true, from: "09:00", to: "18:00" },
+  { day: 3, label: "Mercredi", open: true, from: "09:00", to: "18:00" },
+  { day: 4, label: "Jeudi", open: true, from: "09:00", to: "18:00" },
+  { day: 5, label: "Vendredi", open: true, from: "09:00", to: "18:00" },
+  { day: 6, label: "Samedi", open: true, from: "10:00", to: "17:00" },
+  { day: 0, label: "Dimanche", open: false, from: null, to: null },
+]
+
+export const SPIRIT_OPENING_NOTE = "Sur rendez-vous"
 
 /**
  * Communes où Spirit ACS intervient RÉELLEMENT (liste confirmée par Corentin le
@@ -648,22 +656,22 @@ export const SPIRIT_SERVICES: ServiceContent[] = [
     priceKind: "from",
     formules: [
       {
-        label: "Cire (~9 à 12 mois)",
+        label: "Cire 1 an",
         priceCents: 12000,
         priceKind: "exact",
       },
       {
-        label: "Céramique CarPro CQ.UK 3.0 (~2 ans)",
-        priceCents: 17000,
+        label: "Céramique CarPro 2 ans",
+        priceCents: 20000,
         priceKind: "exact",
       },
       {
-        label: "Céramique Gyeon (~36 mois)",
+        label: "Céramique Gyeon 36 mois",
         priceCents: 30000,
         priceKind: "exact",
       },
       {
-        label: "Céramique Gtechniq — bicouche, garantie ~5 ans",
+        label: "Céramique bicouche Gtechniq 5 ans",
         priceCents: 35000,
         priceKind: "exact",
       },

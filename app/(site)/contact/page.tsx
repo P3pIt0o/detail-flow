@@ -7,7 +7,7 @@ import { getPublicContact, getPublicHours } from "@/lib/public-contact"
 import { requireWebsiteFeature } from "@/lib/licensing/website-guard"
 import { resolveCustomSite, getSpiritSiteTexts } from "@/lib/custom-sites/server"
 import { buildTenantMetadata, resolveTenantSeo } from "@/lib/seo/tenant-seo.server"
-import { SPIRIT_PAGE_META } from "@/components/custom-sites/spirit-acs/seo-content"
+import { SPIRIT_OPENING_HOURS, SPIRIT_OPENING_NOTE, SPIRIT_PAGE_META } from "@/components/custom-sites/spirit-acs/seo-content"
 import {
   SPIRIT_CONTACT_HEADING_FALLBACK,
   SPIRIT_CONTACT_INTRO_FALLBACK,
@@ -33,7 +33,7 @@ export default async function ContactPage() {
   await requireWebsiteFeature()
 
   // Coordonnées + horaires réels du tenant (aucune donnée statique).
-  const [contact, hours, customSite] = await Promise.all([
+  const [contact, tenantHours, customSite] = await Promise.all([
     getPublicContact(),
     getPublicHours(),
     resolveCustomSite(),
@@ -57,6 +57,7 @@ export default async function ContactPage() {
   // aux constantes partagées). Les autres tenants conservent strictement les
   // textes et le comportement actuels (aucun override appliqué).
   const isSpirit = customSite?.key === "spirit-acs"
+  const hours = isSpirit ? SPIRIT_OPENING_HOURS : tenantHours
   const spiritTexts = isSpirit ? await getSpiritSiteTexts() : null
   const contactHeading = spiritTexts?.contactHeading ?? SPIRIT_CONTACT_HEADING_FALLBACK
   const contactIntro = spiritTexts?.contactIntro ?? SPIRIT_CONTACT_INTRO_FALLBACK
@@ -119,6 +120,7 @@ export default async function ContactPage() {
                       </li>
                     ))}
                   </ul>
+                  {isSpirit && <p className="mt-3 text-xs text-muted-foreground">{SPIRIT_OPENING_NOTE}</p>}
                 </div>
               )}
             </div>
