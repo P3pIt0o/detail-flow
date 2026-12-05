@@ -143,7 +143,24 @@ async function unsubscribedFor(companyId: number): Promise<UnsubscribedSets> {
   )
   const out: UnsubscribedSets = { emails: new Set(), phones: new Set() }
   for (const r of rows) (r.channel === "sms" ? out.phones : out.emails).add(r.contact)
+  // Un désinscrit des relances Flow ne reçoit pas non plus les campagnes (lecture seule).
+  // Clé Flow : e-mail normalisé, sinon « tel:33… ».
+  if (await flowOptOutsReady()) {
+    const flow = rowsOf<{ contact: string }>(
+      await db.execute(sql`SELECT contact FROM flow_opt_outs WHERE "companyId" = ${companyId}`),
+    )
+    for (const { contact } of flow) {
+      if (contact.startsWith("tel:")) out.phones.add(contact.slice(4))
+      else out.emails.add(contact)
+    }
+  }
   return out
+}
+
+/** Table absente (migration Flow non appliquée) = aucun désinscrit Flow ; toute autre erreur remonte. */
+async function flowOptOutsReady(): Promise<boolean> {
+  const row = rowsOf<{ ok: boolean }>(await db.execute(sql`SELECT to_regclass('flow_opt_outs') IS NOT NULL AS ok`))[0]
+  return row?.ok === true
 }
 
 async function smsBalance(companyId: number): Promise<number> {
@@ -405,9 +422,12 @@ async function finishRecipient(
     return
   }
   // Échec net ou désinscription : crédit rendu UNE fois (transition gardée « sending »).
+  // Désinscrit ou non relancé : aucun appel fournisseur, la ligne sort du quota horaire.
+  const notAttempted = outcome === "unsubscribed" || outcome === "cancelled"
   await db.execute(sql`
     WITH upd AS (
-      UPDATE client_campaign_recipients SET status = ${outcome}, "errorCode" = ${errorCode}
+      UPDATE client_campaign_recipients SET status = ${outcome}, "errorCode" = ${errorCode},
+        "attemptAt" = CASE WHEN ${notAttempted}::boolean THEN NULL ELSE "attemptAt" END
       WHERE id = ${recipientId} AND "companyId" = ${companyId} AND status = 'sending'
       RETURNING "creditsHeld" AS held
     )
@@ -467,7 +487,15 @@ export function passPorts(): PassPorts {
             AND ((channel = 'email' AND contact = ${email ?? ""}) OR (channel = 'sms' AND contact = ${phone ?? ""}))
           LIMIT 1`),
       )
-      return rows.length > 0
+      if (rows.length > 0) return true
+      if (!(await flowOptOutsReady())) return false
+      const flow = rowsOf(
+        await db.execute(sql`
+          SELECT 1 FROM flow_opt_outs
+          WHERE "companyId" = ${companyId} AND contact IN (${email ?? ""}, ${phone ? `tel:${phone}` : ""})
+          LIMIT 1`),
+      )
+      return flow.length > 0
     },
     linkContext,
     sendEmail: (args) => sendEmail(args),

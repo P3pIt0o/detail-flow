@@ -3,7 +3,7 @@ import Link from "next/link"
 import { redirect } from "next/navigation"
 import { requireCompanyMember } from "@/lib/admin"
 import { canUseCampaignFeature } from "@/lib/campaigns/store"
-import { CAMPAIGNS_DISABLED_MESSAGE, CAMPAIGNS_MIGRATION_MESSAGE, campaignsEnabled } from "@/lib/campaigns/core"
+import { CAMPAIGNS_DISABLED_MESSAGE, CAMPAIGNS_MIGRATION_MESSAGE, campaignHourlyLimit, campaignsEnabled } from "@/lib/campaigns/core"
 import { campaignsSchemaReady, listCompanyServices } from "@/lib/campaigns/store"
 import { CampaignWizard } from "@/components/admin/campaigns/campaign-wizard"
 
@@ -37,6 +37,7 @@ export default async function NewCampaignPage({ searchParams }: { searchParams: 
           services={services}
           smsAllowed={smsAllowed}
           historyHref={historyHref}
+          emailHourlyLimit={campaignHourlyLimit("email")}
           smsSettingsHref={tenant ? `/admin/parametres?tab=sms&tenant=${encodeURIComponent(tenant)}` : "/admin/parametres?tab=sms"}
         />
       )}

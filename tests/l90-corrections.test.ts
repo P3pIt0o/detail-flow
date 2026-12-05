@@ -32,10 +32,10 @@ describe("L90 — droits : un compte ancien n'a pas les campagnes", () => {
   it("entreprise introuvable : refusé", () => {
     expect(campaignFeatureAllowed(null, "client_campaigns", NOW)).toBe(false)
   })
-  it("Performance, Équipe, Fondateur : acceptés ; Gratuit, Essentiel, Indépendant : refusés", () => {
-    for (const p of ["BUSINESS", "ENTERPRISE", "FOUNDER"] as const)
+  it("offre unique : payants (dont anciens Indépendant) et Fondateur acceptés ; Gratuit, Essentiel : refusés", () => {
+    for (const p of ["PRO", "BUSINESS", "ENTERPRISE", "FOUNDER"] as const)
       expect(campaignFeatureAllowed(ctx(p), "client_campaigns", NOW)).toBe(true)
-    for (const p of ["FREE", "ESSENTIAL", "PRO"] as const)
+    for (const p of ["FREE", "ESSENTIAL"] as const)
       expect(campaignFeatureAllowed(ctx(p), "client_campaigns", NOW)).toBe(false)
   })
   it("plan inconnu en base : refusé (fail closed)", () => {

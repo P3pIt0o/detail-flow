@@ -70,18 +70,6 @@ export async function GET(request: Request) {
     console.error("[cron/notifications] custom_domains_error", { kind: e instanceof Error ? e.name : "unknown" })
     customDomains = { ran: false, reason: "error" }
   }
-
-
-  // L90 — passe des campagnes (fail-closed : CAMPAIGNS_ENABLED ≠ "true" ou migration
-  // absente => ran:false). Isolée : son échec n'annule pas le résultat des notifications.
-  let campaigns: Awaited<ReturnType<typeof processDueCampaigns>> | { ran: false; reason: "error" } = { ran: false, reason: "error" }
-  try {
-    campaigns = await processDueCampaigns(now, routeStartMs)
-  } catch (e) {
-    console.error("[cron/notifications] campaigns_error", { kind: e instanceof Error ? e.name : "unknown" })
-    campaigns = { ran: false, reason: "error" }
-  }
-
   // L129 — point du jour de Flow (une rédaction par jour et par entreprise, SMS du matin),
   // même garde NOTIFICATIONS_ENABLED, budget de temps borné. Isolée : une erreur ne touche pas les notifications.
   let daily: unknown = { ran: false }
@@ -90,6 +78,17 @@ export async function GET(request: Request) {
   } catch (e) {
     console.error("[cron/notifications] flow_error", { kind: e instanceof Error ? e.name : "unknown" })
     daily = { ran: false, reason: "error" }
+  }
+
+  // L90 — passe des campagnes EN DERNIER : longue, elle ne doit pas faire couper le point
+  // du jour. Fail-closed : CAMPAIGNS_ENABLED ≠ "true" ou migration absente => ran:false.
+  // Isolée : son échec n'annule pas le résultat des notifications.
+  let campaigns: Awaited<ReturnType<typeof processDueCampaigns>> | { ran: false; reason: "error" } = { ran: false, reason: "error" }
+  try {
+    campaigns = await processDueCampaigns(now, routeStartMs)
+  } catch (e) {
+    console.error("[cron/notifications] campaigns_error", { kind: e instanceof Error ? e.name : "unknown" })
+    campaigns = { ran: false, reason: "error" }
   }
 
   if (!result) return NextResponse.json({ ok: false, error: "internal_error" }, { status: 500 })

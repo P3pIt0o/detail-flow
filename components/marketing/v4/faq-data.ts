@@ -67,7 +67,7 @@ function legacyFaq(): Faq[] {
     MOBILE_FAQ,
     {
       q: "Combien coûte DetailFlow ?",
-      a: `Essentiel est gratuit et disponible dès maintenant. ${pro.name} coûte ${pro.price}/mois avec 30 jours gratuits et est également disponible. Les offres ${performance.name} et ${team.name} sont présentées dans la section Tarifs et seront bientôt disponibles. Automatisations avancées, Marketing avancé, Campagnes et relances clients et Domaine personnalisé sont en préparation et ne sont incluses dans aucune offre actuellement.`,
+      a: `Essentiel est gratuit et disponible dès maintenant. ${pro.name} coûte ${pro.price}/mois avec 30 jours gratuits et est également disponible. Les offres ${performance.name} et ${team.name} sont présentées dans la section Tarifs et seront bientôt disponibles. Automatisations avancées, Marketing avancé et Domaine personnalisé sont en préparation et ne sont incluses dans aucune offre actuellement.`,
     },
     {
       q: "Les SMS sont-ils inclus ?",

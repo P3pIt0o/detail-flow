@@ -27,6 +27,8 @@ type Props = {
   smsAllowed: boolean
   historyHref: string
   smsSettingsHref: string
+  /** Plafond horaire des e-mails réellement appliqué (calculé par le serveur). */
+  emailHourlyLimit: number
 }
 
 const SEGMENT_ORDER: CampaignSegment[] = ["inactive_3m", "inactive_6m", "inactive_12m", "service", "all"]
@@ -67,7 +69,7 @@ function Row({ label, value }: { label: string; value: React.ReactNode }) {
   )
 }
 
-export function CampaignWizard({ services, smsAllowed, historyHref, smsSettingsHref }: Props) {
+export function CampaignWizard({ services, smsAllowed, historyHref, smsSettingsHref, emailHourlyLimit }: Props) {
   const [step, setStep] = useState(1)
   const [segment, setSegment] = useState<CampaignSegment>("inactive_6m")
   const [serviceId, setServiceId] = useState<string>(services[0] ? String(services[0].id) : "")
@@ -124,6 +126,7 @@ export function CampaignWizard({ services, smsAllowed, historyHref, smsSettingsH
   const count = preview?.ok ? preview.recipients : null
   const smsExample = channel === "sms" && preview?.ok ? preview.example : null
   const nextChannel = channelForContinue(channel, count, otherCount)
+  const hourlyLimit = channel === "email" ? emailHourlyLimit : CAMPAIGN_HOURLY_LIMIT
 
   if (done) {
     return (
@@ -133,8 +136,8 @@ export function CampaignWizard({ services, smsAllowed, historyHref, smsSettingsH
           {done.scheduled
             ? `La campagne partira à la date choisie, vers ${done.recipients} client${done.recipients > 1 ? "s" : ""}${channel === "sms" ? " (les SMS partent entre 8 h et 20 h, hors dimanche)" : ""}.`
             : channel === "sms"
-              ? `Envoi enregistré vers ${done.recipients} client${done.recipients > 1 ? "s" : ""} : les SMS partent entre 8 h et 20 h, hors dimanche, ${CAMPAIGN_HOURLY_LIMIT} par heure maximum.`
-              : `Envoi enregistré vers ${done.recipients} client${done.recipients > 1 ? "s" : ""} : les messages partent progressivement, ${CAMPAIGN_HOURLY_LIMIT} par heure maximum.`}
+              ? `Envoi enregistré vers ${done.recipients} client${done.recipients > 1 ? "s" : ""} : les SMS partent entre 8 h et 20 h, hors dimanche, ${hourlyLimit} par heure maximum.`
+              : `Envoi enregistré vers ${done.recipients} client${done.recipients > 1 ? "s" : ""} : les messages partent progressivement, ${hourlyLimit} par heure maximum.`}
         </p>
         <Link href={historyHref} className={buttonVariants({ className: "w-full" })}>
           Voir l&apos;historique
@@ -281,7 +284,7 @@ export function CampaignWizard({ services, smsAllowed, historyHref, smsSettingsH
           <div className="mt-3 rounded-xl border border-border bg-card p-3">
             <Row label="Destinataires" value={count ?? "…"} />
             <Row label="Canal" value={channel === "sms" ? "SMS" : "E-mail"} />
-            {count ? <Row label="Durée estimée" value={estimatedSendLabel(count, channel)} /> : null}
+            {count ? <Row label="Durée estimée" value={estimatedSendLabel(count, channel, hourlyLimit)} /> : null}
             {channel === "sms" && preview?.ok && (
               <>
                 <Row label="Crédits nécessaires" value={preview.creditsNeeded} />
@@ -295,7 +298,7 @@ export function CampaignWizard({ services, smsAllowed, historyHref, smsSettingsH
             </p>
           )}
           <p className="mt-3 rounded-xl border border-border bg-card p-3 text-sm text-muted-foreground">
-            {CAMPAIGN_HOURLY_LIMIT} messages par heure maximum. L&apos;envoi peut durer plus longtemps que prévu.
+            {hourlyLimit} messages par heure maximum. L&apos;envoi peut durer plus longtemps que prévu.
             {channel === "sms" ? ` SMS envoyés de ${SMS_START_HOUR} h à ${SMS_END_HOUR} h, jamais le dimanche.` : ""}
           </p>
           {channel === "sms" && (

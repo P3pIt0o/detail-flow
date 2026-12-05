@@ -394,6 +394,7 @@ export const ALL_IN_PLAN: CommercialPlan = {
     "Devis et factures conformes, illimités",
     "Prospects (CRM), dépenses, rentabilité, statistiques",
     "Rappels et demandes d'avis automatiques",
+    "Campagnes et relances clients",
   ],
   // Toutes garanties true dans PLAN_MATRIX.ENTERPRISE (invariant testé). `e_invoicing` n'est PAS promis :
   // aucun module livré (affiché « arrive bientôt »).
@@ -412,6 +413,7 @@ export const ALL_IN_PLAN: CommercialPlan = {
     "customer_subscriptions",
     "flow",
     "custom_domain",
+    "client_campaigns",
   ],
   upcomingFeatures: [...ALL_IN_UPCOMING_FEATURES],
   upcomingNote: "Ces nouveautés arrivent bientôt et seront ajoutées à l'offre sans supplément.",

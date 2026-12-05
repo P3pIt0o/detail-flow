@@ -4,6 +4,8 @@
  * « avec quel lien » est ici, testé sans base.
  */
 
+import { OFFRE_UNIQUE } from "@/lib/pricing/offer-mode"
+
 /* --------------------------------- Valeurs -------------------------------- */
 
 export const CAMPAIGN_SEGMENTS = ["inactive_3m", "inactive_6m", "inactive_12m", "service", "all"] as const
@@ -84,9 +86,16 @@ export function campaignGlobalEmailLimit(env: Env = process.env): number {
   return /^[1-9]\d{0,6}$/.test(raw) ? Number(raw) : CAMPAIGN_HOURLY_LIMIT
 }
 
+/** Plafond réellement appliqué à une entreprise, affiché dans l'assistant. */
+export function campaignHourlyLimit(channel: CampaignChannel, env: Env = process.env): number {
+  return channel === "email" ? Math.min(CAMPAIGN_HOURLY_LIMIT, campaignGlobalEmailLimit(env)) : CAMPAIGN_HOURLY_LIMIT
+}
+
 export const CAMPAIGNS_DISABLED_MESSAGE = "Les campagnes sont momentanément indisponibles. Réessayez plus tard."
 export const CAMPAIGNS_MIGRATION_MESSAGE = "Les campagnes ne sont pas encore disponibles sur votre espace."
-export const CAMPAIGNS_LOCKED_MESSAGE = "Les campagnes sont incluses dans les offres Performance et Équipe."
+export const CAMPAIGNS_LOCKED_MESSAGE = OFFRE_UNIQUE
+  ? "Les campagnes sont incluses dans l'offre DetailFlow."
+  : "Les campagnes sont incluses dans les offres Performance et Équipe."
 
 /* ------------------------------ Contacts -------------------------------- */
 
