@@ -8,16 +8,36 @@ import { authClient } from "@/lib/auth-client"
 import { cn } from "@/lib/utils"
 import { CopyLinkButton } from "@/components/admin/copy-link-button"
 import { PwaInstallHint } from "@/components/admin/pwa-install-hint"
+import { NotificationsPrompt } from "@/components/admin/notifications-prompt"
+import { unsubscribeDeviceAction } from "@/app/admin/(dashboard)/parametres/push-actions"
+import { currentSubscription, installHintVariant } from "@/lib/push/client"
 import { WidgetActionButton } from "@/components/admin/widget-action-button"
 import type { WidgetPrimaryAction } from "@/lib/admin/primary-action"
 import { withTenant } from "@/lib/tenant-link"
 import type { MainNavItem, PlusGroup, PlusItem } from "@/lib/admin/nav"
 import { MobileTabBar } from "@/components/admin/mobile-tab-bar"
 import { NAV_ICONS } from "@/components/admin/nav-icons"
+import { FlowHelp } from "@/components/flow/flow-help"
+import type { SupportContacts } from "@/lib/flow/help"
 
 type SimpleItem = { href: string; label: string; Icon: React.ComponentType<{ className?: string }> }
 
 const COLLAPSE_KEY = "df_admin_sidebar_collapsed_v1"
+
+/** Désabonne le navigateur (serveur puis navigateur) ; jamais bloquant pour la déconnexion. */
+async function unsubscribeThisDeviceOnSignOut() {
+  try {
+    const sub = await Promise.race([
+      currentSubscription(),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 2000)),
+    ])
+    if (!sub) return
+    await unsubscribeDeviceAction({ endpoint: sub.endpoint }).catch(() => null)
+    await sub.unsubscribe().catch(() => false)
+  } catch {
+    /* la déconnexion continue */
+  }
+}
 
 export function AdminShell({
   brandName,
@@ -29,8 +49,17 @@ export function AdminShell({
   publicUrl,
   widgetAction = null,
   hideShareActions = false,
+  pushPublicKey = null,
+  canSubscribePush = false,
+  flowHelp = null,
   children,
 }: {
+  /** L125 : aide « ? » de Flow (null sans le droit `flow` ou pour Spirit ACS). */
+  flowHelp?: { spontaneous: boolean; companyName: string; support: SupportContacts } | null
+  /** L123 : clé publique VAPID (non secrète) ; null = notifications indisponibles. */
+  pushPublicKey?: string | null
+  /** L123 : faux pour un super-admin en assistance (non membre). */
+  canSubscribePush?: boolean
   widgetAction?: WidgetPrimaryAction | null
   /** L102 : ni copie du lien ni widget ; seul « Voir mon site » reste, en toutes lettres. */
   hideShareActions?: boolean
@@ -75,6 +104,8 @@ export function AdminShell({
   }
 
   async function handleSignOut() {
+    // L123 : à la déconnexion, cet appareil ne reçoit plus les notifications.
+    await unsubscribeThisDeviceOnSignOut()
     await authClient.signOut()
     router.push("/admin/login")
     router.refresh()
@@ -246,7 +277,10 @@ export function AdminShell({
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
         {hideShareActions ? null : widgetAction ? (
-          <WidgetActionButton action={widgetAction} />
+          // L117 : sert une seule fois, absent de l'accueil (reste dans « Plus » et ailleurs).
+          <div className="group-has-[[data-today-home]]/shell:hidden">
+            <WidgetActionButton action={widgetAction} />
+          </div>
         ) : (
           // L96 : sur mobile, l'accueil « Aujourd'hui » n'affiche pas « Copier mon lien »
           // (le partage est dans l'écran lui-même quand il est utile).
@@ -326,12 +360,14 @@ export function AdminShell({
       <div className="flex min-w-0 flex-1 flex-col">
         {header}
         <main className="flex-1 overflow-x-hidden px-4 pb-24 pt-6 sm:px-6 lg:px-8 lg:pb-10">
-          <PwaInstallHint />
+          <PwaInstallHint variant={installHintVariant(pathname)} />
+          <NotificationsPrompt onToday={pathname === "/admin"} publicKey={pushPublicKey} canSubscribe={canSubscribePush} />
           {children}
           {mobileAccount}
         </main>
       </div>
       <MobileTabBar items={mainNav} />
+      {flowHelp ? <FlowHelp {...flowHelp} /> : null}
     </div>
   )
 }

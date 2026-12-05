@@ -5,6 +5,7 @@ import { del } from "@vercel/blob"
 import { db } from "@/lib/db"
 import { auth } from "@/lib/auth"
 import { collectCompanyAttachmentPathnames } from "@/lib/quote-photos/server"
+import { collectVisitPhotoPathnames } from "@/lib/visits/store"
 import {
   companies,
   companyMembers,
@@ -744,6 +745,8 @@ export async function deleteCompanyCompletely(companyId: number): Promise<Delete
   //    lignes seront supprimées par cascade (FK companyId), mais les fichiers
   //    Blob doivent être retirés explicitement (best-effort, observable).
   const quoteAttachmentPathnames = await collectCompanyAttachmentPathnames(companyId)
+  // L105 : photos de fin de visite (Blob privé) ; les lignes partent par cascade (FK companyId).
+  const visitPhotoPathnames = await collectVisitPhotoPathnames(companyId)
   const [companyBookings, companyInvoices, companyServices, companyVehicleTypes, members, settingsRow] =
     await Promise.all([
       db.select({ id: bookings.id }).from(bookings).where(eq(bookings.companyId, companyId)),
@@ -843,6 +846,7 @@ export async function deleteCompanyCompletely(companyId: number): Promise<Delete
     settingsRow[0]?.invoiceLogoPathname,
     ...companyInvoices.flatMap((i) => [i.issuerLogoPathname, i.pdfPathname]),
     ...quoteAttachmentPathnames,
+    ...visitPhotoPathnames,
   ].filter((p): p is string => Boolean(p))
 
   // Images de prestations : Blob PUBLIC (URL http). On ignore les valeurs non-Blob.

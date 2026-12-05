@@ -14,6 +14,7 @@ import { blobPrefix, createGrant, verifyGrant } from "@/lib/quote-photos/grant"
 import { associateAttachment } from "@/lib/quote-photos/server"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { safeSyncLeadFromCustomRequest } from "@/lib/leads/server"
+import { notifyPushEvent } from "@/lib/push/notify"
 
 export type DemandeFormState = {
   status: "idle" | "success" | "error"
@@ -248,6 +249,10 @@ async function notifyProfessionalOnce(companyId: number, requestId: number): Pro
     // L'email est non bloquant : la demande reste enregistrée.
     console.log("[v0] demande: échec notification", e instanceof Error ? e.message : e)
   }
+
+  // L123 : notification sur le téléphone, protégée par la même garde
+  // `notifiedAt` (une seule fois par demande). Non bloquante.
+  await notifyPushEvent({ kind: "custom_request", companyId, requestId }).catch(() => {})
 }
 
 /** Résultat d'association d'une photo (renvoyé au navigateur). */

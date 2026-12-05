@@ -129,17 +129,25 @@ export const SPIRIT_ZONE_TEXTILE_NOTE =
 /*  RÉSEAUX SOCIAUX OFFICIELS                                                  */
 /* -------------------------------------------------------------------------- */
 
-/**
- * Profils sociaux officiels de Spirit ACS. Le compte Facebook existe (« Spirit
- * Acs ») mais son URL officielle complète n'a pas été fournie : `facebook`
- * reste donc `null` — on n'invente jamais de lien. Renseigner l'URL réelle ici
- * pour que l'icône Facebook apparaisse automatiquement dans le footer.
- */
+/** Profils sociaux officiels de Spirit ACS (URL Facebook fournie par Corentin le 03/12/2026). */
 export const SPIRIT_SOCIALS: { instagram: string | null; tiktok: string | null; facebook: string | null } = {
   instagram: "https://www.instagram.com/spiritacs?stkn=eDZkZ3BmMjhocTRh",
   tiktok: "https://tiktok.com/@spiritacs",
-  facebook: null,
+  facebook: "https://www.facebook.com/share/19A8aeRPXs/",
 }
+
+/** Horaires officiels (Corentin, 03/12/2026). Forme de `PublicHours` (0 = dimanche), affichage lundi → dimanche. */
+export const SPIRIT_OPENING_HOURS = [
+  { day: 1, label: "Lundi", open: true, from: "09:00", to: "18:00" },
+  { day: 2, label: "Mardi", open: true, from: "09:00", to: "18:00" },
+  { day: 3, label: "Mercredi", open: true, from: "09:00", to: "18:00" },
+  { day: 4, label: "Jeudi", open: true, from: "09:00", to: "18:00" },
+  { day: 5, label: "Vendredi", open: true, from: "09:00", to: "18:00" },
+  { day: 6, label: "Samedi", open: true, from: "10:00", to: "17:00" },
+  { day: 0, label: "Dimanche", open: false, from: null, to: null },
+]
+
+export const SPIRIT_OPENING_NOTE = "Sur rendez-vous"
 
 /**
  * Communes où Spirit ACS intervient RÉELLEMENT (liste confirmée par Corentin le
@@ -342,7 +350,7 @@ export const SPIRIT_FAQ: FaqItem[] = [
   {
     question: "Proposez-vous un entretien régulier du véhicule ?",
     answer:
-      "Oui, avec des formules d'entretien mensuel ou trimestriel à tarif préférentiel pour garder votre véhicule propre toute l'année. Le tarif dépend du type de véhicule et de la fréquence choisie.",
+      "Oui, avec des formules d'entretien mensuel ou bimestriel à tarif préférentiel pour garder votre véhicule propre toute l'année. Le tarif dépend du type de véhicule et de la fréquence choisie.",
   },
 ]
 
@@ -479,13 +487,13 @@ export const SPIRIT_SERVICES: ServiceContent[] = [
     breadcrumbLabel: "Nettoyage automobile",
     intro: [
       "Le nettoyage automobile de Spirit ACS traite l'habitacle et l'extérieur du véhicule de façon méthodique. L'objectif est de retrouver des surfaces propres et soignées, en adaptant le soin à l'état du véhicule.",
-      "Cette famille regroupe trois besoins complémentaires : le nettoyage ponctuel intérieur et extérieur, l'entretien régulier (mensuel ou trimestriel) à tarif préférentiel, et les prestations complémentaires de nettoyage moteur et de rénovation d'échappement.",
+      "Cette famille regroupe trois besoins complémentaires : le nettoyage ponctuel intérieur et extérieur, l'entretien régulier (mensuel ou bimestriel) à tarif préférentiel, et les prestations complémentaires de nettoyage moteur et de rénovation d'échappement.",
       "Chaque étape est ajustée après observation du véhicule, qu'il s'agisse d'un entretien récurrent ou d'un nettoyage plus approfondi.",
     ],
     benefits: [
       "Habitacle assaini : textiles, plastiques, vitres et finitions.",
       "Extérieur nettoyé : carrosserie, jantes et détails.",
-      "Entretien régulier mensuel ou trimestriel à tarif préférentiel.",
+      "Entretien régulier mensuel ou bimestriel à tarif préférentiel.",
       "Prestations complémentaires : nettoyage moteur et rénovation d'échappement.",
       "Rendu soigné adapté à l'état du véhicule.",
     ],
@@ -500,18 +508,25 @@ export const SPIRIT_SERVICES: ServiceContent[] = [
     // Grille FUSIONNÉE (ex-pages « entretien régulier » et « moteur & échappement »
     // fusionnées ici lors du regroupement en 6 familles). Les tarifs d'entretien
     // récurrent sont distincts des prestations ponctuelles : les notes précisent
-    // mensuel/trimestriel pour ne jamais mélanger les prix (§7 du cahier des charges).
+    // mensuel/bimestriel pour ne jamais mélanger les prix (§7 du cahier des charges).
     formules: [
-      { label: "Entretien régulier — Citadine", priceCents: 7500, priceKind: "exact", note: "Mensuel 75 € · Trimestriel 95 €.", priceUnit: "par mois", startingCondition: ", mensuel ; nettoyage ponctuel sur devis" },
-      { label: "Entretien régulier — Berline / Sportive", priceCents: 8000, priceKind: "exact", note: "Mensuel 80 € · Trimestriel 100 €.", priceUnit: "par mois" },
-      { label: "Entretien régulier — SUV", priceCents: 9000, priceKind: "exact", note: "Mensuel 90 € · Trimestriel 110 €.", priceUnit: "par mois" },
-      { label: "Entretien régulier — Monospace 5 places", priceCents: 10000, priceKind: "exact", note: "Mensuel 100 € · Trimestriel 130 €.", priceUnit: "par mois" },
-      { label: "Entretien régulier — Monospace 7 places", priceCents: 11000, priceKind: "exact", note: "Mensuel 110 € · Trimestriel 140 €.", priceUnit: "par mois" },
+      // 01/12/2026 — demande de Spirit ACS : formule complète « Intérieur comme neuf + Extérieur indispensable » (intérieur complet et
+      // extérieur dans le détail), tarifs fermes par type de véhicule, affichés en tête des formules et tarifs.
+      { label: "Formule Intérieur comme neuf + Extérieur indispensable — Citadine", priceCents: 16000, priceKind: "exact", note: "Intérieur complet et extérieur dans le détail." },
+      { label: "Formule Intérieur comme neuf + Extérieur indispensable — Berline / Sportive", priceCents: 18000, priceKind: "exact", note: "Intérieur complet et extérieur dans le détail." },
+      { label: "Formule Intérieur comme neuf + Extérieur indispensable — SUV", priceCents: 20000, priceKind: "exact", note: "Intérieur complet et extérieur dans le détail." },
+      { label: "Formule Intérieur comme neuf + Extérieur indispensable — Monospace", priceCents: 22000, priceKind: "exact", note: "Intérieur complet et extérieur dans le détail." },
+      { label: "Formule Intérieur comme neuf + Extérieur indispensable — Familiale 7 places et pick-up", priceCents: 24000, priceKind: "exact", note: "Intérieur complet et extérieur dans le détail." },
+      { label: "Entretien régulier — Citadine", priceCents: 9000, priceKind: "exact", note: "Mensuel 90 € · Bimestriel 110 €.", priceUnit: "par mois", startingCondition: ", mensuel ; formule complète dès 160 €" },
+      { label: "Entretien régulier — Berline / Sportive", priceCents: 10000, priceKind: "exact", note: "Mensuel 100 € · Bimestriel 120 €.", priceUnit: "par mois" },
+      { label: "Entretien régulier — SUV", priceCents: 11000, priceKind: "exact", note: "Mensuel 110 € · Bimestriel 130 €.", priceUnit: "par mois" },
+      { label: "Entretien régulier — Monospace", priceCents: 12000, priceKind: "exact", note: "Mensuel 120 € · Bimestriel 140 €.", priceUnit: "par mois" },
+      { label: "Entretien régulier — 7 places / Pick-up", priceCents: 13000, priceKind: "exact", note: "Mensuel 130 € · Bimestriel 150 €.", priceUnit: "par mois" },
       { label: "Nettoyage moteur", priceKind: "quote", note: "Sur devis, après analyse du compartiment moteur." },
       { label: "Rénovation d'échappement", priceKind: "quote", note: "Sur devis, selon l'état et le type de véhicule." },
     ],
     priceCaveat:
-      "Le nettoyage ponctuel intérieur et extérieur est établi sur devis selon le périmètre choisi. Les tarifs d'entretien mensuels et trimestriels sont distincts et dépendent du type de véhicule. Le nettoyage moteur et la rénovation d'échappement sont réalisés sur devis après analyse.",
+      "La formule complète Intérieur comme neuf + Extérieur indispensable a un tarif ferme selon le type de véhicule (de 160 € pour une citadine à 240 € pour une familiale 7 places ou un pick-up). Les tarifs d'entretien mensuels et bimestriels sont distincts et dépendent du type de véhicule. Le nettoyage moteur et la rénovation d'échappement sont réalisés sur devis après analyse.",
     ctaLabel: "Réserver cette prestation",
     related: ["polissage-automobile", "protection-ceramique", "renovation-phares"],
     faq: [
@@ -528,12 +543,12 @@ export const SPIRIT_SERVICES: ServiceContent[] = [
       {
         question: "Comment fonctionne l'entretien régulier ?",
         answer:
-          "Spirit ACS entretient votre véhicule à fréquence mensuelle ou trimestrielle, à un tarif préférentiel (à partir de 75 € par mois pour une citadine). Les tarifs mensuels et trimestriels sont distincts et dépendent du type de véhicule.",
+          "Spirit ACS entretient votre véhicule à fréquence mensuelle ou bimestrielle, à un tarif préférentiel (à partir de 90 € par mois pour une citadine). Les tarifs mensuels et bimestriels sont distincts et dépendent du type de véhicule.",
       },
       {
-        question: "Quelle différence entre entretien mensuel et trimestriel ?",
+        question: "Quelle différence entre entretien mensuel et bimestriel ?",
         answer:
-          "L'entretien mensuel intervient chaque mois, l'entretien trimestriel tous les trois mois. Les tarifs sont distincts : par exemple 75 € (mensuel) ou 95 € (trimestriel) pour une citadine.",
+          "L'entretien mensuel intervient chaque mois, l'entretien bimestriel tous les deux mois. Les tarifs sont distincts : par exemple 90 € (mensuel) ou 110 € (bimestriel) pour une citadine.",
       },
       {
         question: "Proposez-vous le nettoyage moteur et la rénovation d'échappement ?",
@@ -641,22 +656,22 @@ export const SPIRIT_SERVICES: ServiceContent[] = [
     priceKind: "from",
     formules: [
       {
-        label: "Cire (~9 à 12 mois)",
+        label: "Cire 1 an",
         priceCents: 12000,
         priceKind: "exact",
       },
       {
-        label: "Céramique CarPro CQ.UK 3.0 (~2 ans)",
-        priceCents: 17000,
+        label: "Céramique CarPro 2 ans",
+        priceCents: 20000,
         priceKind: "exact",
       },
       {
-        label: "Céramique Gyeon (~36 mois)",
+        label: "Céramique Gyeon 36 mois",
         priceCents: 30000,
         priceKind: "exact",
       },
       {
-        label: "Céramique Gtechniq — bicouche, garantie ~5 ans",
+        label: "Céramique bicouche Gtechniq 5 ans",
         priceCents: 35000,
         priceKind: "exact",
       },

@@ -496,6 +496,59 @@ export async function sendReviewRequestEmail(
   }
 }
 
+/** Textes fournis par l'appelant (pack Flow), jamais codés ici. */
+export type NextBookingOfferTexts = {
+  subject: (business: string) => string
+  heading: string
+  body: (client: string) => string
+  button: string
+}
+
+function escHtml(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
+}
+
+/**
+ * Proposition du PROCHAIN RENDEZ-VOUS au client (L128), avec le lien de
+ * réservation du tenant et le lien de désinscription OBLIGATOIRE. Ne lève jamais.
+ */
+export async function sendNextBookingOfferEmail(
+  bookingId: number,
+  opts: { optOutUrl: string; texts: NextBookingOfferTexts },
+): Promise<NotificationOutcome> {
+  if (!notificationsRealSendEnabled()) return { state: "failed", reason: "notifications_disabled" }
+  try {
+    if (!isHttpsUrl(opts.optOutUrl)) return { state: "failed", reason: "opt_out_url_unavailable" }
+    const loaded = await loadBookingEmailData(bookingId)
+    if (!loaded) return { state: "failed", reason: "booking_not_found" }
+    const { data, customerEmail, proEmail } = loaded
+    if (!isValidNotificationEmail(customerEmail)) return { state: "invalid", reason: "invalid_recipient" }
+    // Lien de réservation du tenant introuvable : code borné existant.
+    if (!isHttpsUrl(data.newBookingUrl)) return { state: "failed", reason: "booking_not_found" }
+
+    const t = opts.texts
+    const html = `<div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#0f172a;">
+  <p style="font-size:13px;color:#64748b;margin:0 0 8px;">${escHtml(data.businessName)}</p>
+  <h1 style="font-size:20px;margin:0 0 12px;">${escHtml(t.heading)}</h1>
+  <p style="font-size:14px;line-height:1.6;margin:0 0 20px;">${escHtml(t.body(data.customerName))}</p>
+  <p style="margin:0 0 24px;"><a href="${escHtml(data.newBookingUrl)}" style="display:inline-block;background:#2563eb;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:12px 24px;border-radius:10px;">${escHtml(t.button)}</a></p>
+  <p style="font-size:12px;line-height:1.6;color:#64748b;margin:0;">Vous préférez ne plus recevoir ce type de message ? <a href="${escHtml(opts.optOutUrl)}" style="color:#64748b;">Se désinscrire</a>.</p>
+</div>`
+    const res = await sendEmail({
+      to: customerEmail.trim(),
+      subject: t.subject(data.businessName),
+      html,
+      fromName: data.businessName,
+      replyTo: isValidNotificationEmail(proEmail) ? proEmail.trim() : undefined,
+    })
+    return res.ok ? { state: "sent", providerMessageId: res.id } : { state: "failed", reason: "provider_error" }
+  } catch (e) {
+    void e
+    console.error("[notifications] next_booking_offer_exception", { bookingId })
+    return { state: "failed", reason: "exception" }
+  }
+}
+
 /**
  * Rappel historique AU CLIENT (veille du RDV), cron /api/cron/reminders.
  * Le droit `email_reminders` est vérifié par l'appelant (client-reminders.ts).
