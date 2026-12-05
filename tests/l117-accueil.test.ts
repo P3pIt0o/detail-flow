@@ -305,9 +305,9 @@ describe("chiffres : même période du mois précédent", () => {
   })
 
   it("visites et réservations en ligne", () => {
-    expect(text(buildTodayModel(data({ figures }), ctx()).traffic)).toBe("207 visites · 4 réservations sur 30 jours")
+    expect(text(buildTodayModel(data({ figures }), ctx()).traffic)).toBe("207 visiteurs · 4 réservations sur 30 jours")
     expect(buildTodayModel(data({ figures: { ...figures, visits30: 1, onlineBookings30: 0 } }), ctx()).traffic).toBe(
-      "1 visite · 0 réservation sur 30 jours",
+      "1 visiteur · 0 réservation sur 30 jours",
     )
   })
 })
