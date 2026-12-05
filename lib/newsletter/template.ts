@@ -29,7 +29,11 @@ export function escapeHtml(value: string): string {
 const oneLine = (s: string) => s.replace(/[\r\n]+/g, " ").trim()
 
 export function newsletterSubject(items: NewsletterItem[]): string {
-  return oneLine(`Nouveau : ${items[0]?.title ?? ""}`).slice(0, 150)
+  const title = items[0]?.title ?? ""
+  // Initiale en minuscule après « Nouveau : », sauf nom propre à majuscule interne (DetailFlow, SMS).
+  const firstWord = title.split(/\s/)[0] ?? ""
+  const keep = /\p{Lu}/u.test(firstWord.slice(1))
+  return oneLine(`Nouveau : ${keep ? title : title.charAt(0).toLowerCase() + title.slice(1)}`).slice(0, 150)
 }
 
 export function siteBaseUrl(): string {

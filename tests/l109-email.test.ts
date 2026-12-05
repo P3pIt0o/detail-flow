@@ -20,7 +20,7 @@ const base = {
 describe("L109 — e-mail", () => {
   it("objet, prénom, bouton unique, liens connexion/inscription, signature, texte brut", () => {
     const m = renderNewsletter({ ...base, firstName: "Julie", kind: "account", source: null })
-    expect(m.subject).toBe("Nouveau : Des réglages <b>faciles</b>")
+    expect(m.subject).toBe("Nouveau : des réglages <b>faciles</b>")
     expect(m.html).toContain("Bonjour Julie,")
     expect(m.html.match(/Voir les nouveautés/g)).toHaveLength(1)
     expect(m.html).toContain("https://www.detailflow.fr/nouveautes")

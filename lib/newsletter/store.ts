@@ -37,9 +37,38 @@ const toCampaign = (r: typeof newsletterCampaigns.$inferSelect): CampaignRow => 
 
 export const newsletterStore: NewsletterStore & WebhookStore = {
   async getSettings() {
-    const [row] = await db.select({ paused: newsletterSettings.paused }).from(newsletterSettings).where(eq(newsletterSettings.id, 1))
+    const [row] = await db
+      .select({ paused: newsletterSettings.paused, updatedAt: newsletterSettings.updatedAt })
+      .from(newsletterSettings)
+      .where(eq(newsletterSettings.id, 1))
     // Ligne absente = suspendu (prudence).
-    return { paused: row ? row.paused : true }
+    return { paused: row ? row.paused : true, since: row?.updatedAt ?? null }
+  },
+
+  async countFailureStreak(campaignId, since) {
+    const rows = await db
+      .select({ status: newsletterDeliveries.status, updatedAt: newsletterDeliveries.updatedAt })
+      .from(newsletterDeliveries)
+      .where(and(eq(newsletterDeliveries.campaignId, campaignId), ne(newsletterDeliveries.status, "sending")))
+      .orderBy(desc(newsletterDeliveries.id))
+      .limit(20)
+    const end = rows.findIndex((r) => r.status !== "failed" || (since !== null && r.updatedAt <= since))
+    return end === -1 ? rows.length : end
+  },
+
+  async hasSuccessfulDelivery(campaignId) {
+    const [row] = await db
+      .select({ id: newsletterDeliveries.id })
+      .from(newsletterDeliveries)
+      .where(and(eq(newsletterDeliveries.campaignId, campaignId), inArray(newsletterDeliveries.status, ["sent", "complained", "bounced"])))
+      .limit(1)
+    return Boolean(row)
+  },
+
+  async releaseFailedDeliveries(campaignId) {
+    await db
+      .delete(newsletterDeliveries)
+      .where(and(eq(newsletterDeliveries.campaignId, campaignId), eq(newsletterDeliveries.status, "failed")))
   },
 
   async countDeliveriesOnDay(dayKey) {

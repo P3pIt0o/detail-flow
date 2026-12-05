@@ -125,7 +125,8 @@ export function parseContactsCsv(input: string): CsvParseResult {
       email,
       firstName: clean(get("prenom"), 60),
       company: clean(get("entreprise")),
-      country: normalizeCountry(get("pays")),
+      // Pays saisi mais non reconnu → « XX » (autre pays : accord exigé) ; seul un pays vide permet de le deviner.
+      country: normalizeCountry(get("pays")) ?? (clean(get("pays"), 60) ? "XX" : null),
       consent: parseConsent(get("accord")),
       source: clean(get("source"), 80),
     })

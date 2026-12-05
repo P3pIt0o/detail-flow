@@ -12,6 +12,7 @@ import {
   type CampaignRow,
   type NewsletterStore,
 } from "@/lib/newsletter/campaign"
+import { newsletterSubject } from "@/lib/newsletter/template"
 import { NEWS as REAL_NEWS, newsIdsInEmail, pickFreshNews, type NewsItem } from "@/lib/newsletter/news"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
@@ -38,12 +39,21 @@ const NEWS: NewsItem[] = [
   { id: "N1", date: "2026-11-26", title: "Un", body: "b1" },
 ]
 
-type Delivery = { id: number; campaignId: number; email: string; dayKey: string; status: string }
+type Delivery = { id: number; campaignId: number; email: string; dayKey: string; status: string; at?: Date }
+
+// Horloge factice : ordonne les envois et les réactivations.
+let tick = 0
+const stamp = () => new Date(++tick)
+function resume(state: { paused: boolean; since: Date | null }) {
+  state.paused = false
+  state.since = stamp()
+}
 
 function fakeStore(audience: Partial<Audience> = {}) {
   const state = {
     paused: false,
     pausedReason: null as string | null,
+    since: null as Date | null,
     seq: 1000, // au-dessus des ids posés à la main dans les tests
     campaigns: [] as CampaignRow[],
     deliveries: [] as Delivery[],
@@ -62,7 +72,25 @@ function fakeStore(audience: Partial<Audience> = {}) {
   const store: NewsletterStore = {
     async getSettings() {
       touch()
-      return { paused: state.paused }
+      return { paused: state.paused, since: state.since }
+    },
+    async countFailureStreak(campaignId, since) {
+      touch()
+      let n = 0
+      for (const d of [...state.deliveries].sort((a, b) => b.id - a.id)) {
+        if (d.campaignId !== campaignId || d.status === "sending") continue
+        if (d.status !== "failed" || (since && (!d.at || d.at <= since))) break
+        n++
+      }
+      return n
+    },
+    async hasSuccessfulDelivery(campaignId) {
+      touch()
+      return state.deliveries.some((d) => d.campaignId === campaignId && d.status !== "failed" && d.status !== "sending")
+    },
+    async releaseFailedDeliveries(campaignId) {
+      touch()
+      state.deliveries = state.deliveries.filter((d) => !(d.campaignId === campaignId && d.status === "failed"))
     },
     async countDeliveriesOnDay(day) {
       touch()
@@ -108,7 +136,7 @@ function fakeStore(audience: Partial<Audience> = {}) {
     },
     async finishDelivery(id, r) {
       touch()
-      state.deliveries.find((d) => d.id === id)!.status = r.ok ? "sent" : "failed"
+      Object.assign(state.deliveries.find((d) => d.id === id)!, { status: r.ok ? "sent" : "failed", at: stamp() })
     },
     async releaseDelivery(id) {
       touch()
@@ -223,10 +251,10 @@ describe("L109 — campagne", () => {
     const c = state.campaigns[0]
     expect(c.newsIds).toEqual(["N5", "N4", "N3", "N2", "N1"])
     expect(c.items.map((i) => i.title)).toEqual(["Cinq", "Quatre", "Trois", "Deux"])
-    expect(c.subject).toBe("Nouveau : Cinq")
+    expect(c.subject).toBe("Nouveau : cinq")
     expect(c.status).toBe("done")
     const copy = sent.find((m) => m.to === "clement@exemple.fr")
-    expect(copy?.subject).toBe("[Copie] Nouveau : Cinq")
+    expect(copy?.subject).toBe("[Copie] Nouveau : cinq")
     expect(state.deliveries.map((d) => d.email)).not.toContain("clement@exemple.fr")
     const real = sent.filter((m) => m.to !== "clement@exemple.fr")
     expect(real).toHaveLength(2)
@@ -313,7 +341,7 @@ describe("L109 — campagne", () => {
     expect(state.deliveries).toHaveLength(0)
 
     // Clément corrige le domaine et réactive : les 5 adresses partent, la campagne se ferme.
-    state.paused = false
+    resume(state)
     const again = await runNewsletterTick({ now: new Date("2026-12-02T17:00:00Z"), store, sender, config: READY, news: NEWS })
     expect(again).toMatchObject({ status: "sent", sent: 5, failed: 0, completed: true, paused: false })
     expect(sent.map((m) => m.to).sort()).toEqual(accounts(5).map((a) => a.email).sort())
@@ -360,10 +388,50 @@ describe("L109 — campagne", () => {
     expect(state.pausedReason).toMatch(/Arrêt automatique/)
     expect(state.campaigns[0].status).toBe("sending")
     // Les adresses refusées restent en échec (jamais retentées) : après réactivation, le passage avance.
-    state.paused = false
+    resume(state)
     const again = await runNewsletterTick({ now: new Date("2026-12-02T17:00:00Z"), store, sender, config: READY, news: NEWS })
     expect(again).toMatchObject({ status: "sent", sent: 3, completed: true, paused: false })
     expect(state.campaigns[0].status).toBe("done")
+  })
+
+  it("refus 422 au premier palier (passages de 3 depuis 10 h) → les refus se cumulent d'un passage à l'autre", async () => {
+    const { state, store } = fakeStore({ accounts: accounts(40) })
+    const all422 = vi.fn(async (_m: NewsletterMessage) => ({ ok: false, error: "Invalid header", recipientError: true }))
+    for (let h = 10; h <= 18; h++) {
+      await runNewsletterTick({ now: new Date(Date.UTC(2026, 11, 2, h - 1)), store, sender: all422, config: READY, news: NEWS })
+    }
+    expect(all422).toHaveBeenCalledTimes(MAX_CONSECUTIVE_RECIPIENT_REFUSALS)
+    expect(state.paused).toBe(true)
+    expect(state.campaigns[0].status).toBe("sending")
+  })
+
+  it("pannes cumulées d'un passage à l'autre : 2 échecs en base + 1 → suspension", async () => {
+    const { state, store } = fakeStore({ accounts: accounts(6) })
+    state.campaigns.push({ id: 1, sendDate: "2026-11-29", subject: "s", newsIds: ["N5"], items: [{ title: "Cinq", body: "b5" }], status: "sending" })
+    for (const id of [1, 2]) {
+      state.deliveries.push({ id, campaignId: 1, email: `owner${id - 1}@garage.fr`, dayKey: "2026-11-29", status: "failed", at: stamp() })
+    }
+    const failing = vi.fn(async (_m: NewsletterMessage) => ({ ok: false, error: "server down" }))
+    const r = await runNewsletterTick({ now: WED_WINTER_10H, store, sender: failing, config: READY, news: NEWS })
+    expect(r).toMatchObject({ failed: 1, paused: true, completed: false })
+    expect(failing).toHaveBeenCalledTimes(1)
+  })
+
+  it("aucun envoi abouti (2 adresses refusées) → campagne jamais fermée, suspension, adresses reprises", async () => {
+    const { state, store } = fakeStore({ accounts: accounts(2) })
+    const all422 = vi.fn(async (_m: NewsletterMessage) => ({ ok: false, error: "Invalid header", recipientError: true }))
+    const r = await runNewsletterTick({ now: new Date("2026-12-02T17:00:00Z"), store, sender: all422, config: READY, news: NEWS })
+    expect(r).toMatchObject({ sent: 0, failed: 2, completed: false, paused: true })
+    expect(state.campaigns[0].status).toBe("sending")
+    expect(state.pausedReason).toMatch(/Arrêt automatique/)
+    resume(state)
+    const again = await runNewsletterTick({ now: new Date("2026-12-02T17:00:00Z"), store, sender, config: READY, news: NEWS })
+    expect(again).toMatchObject({ sent: 2, completed: true, paused: false })
+  })
+
+  it("objet : initiale en minuscule, sauf nom propre", () => {
+    expect(newsletterSubject([{ title: "Votre agenda relié", body: "" }])).toBe("Nouveau : votre agenda relié")
+    expect(newsletterSubject([{ title: "DetailFlow sur l'écran d'accueil", body: "" }])).toBe("Nouveau : DetailFlow sur l'écran d'accueil")
   })
 
   it("le service d'e-mails lève une exception → ligne en échec, jamais laissée « en cours »", async () => {
@@ -429,7 +497,7 @@ describe("L109 — premier envoi : les 4 nouveautés les plus utiles des 30 dern
     const { state, store } = fakeStore({ accounts: accounts(1) })
     await runNewsletterTick({ now: WED_WINTER_10H, store, sender, config: READY, news: REAL_NEWS })
     const c = state.campaigns[0]
-    expect(c.subject).toBe("Nouveau : Votre agenda iPhone ou Google relié")
+    expect(c.subject).toBe("Nouveau : votre agenda iPhone ou Google relié")
     expect(newsIdsInEmail(c.newsIds, c.items.length)).toEqual(FIRST)
     expect(c.items.map((i) => i.title)).toEqual(FIRST.map((id) => REAL_NEWS.find((n) => n.id === id)!.title))
     expect([...c.newsIds].sort()).toEqual(REAL_NEWS.map((n) => n.id).sort())

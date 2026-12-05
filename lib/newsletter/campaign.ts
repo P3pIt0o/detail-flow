@@ -37,7 +37,13 @@ export type Audience = {
 
 /** Accès base de la newsletter (implémenté par store.ts ; simulé dans les tests). */
 export interface NewsletterStore {
-  getSettings(): Promise<{ paused: boolean }>
+  /** `since` : dernier changement du réglage (réactivation) ; les échecs antérieurs ne comptent plus. */
+  getSettings(): Promise<{ paused: boolean; since?: Date | null }>
+  /** Échecs d'affilée en fin de campagne (depuis le dernier succès et depuis `since`). */
+  countFailureStreak(campaignId: number, since: Date | null): Promise<number>
+  hasSuccessfulDelivery(campaignId: number): Promise<boolean>
+  /** Rend toutes les adresses en échec d'une campagne qui n'a abouti à aucun envoi. */
+  releaseFailedDeliveries(campaignId: number): Promise<void>
   countDeliveriesOnDay(dayKey: string): Promise<number>
   countSendDaysBefore(dayKey: string): Promise<number>
   listOpenCampaigns(): Promise<CampaignRow[]>
@@ -68,6 +74,9 @@ export const FAILURE_PAUSE_REASON =
 export const MAX_CONSECUTIVE_RECIPIENT_REFUSALS = 5
 export const RECIPIENT_PAUSE_REASON =
   "Arrêt automatique : 5 adresses d'affilée refusées par le service d'e-mails. Vérifiez le contenu et l'adresse d'envoi, puis réactivez."
+
+export const NO_SUCCESS_PAUSE_REASON =
+  "Arrêt automatique : aucun e-mail de cette campagne n'est parti. Vérifiez le contenu, le domaine et l'adresse d'envoi, puis réactivez."
 
 export type ParisClock = { weekday: number; hour: number; dayKey: string }
 
@@ -201,8 +210,11 @@ export async function runNewsletterTick(deps: TickDeps): Promise<TickResult> {
 
   let sent = 0
   let failed = 0
-  let consecutiveFailures = 0
-  let consecutiveRefusals = 0
+  // Les compteurs reprennent la série d'échecs des passages précédents : au premier palier un passage ne compte
+  // que 2 ou 3 adresses, les seuils ne seraient sinon jamais atteints.
+  const priorStreak = await store.countFailureStreak(campaign.id, settings.since ?? null)
+  let consecutiveFailures = priorStreak
+  let consecutiveRefusals = priorStreak
   let paused = false
   let interrupted = false
   const failedThisRun: number[] = []
@@ -269,7 +281,14 @@ export async function runNewsletterTick(deps: TickDeps): Promise<TickResult> {
     }
   }
 
-  const completed = !paused && !interrupted && pending.length <= batch.length
+  let completed = !paused && !interrupted && pending.length <= batch.length
+  // Jamais de fermeture sans un seul envoi abouti : les nouveautés seraient perdues sans que personne ne les reçoive.
+  if (completed && !(await store.hasSuccessfulDelivery(campaign.id)) && (await store.countFailureStreak(campaign.id, null)) > 0) {
+    await store.releaseFailedDeliveries(campaign.id)
+    await store.pause(NO_SUCCESS_PAUSE_REASON)
+    completed = false
+    paused = true
+  }
   if (completed) await store.completeCampaign(campaign.id)
   return { status: "sent", campaignId: campaign.id, sent, failed, completed, paused }
 }

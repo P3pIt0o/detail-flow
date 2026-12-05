@@ -149,6 +149,11 @@ describe("L109 — import CSV", () => {
     expect(r.rows[0].country).toBe("FR")
   })
 
+  it("pays saisi mais non reconnu → « autre » (XX) : jamais de repli sur un pays deviné", () => {
+    const r = parseContactsCsv("email;pays\na@b.fr;Suisse romande\n")
+    expect(r.rows[0].country).toBe("XX")
+  })
+
   it("pays et accord normalisés", () => {
     expect(normalizeCountry("suisse")).toBe("CH")
     expect(normalizeCountry("FR")).toBe("FR")
