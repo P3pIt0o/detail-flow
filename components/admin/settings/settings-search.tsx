@@ -1,7 +1,8 @@
 "use client"
 
 import Link from "next/link"
-import { useState } from "react"
+import { useEffect, useState } from "react"
+import { FLOW_EMPTY_SEARCH_DELAY_MS, emitFlowSignal } from "@/lib/flow/help"
 import { Search } from "lucide-react"
 import { SETTINGS_SEARCH_EMPTY, searchSettings, settingsResultContext } from "@/lib/admin/settings-search"
 import { withTenant } from "@/lib/tenant-link"
@@ -20,6 +21,14 @@ export function SettingsSearch({
 }) {
   const [q, setQ] = useState("")
   const results = searchSettings(q, customSiteKey, onboardingIntent, adCampaigns)
+
+  // L125 : recherche sans résultat → l'aide de Flow peut proposer son aide (après une pause).
+  const empty = q.trim() !== "" && results.length === 0
+  useEffect(() => {
+    if (!empty) return
+    const t = setTimeout(() => emitFlowSignal("empty_search"), FLOW_EMPTY_SEARCH_DELAY_MS)
+    return () => clearTimeout(t)
+  }, [empty, q])
 
   return (
     <div role="search" className="max-w-2xl space-y-2">

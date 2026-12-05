@@ -100,7 +100,7 @@ export function AdminSidebar({
         </span>
       </div>
 
-      <nav className="mt-6 flex flex-1 flex-col gap-1" aria-label="Navigation dashboard">
+      <nav className="mt-6 flex flex-1 flex-col gap-1" aria-label="Menu principal">
         {navItems.map(({ href, label, icon }) => {
           const Icon = NAV_ICONS[icon]
           return (

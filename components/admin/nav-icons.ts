@@ -14,13 +14,17 @@ import {
   LayoutDashboard,
   LayoutGrid,
   Megaphone,
+  Newspaper,
   Package,
   Repeat,
+  SearchCheck,
   Settings,
+  ShoppingBag,
   Sparkles,
   Star,
   UserPlus,
   Users,
+  WandSparkles,
 } from "lucide-react"
 import type { MainNavIcon } from "@/lib/admin/nav"
 
@@ -48,4 +52,10 @@ export const NAV_ICONS: Record<MainNavIcon, ComponentType<{ className?: string }
   billing: CreditCard,
   reviews: Star,
   campaigns: Megaphone,
+  seo: SearchCheck,
+  blog: Newspaper,
+  // L125 : assistant Flow.
+  flow: WandSparkles,
+  // L111 : boutique des offres partenaires.
+  shop: ShoppingBag,
 }

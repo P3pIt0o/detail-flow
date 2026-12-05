@@ -12,6 +12,7 @@ import { displayPersonName } from "@/lib/admin/person-name"
 import { isWorkshopAddressComplete } from "@/lib/booking/location-shared"
 import { buildMapsDirectionsUrl } from "@/lib/notifications/maps"
 import type { OnboardingIntentValue } from "@/lib/onboarding/intent"
+import type { FlowRaw } from "@/lib/flow/query"
 
 /** Absence (en jours) à partir de laquelle un client est proposé à la relance (seuil de la fiche client). */
 export const RELAUNCH_AFTER_DAYS = 60
@@ -30,7 +31,13 @@ export type TodayBooking = {
   isDemo: boolean
   locationType: string | null
   items: { service: string | null; brand: string | null; model: string | null; type: string | null }[]
+  /** L105 : position déjà en base (jamais géocodée à l'affichage) ; absente sur une base ancienne. */
+  lat?: number | null
+  lng?: number | null
 }
+
+/** L105 — visite passée encore « confirmée » (30 derniers jours). */
+export type ToFinishRow = { id: number; date: string; customerName: string; vehicle: string | null }
 
 export type TodayFigures = {
   monthStart: string
@@ -64,6 +71,11 @@ export type TodayData = {
     hasBaseLocation: boolean
     /** TVA activée : la facture l'ajoute au total de la réservation. */
     vatEnabled: boolean
+    /** L105 : frais de déplacement réglés et point de départ (lecture seule). */
+    pricePerKmCents?: number
+    freeDistanceKm?: number
+    baseLat?: number | null
+    baseLng?: number | null
   }
   serviceCount: number
   vehicleTypeCount: number
@@ -91,6 +103,10 @@ export type TodayData = {
   leadsDue: number
   /** null sans le droit `business_stats`. */
   figures: TodayFigures | null
+  /** L105 : visites à terminer (5 premières + total). */
+  toFinish?: { total: number; items: ToFinishRow[] }
+  /** L125 : données de Flow (null sans le droit `flow` ou table absente). */
+  flow?: FlowRaw | null
 }
 
 export type TodayContext = {
@@ -136,7 +152,11 @@ export type Appointment = {
   /** Avertissements affichés avant de confirmer. */
   paymentNotes: string[]
   href: string
+  /** L105 : écran « Fin de visite » ; null si la visite ne peut pas être terminée ici. */
+  finishHref: string | null
 }
+
+export type ToFinishItem = { id: number; name: string; vehicle: string | null; date: string; href: string }
 
 export type Suggestion = { kind: "share" } | { kind: "site"; href: string }
 
@@ -146,7 +166,8 @@ export type MainCard = { key: string; title: string; detail: string | null; acti
 
 export type WeekDay = { date: string; weekday: string; day: string; count: number; label: string; href: string }
 
-export type Figure = { label: string; value: string; previous: string; hint: string }
+/** `label` : clé courte ; `caption` : libellé affiché sous le grand chiffre (L132). */
+export type Figure = { label: string; caption: string; value: string; previous: string; hint: string }
 
 export type TodayModel = {
   dateLabel: string
@@ -163,7 +184,16 @@ export type TodayModel = {
   figures: Figure[] | null
   traffic: string | null
   shareUrl: string
+  /** L105 : somme des rendez-vous du jour non annulés ; null sans rendez-vous. */
+  dayTotalCents: number | null
+  vehicleCount: number
+  toFinish: { items: ToFinishItem[]; more: number } | null
 }
+
+/** Visites à terminer affichées avant « et N autres ». */
+export const TO_FINISH_SHOWN = 5
+/** Fenêtre (jours) des visites à terminer. */
+export const TO_FINISH_DAYS = 30
 
 const filled = (v: string | null | undefined) => Boolean(v && v.trim())
 const day = (ymd: string) => new Date(`${ymd}T00:00:00Z`)
@@ -316,7 +346,32 @@ function appointment(b: TodayData["todayBookings"][number], data: TodayData, ctx
     paidInFull: !data.settings.vatEnabled && b.totalCents > 0 && b.paidOnlineCents >= b.totalCents,
     paymentNotes: paymentNotes(b.depositCents, b.paidOnlineCents),
     href: ctx.href(`/admin/reservations/${b.id}`),
+    finishHref: b.status === "confirmed" && !b.isDemo ? ctx.href(`/admin/reservations/${b.id}/fin-de-visite`) : null,
   }
+}
+
+/**
+ * Montant prévu et véhicules du jour. La liste est bornée à TODAY_BOOKINGS_MAX (100)
+ * rendez-vous par jour : au-delà (cas irréaliste), la somme ne compte que ces 100.
+ */
+function dayFigures(real: TodayBooking[]): Pick<TodayModel, "dayTotalCents" | "vehicleCount"> {
+  return {
+    dayTotalCents: real.length ? real.reduce((sum, b) => sum + Math.max(0, b.totalCents || 0), 0) : null,
+    vehicleCount: real.reduce((n, b) => n + Math.max(1, b.items.length), 0),
+  }
+}
+
+function toFinish(data: TodayData, ctx: TodayContext): TodayModel["toFinish"] {
+  const f = data.toFinish
+  if (!f || f.total <= 0 || f.items.length === 0) return null
+  const items = f.items.slice(0, TO_FINISH_SHOWN).map((r) => ({
+    id: r.id,
+    name: displayPersonName(r.customerName),
+    vehicle: r.vehicle?.trim() || null,
+    date: fr(r.date, { day: "numeric", month: "short" }),
+    href: ctx.href(`/admin/reservations/${r.id}/fin-de-visite`),
+  }))
+  return { items, more: Math.max(0, f.total - items.length) }
 }
 
 function suggestion(ctx: TodayContext): Suggestion | null {
@@ -457,8 +512,8 @@ function figures(f: TodayFigures, ctx: TodayContext): { figures: Figure[] | null
       .collectedNetCents
   const paid = collected(f.monthStart, f.monthEnd)
   const prevPaid = collected(f.prevStart, f.prevEnd)
-  const lastDay = frDay(f.prevEnd, { day: "numeric", month: "short" })
-  const period = f.prevEnd === f.prevStart ? lastDay : `1–${lastDay}`
+  // L132 : plus de plage brute ; bornes inchangées (`samePeriod`).
+  const before = (v: string) => `${v} le mois dernier à la même date`
   const traffic =
     f.visits30 > 0 || f.onlineBookings30 > 0
       ? `${f.visits30.toLocaleString("fr-FR")} ${f.visits30 > 1 ? "visites" : "visite"} · ${plural(f.onlineBookings30, "réservation", "réservations")} sur 30 jours`
@@ -471,23 +526,26 @@ function figures(f: TodayFigures, ctx: TodayContext): { figures: Figure[] | null
   const list: Figure[] = [
     {
       label: "Facturé",
+      caption: "facturé ce mois-ci",
       value: money(f.revenueCents),
-      previous: `${period} : ${money(f.prevRevenueCents)}`,
+      previous: before(money(f.prevRevenueCents)),
       hint: "Factures payées dont la prestation (à défaut l'émission) date du 1er du mois à aujourd'hui, moins les avoirs.",
     },
   ]
   if (ctx.paymentsEnabled || paid !== 0 || prevPaid !== 0) {
     list.push({
       label: "Encaissé",
+      caption: "encaissé ce mois-ci",
       value: money(paid),
-      previous: `${period} : ${money(prevPaid)}`,
+      previous: before(money(prevPaid)),
       hint: "Paiements en ligne reçus du 1er du mois à aujourd'hui, avant frais Stripe, moins les remboursements.",
     })
   }
   list.push({
     label: "RDV",
+    caption: "rendez-vous ce mois-ci",
     value: String(f.bookings),
-    previous: `${period} : ${f.prevBookings}`,
+    previous: before(String(f.prevBookings)),
     hint: "Rendez-vous du 1er du mois à aujourd'hui, hors annulés.",
   })
   return { figures: list, traffic }
@@ -536,6 +594,9 @@ export function buildTodayModel(data: TodayData, ctx: TodayContext): TodayModel 
     figures: stats.figures,
     traffic: stats.traffic,
     shareUrl: ctx.shareUrl,
+    // Vrais rendez-vous du jour seulement : ni annulés, ni démonstration (comme la tournée).
+    ...dayFigures(data.todayBookings.filter((b) => b.status !== "cancelled" && !b.isDemo)),
+    toFinish: toFinish(data, ctx),
   }
 }
 

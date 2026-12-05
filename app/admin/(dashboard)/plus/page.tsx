@@ -6,6 +6,8 @@ import { buildPlusGroups, canExportData, type PlusItem } from "@/lib/admin/nav"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { getBookingDistributionMode } from "@/lib/company/booking-distribution"
 import { resolveDashboardIntent } from "@/lib/onboarding/intent"
+import { hasVisibleOffers } from "@/lib/shop/store"
+import { shopToday } from "@/lib/shop/types"
 import { withTenant } from "@/lib/tenant-link"
 import { NAV_ICONS } from "@/components/admin/nav-icons"
 import { SettingsSearch } from "@/components/admin/settings/settings-search"
@@ -30,6 +32,8 @@ export default async function PlusPage({ searchParams }: { searchParams: Promise
     bookingDistributionMode: await getBookingDistributionMode(company.id),
     canExport: canExportData({ role, isSuperAdmin }),
     adCampaigns,
+    // L111 : même règle que le menu (aucune entrée sans offre visible).
+    shop: await hasVisibleOffers(shopToday()),
   })
 
   return (

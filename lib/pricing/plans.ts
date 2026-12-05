@@ -9,7 +9,12 @@
  *  les DROITS TECHNIQUES réels (moteur de licences). Le marketing ne définit
  *  plus ses propres prix indépendamment du moteur — il consomme ce fichier.
  *
- *  GAMME COMMERCIALE PUBLIQUE (4 niveaux SaaS) :
+ *  L112 — OFFRE UNIQUE (réglage `OFFRE_UNIQUE`, lib/pricing/offer-mode.ts) :
+ *    Essentiel   0 €                    -> FREE        (inchangé)
+ *    DetailFlow  39 €/mois ou 390 €/an  -> ENTERPRISE  (self_serve, Stripe Checkout)
+ *  Les anciennes formules ci-dessous restent dans `LEGACY_COMMERCIAL_PLANS` (retour en arrière, anciens Prices).
+ *
+ *  ANCIENNE GAMME COMMERCIALE PUBLIQUE (4 niveaux SaaS, avant L112) :
  *    Essentiel   0 €          -> plan technique FREE       (self-service actif)
  *    Indépendant 19,90 €/mois -> plan technique PRO         (self_serve via Stripe Checkout)
  *    Performance 34,90 €/mois -> plan technique BUSINESS    (coming_soon — phase de lancement)
@@ -48,6 +53,8 @@
 import type { FeatureKey, LicensePlan } from "@/lib/licensing/types"
 // Module pur (n'importe que des types) : plans.ts reste importable partout.
 import { COMMISSION_RULES } from "@/lib/billing/commercial-rules"
+import { SMS_MONTHLY_INCLUDED_BY_PLAN } from "@/lib/sms/config"
+import { OFFRE_UNIQUE } from "./offer-mode"
 
 /* ------------------------------------------------------------------------- */
 /*  FORMATEUR UNIQUE DES MONTANTS AFFICHÉS (L41)                              */
@@ -103,7 +110,7 @@ export type PlanAvailability =
   | "coming_soon"
 
 export type CommercialPlan = {
-  id: "starter" | "pro" | "ultime" | "entreprise"
+  id: "starter" | "pro" | "ultime" | "entreprise" | "detailflow"
   /** Nom public affiché. */
   name: string
   /** Ligne de positionnement courte (« Commencez simplement. »). */
@@ -123,6 +130,10 @@ export type CommercialPlan = {
    * la donnée exploitée par le back. FREE = 0.
    */
   monthlyPriceCents: number
+  /** L112 — prix annuel (centimes) et affichage, pour l'offre unique uniquement. */
+  yearly?: { priceCents: number; price: string; period: string; note: string }
+  /** L112 — lien « Nous contacter » sous l'offre (au-delà de 3 personnes, aucun prix affiché). */
+  contactNote?: { label: string; cta: string; href: string }
   description: string
   /** Promesse d'essai affichée — aujourd'hui Indépendant uniquement (`null` ailleurs). */
   trial?: string | null
@@ -155,8 +166,8 @@ export type CommercialPlan = {
   highlighted?: boolean
 }
 
-/** Textes d'en-tête de la section tarifs (déplacés ici depuis le marketing). */
-export const PRICING_COPY = {
+/** Textes d'en-tête de la section tarifs — anciennes formules (avant L112). */
+export const LEGACY_PRICING_COPY = {
   eyebrow: "Tarifs",
   title: "Une formule pour chaque étape de votre activité",
   lead: "Commencez gratuitement. Passez à la formule supérieure quand votre activité grandit.",
@@ -168,18 +179,11 @@ export const PRICING_COPY = {
   compareLabel: "Comparer les fonctionnalités",
 } as const
 
-/**
- * Offres présentées sur la grille principale (4 colonnes).
- *
- * ÉTAT ACTUEL (lancement) : seuls « Essentiel » et « Indépendant » sont
- * `self_serve`. « Performance » et « Équipe » sont `coming_soon` (aucun
- * Checkout, aucun lien).
- */
-/** Argument Indépendant (L29), partagé par les cartes de tarifs et « Mon abonnement ». */
+/** Argument « 0 % de commission » (L29), partagé par les cartes de tarifs et « Mon abonnement ». */
 export const INDEPENDANT_ZERO_COMMISSION_HIGHLIGHT = "0 % de commission sur vos paiements et abonnements"
 
-export const COMMERCIAL_PLANS: readonly CommercialPlan[] = [
-  {
+/** Offre gratuite « Essentiel » : identique dans les deux modes (L112 : limites et commission inchangées). */
+const ESSENTIEL_PLAN: CommercialPlan = {
     id: "starter",
     name: "Essentiel",
     tagline: "Commencez simplement.",
@@ -207,7 +211,14 @@ export const COMMERCIAL_PLANS: readonly CommercialPlan[] = [
     cta: { label: "Créer mon espace gratuitement", href: "/demarrer" },
     highlighted: false,
     badge: null,
-  },
+}
+
+/**
+ * Anciennes formules (avant L112), à l'identique. Plus vendues quand `OFFRE_UNIQUE` est vrai, mais conservées :
+ * retour en arrière, et montants des anciens Prices Stripe (validés par `lib/billing/config.ts`).
+ */
+export const LEGACY_COMMERCIAL_PLANS: readonly CommercialPlan[] = [
+  ESSENTIEL_PLAN,
   {
     id: "pro",
     name: "Indépendant",
@@ -311,14 +322,165 @@ export const COMMERCIAL_PLANS: readonly CommercialPlan[] = [
       "Domaine personnalisé",
     ],
     availability: "coming_soon",
-    cta: { label: PRICING_COPY.comingSoonLabel, href: null },
+    cta: { label: LEGACY_PRICING_COPY.comingSoonLabel, href: null },
     highlighted: false,
     badge: null,
   },
 ]
 
-/** Toutes les offres SaaS (utilitaire pour les invariants/tests). */
+/* ------------------------------------------------------------------------- */
+/*  L112 — OFFRE UNIQUE « DetailFlow »                                        */
+/* ------------------------------------------------------------------------- */
+
+/** Prix de l'offre unique (centimes) : 39 €/mois, 390 €/an (10 mois). Décision de Clément, fiche L112. */
+export const ALL_IN_MONTHLY_PRICE_CENTS = 3900
+export const ALL_IN_YEARLY_PRICE_CENTS = 39000
+
+/* L138 — PRIX DE LANCEMENT. Date et montants de l'offre : ICI et nulle part ailleurs. */
+
+/** Bascule : lancement jusqu'au 31/01/2027 23 h 59 min 59 s (Paris) inclus. */
+export const LAUNCH_PRICE_ENDS_AT = new Date("2027-01-31T23:00:00Z")
+/** Prix des inscriptions faites à partir de la bascule (centimes). */
+export const ALL_IN_REGULAR_MONTHLY_PRICE_CENTS = 4900
+export const ALL_IN_REGULAR_YEARLY_PRICE_CENTS = 49000
+
+export function isLaunchPeriod(at: Date): boolean {
+  return at.getTime() < LAUNCH_PRICE_ENDS_AT.getTime()
+}
+
+/** Mentions affichées uniquement pendant le lancement (textes de la fiche L138). */
+export const LAUNCH_PRICE_COPY = {
+  guarantee: "Prix garanti à vie si vous vous inscrivez avant le 31 janvier",
+  next: `Ensuite ${formatPriceCents(ALL_IN_REGULAR_MONTHLY_PRICE_CENTS)}/mois pour les nouvelles inscriptions`,
+  countdownLabel: "Fin du prix de lancement dans",
+  /** Condition de la garantie (fiche L138), ajoutée à la FAQ et aux conditions. */
+  condition: "tant que vous restez abonné",
+} as const
+
+/** Nom public de l'offre payante unique. */
+export const ALL_IN_OFFER_NAME = "DetailFlow"
+
+/** Liste « arrive bientôt » (jamais cochée) : fonctions annoncées par la fiche L112 et non livrées sur cette branche. */
+export const ALL_IN_UPCOMING_FEATURES: readonly string[] = [
+  "Cartes cadeaux",
+  "Facture électronique",
+  "Blog et référencement",
+  "Campagnes pub et automatisations",
+  "Équipe jusqu'à 3 personnes",
+]
+
+export const ALL_IN_PLAN: CommercialPlan = {
+  id: "detailflow",
+  name: ALL_IN_OFFER_NAME,
+  tagline: "Tout votre métier, un seul prix.",
+  // Plan technique existant qui reçoit tous les droits (D1). PRO et BUSINESS reçoivent les mêmes (PLAN_MATRIX).
+  licensePlan: "ENTERPRISE",
+  price: formatPriceCents(ALL_IN_MONTHLY_PRICE_CENTS),
+  period: "/ mois",
+  monthlyPriceCents: ALL_IN_MONTHLY_PRICE_CENTS,
+  yearly: {
+    priceCents: ALL_IN_YEARLY_PRICE_CENTS,
+    price: formatPriceCents(ALL_IN_YEARLY_PRICE_CENTS),
+    period: "/ an",
+    note: "2 mois offerts",
+  },
+  description: "Toutes les fonctionnalités de DetailFlow, sans commission DetailFlow sur vos paiements en ligne.",
+  trial: "30 jours gratuits, sans carte bancaire",
+  highlights: [
+    "Flow, votre assistant qui trouve vos clients",
+    "Réservation en ligne, site et domaine personnalisé",
+    "Agenda, tournée et point du jour",
+    "Boutique partenaires",
+    `Rappels SMS : ${SMS_MONTHLY_INCLUDED_BY_PLAN.ENTERPRISE ?? 0} offerts par mois`,
+    `Paiements en ligne : ${COMMISSION_DISPLAY.paidPlansRate} de commission DetailFlow`,
+    "Abonnements clients illimités, 0 % de commission",
+    "Devis et factures conformes, illimités",
+    "Prospects (CRM), dépenses, rentabilité, statistiques",
+    "Rappels et demandes d'avis automatiques",
+  ],
+  // Toutes garanties true dans PLAN_MATRIX.ENTERPRISE (invariant testé). `e_invoicing` n'est PAS promis :
+  // aucun module livré (affiché « arrive bientôt »).
+  includedFeatures: [
+    "website",
+    "online_booking",
+    "online_payments",
+    "sms",
+    "email_reminders",
+    "review_requests",
+    "business_stats",
+    "expense_management",
+    "profitability_analysis",
+    "advanced_reporting",
+    "leads_crm",
+    "customer_subscriptions",
+    "flow",
+    "custom_domain",
+  ],
+  upcomingFeatures: [...ALL_IN_UPCOMING_FEATURES],
+  upcomingNote: "Ces nouveautés arrivent bientôt et seront ajoutées à l'offre sans supplément.",
+  availability: "self_serve",
+  // `?plan=PRO` : jeton d'intention historique (lib/pricing/desired-plan.ts), il mène à l'offre unique.
+  cta: { label: "Essayer 30 jours gratuitement", href: "/demarrer?plan=PRO" },
+  badge: "Tout compris",
+  highlighted: true,
+  contactNote: { label: "Plus de 3 personnes ?", cta: "Nous contacter", href: "mailto:contact@detailflow.fr?subject=DetailFlow%20pour%20plus%20de%203%20personnes" },
+}
+
+/** Grille vendue avec l'offre unique : Essentiel (gratuit) + DetailFlow. */
+export const SINGLE_OFFER_PLANS: readonly CommercialPlan[] = [ESSENTIEL_PLAN, ALL_IN_PLAN]
+
+/** Grille à afficher à l'instant `at` : prix de lancement puis prix normal (offre unique seulement). */
+export function getCommercialPlansAt(at: Date, singleOffer: boolean = OFFRE_UNIQUE): readonly CommercialPlan[] {
+  if (!singleOffer || isLaunchPeriod(at)) return getCommercialPlans(singleOffer)
+  const regular: CommercialPlan = {
+    ...ALL_IN_PLAN,
+    price: formatPriceCents(ALL_IN_REGULAR_MONTHLY_PRICE_CENTS),
+    monthlyPriceCents: ALL_IN_REGULAR_MONTHLY_PRICE_CENTS,
+    yearly: {
+      ...ALL_IN_PLAN.yearly!,
+      priceCents: ALL_IN_REGULAR_YEARLY_PRICE_CENTS,
+      price: formatPriceCents(ALL_IN_REGULAR_YEARLY_PRICE_CENTS),
+    },
+  }
+  return [ESSENTIEL_PLAN, regular]
+}
+
+/** Textes d'en-tête de la section tarifs — offre unique. */
+export const SINGLE_OFFER_PRICING_COPY = {
+  eyebrow: "Tarifs",
+  title: "Une seule offre, tout compris",
+  lead: "Commencez gratuitement. Passez à DetailFlow quand votre activité grandit.",
+  trialHeadline: "30 jours gratuits sur DetailFlow, sans carte bancaire.",
+  trialSub:
+    "Ajoutez un moyen de paiement avant la fin de l'essai pour continuer. Sinon, votre espace repasse automatiquement sur Essentiel.",
+  note: "Prix indiqués hors taxes.",
+  comingSoonLabel: "Bientôt disponible",
+  upcomingTag: "arrive bientôt",
+  compareLabel: "Comparer les fonctionnalités",
+  monthlyLabel: "Mensuel",
+  yearlyLabel: "Annuel · 2 mois offerts",
+} as const
+
+/** Grille affichée selon le réglage `OFFRE_UNIQUE`. */
+export function getCommercialPlans(singleOffer: boolean): readonly CommercialPlan[] {
+  return singleOffer ? SINGLE_OFFER_PLANS : LEGACY_COMMERCIAL_PLANS
+}
+
+/** Offres présentées publiquement (page des tarifs, CGV, inscription, admin). */
+export const COMMERCIAL_PLANS: readonly CommercialPlan[] = getCommercialPlans(OFFRE_UNIQUE)
+
+/** Textes de la section tarifs selon le réglage. */
+export const PRICING_COPY: typeof LEGACY_PRICING_COPY | typeof SINGLE_OFFER_PRICING_COPY = OFFRE_UNIQUE
+  ? SINGLE_OFFER_PRICING_COPY
+  : LEGACY_PRICING_COPY
+
+/** Toutes les offres SaaS affichées (utilitaire pour les invariants/tests). */
 export const ALL_COMMERCIAL_PLANS: readonly CommercialPlan[] = [...COMMERCIAL_PLANS]
+
+/** Ancienne offre d'un plan technique (montant des anciens Prices Stripe), ou `null`. */
+export function getLegacyCommercialPlanByLicensePlan(plan: LicensePlan): CommercialPlan | null {
+  return LEGACY_COMMERCIAL_PLANS.find((p) => p.licensePlan === plan) ?? null
+}
 
 /** Offres réellement obtenables en self-service aujourd'hui. */
 export function getSelfServePlans(): CommercialPlan[] {
@@ -345,13 +507,16 @@ export type JourneyStep = {
   audience: string
 }
 
-/** Montée en gamme lisible sans passer par le tableau tarifaire. */
-export const PLAN_JOURNEY: readonly JourneyStep[] = [
+/** Montée en gamme lisible sans passer par le tableau tarifaire (anciennes formules ; masquée avec l'offre unique). */
+export const LEGACY_PLAN_JOURNEY: readonly JourneyStep[] = [
   { planId: "starter", name: "Essentiel", verb: "Commencez.", audience: "Je veux juste démarrer." },
   { planId: "pro", name: "Indépendant", verb: "Automatisez.", audience: "Je suis indépendant." },
   { planId: "ultime", name: "Performance", verb: "Développez.", audience: "Je veux développer mon activité." },
   { planId: "entreprise", name: "Équipe", verb: "Travaillez en équipe.", audience: "J'ai plusieurs collaborateurs." },
 ]
+
+/** Parcours affiché : vide avec l'offre unique (une seule offre payante, rien à gravir). */
+export const PLAN_JOURNEY: readonly JourneyStep[] = OFFRE_UNIQUE ? [] : LEGACY_PLAN_JOURNEY
 
 /* ------------------------------------------------------------------------- */
 /*  PRESTATION SUR MESURE — N'EST PAS UNE FORMULE SAAS                        */

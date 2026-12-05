@@ -17,6 +17,8 @@ import { withTenant } from "@/lib/tenant-link"
 import type { MainNavItem, PlusGroup, PlusItem } from "@/lib/admin/nav"
 import { MobileTabBar } from "@/components/admin/mobile-tab-bar"
 import { NAV_ICONS } from "@/components/admin/nav-icons"
+import { FlowHelp } from "@/components/flow/flow-help"
+import type { SupportContacts } from "@/lib/flow/help"
 
 type SimpleItem = { href: string; label: string; Icon: React.ComponentType<{ className?: string }> }
 
@@ -49,8 +51,11 @@ export function AdminShell({
   hideShareActions = false,
   pushPublicKey = null,
   canSubscribePush = false,
+  flowHelp = null,
   children,
 }: {
+  /** L125 : aide « ? » de Flow (null sans le droit `flow` ou pour Spirit ACS). */
+  flowHelp?: { spontaneous: boolean; companyName: string; support: SupportContacts } | null
   /** L123 : clé publique VAPID (non secrète) ; null = notifications indisponibles. */
   pushPublicKey?: string | null
   /** L123 : faux pour un super-admin en assistance (non membre). */
@@ -362,6 +367,7 @@ export function AdminShell({
         </main>
       </div>
       <MobileTabBar items={mainNav} />
+      {flowHelp ? <FlowHelp {...flowHelp} /> : null}
     </div>
   )
 }

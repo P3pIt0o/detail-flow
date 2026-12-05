@@ -548,6 +548,54 @@ export const photoGallery = pgTable(
 )
 
 /**
+ * L78 (reprise L56) — Articles de blog d'une entreprise (Markdown restreint stocké en texte).
+ * Isolé par `companyId` ; slug unique PAR entreprise. `status` : "draft" | "published".
+ * `coverAlt` : texte alternatif obligatoire si une couverture existe. `cities` : villes en texte libre.
+ * `serviceId` : prestation liée facultative (re-vérifiée comme appartenant au tenant à chaque écriture).
+ * Migration : scripts/l78-seo-blog-migration.sql.
+ */
+export const blogPosts = pgTable(
+  "blogPosts",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    slug: text("slug").notNull(),
+    title: text("title").notNull(),
+    summary: text("summary").notNull().default(""),
+    body: text("body").notNull().default(""),
+    coverImage: text("coverImage"),
+    coverAlt: text("coverAlt").notNull().default(""),
+    cities: text("cities").notNull().default(""),
+    serviceId: integer("serviceId").references(() => services.id, { onDelete: "set null" }),
+    status: text("status").notNull().default("draft"),
+    publishedAt: timestamp("publishedAt"),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    uniqSlug: uniqueIndex("blogPosts_companyId_slug_key").on(t.companyId, t.slug),
+    byStatus: index("blogPosts_companyId_status_published_idx").on(t.companyId, t.status, t.publishedAt),
+  }),
+)
+
+/**
+ * L78 — Réglages « Référencement » d'une entreprise (une ligne max par entreprise).
+ * Table à part (pas dans `companies`) : une migration en retard ne casse aucun site.
+ */
+export const tenantSeoSettings = pgTable("tenantSeoSettings", {
+  companyId: integer("companyId")
+    .primaryKey()
+    .references(() => companies.id, { onDelete: "cascade" }),
+  homeTitle: text("homeTitle").notNull().default(""),
+  homeDescription: text("homeDescription").notNull().default(""),
+  googleSiteVerification: text("googleSiteVerification").notNull().default(""),
+  googleBusinessUrl: text("googleBusinessUrl").notNull().default(""),
+  updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+})
+
+/**
  * Avis clients de l'entreprise. Texte pur (aucune image / Blob). Chaque ligne
  * est isolée par `companyId` ; seule la colonne `visible` détermine l'affichage
  * sur la vitrine publique du tenant. Suppression en cascade avec l'entreprise.
@@ -1241,6 +1289,21 @@ export const flowRouteDays = pgTable(
   }),
 )
 
+/** L126 — recherches de prospects : quota d'appels payants par entreprise et par jour (scripts/flow-prospects-migration.sql). */
+export const flowProspectDays = pgTable(
+  "flow_prospect_days",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId").notNull(),
+    day: date("day").notNull(),
+    searches: integer("searches").notNull().default(0),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompanyDay: uniqueIndex("flow_prospect_days_company_day_idx").on(t.companyId, t.day),
+  }),
+)
+
 /* -------------------------------------------------------------------------- */
 /*  Demandes personnalisées / Prestations sur mesure (fonctionnalité          */
 /*  facultative par entreprise ; l'activation et les textes/catégories sont   */
@@ -1410,6 +1473,10 @@ export const leads = pgTable(
     adExternalId: text("adExternalId"),
     // Petites métadonnées d'attribution UNIQUEMENT (pas une poubelle).
     sourceMetadata: jsonb("sourceMetadata"),
+    // L125 : la colonne "kind" ('particulier' | 'pro', voir LEAD_KINDS) est ajoutée par
+    // scripts/flow-profiles-migration.sql mais VOLONTAIREMENT absente du schéma Drizzle :
+    // ainsi le CRM ne tombe pas si le code est déployé avant la migration. Elle sera
+    // déclarée ici par L126 (création de prospects pro), une fois la migration en prod.
     createdAt: timestamp("createdAt").notNull().defaultNow(),
     updatedAt: timestamp("updatedAt").notNull().defaultNow(),
   },
@@ -1424,6 +1491,34 @@ export const leads = pgTable(
     bySourceExternal: uniqueIndex("leads_company_source_external_key")
       .on(t.companyId, t.source, t.sourceExternalId)
       .where(sql`${t.sourceExternalId} IS NOT NULL`),
+  }),
+)
+
+/* -------------------------------------------------------------------------- */
+/*  L125 — FLOW : assistant de l'espace pro. Une ligne par entreprise.        */
+/*  Lecture / écriture UNIQUEMENT via lib/flow/server.ts (companyId serveur). */
+/*  Valeurs validées par lib/flow/types.ts (jamais une valeur du navigateur). */
+/* -------------------------------------------------------------------------- */
+export const flowProfiles = pgTable(
+  "flow_profiles",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    stage: text("stage").notNull().default("starting"),
+    blockers: text("blockers").array().notNull().default(sql`'{}'::text[]`),
+    channels: text("channels").array().notNull().default(sql`'{}'::text[]`),
+    permissions: jsonb("permissions").notNull().default({}),
+    // Suivi des actions du plan : { [clé]: { state: done|later|dismissed, at: ISO } }.
+    actions: jsonb("actions").notNull().default({}),
+    helpEnabled: boolean("helpEnabled").notNull().default(true),
+    answeredAt: timestamp("answeredAt"),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompany: uniqueIndex("flow_profiles_companyId_key").on(t.companyId),
   }),
 )
 
@@ -2776,6 +2871,277 @@ export const flowOptOuts = pgTable(
   },
   (t) => ({
     byCompanyContact: uniqueIndex("flow_opt_outs_company_contact_idx").on(t.companyId, t.contact),
+  }),
+)
+
+/* ---------------------------------------------------------------------------
+ * L129 — Flow propose chaque jour et apprend (scripts/flow-memoire-migration.sql).
+ * Lues et écrites UNIQUEMENT via lib/flow/memory, lib/flow/daily, lib/flow/debrief
+ * (companyId résolu côté serveur, lectures tolérantes à l'absence des tables).
+ * ------------------------------------------------------------------------- */
+
+/** Mémoire de Flow : réglages du point du jour, consignes, réponses, cerveau Markdown. */
+export const flowMemory = pgTable(
+  "flow_memory",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    enabled: boolean("enabled").notNull().default(false),
+    activatedAt: timestamp("activated_at"),
+    briefTime: text("brief_time").notNull().default("08:00"),
+    smsEnabled: boolean("sms_enabled").notNull().default(true),
+    rules: jsonb("rules").notNull().default([]),
+    topics: jsonb("topics").notNull().default({}),
+    asked: jsonb("asked").notNull().default([]),
+    outcomes: jsonb("outcomes").notNull().default([]),
+    notes: text("notes").notNull().default(""),
+    brain: text("brain").notNull().default(""),
+    summarizedAt: timestamp("summarized_at"),
+    turnsDay: text("turns_day"),
+    turnsCount: integer("turns_count").notNull().default(0),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompany: uniqueIndex("flow_memory_companyId_idx").on(t.companyId),
+  }),
+)
+
+/** Point du jour : une ligne par entreprise et par jour local (garantit 1 rédaction par jour). */
+export const flowProposals = pgTable(
+  "flow_proposals",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    day: text("day").notNull(),
+    point: jsonb("point").notNull().default({}),
+    // rules | ai
+    source: text("source").notNull().default("rules"),
+    // null | sent | skipped | failed
+    smsStatus: text("sms_status"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompanyDay: uniqueIndex("flow_proposals_companyId_day_idx").on(t.companyId, t.day),
+  }),
+)
+
+/** Débrief de fin de visite (durée, soucis, note) : un par réservation. */
+export const flowDebriefs = pgTable(
+  "flow_debriefs",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    bookingId: integer("bookingId")
+      .notNull()
+      .references(() => bookings.id, { onDelete: "cascade" }),
+    // as_planned | longer | shorter
+    duration: text("duration").notNull(),
+    issues: jsonb("issues").$type<string[]>().notNull().default([]),
+    note: text("note"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompanyBooking: uniqueIndex("flow_debriefs_companyId_bookingId_idx").on(t.companyId, t.bookingId),
+  }),
+)
+
+/* ----------------------------------------------------------------------------
+ * L141 — bilans de Flow (scripts/flow-bilans-migration.sql).
+ * Lues et écrites UNIQUEMENT via lib/flow/bilans et lib/flow/debrief
+ * (companyId résolu côté serveur, lectures tolérantes à l'absence des tables).
+ * ------------------------------------------------------------------------- */
+
+/** Historique des prix et durées appliqués depuis un bilan (annulation). */
+export const flowPriceChanges = pgTable(
+  "flow_price_changes",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    serviceId: integer("serviceId").notNull(),
+    serviceName: text("service_name").notNull(),
+    findingKey: text("finding_key").notNull(),
+    // price (centimes) | duration (minutes)
+    field: text("field").notNull(),
+    before: jsonb("before_values").$type<{ base: number | null; tariffs: Array<{ vehicleTypeId: number; value: number }> }>().notNull(),
+    after: jsonb("after_values").$type<{ base: number | null; tariffs: Array<{ vehicleTypeId: number; value: number }> }>().notNull(),
+    appliedAt: timestamp("applied_at").notNull().defaultNow(),
+    undoneAt: timestamp("undone_at"),
+  },
+  (t) => ({
+    byCompany: index("flow_price_changes_companyId_idx").on(t.companyId),
+  }),
+)
+
+/** Bilans coupés, réponses aux constats et dates de passage : une ligne par entreprise. */
+export const flowBilanState = pgTable(
+  "flow_bilan_state",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    muted: jsonb("muted").notNull().default([]),
+    answers: jsonb("answers").notNull().default({}),
+    seen: jsonb("seen").notNull().default({}),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompany: uniqueIndex("flow_bilan_state_companyId_idx").on(t.companyId),
+  }),
+)
+
+/** Minutes réellement passées, une ligne par réservation. */
+export const flowVisitDurations = pgTable(
+  "flow_visit_durations",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    bookingId: integer("bookingId")
+      .notNull()
+      .references(() => bookings.id, { onDelete: "cascade" }),
+    minutes: integer("minutes").notNull(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompanyBooking: uniqueIndex("flow_visit_durations_companyId_bookingId_idx").on(t.companyId, t.bookingId),
+  }),
+)
+
+/**
+ * L105 — compte rendu de fin de visite (interne, jamais envoyé au client ni publié).
+ * Un par réservation ; `photos` = chemins Blob PRIVÉS `visit-photos/company-<id>/booking-<id>/…`.
+ * Migration : scripts/l105-visit-reports-migration.sql.
+ */
+export const visitReports = pgTable(
+  "visit_reports",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    bookingId: integer("bookingId").notNull(),
+    note: text("note").notNull().default(""),
+    photos: jsonb("photos").$type<{ kind: "before" | "after"; pathname: string }[]>().notNull().default([]),
+    /** Encaissement en cours (verrou court) : un seul encaissement à la fois par visite. */
+    payingAt: timestamp("paying_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompanyBooking: uniqueIndex("visit_reports_company_booking_idx").on(t.companyId, t.bookingId),
+  }),
+)
+
+/**
+ * L92 — domaine personnalisé de la page professionnelle (un par entreprise).
+ * Seul l'état ACTIVE fait afficher une entreprise sur ce domaine (lib/custom-domains).
+ * Migration : scripts/l92-domaines-migration.sql.
+ */
+export const companyDomains = pgTable(
+  "company_domains",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    domain: text("domain").notNull(),
+    // PENDING | ACTIVE | DETACHED
+    status: text("status").notNull().default("PENDING"),
+    verificationToken: text("verification_token").notNull(),
+    vercelAddedAt: timestamp("vercel_added_at"),
+    verifiedAt: timestamp("verified_at"),
+    lastCheckedAt: timestamp("last_checked_at"),
+    lastCheckError: text("last_check_error"),
+    entitlementLostAt: timestamp("entitlement_lost_at"),
+    detachedAt: timestamp("detached_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompany: uniqueIndex("company_domains_company_idx").on(t.companyId),
+    activeDomain: uniqueIndex("company_domains_active_domain_idx")
+      .on(t.domain)
+      .where(sql`${t.status} = 'ACTIVE'`),
+    byStatus: index("company_domains_status_idx").on(t.status),
+    statusCheck: check("company_domains_status_check", sql`${t.status} IN ('PENDING', 'ACTIVE', 'DETACHED')`),
+  }),
+)
+
+/* -------------------------------------------------------------------------- */
+/*  L111 — Boutique : offres de fournisseurs partenaires (catalogue plateforme */
+/*  géré en super-admin ; DetailFlow ne vend rien). Migration :               */
+/*  scripts/boutique-partenaires-migration.sql                                 */
+/* -------------------------------------------------------------------------- */
+
+export const shopPartners = pgTable("shop_partners", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+})
+
+export const shopProducts = pgTable(
+  "shop_products",
+  {
+    id: serial("id").primaryKey(),
+    partnerId: integer("partner_id")
+      .notNull()
+      .references(() => shopPartners.id),
+    category: text("category").notNull(),
+    name: text("name").notNull(),
+    imagePathname: text("image_pathname"),
+    /** Centimes entiers. */
+    publicPriceCents: integer("public_price_cents"),
+    /** Centimes entiers ; exclusif avec `discountBps`. */
+    memberPriceCents: integer("member_price_cents"),
+    /** Points de base (1500 = 15 %) ; aucun prix n'en est calculé. */
+    discountBps: integer("discount_bps"),
+    promoCode: text("promo_code"),
+    url: text("url").notNull(),
+    /** Dernier jour de l'offre (inclus, heure de Paris). */
+    endsOn: date("ends_on"),
+    active: boolean("active").notNull().default(true),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byPartner: index("shop_products_partner_idx").on(t.partnerId),
+  }),
+)
+
+export const shopClicks = pgTable(
+  "shop_clicks",
+  {
+    id: serial("id").primaryKey(),
+    productId: integer("product_id")
+      .notNull()
+      .references(() => shopProducts.id),
+    partnerId: integer("partner_id")
+      .notNull()
+      .references(() => shopPartners.id),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byProduct: index("shop_clicks_product_idx").on(t.productId, t.createdAt),
+    byPartnerDate: index("shop_clicks_partner_idx").on(t.partnerId, t.createdAt),
+    byCompany: index("shop_clicks_company_idx").on(t.companyId),
   }),
 )
 
