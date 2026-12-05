@@ -232,3 +232,12 @@ describe("/api/track : visites exclues", () => {
     expect(st.pageViews).toEqual([])
   })
 })
+
+describe("L120 — libellé de l'entonnoir", () => {
+  it("dit « Visiteurs » (somme par jour), pas « Visiteurs uniques »", () => {
+    const src = readFileSync(join(process.cwd(), "components/admin/analyse/conversion-funnel.tsx"), "utf8")
+    expect(src).toContain('label: "Visiteurs"')
+    expect(src).not.toContain("Visiteurs uniques")
+    expect(src).toContain("compte une fois par jour")
+  })
+})
