@@ -74,7 +74,7 @@ describe("L142 — économie sur les vrais prix (centimes entiers)", () => {
 })
 
 describe("L142 — banque de produits et textes", () => {
-  const withDilution: BankEntry[] = [{ id: "x", nom: "Super Foam (Marque)", conseil_terrain: "Astuce du terrain.", dilution_fabricant: "1:20" }]
+  const withDilution: BankEntry[] = [{ id: "x", nom: "Super Foam (Marque)", conseil_terrain: "Astuce : un cran de dilution en moins.", dilution_fabricant: "1:20" }]
 
   it("aucune dilution pré-remplie sans dilution_fabricant renseigné", () => {
     expect(PRODUCT_BANK.length).toBeGreaterThan(0)
@@ -96,9 +96,15 @@ describe("L142 — banque de produits et textes", () => {
   it("conseil neutre de la banque repris sans citer de marque", () => {
     const bank = findBankEntry("Mon super foam", withDilution)
     const msg = savingMessage({ name: "Foam", gapPct: 30, euros: 9, advice: "Conseil.", bank })
-    expect(msg).toContain("Plusieurs detailers du terrain utilisent ce repère : Astuce du terrain.")
+    expect(msg).toContain("Plusieurs detailers du terrain utilisent ce repère : Astuce : un cran de dilution en moins.")
     expect(msg).not.toContain("Conseil.") // un seul conseil : la banque remplace le générique
     expect(msg).not.toContain("Super Foam")
+  })
+  it("conseil de la banque hors sujet (ni dilution ni dose) : le conseil générique reste", () => {
+    const bank = { id: "y", nom: "Foam", conseil_terrain: "Des traces apparaissent sur les vitres.", dilution_fabricant: null }
+    const msg = savingMessage({ name: "Foam", gapPct: 30, euros: 9, advice: "Conseil.", bank })
+    expect(msg).toContain("Conseil.")
+    expect(msg).not.toContain("traces")
   })
   it("rupture : « une dizaine de jours » plutôt qu'un nombre exact", () => {
     expect(stockMessage({ name: "A", jobs: 8, days: 10 })).toContain("soit une dizaine de jours")

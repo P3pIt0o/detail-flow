@@ -324,7 +324,7 @@ export type ConsoView = { dilutionFabricant: string | null; doseConseilleeMl: nu
 
 /** L142 — carte « Suivi des produits » : dilution utilisée, dilution et dose conseillées par le fabricant. */
 function ConsoCard({ p, c }: { p: TrackedProduct; c: ConsoView | undefined }) {
-  const [dilution, setDilution] = useState(c?.dilutionFabricant ?? "")
+  const [dilution, setDilution] = useState(c?.dilutionFabricant ?? c?.suggested ?? "")
   const [dose, setDose] = useState(c?.doseConseilleeMl ? String(c.doseConseilleeMl) : "")
   const [message, setMessage] = useState<string | null>(null)
   const [pending, start] = useTransition()

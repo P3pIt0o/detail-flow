@@ -50,7 +50,9 @@ export function savingMessage(o: { name: string; gapPct: number; euros: number; 
   // Un seul conseil : l'entrée neutre de la banque (si le produit y est) remplace le conseil générique.
   // Jamais de reproche ni de marque citée à qui l'utilise déjà : on ne reprend que les conseils neutres.
   const tip = o.bank?.conseil_terrain
-  const advice = tip && !tip.startsWith("Plusieurs detailers") ? `${CONSO_TEXTS.formula} ce repère : ${tip}` : o.advice
+  // Seulement un conseil qui parle de dilution, de dose ou de pulvérisation : sinon il serait hors sujet pour cette alerte.
+  const onTopic = !!tip && /dilu|dos[ée]|dosage|quantit|pulv[ée]ris|mousse|surdos/i.test(tip)
+  const advice = tip && onTopic && !tip.startsWith("Plusieurs detailers") ?`${CONSO_TEXTS.formula} ce repère : ${tip}` : o.advice
   return `Votre « ${o.name} » part un peu vite : environ ${Math.round(o.gapPct)} % au-dessus de la dose conseillée.${gain} ${advice}`
 }
 
