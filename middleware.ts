@@ -1,11 +1,16 @@
 import { NextResponse, type NextRequest } from "next/server"
 import {
   DEFAULT_TENANT_SLUG,
+  hasSessionCookie,
+  isWidgetRequest,
   marketingOrigin,
   parsePublicPagePath,
   publicPageDomainRedirect,
   publicPagePathRedirect,
   resolveHost,
+  tenantSubdomainRedirect,
+  tenantSubdomainUrlsEnabled,
+  WIDGET_ROBOTS_HEADER,
 } from "@/lib/tenant-shared"
 import {
   CUSTOM_DOMAIN_KIND,
@@ -51,6 +56,23 @@ export function middleware(req: NextRequest) {
     return NextResponse.next({ request: { headers: ch } })
   }
 
+  // ── L78 : ADRESSE OFFICIELLE SUR SOUS-DOMAINE (interrupteur TENANT_SUBDOMAIN_URLS) ──
+  // `www.<racine>/…?tenant=<slug>` et `/p/<slug>/…` → 308 vers `https://<slug>.<racine>/…`,
+  // pages indexables seulement, GET/HEAD, jamais pour un visiteur connecté ni le widget.
+  // Interrupteur absent → aucun effet (null). Domaines personnalisés : règles ci-dessous.
+  const subdomainRedirect = tenantSubdomainRedirect({
+    enabled: tenantSubdomainUrlsEnabled(),
+    method: req.method,
+    host,
+    rootDomain,
+    pathname: path,
+    searchParams: req.nextUrl.searchParams,
+    signedIn: hasSessionCookie(req.cookies.getAll().map((c) => c.name)),
+  })
+  if (subdomainRedirect) {
+    return NextResponse.redirect(subdomainRedirect, 308)
+  }
+
   // ── PAGE PUBLIQUE PAR CHEMIN : /p/<slug>[/reste] (LOT 2) ──────────────────
   // Alias « joli » d'un site tenant, indépendant du sous-domaine. On résout le
   // slug depuis le chemin (analyse PURE, aucun accès DB en edge), on le pose
@@ -87,7 +109,7 @@ export function middleware(req: NextRequest) {
     ph.set("x-tenant-slug", publicPage.slug)
     const url = req.nextUrl.clone()
     url.pathname = publicPage.rest
-    return NextResponse.rewrite(url, { request: { headers: ph } })
+    return widgetNoindex(req, NextResponse.rewrite(url, { request: { headers: ph } }))
   }
 
   // ── PROTECTION ANTI-FUITE MARKETING ──────────────────────────────────────
@@ -173,7 +195,13 @@ export function middleware(req: NextRequest) {
     return NextResponse.rewrite(url, { request: { headers: requestHeaders } })
   }
 
-  return NextResponse.next({ request: { headers: requestHeaders } })
+  return widgetNoindex(req, NextResponse.next({ request: { headers: requestHeaders } }))
+}
+
+/** L78 : pages du widget de réservation (`?embed=1`) jamais indexées, quel que soit l'hôte. */
+function widgetNoindex(req: NextRequest, response: NextResponse): NextResponse {
+  if (isWidgetRequest(req.nextUrl.searchParams)) response.headers.set("X-Robots-Tag", WIDGET_ROBOTS_HEADER)
+  return response
 }
 
 export const config = {
