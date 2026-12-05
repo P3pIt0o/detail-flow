@@ -105,7 +105,20 @@ describe("L150 — horaires, Facebook, canonical", () => {
 
   it("C6 sitemap Spirit : aucune URL à paramètre, /blog présent", () => {
     const urls = sitemapEntriesForHost("www.spiritacs.com").map((e) => e.url)
+    expect(urls.length).toBeGreaterThan(5)
     expect(urls.some((u) => u.includes("?") || u.includes("tenant="))).toBe(false)
+  })
+
+  it("C6 canonical des pages : construit depuis le chemin, jamais depuis la requête", () => {
+    const meta = read("lib/seo/tenant-seo.server.ts")
+    expect(meta).toContain("tenantCanonicalUrl(")
+    expect(meta).not.toMatch(/searchParams|headers\(\)\.get\("x-url"\)/)
+    expect(read("app/(site)/prestations/[service]/page.tsx")).toContain("buildTenantMetadata")
+    expect(read("components/custom-sites/spirit-acs/service-page.tsx")).not.toContain("searchParams")
+  })
+
+  it("footer : « sur rendez-vous » sur chaque plage ouverte", () => {
+    expect(read("components/custom-sites/spirit-acs/spirit-footer.tsx")).toContain("${SPIRIT_OPENING_NOTE.toLowerCase()}")
   })
 
   it("C6 /blog : page servie sans paramètre (tenant résolu par le domaine)", () => {

@@ -360,7 +360,7 @@ export const FAMILIES: Family[] = [
             kind: "exact",
             requiresPolish: true,
             blurb:
-              "Une cire de protection qui ravive la brillance et fait perler l'eau. Protection d'entrée idéale, d'une durée d'environ 9 à 12 mois, à renouveler ensuite.",
+              "Une cire de protection qui ravive la brillance et fait perler l'eau. Protection d'entrée idéale, d'une durée d'environ 1 an, à renouveler ensuite.",
           },
           {
             label: "Céramique CarPro 2 ans",

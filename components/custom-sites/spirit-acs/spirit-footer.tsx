@@ -191,10 +191,10 @@ export function SpiritFooter({ brandName, logoSrc, phone, phoneRaw, email, city,
                 </li>
               )}
               <li className="leading-relaxed">
-                <span className="block text-white/90">Horaires ({SPIRIT_OPENING_NOTE.toLowerCase()})</span>
+                <span className="block text-white/90">Horaires</span>
                 {SPIRIT_OPENING_HOURS.map((h) => (
                   <span key={h.day} className="block">
-                    {h.label} : {h.open ? `${h.from} – ${h.to}` : "fermé"}
+                    {h.label} : {h.open ? `${h.from} – ${h.to}, ${SPIRIT_OPENING_NOTE.toLowerCase()}` : "fermé"}
                   </span>
                 ))}
               </li>
