@@ -173,3 +173,46 @@ export function daysSince(date: string | null, now: Date = new Date()): number |
   const diff = Math.round((today.getTime() - then.getTime()) / 86_400_000)
   return diff >= 0 ? diff : 0
 }
+
+/* ------------------------------------------------------------------------- */
+/*  L106 — retrouver un client plus vite                                      */
+/* ------------------------------------------------------------------------- */
+
+/** Minuscules, sans accents ni espaces superflus. */
+export function normalizeSearchText(value: string | null | undefined): string {
+  return (value ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim()
+}
+
+/** Chiffres seuls ; un numéro international français (+33 / 0033) est ramené à 0X. */
+function searchPhoneDigits(value: string | null | undefined): string {
+  const raw = (value ?? "").trim()
+  let digits = raw.replace(/\D/g, "")
+  if (raw.startsWith("+33")) digits = `0${digits.slice(2)}`
+  else if (digits.startsWith("0033")) digits = `0${digits.slice(4)}`
+  return digits
+}
+
+const compact = (value: string) => value.replace(/[^a-z0-9]/g, "")
+
+/**
+ * Le client correspond-il à la recherche ? Nom, e-mail, véhicules et plaques sans
+ * accents (tirets et espaces ignorés pour une plaque) ; téléphone comparé chiffre
+ * à chiffre, 06… et +33 6… équivalents.
+ */
+export function clientMatchesQuery(
+  client: { name: string; email?: string | null; phone?: string | null; vehicles?: readonly string[] | null },
+  query: string,
+): boolean {
+  const q = normalizeSearchText(query)
+  if (!q) return true
+  const haystack = normalizeSearchText([client.name, client.email ?? "", ...(client.vehicles ?? [])].join(" "))
+  if (haystack.includes(q)) return true
+  const cq = compact(q)
+  if (cq.length >= 3 && compact(haystack).includes(cq)) return true
+  const dq = searchPhoneDigits(query)
+  // Une recherche de numéro ne contient que des chiffres et séparateurs.
+  if (dq.length >= 3 && /^[\d\s.+()-]+$/.test(query.trim())) {
+    return searchPhoneDigits(client.phone).includes(dq)
+  }
+  return false
+}

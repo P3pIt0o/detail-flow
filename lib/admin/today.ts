@@ -89,6 +89,8 @@ export type TodayData = {
   week?: { date: string; count: number }[]
   /** Clients à relancer. */
   lapsed: { count: number } | null
+  /** L106 : véhicules à relancer selon leur rythme habituel (`lib/admin/rebook.ts`). */
+  rebookCount?: number
   pendingDeposit: number
   /** L'une des réservations en attente (sert au lien direct quand il n'y en a qu'une). */
   pendingDepositId?: number | null
@@ -466,7 +468,19 @@ function tasks(data: TodayData, ctx: TodayContext, steps: SetupStep[]): Task[] {
     }
   }
 
-  const lapsed = data.lapsed?.count ?? 0
+  // L106 : la liste par véhicule remplace la relance « 60 jours » quand elle a des entrées (jamais deux relances).
+  const rebook = data.rebookCount ?? 0
+  const rebookLabel = `À relancer (${rebook})`
+  const rebookDetail = "Clients à recontacter"
+  add(rebook, "/admin/calendrier/a-relancer", {
+    key: "relaunch",
+    label: rebookLabel,
+    detail: rebookDetail,
+    action: "Voir",
+    card: { title: rebookLabel, detail: rebookDetail },
+  })
+
+  const lapsed = rebook > 0 ? 0 : (data.lapsed?.count ?? 0)
   const lapsedLabel = `${plural(lapsed, "client", "clients")} à relancer`
   const lapsedDetail = `Sans visite depuis plus de ${RELAUNCH_AFTER_DAYS} jours`
   add(lapsed, "/admin/clients?relance=1", {

@@ -18,7 +18,7 @@ export const dynamic = "force-dynamic"
  * L103 — écran « Nouveau RDV ». Tout est chargé côté serveur en un seul aller, scopé par l'entreprise de la session.
  * `?date=` et `?time=` (créneau touché dans l'agenda) ne sont que des suggestions : le serveur revérifie tout.
  */
-export default async function NewBookingPage({ searchParams }: { searchParams: Promise<{ date?: string; time?: string }> }) {
+export default async function NewBookingPage({ searchParams }: { searchParams: Promise<{ date?: string; time?: string; client?: string }> }) {
   const pre = await searchParams
   const { tenant } = await requireCompanyMember()
   const companyId = tenant.id
@@ -60,6 +60,8 @@ export default async function NewBookingPage({ searchParams }: { searchParams: P
       location={{ mobile: location.mobile, workshop: location.workshop, workshopAddress: location.workshopAddress }}
       defaultDate={date}
       defaultTime={time}
+      // L106 : `?client=` n'est retenu que s'il figure parmi les fiches de CETTE entreprise.
+      defaultClientId={clientRows.find((c) => String(c.id) === pre.client)?.id ?? null}
     />
   )
 }

@@ -4,6 +4,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useState, useTransition } from "react"
 import { Switch } from "@/components/ui/switch"
+import { useConfirm } from "@/components/ui/confirm-dialog"
 import {
   cancelSocialPostAction,
   disconnectSocialAction,
@@ -52,6 +53,7 @@ export function SocialDashboard({
   const [pending, start] = useTransition()
   const [auto, setAuto] = useState(autoPublish)
   const [error, setError] = useState<string | null>(null)
+  const [ask, confirmDialog] = useConfirm()
 
   function run(fn: () => Promise<{ ok: boolean; error?: string }>) {
     setError(null)
@@ -136,10 +138,13 @@ export function SocialDashboard({
         <button
           type="button"
           disabled={pending}
-          onClick={() => {
-            if (window.confirm("Déconnecter Instagram ? Les publications programmées seront annulées.")) {
-              run(() => disconnectSocialAction())
-            }
+          onClick={async () => {
+            const ok = await ask({
+              title: "Déconnecter Instagram ?",
+              description: "Les publications programmées seront annulées.",
+              confirmLabel: "Déconnecter",
+            })
+            if (ok) run(() => disconnectSocialAction())
           }}
           className="text-sm text-muted-foreground underline"
         >
@@ -155,6 +160,7 @@ export function SocialDashboard({
           Nouvelle publication
         </Link>
       </div>
+      {confirmDialog}
     </div>
   )
 }

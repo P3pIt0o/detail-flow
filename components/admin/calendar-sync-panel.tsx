@@ -4,6 +4,7 @@ import { useEffect, useState, useTransition } from "react"
 import { Check, CalendarDays, CalendarPlus, ClipboardPaste, Copy, Info, Link2, Settings, Smartphone, type LucideIcon } from "lucide-react"
 import { formatSince } from "@/lib/calendar-sync/ics-feed"
 import { Button, buttonVariants } from "@/components/ui/button"
+import { useConfirm } from "@/components/ui/confirm-dialog"
 import { Input } from "@/components/ui/input"
 import {
   refreshExternalCalendarAction,
@@ -68,6 +69,7 @@ export function CalendarSyncPanel(props: {
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
   const [copied, setCopied] = useState(false)
   const [address, setAddress] = useState("")
+  const [ask, confirmDialog] = useConfirm()
 
   useEffect(() => {
     if (/android/i.test(navigator.userAgent)) setPhone("android")
@@ -158,9 +160,13 @@ export function CalendarSyncPanel(props: {
               type="button"
               variant="ghost"
               disabled={pending}
-              onClick={() => {
-                if (window.confirm("L'ancienne adresse cessera de fonctionner. Continuer ?"))
-                  run(regenerateFeedAddressAction, "Nouvelle adresse générée. Pensez à la remettre dans votre téléphone.")
+              onClick={async () => {
+                const ok = await ask({
+                  title: "Générer une nouvelle adresse ?",
+                  description: "L'ancienne adresse cessera de fonctionner.",
+                  confirmLabel: "Oui, générer une nouvelle adresse",
+                })
+                if (ok) run(regenerateFeedAddressAction, "Nouvelle adresse générée. Pensez à la remettre dans votre téléphone.")
               }}
             >
               Générer une nouvelle adresse
@@ -248,6 +254,7 @@ export function CalendarSyncPanel(props: {
           {message.text}
         </p>
       ) : null}
+      {confirmDialog}
     </div>
   )
 }

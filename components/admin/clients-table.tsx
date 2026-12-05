@@ -10,6 +10,7 @@ import { buttonVariants } from "@/components/ui/button"
 import { formatPrice, formatDateShort } from "@/lib/format"
 import { withTenant } from "@/lib/tenant-link"
 import { cn } from "@/lib/utils"
+import { clientMatchesQuery } from "@/lib/admin/client-crm"
 
 type Client = {
   key: string
@@ -25,6 +26,8 @@ type Client = {
   reservedCents: number
   lastDate: string | null
   source: "manual" | "booking" | "both"
+  /** Véhicules et plaques (recherche). */
+  vehicles?: string[]
 }
 
 const SOURCE_LABEL: Record<Client["source"], string> = {
@@ -51,14 +54,9 @@ export function ClientsTable({
   const [query, setQuery] = useState("")
 
   const filtered = useMemo(() => {
-    const q = query.trim().toLowerCase()
-    if (!q) return clients
-    return clients.filter(
-      (c) =>
-        c.name.toLowerCase().includes(q) ||
-        (c.email ?? "").toLowerCase().includes(q) ||
-        (c.phone ?? "").includes(q),
-    )
+    if (!query.trim()) return clients
+    // L106 : sans accents, téléphone par chiffres (+33 compris), véhicule et plaque.
+    return clients.filter((c) => clientMatchesQuery(c, query))
   }, [clients, query])
 
   // L125 : recherche sans résultat → l'aide de Flow peut proposer son aide (après une pause).
@@ -105,8 +103,9 @@ export function ClientsTable({
   return (
     <div className="space-y-4">
       <Input
-        placeholder="Rechercher un client…"
+        placeholder="Nom, téléphone, véhicule ou plaque…"
         aria-label="Rechercher un client"
+        type="search"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
         className="h-11 sm:max-w-xs"

@@ -620,6 +620,17 @@ export async function getClients(companyId?: number) {
       reserved: sql<string>`coalesce(sum(case when ${bookings.status} <> 'cancelled' and ${bookings.isDemoData} = false then ${bookings.totalCents} else 0 end), 0)`,
       anchorBookingId: sql<number>`max(${bookings.id})`,
       lastDate: sql<string>`max(${bookings.date})`,
+      // L106 : véhicules et plaques du client (recherche). Sous-requête filtrée par le même tenant ;
+      // plaque lue via `to_jsonb` (colonne ajoutée par migration : jamais d'erreur si absente).
+      vehicles: sql<string[] | null>`(
+        select coalesce(jsonb_agg(distinct s.v), '[]'::jsonb) from (
+          select nullif(btrim(concat_ws(' ', nullif(btrim(i."vehicleBrand"), ''), nullif(btrim(i."vehicleModel"), ''),
+            nullif(btrim(to_jsonb(i)->>'vehiclePlate'), ''))), '') as v
+          from booking_items i
+          inner join bookings b2 on b2.id = i."bookingId"
+          where b2."companyId" = ${cid} and b2."customerEmail" is not distinct from ${bookings.customerEmail}
+        ) s where s.v is not null
+      )`,
     })
     .from(bookings)
     .where(eq(bookings.companyId, cid))
@@ -627,6 +638,7 @@ export async function getClients(companyId?: number) {
     .orderBy(desc(sql`max(${bookings.date})`))
   return rows.map((r) => ({
     ...r,
+    vehicles: Array.isArray(r.vehicles) ? r.vehicles : [],
     reservedCents: Number(r.reserved ?? 0),
     anchorBookingId: r.anchorBookingId != null ? Number(r.anchorBookingId) : null,
   }))
@@ -649,6 +661,8 @@ export type MergedClient = {
   reservedCents: number
   lastDate: string | null
   source: "manual" | "booking" | "both"
+  /** L106 : véhicules (marque, modèle, plaque) vus dans ses réservations, pour la recherche. */
+  vehicles: string[]
 }
 
 // Normalisations partagées (source unique de vérité dans le module CRM pur).
@@ -700,6 +714,7 @@ export async function getMergedClients(companyId?: number): Promise<MergedClient
         reservedCents: 0,
         lastDate: null,
         source: "manual",
+        vehicles: [],
       }
       records.push(rec)
     } else {
@@ -732,9 +747,11 @@ export async function getMergedClients(companyId?: number): Promise<MergedClient
         reservedCents: a.reservedCents,
         lastDate: a.lastDate ?? null,
         source: "booking",
+        vehicles: [...a.vehicles],
       }
       records.push(rec)
     } else {
+      rec.vehicles = Array.from(new Set([...rec.vehicles, ...a.vehicles]))
       rec.name = rec.name || a.name
       rec.email = rec.email ?? (a.email?.trim() || null)
       rec.phone = rec.phone ?? (a.phone?.trim() || null)

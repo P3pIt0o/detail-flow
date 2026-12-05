@@ -33,10 +33,12 @@ export function NewBookingForm(props: {
   location: { mobile: boolean; workshop: boolean; workshopAddress: string | null }
   defaultDate: string
   defaultTime: string
+  /** L106 : fiche présélectionnée (déjà vérifiée côté serveur). */
+  defaultClientId?: number | null
 }) {
   const router = useRouter()
   const [search, setSearch] = useState("")
-  const [clientId, setClientId] = useState<number | null>(null)
+  const [clientId, setClientId] = useState<number | null>(props.defaultClientId ?? null)
   const [isNew, setIsNew] = useState(false)
   const [newClient, setNewClient] = useState({ name: "", phone: "", email: "" })
   const [vehicleTypeId, setVehicleTypeId] = useState<number | null>(props.gabarits.length === 1 ? props.gabarits[0].id : null)
@@ -61,7 +63,7 @@ export function NewBookingForm(props: {
   }, [date])
   const workshopOnly = props.location.workshop && !props.location.mobile
   const [atWorkshop, setAtWorkshop] = useState(workshopOnly)
-  const [address, setAddress] = useState("")
+  const [address, setAddress] = useState(() => props.clients.find((c) => c.id === props.defaultClientId)?.address ?? "")
   const [notes, setNotes] = useState("")
   const [sendEmail, setSendEmail] = useState(false)
 
