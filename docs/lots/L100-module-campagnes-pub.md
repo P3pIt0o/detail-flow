@@ -28,3 +28,6 @@ Aperçu : les 4 écrans de préparation + l'écran de mesure (téléphone).
 - Accès : droit `ad_campaigns`, offre unique payante (L112) et période d'essai, contrôle côté serveur (comme écrit plus haut). Sans le droit : entrée de
   menu masquée et page qui renvoie le message standard d'indisponibilité.
 - Carte Performance : « Marketing avancé » quitte « Prochainement » et devient « Campagnes pub » dans les points inclus (déjà décidé le 27/11, voir plus haut).
+
+## Délégation de Clément (26/11)
+Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
