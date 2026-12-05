@@ -24,6 +24,7 @@ import {
   CAMPAIGN_HOURLY_WINDOW_MS,
   CLICK_ATTRIBUTION_DAYS,
   STALE_SENDING_MINUTES,
+  campaignGlobalEmailLimit,
   campaignPassDeadline,
   campaignsEnabled,
   evaluateCampaignsSchema,
@@ -85,10 +86,12 @@ export async function campaignsSchemaReady(): Promise<boolean> {
 /* -------------------------------- Lectures -------------------------------- */
 
 export async function getCompanyInfo(companyId: number): Promise<CompanyInfo | null> {
-  const row = rowsOf<{ name: string; timezone: string | null; slug: string; email: string | null }>(
-    await db.execute(sql`SELECT name, timezone, slug, email FROM companies WHERE id = ${companyId} LIMIT 1`),
+  const row = rowsOf<{ name: string; timezone: string | null; slug: string; email: string | null; status: string | null }>(
+    await db.execute(sql`SELECT name, timezone, slug, email, status FROM companies WHERE id = ${companyId} LIMIT 1`),
   )[0]
-  return row ? { name: row.name, timezone: row.timezone || "Europe/Paris", slug: row.slug, email: row.email } : null
+  return row
+    ? { name: row.name, timezone: row.timezone || "Europe/Paris", slug: row.slug, email: row.email, status: row.status }
+    : null
 }
 
 export async function listCompanyServices(companyId: number): Promise<{ id: number; name: string }[]> {
@@ -322,7 +325,23 @@ async function claimBatch(
         SELECT COUNT(*)::int AS n FROM client_campaign_recipients
         WHERE "companyId" = ${companyId} AND "attemptAt" > ${iso(since)}`),
     )[0]
-    const allow = allowance(Number(count?.n ?? 0))
+    let allow = allowance(Number(count?.n ?? 0))
+    if (allow <= 0) return []
+    const campaign = rowsOf<{ channel: string }>(
+      await tx.execute(sql`SELECT channel FROM client_campaigns WHERE id = ${campaignId} AND "companyId" = ${companyId} LIMIT 1`),
+    )[0]
+    if (campaign?.channel === "email") {
+      // Plafond partagé : verrou commun (clé 0, aucun tenant) puis SIMPLE COMPTAGE tous
+      // tenants confondus ; aucune donnée d'un autre tenant n'est lue ni modifiée.
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(${CAMPAIGN_LOCK_CLASS}::int, 0)`)
+      const all = rowsOf<{ n: number }>(
+        await tx.execute(sql`
+          SELECT COUNT(*)::int AS n FROM client_campaign_recipients r
+          JOIN client_campaigns c ON c.id = r."campaignId"
+          WHERE c.channel = 'email' AND r."attemptAt" > ${iso(since)}`),
+      )[0]
+      allow = Math.min(allow, campaignGlobalEmailLimit() - Number(all?.n ?? 0))
+    }
     if (allow <= 0) return []
     const rows = rowsOf<{
       id: number
@@ -418,14 +437,21 @@ export function passPorts(): PassPorts {
       ).length
     },
     async sendingCampaigns() {
-      return rowsOf<{ id: number; companyId: number; channel: CampaignChannel; subject: string | null; body: string }>(
+      // Toutes les campagnes en cours (le budget de temps borne la passe), les moins
+      // récemment servies d'abord : aucune entreprise n'en affame une autre.
+      return rowsOf<DueCampaign>(
         await db.execute(sql`
-          SELECT id, "companyId" AS "companyId", channel, subject, body FROM client_campaigns
-          WHERE status = 'sending' ORDER BY id LIMIT 50`),
+          SELECT c.id, c."companyId" AS "companyId", c.channel, c.subject, c.body, c.segment FROM client_campaigns c
+          WHERE c.status = 'sending'
+          ORDER BY (
+            SELECT MAX(r."attemptAt") FROM client_campaign_recipients r
+            WHERE r."campaignId" = c.id AND r."companyId" = c."companyId"
+          ) ASC NULLS FIRST, c.id`),
       ).map((c): DueCampaign => ({ ...c, id: Number(c.id), companyId: Number(c.companyId) }))
     },
     canUse: canUseCampaignFeature,
     company: getCompanyInfo,
+    history: historyFor,
     async cancelCampaign(companyId, campaignId, now) {
       await cancelCampaignRow(companyId, campaignId, ["scheduled", "sending"], now)
     },

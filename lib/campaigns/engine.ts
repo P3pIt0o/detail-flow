@@ -24,6 +24,7 @@ import {
   validateDraft,
   type AudienceRecipient,
   type CampaignChannel,
+  type CampaignSegment,
   type DraftInput,
   type HistoryRow,
   type UnsubscribedSets,
@@ -32,7 +33,7 @@ import {
 import { campaignLinkUrl } from "./tokens"
 
 export type CampaignFeature = "client_campaigns" | "sms"
-export type CompanyInfo = { name: string; timezone: string; slug: string; email?: string | null }
+export type CompanyInfo = { name: string; timezone: string; slug: string; email?: string | null; status?: string | null }
 export type LinkContext = { base: string; secret: string }
 
 export type PreparedRecipient = AudienceRecipient & { ref: string; smsText: string | null; creditsHeld: number }
@@ -190,7 +191,14 @@ export async function createCampaign(
 
 /* --------------------------------- Passe --------------------------------- */
 
-export type DueCampaign = { id: number; companyId: number; channel: CampaignChannel; subject: string | null; body: string }
+export type DueCampaign = {
+  id: number
+  companyId: number
+  channel: CampaignChannel
+  subject: string | null
+  body: string
+  segment?: CampaignSegment
+}
 export type ClaimedRecipient = {
   id: number
   ref: string
@@ -200,7 +208,7 @@ export type ClaimedRecipient = {
   smsText: string | null
   creditsHeld: number
 }
-export type FinishOutcome = "sent" | "failed" | "uncertain" | "unsubscribed" | "retry"
+export type FinishOutcome = "sent" | "failed" | "uncertain" | "unsubscribed" | "retry" | "cancelled"
 type SendResult = { ok: boolean; id?: string; error?: string }
 
 export type PassPorts = {
@@ -213,6 +221,8 @@ export type PassPorts = {
   sendingCampaigns(): Promise<DueCampaign[]>
   canUse(companyId: number, key: CampaignFeature): Promise<boolean>
   company(companyId: number): Promise<CompanyInfo | null>
+  /** Réservations du tenant, pour revérifier une relance d'inactivité au moment de l'envoi. */
+  history?(companyId: number): Promise<HistoryRow[]>
   /** Annule la campagne et rend les crédits des destinataires encore en attente. */
   cancelCampaign(companyId: number, campaignId: number, now: Date): Promise<void>
   /**
@@ -289,6 +299,24 @@ async function deliver(
   }
 }
 
+/**
+ * Relance d'inactivité : contacts qui correspondent ENCORE au segment aujourd'hui
+ * (les destinataires sont figés à la validation ; entre-temps un client a pu revenir
+ * ou reprendre RDV). null = segment sans condition d'inactivité.
+ */
+async function stillInactive(c: DueCampaign, company: CompanyInfo, ports: PassPorts, now: Date): Promise<Set<string> | null> {
+  if (!c.segment?.startsWith("inactive_") || !ports.history) return null
+  const audience = buildAudience({
+    rows: await ports.history(c.companyId),
+    segment: c.segment,
+    channel: c.channel,
+    today: localDate(now, company.timezone),
+    // Les désinscriptions sont contrôlées à part, destinataire par destinataire.
+    unsubscribed: { emails: new Set(), phones: new Set() },
+  })
+  return new Set(audience.recipients.map((r) => r.contactKey))
+}
+
 /** Marge minimale pour traiter un destinataire de plus (appel fournisseur + écriture). */
 const MIN_TIME_PER_RECIPIENT_MS = 5_000
 
@@ -323,14 +351,16 @@ export async function runCampaignPass(now: Date, ports: PassPorts, opts: PassOpt
     try {
       const allowed =
         (await ports.canUse(c.companyId, "client_campaigns")) && (c.channel !== "sms" || (await ports.canUse(c.companyId, "sms")))
-      if (!allowed) {
+      const company = allowed ? await ports.company(c.companyId) : null
+      // Droit perdu, compte suspendu ou archivé : campagne annulée, crédits rendus.
+      if (!allowed || company?.status === "SUSPENDED" || company?.status === "ARCHIVED") {
         await ports.cancelCampaign(c.companyId, c.id, now)
         continue
       }
-      const company = await ports.company(c.companyId)
       if (!company) continue
       if (c.channel === "sms" && !smsWindowOpen(now, company.timezone)) continue
       if (c.channel === "email" && !links) continue
+      const eligible = await stillInactive(c, company, ports, now)
 
       // Après un report (budget, panne, cadence), plus de réservation : on ne reprend pas
       // les mêmes lignes en boucle, la passe suivante s'en charge.
@@ -359,6 +389,11 @@ export async function runCampaignPass(now: Date, ports: PassPorts, opts: PassOpt
           if (unsub) {
             acc.unsubscribed += 1
             await ports.finish(c.companyId, r.id, "unsubscribed", now)
+            continue
+          }
+          if (eligible && !eligible.has((c.channel === "email" ? r.email : r.phone) ?? "")) {
+            // Client revenu : rien ne part, son crédit éventuel est rendu.
+            await ports.finish(c.companyId, r.id, "cancelled", now, "no_longer_inactive")
             continue
           }
           const { outcome, code } = await deliver(c, company, r, links, ports)

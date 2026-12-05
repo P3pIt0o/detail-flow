@@ -74,6 +74,16 @@ export function campaignsEnabled(env: Env = process.env): boolean {
   return env.CAMPAIGNS_ENABLED === "true"
 }
 
+/**
+ * Plafond horaire des e-mails de campagne, toutes entreprises confondues : le quota
+ * Resend est partagé avec les e-mails transactionnels. Réglable par
+ * `CAMPAIGNS_EMAIL_HOURLY_LIMIT` ; absent ou invalide = la limite d'une entreprise.
+ */
+export function campaignGlobalEmailLimit(env: Env = process.env): number {
+  const raw = env.CAMPAIGNS_EMAIL_HOURLY_LIMIT ?? ""
+  return /^[1-9]\d{0,6}$/.test(raw) ? Number(raw) : CAMPAIGN_HOURLY_LIMIT
+}
+
 export const CAMPAIGNS_DISABLED_MESSAGE = "Les campagnes sont momentanément indisponibles. Réessayez plus tard."
 export const CAMPAIGNS_MIGRATION_MESSAGE = "Les campagnes ne sont pas encore disponibles sur votre espace."
 export const CAMPAIGNS_LOCKED_MESSAGE = "Les campagnes sont incluses dans les offres Performance et Équipe."

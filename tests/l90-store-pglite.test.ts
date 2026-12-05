@@ -29,7 +29,7 @@ beforeAll(async () => {
   process.env.BETTER_AUTH_SECRET = SECRET
   pg = new PGlite()
   await pg.exec(`
-    CREATE TABLE companies (id serial PRIMARY KEY, name text, slug text, timezone text DEFAULT 'Europe/Paris', email text);
+    CREATE TABLE companies (id serial PRIMARY KEY, name text, slug text, timezone text DEFAULT 'Europe/Paris', email text, status text DEFAULT 'ACTIVE');
     CREATE TABLE sms_credits (id serial PRIMARY KEY, "companyId" int UNIQUE, balance int NOT NULL DEFAULT 0, "updatedAt" timestamp DEFAULT now());
     CREATE TABLE bookings (id serial PRIMARY KEY, "companyId" int, "customerEmail" text, "customerPhone" text, "customerName" text,
       date date, status text, "isDemoData" boolean DEFAULT false, "createdAt" timestamp DEFAULT now());
@@ -145,6 +145,43 @@ describe("L90 — stockage des campagnes sur base réelle (PGlite)", () => {
     expect(await ports.claim(A, c.id, new Date(start), one)).toHaveLength(1)
     expect(await ports.claim(A, c.id, new Date(start + 30 * 60_000), one)).toEqual([])
     expect(await ports.claim(A, c.id, new Date(start + 59 * 60_000), one)).toHaveLength(1)
+  })
+
+  it("e-mails : un seul plafond horaire pour toutes les entreprises ; les SMS n'en dépendent pas", async () => {
+    await pg.exec(`UPDATE client_campaign_recipients SET "attemptAt" = NULL`)
+    const a = await create(A, 2, new Date())
+    const b = await create(B, 2, new Date())
+    await pg.exec(`UPDATE client_campaigns SET channel = 'email' WHERE id IN (${a.id}, ${b.id})`)
+    process.env.CAMPAIGNS_EMAIL_HOURLY_LIMIT = "3"
+    try {
+      const ports = passPorts()
+      expect(await ports.claim(A, a.id, new Date(), () => 100)).toHaveLength(2)
+      expect(await ports.claim(B, b.id, new Date(), () => 100)).toHaveLength(1)
+      expect(await ports.claim(B, b.id, new Date(), () => 100)).toEqual([])
+      const sms = await create(B, 1, new Date())
+      expect(await ports.claim(B, sms.id, new Date(), () => 100)).toHaveLength(1)
+    } finally {
+      delete process.env.CAMPAIGNS_EMAIL_HOURLY_LIMIT
+    }
+    await cancelScheduledCampaign(A, a.id)
+    await cancelScheduledCampaign(B, b.id)
+  })
+
+  it("passe : aucune entreprise n'est écartée, les moins récemment servies passent d'abord", async () => {
+    await pg.exec(`UPDATE client_campaigns SET status = 'done'; UPDATE client_campaign_recipients SET "attemptAt" = NULL`)
+    await pg.exec(`UPDATE sms_credits SET balance = 10`)
+    const old =await create(A, 2, new Date())
+    for (let i = 0; i < 50; i++) await create(A, 0, new Date())
+    const recent = await create(B, 1, new Date())
+    const ports = passPorts()
+    await ports.claim(A, old.id, new Date(), () => 1)
+    const due = await ports.sendingCampaigns()
+    expect(due).toHaveLength(52)
+    expect(due.map((c) => c.id)).toContain(recent.id)
+    expect(due.at(-1)?.id).toBe(old.id)
+    expect(due.at(-1)).toMatchObject({ segment: "all" })
+    await pg.exec(`UPDATE client_campaigns SET status = 'done'; UPDATE client_campaign_recipients SET "attemptAt" = NULL`)
+    await pg.exec(`UPDATE sms_credits SET balance = 10`)
   })
 
   it("SMS : une réservation après clic est attribuée par le téléphone, chez le seul tenant A", async () => {
