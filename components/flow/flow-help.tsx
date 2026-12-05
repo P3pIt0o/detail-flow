@@ -26,7 +26,7 @@ import {
   type Visit,
 } from "@/lib/flow/help"
 import { flowCreateFirstServiceAction, flowFillHoursAction } from "@/app/admin/(dashboard)/flow/actions"
-import { FlowOrb, FlowSheet } from "./flow-ui"
+import { FlowMark, FlowSheet } from "./flow-ui"
 
 /** Dernière frappe (tout l'espace pro) : sert à ne jamais déranger pendant une saisie. */
 let lastInputAt = 0
@@ -192,7 +192,7 @@ export function FlowHelp({
           className="flow-in fixed bottom-[calc(8.5rem+env(safe-area-inset-bottom))] right-4 z-40 flex w-64 flex-col gap-2 rounded-2xl rounded-br-sm border border-primary bg-card p-3 shadow-xl lg:bottom-20 lg:right-6"
         >
           <span className="inline-flex items-center gap-2 font-semibold text-foreground">
-            <FlowOrb />
+            <FlowMark />
             Je peux vous aider ?
           </span>
           <div className="grid grid-cols-2 gap-2">
@@ -219,7 +219,7 @@ export function FlowHelp({
         {view === "help" ? (
           <div className="flex flex-col gap-3">
             <span className="inline-flex items-center gap-2 pr-10 font-bold text-foreground">
-              <FlowOrb />
+              <FlowMark />
               Flow — {help.title}
             </span>
             <p className="text-base text-foreground">{help.intro}</p>
