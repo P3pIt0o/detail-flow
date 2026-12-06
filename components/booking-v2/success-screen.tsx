@@ -8,9 +8,14 @@ import { buildBookingIcs, formatPriceCompact, formatSlotLabel } from "@/lib/book
 import { withTenant } from "@/lib/tenant-link"
 import { getBookingSummaryAction } from "@/app/(site)/reservation/actions"
 
-type Props = { reference: string; tenant: string | null }
+type Props = {
+  reference: string
+  tenant: string | null
+  /** L108 : tunnel fermé — aucun lien vers le site, texte de confirmation du detailer. */
+  tunnel?: { confirmationText: string }
+}
 
-export function SuccessScreen({ reference, tenant }: Props) {
+export function SuccessScreen({ reference, tenant, tunnel }: Props) {
   const { data: summary, isLoading } = useSWR(["bv2-summary", reference], () => getBookingSummaryAction(reference), {
     revalidateOnFocus: false,
   })
@@ -60,6 +65,11 @@ export function SuccessScreen({ reference, tenant }: Props) {
         Un email récapitulatif vous a été envoyé. Référence{" "}
         <span className="font-semibold text-foreground">{reference}</span>
       </p>
+      {tunnel?.confirmationText && (
+        <p className="mt-4 w-full whitespace-pre-line rounded-2xl bg-muted p-4 text-left text-sm leading-relaxed text-foreground">
+          {tunnel.confirmationText}
+        </p>
+      )}
 
       {summary && (
         <div className="mt-6 w-full rounded-2xl border border-border bg-card p-4 text-left">
@@ -112,12 +122,14 @@ export function SuccessScreen({ reference, tenant }: Props) {
             Ajouter au calendrier
           </button>
         )}
-        <Link
-          href={detailHref}
-          className="inline-flex min-h-12 items-center justify-center rounded-xl border border-border px-5 text-sm font-semibold text-foreground transition-colors hover:bg-muted"
-        >
-          Voir le détail et gérer mon rendez-vous
-        </Link>
+        {!tunnel && (
+          <Link
+            href={detailHref}
+            className="inline-flex min-h-12 items-center justify-center rounded-xl border border-border px-5 text-sm font-semibold text-foreground transition-colors hover:bg-muted"
+          >
+            Voir le détail et gérer mon rendez-vous
+          </Link>
+        )}
       </div>
     </div>
   )
