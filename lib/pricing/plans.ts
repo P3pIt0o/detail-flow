@@ -276,8 +276,8 @@ export const LEGACY_COMMERCIAL_PLANS: readonly CommercialPlan[] = [
       // L90 — adossé à la FeatureKey `client_campaigns` (PLAN_MATRIX.BUSINESS).
       "Campagnes et relances clients",
     ],
-    // Toutes garanties true dans PLAN_MATRIX.BUSINESS. `automations` et `marketing`
-    // n'ont aucun module livré : présentés en « Prochainement », pas promis.
+    // Toutes garanties true dans PLAN_MATRIX.BUSINESS.
+    // L91 : `automations` est livré (relances automatiques) ; `marketing` reste « Prochainement ».
     includedFeatures: [
       "expense_management",
       "profitability_analysis",
@@ -285,10 +285,11 @@ export const LEGACY_COMMERCIAL_PLANS: readonly CommercialPlan[] = [
       "sms",
       // LOT 2 — la promesse « Leads / CRM » est désormais adossée à la FeatureKey réelle.
       "leads_crm",
+      "automations",
       // L90 — campagnes e-mail / SMS livrées.
       "client_campaigns",
     ],
-    upcomingFeatures: ["Automatisations avancées", "Marketing avancé", "Domaine personnalisé"],
+    upcomingFeatures: ["Marketing avancé", "Domaine personnalisé"],
     upcomingNote:
       "Ces fonctionnalités sont en préparation. Elles ne sont pas incluses actuellement dans l'offre Performance. Leur disponibilité sera annoncée ultérieurement.",
     availability: "coming_soon",
@@ -362,7 +363,7 @@ export const ALL_IN_UPCOMING_FEATURES: readonly string[] = [
   "Cartes cadeaux",
   "Facture électronique",
   "Blog et référencement",
-  "Campagnes pub et automatisations",
+  "Campagnes pub",
   "Équipe jusqu'à 3 personnes",
 ]
 
@@ -394,6 +395,7 @@ export const ALL_IN_PLAN: CommercialPlan = {
     "Devis et factures conformes, illimités",
     "Prospects (CRM), dépenses, rentabilité, statistiques",
     "Rappels et demandes d'avis automatiques",
+    "Automatisations avancées : rappels, relances et remerciements",
     "Campagnes et relances clients",
   ],
   // Toutes garanties true dans PLAN_MATRIX.ENTERPRISE (invariant testé). `e_invoicing` n'est PAS promis :
@@ -413,6 +415,7 @@ export const ALL_IN_PLAN: CommercialPlan = {
     "customer_subscriptions",
     "flow",
     "custom_domain",
+    "automations",
     "client_campaigns",
   ],
   upcomingFeatures: [...ALL_IN_UPCOMING_FEATURES],

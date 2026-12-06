@@ -3169,6 +3169,61 @@ export const shopClicks = pgTable(
   }),
 )
 
+/** L91 — réglages des automatisations avancées : une ligne par entreprise et par type. */
+export const automationRules = pgTable(
+  "automation_rules",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    // maintenance | quote | inactive | thanks
+    type: text("type").notNull(),
+    enabled: boolean("enabled").notNull().default(false),
+    delay: integer("delay"),
+    body: text("body"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompanyType: uniqueIndex("automation_rules_company_type_idx").on(t.companyId, t.type),
+  }),
+)
+
+/** L91 — journal des messages automatiques : une ligne par entreprise et par événement. */
+export const automationSends = pgTable(
+  "automation_sends",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    eventKey: text("event_key").notNull(),
+    type: text("type").notNull(),
+    // queued | sending | sent | failed | dismissed
+    status: text("status").notNull().default("queued"),
+    contact: text("contact"),
+    recipientName: text("recipient_name"),
+    recipientEmail: text("recipient_email"),
+    recipientPhone: text("recipient_phone"),
+    bookingId: integer("bookingId"),
+    serviceId: integer("serviceId"),
+    requestId: integer("requestId"),
+    channel: text("channel"),
+    payload: jsonb("payload").notNull().default({}),
+    reason: text("reason"),
+    providerMessageId: text("provider_message_id"),
+    sentAt: timestamp("sent_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompanyEvent: uniqueIndex("automation_sends_company_event_idx").on(t.companyId, t.eventKey),
+    byCompanyContact: index("automation_sends_company_contact_idx").on(t.companyId, t.contact),
+    byCompanyStatus: index("automation_sends_company_status_idx").on(t.companyId, t.status),
+  }),
+)
+
 /* -------------------------------------------------------------------------- */
 /*  L90 — Campagnes et relances clients (scripts/l90-campagnes-migration.sql)  */
 /*  Toutes les lignes portent companyId ; toute requête filtre par companyId. */

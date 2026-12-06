@@ -25,7 +25,7 @@ export function automationExamples(input: { business: string; city: string | nul
     .join("<hr>")
   const review = reviewRequestEmail(
     { businessName: input.business, customerName: client.name } as BookingEmailData,
-    { reviewUrl: "#", optOutUrl: "#" },
+    { reviewUrl: "https://example.com/avis", optOutUrl: "https://example.com/stop" },
   )
   const kinds = new Set<ActionKind>(["prospect", "manual", "followups", "reviews", "instagram"])
   const plan = buildPlan([], { kinds, catalog: [], now: new Date() }, pack)

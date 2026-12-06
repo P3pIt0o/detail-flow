@@ -9,7 +9,7 @@
  * Priorité (dans l'ordre) :
  *  1. Adresse officielle : domaine personnalisé vérifié, ou sous-domaine si `TENANT_SUBDOMAIN_URLS=1` (L78, `tenantOfficialOrigin`).
  *  2. / 3. À défaut, l'URL PUBLIQUE CANONIQUE « jolie » selon le parcours :
- *     - booking_only → lien de réservation `/reservation?tenant=<slug>` ;
+ *     - booking_only → lien de réservation `/r/<slug>` (L108) ;
  *     - sinon (page publique, site custom sans domaine, legacy) →
  *       `/?tenant=<slug>` (même URL que le Super Admin, `tenantPublicUrl`).
  *
@@ -17,7 +17,7 @@
  * joignable → `null` (le shell affiche alors un état neutre, aucune URL).
  */
 
-import { tenantOfficialOrigin, tenantPublicUrl, tenantReservationUrl } from "@/lib/tenant-shared"
+import { bookingLinkUrl, tenantOfficialOrigin, tenantPublicUrl } from "@/lib/tenant-shared"
 import type { OnboardingIntentValue } from "@/lib/onboarding/intent"
 
 export type PublicLinkKind = "custom_domain" | "public_page" | "reservation"
@@ -44,9 +44,10 @@ export function resolvePublicLink(opts: {
   const canonical = tenantOfficialOrigin(opts.slug, { rootDomain: opts.rootDomain })
   if (canonical) return { url: canonical, kind: "custom_domain" }
 
-  // 2. Parcours « réservation seule » : le lien utile est la prise de RDV.
+  // 2. Parcours « réservation seule » : le lien utile est la prise de RDV
+  // (L108 : le tunnel fermé `/r/<slug>`, comme « Ma réservation »).
   if (opts.intent === "booking_only") {
-    const url = tenantReservationUrl(opts.slug, opts.rootDomain)
+    const url = bookingLinkUrl(opts.slug, opts.rootDomain)
     return url.startsWith("https://") ? { url, kind: "reservation" } : null
   }
 
@@ -66,7 +67,11 @@ export function humanSiteUrl(slug: string, rootDomain?: string): string {
   return tenantOfficialOrigin(slug, { rootDomain }) ?? tenantPublicUrl(slug, rootDomain)
 }
 
+/**
+ * L108 : lien de réservation partagé par l'admin = tunnel fermé `/r/<slug>`
+ * (domaine personnalisé prioritaire). Spirit ACS / Rozan y sont renvoyés vers
+ * leur page de réservation actuelle par la route elle-même.
+ */
 export function humanReservationUrl(slug: string, rootDomain?: string): string {
-  const canonical = tenantOfficialOrigin(slug, { rootDomain })
-  return canonical ? `${canonical}/reservation` : tenantReservationUrl(slug, rootDomain)
+  return bookingLinkUrl(slug, rootDomain)
 }

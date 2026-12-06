@@ -27,7 +27,7 @@ describe("L90 — offre unique", () => {
     const row = rows.find((r) => r.label === "Campagnes et relances clients")
     expect(row?.values).toEqual({ starter: false, detailflow: true })
     expect(row?.description).toBe("Créez des campagnes et des relances clients par e-mail ou SMS.")
-    expect(rows.find((r) => r.label === "Campagnes pub et automatisations")?.values).toEqual({ starter: false, detailflow: "soon" })
+    expect(rows.find((r) => r.label === "Campagnes pub")?.values).toEqual({ starter: false, detailflow: "soon" })
   })
 
   it("PRO, BUSINESS, ENTERPRISE, FOUNDER acceptés ; FREE et compte sans offre refusés", () => {

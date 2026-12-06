@@ -1,4 +1,6 @@
 import type { Metadata } from "next"
+import Link from "next/link"
+import { AUTOMATIONS_FEATURE } from "@/lib/automations/store"
 import { notFound } from "next/navigation"
 import { requireCompanyMember, type Role } from "@/lib/admin"
 import { showFlow } from "@/lib/admin/nav"
@@ -103,6 +105,11 @@ export default async function FlowSettingsPage() {
       />
       {canProducts ? <ProductTrackingSetting enabled={productsOn} /> : null}
       {tipsPack && tipsSetting.ready ? <TipsSetting enabled={tipsSetting.enabled} label={tipsPack.texts.settingLabel} sentence={tipsPack.texts.settingSentence} /> : null}
+      {(await canUseFeature(companyId, AUTOMATIONS_FEATURE).catch(() => false)) ? (
+        <Link href="/admin/flow/relances" className="rounded-2xl border border-border bg-card p-4 text-base font-semibold text-foreground">
+          Relances automatiques : entretien, devis, clients inactifs, remerciement
+        </Link>
+      ) : null}
     </div>
   )
 }

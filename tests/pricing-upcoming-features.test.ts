@@ -22,8 +22,8 @@ const row = (label: string) => rows.find((r) => r.label === label)
 const FAQ = getLandingFaq(new Date("2026-12-01T12:00:00Z"))
 const ALL_PLANS = [...LEGACY_COMMERCIAL_PLANS, ...COMMERCIAL_PLANS]
 
-// L90 : « Campagnes et relances clients » est livré, il quitte la liste « Prochainement ».
-const P6 = ["Automatisations avancées", "Marketing avancé", "Domaine personnalisé"]
+// L90 et L91 : « Campagnes et relances clients » et « Automatisations avancées » sont livrés : ils quittent la liste « Prochainement ».
+const P6 = ["Marketing avancé", "Domaine personnalisé"]
 const P11 =
   "Ces fonctionnalités sont en préparation. Elles ne sont pas incluses actuellement dans l'offre Performance. Leur disponibilité sera annoncée ultérieurement."
 
@@ -35,8 +35,8 @@ describe("L13 — A1 : fonctions futures séparées des droits", () => {
     }
   })
 
-  it("Performance ne promet plus automations ni marketing", () => {
-    expect(byId.ultime.includedFeatures).not.toContain("automations")
+  it("Performance inclut automations (L91) mais ne promet toujours pas marketing", () => {
+    expect(byId.ultime.includedFeatures).toContain("automations")
     expect(byId.ultime.includedFeatures).not.toContain("marketing")
   })
 
@@ -86,7 +86,7 @@ describe("L13 — A5 : annonces identiques partout", () => {
   })
 
   it("comparateur : non livré en « soon », jamais coché ; livré sur main coché", () => {
-    for (const label of ["Facture électronique", "Cartes cadeaux", "Campagnes pub et automatisations", "Blog et référencement", "Équipe jusqu'à 3 personnes"]) {
+    for (const label of ["Facture électronique", "Cartes cadeaux", "Campagnes pub", "Blog et référencement", "Équipe jusqu'à 3 personnes"]) {
       expect(row(label)?.values, label).toEqual({ starter: false, detailflow: "soon" })
     }
     expect(row("Domaine personnalisé")?.values).toEqual({ starter: false, detailflow: true })
