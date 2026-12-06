@@ -21,3 +21,6 @@ passage mensuel → annuel, rappel 15 jours. Aperçu : page tarifs avec la bascu
 Une seule offre payante à 39 €/mois tout compris (lot L112) : **un seul prix annuel, 390 €/an**. Les prix annuels 199 / 349 / 599 € ci-dessus sont
 abandonnés. Si L112 a déjà mis en place l'annuel, ce lot se limite au rappel 15 jours avant l'échéance et aux règles de résiliation.
 Ne pas redemander cette décision.
+
+## Délégation de Clément (26/11)
+Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
