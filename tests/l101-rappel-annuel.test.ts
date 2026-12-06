@@ -97,7 +97,7 @@ describe("L101 — envoi du rappel", () => {
       html: [
         "<p>Bonjour,</p>",
         `<p>Votre abonnement DetailFlow sera renouvelé le ${date} pour un an, au prix de ${formatPriceCents(39000)}.</p>`,
-        "<p>Vous pouvez le gérer ou le résilier avant cette date depuis « Mon abonnement » (accès réservé au propriétaire du compte).</p>",
+        "<p>Vous pouvez le gérer ou le résilier avant cette date depuis « Mon abonnement ».</p>",
         "<p>L&apos;équipe DetailFlow</p>",
       ].join("\n"),
     })
@@ -216,6 +216,20 @@ describe("L101 — résiliation programmée : accès conservé jusqu'à la fin d
     expect(patch.cancelAtPeriodEnd).toBe(true)
     expect(patch.currentPeriodEnd).toEqual(new Date(Math.floor(END.getTime() / 1000) * 1000))
     expect(patch.endedAt).toBeNull()
+  })
+
+  it("résolveur d'accès : mêmes droits effectifs qu'un abonnement actif non résilié, avant la fin de période", async () => {
+    const { buildSubscriptionStatePatch } = await import("@/lib/billing/subscription-core")
+    const { resolveEntitlements } = await import("@/lib/licensing/resolver")
+    const active = buildSubscriptionStatePatch(subscription({}) as never, ENV, NOW)
+    const cancelled = buildSubscriptionStatePatch(subscription({ cancel_at_period_end: true }) as never, ENV, NOW)
+    expect(NOW.getTime()).toBeLessThan(cancelled.currentPeriodEnd!.getTime())
+    const view = (plan: typeof active.licensePlan) =>
+      resolveEntitlements({ plan: plan as never, generation: null, overrides: [] }, NOW)
+    const effective = (v: ReturnType<typeof view>) => v.features.filter((f) => f.effective).map((f) => f.key)
+    expect(effective(view(cancelled.licensePlan)).length).toBeGreaterThan(0)
+    expect(effective(view(cancelled.licensePlan))).toEqual(effective(view(active.licensePlan)))
+    expect(view(cancelled.licensePlan).limits).toEqual(view(active.licensePlan).limits)
   })
 
   it("seule la fin effective (canceled) retire l'accès", async () => {
