@@ -174,6 +174,13 @@ describe("L110 — signaux lus dans les seules données de l'entreprise", () => 
     expect([...COACH_HOURS]).toEqual(Array.from({ length: 15 }, (_, i) => i + 6))
   })
 
+  it("la base accepte toutes les heures proposées (6 h à 20 h) et refuse les autres", async () => {
+    for (const h of COACH_HOURS) await savePreferences(A, "u-a", { enabled: true, level: "debutant", channel: "email", hour: h, disabledThemes: [] })
+    expect((await getPreferences(A, "u-a"))?.hour).toBe(20)
+    await expect(pg.exec(`UPDATE coach_preferences SET send_hour = 5`)).rejects.toThrow()
+    await expect(pg.exec(`UPDATE coach_preferences SET send_hour = 21`)).rejects.toThrow()
+  })
+
   it("e-mail professionnel : propriétaire/admin seulement, l'employé garde son adresse", async () => {
     await pg.exec(`UPDATE settings SET "businessEmail" = 'pro@a.fr' WHERE "companyId" = 1`)
     await pg.exec(`INSERT INTO "user" (id, email) VALUES ('u-a-emp', 'emp@a.fr') ON CONFLICT (id) DO UPDATE SET email = 'emp@a.fr'`)

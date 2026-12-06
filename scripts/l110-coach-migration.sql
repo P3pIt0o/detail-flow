@@ -30,7 +30,7 @@ CREATE TABLE IF NOT EXISTS "coach_preferences" (
   CONSTRAINT "coach_preferences_pkey" PRIMARY KEY ("companyId", "userId"),
   CONSTRAINT "coach_preferences_level_check" CHECK ("level" IS NULL OR "level" IN ('debutant', 'confirme')),
   CONSTRAINT "coach_preferences_channel_check" CHECK ("channel" IS NULL OR "channel" IN ('push_or_email', 'email', 'none')),
-  CONSTRAINT "coach_preferences_hour_check" CHECK ("send_hour" IN (7, 8, 9, 12, 18))
+  CONSTRAINT "coach_preferences_hour_check" CHECK ("send_hour" BETWEEN 6 AND 20)
 );
 
 CREATE TABLE IF NOT EXISTS "coach_history" (
