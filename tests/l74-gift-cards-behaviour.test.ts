@@ -717,6 +717,8 @@ describe("L74 — revue : remboursement reçu avant la création de la carte", (
     const p = await pendingWithSession(A, 5000)
     const s = { ...paidSession(p, A), payment_intent: null }
     await expect(processGiftCardCheckoutPaid(s, "acct_1")).rejects.toThrow(/payment_intent/)
+    // Rejeu Stripe : même erreur, toujours un seul incident.
+    await expect(processGiftCardCheckoutPaid(s, "acct_1")).rejects.toThrow(/payment_intent/)
     expect(await cardOf(p.pid)).toBeUndefined()
     expect(await incidents(p.session)).toEqual([expect.objectContaining({ companyId: A, kind: "purchase_not_applied" })])
     expect(mocks.sendGiftCardEmails).not.toHaveBeenCalled()
