@@ -31,3 +31,8 @@ Aperçu : les 4 écrans de préparation + l'écran de mesure (téléphone).
 
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
+
+## Décision de Clément (06/12 02:51) — tranchée par Apollon par délégation
+J'ai fini de lire la fiche, la maquette et les relectures ; voici la décision.
+
+**Décision :** garder le code actuel de l'écran de mesure, sans revenir à l'ancienne maquette (cela mélangerait à nouveau budget et conseil de semaines différentes), et je valide par délégation ses écarts : semaine terminée jugée et nommée « Semaine N : », « Conseil disponible le … », champ de la semaine terminée sans budget, « Corriger le budget », « Supprimer la campagne », coût « — » ; ajouter ces états à l'aperçu sans contourner la garde (si elle refuse `.lot-state/`, les décrire dans le rapport) et inscrire l'écart sous « Décisions prises par délégation », à relire par Clément avant fusion. Relancer ensuite la vérification complète quand aucun autre lot ne charge la machine, sans toucher aux tests ni à leurs délais, et ne considérer le lot vert que si les 19 fichiers se chargent et que le test de durée L82 passe (sinon, signaler le blocage avec l'erreur exacte).
