@@ -54,5 +54,9 @@ régression du lot (schéma ou import modifié) à corriger.
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
 
-## Pour les clients
-Rien à annoncer.
+## Décision de Clément (06/12 12:36) — tranchée par Apollon par délégation
+La fiche L109 (décisions du 28/11) et le plan approuvé tranchent déjà les trois points, donc ne les rouvrez pas.
+
+1. **Ordre du premier e-mail :** gardez L82, L123, L115, L75, dans cet ordre. Ce sont les quatre nouveautés fusionnées les plus utiles des 30 derniers jours. L'aperçu `L109.apercu.html` doit afficher exactement cette liste.
+2. **Seuil de plaintes :** arrêt automatique au-delà de 0,1 %. Le code doit comparer avec `>` et non `>=`. Il n'y a pas de minimum d'envois : 1 plainte pour 1 000 envois ne suspend pas, 1 pour 999 suspend.
+3. **Fiches sans section « Pour les clients » :** seuls les lots fusionnés sur main sont annoncés. Les fiches sans la section ne sont pas annoncées et on ne leur ajoute rien. Le test des fiches exige la section seulement pour L109, L113 et les lots ≥ L151, hors les sous-lots L1251, L1263 et L1391 à L1393. La fiche L109 doit contenir « Rien à annoncer. ».
