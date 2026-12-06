@@ -9,7 +9,7 @@
  * - une seule fois par échéance : identifiant dans `billing_events`, écrit
  *   APRÈS un envoi réussi (un échec d'envoi est réessayé le lendemain) ;
  * - destinataire : l'e-mail de l'entreprise du tenant concerné ;
- * - montant : celui du Price réellement souscrit (390 € ou 490 € HT) ; Price non reconnu : aucun envoi.
+ * - montant : celui du Price réellement souscrit (390 € ou 490 € ; HT/TTC non précisé dans l'e-mail, convention non tranchée) ; Price non reconnu : aucun envoi.
  * Aucune donnée Stripe Connect. Aucune écriture Stripe.
  */
 
@@ -74,7 +74,7 @@ export function buildRenewalReminderEmail(input: { renewalDate: Date; yearlyPric
     subject: `Votre abonnement DetailFlow annuel se renouvelle le ${date}`,
     html: [
       "<p>Bonjour,</p>",
-      `<p>Votre abonnement DetailFlow sera renouvelé le ${date} pour un an, au prix de ${price} HT.</p>`,
+      `<p>Votre abonnement DetailFlow sera renouvelé le ${date} pour un an, au prix de ${price}.</p>`,
       "<p>Vous pouvez le gérer ou le résilier avant cette date depuis « Mon abonnement ».</p>",
       "<p>L&apos;équipe DetailFlow</p>",
     ].join("\n"),

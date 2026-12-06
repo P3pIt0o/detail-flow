@@ -86,7 +86,7 @@ describe("L101 — montants de l'offre unique", () => {
 })
 
 describe("L101 — envoi du rappel", () => {
-  it("e-mail complet, 390 € HT, signé L'équipe DetailFlow", async () => {
+  it("e-mail complet, 390 €, sans mention HT/TTC, signé L'équipe DetailFlow", async () => {
     const { deps, sendEmail } = setup([candidate()])
     const r = await processYearlyRenewalReminders(deps)
     expect(r).toEqual({ candidates: 1, sent: 1, skipped: 0, failed: 0 })
@@ -96,19 +96,21 @@ describe("L101 — envoi du rappel", () => {
       subject: `Votre abonnement DetailFlow annuel se renouvelle le ${date}`,
       html: [
         "<p>Bonjour,</p>",
-        `<p>Votre abonnement DetailFlow sera renouvelé le ${date} pour un an, au prix de ${formatPriceCents(39000)} HT.</p>`,
+        `<p>Votre abonnement DetailFlow sera renouvelé le ${date} pour un an, au prix de ${formatPriceCents(39000)}.</p>`,
         "<p>Vous pouvez le gérer ou le résilier avant cette date depuis « Mon abonnement ».</p>",
         "<p>L&apos;équipe DetailFlow</p>",
       ].join("\n"),
     })
     expect(formatPriceCents(39000)).toMatch(/390/)
-    expect(sendEmail.mock.calls[0]).not.toContain("Claude")
+    const sentMail = (sendEmail.mock.calls[0] as unknown as [{ html: string; subject: string }])[0]
+    expect(sentMail.html).not.toMatch(/Claude|\bIA\b|agent|\bHT\b|TTC/i)
+    expect(sentMail.subject).not.toMatch(/Claude|\bIA\b|agent/i)
   })
 
   it("490 € pour le Price du tarif L138", async () => {
     const { deps, sendEmail } = setup([candidate({ subscriptionPriceId: "price_year_490" })], subscription({}, "price_year_490"))
     await processYearlyRenewalReminders(deps)
-    expect((sendEmail.mock.calls[0] as unknown as [{ html: string }])[0].html).toContain(`${formatPriceCents(49000)} HT`)
+    expect((sendEmail.mock.calls[0] as unknown as [{ html: string }])[0].html).toContain(formatPriceCents(49000))
   })
 
   it("buildRenewalReminderEmail reflète le montant", () => {
@@ -201,5 +203,25 @@ describe("L101 — cron et conditions", () => {
   it("article 4 : règle de résiliation de l'annuel, accès jusqu'à la fin de période", () => {
     const src = readFileSync("components/legal/conditions-content.tsx", "utf8").replace(/\s+/g, " ")
     expect(src).toContain("En cas de résiliation d&apos;un abonnement annuel en cours d&apos;année, aucun remboursement au prorata n&apos;est effectué ; l&apos;accès reste ouvert jusqu&apos;à la fin de la période payée.")
+  })
+})
+
+describe("L101 — résiliation programmée : accès conservé jusqu'à la fin de période", () => {
+  it("abonnement annuel actif résilié en fin de période : droits du plan conservés, échéance gardée, pas de fin effective", async () => {
+    const { buildSubscriptionStatePatch } = await import("@/lib/billing/subscription-core")
+    const sub = subscription({ cancel_at_period_end: true })
+    const patch = buildSubscriptionStatePatch(sub as never, ENV, NOW)
+    expect(patch.terminal).toBe(false)
+    expect(patch.licensePlan).not.toBe("FREE")
+    expect(patch.cancelAtPeriodEnd).toBe(true)
+    expect(patch.currentPeriodEnd).toEqual(new Date(Math.floor(END.getTime() / 1000) * 1000))
+    expect(patch.endedAt).toBeNull()
+  })
+
+  it("seule la fin effective (canceled) retire l'accès", async () => {
+    const { buildSubscriptionStatePatch } = await import("@/lib/billing/subscription-core")
+    const patch = buildSubscriptionStatePatch(subscription({ status: "canceled" }) as never, ENV, NOW)
+    expect(patch.terminal).toBe(true)
+    expect(patch.licensePlan).toBe("FREE")
   })
 })
