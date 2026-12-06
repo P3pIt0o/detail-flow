@@ -57,7 +57,7 @@ export function CoachCard({ view }: { view: CoachCardView }) {
           </div>
         </div>
       ) : answered ? (
-        <p className="mt-1 text-lg font-semibold text-foreground">C&apos;est noté.</p>
+        <p className="mt-1 text-lg font-semibold text-foreground">C&apos;est noté. Prochain conseil demain.</p>
       ) : (
         <>
           <p className="mt-1 text-lg font-semibold text-foreground text-balance">{view.tip.title}</p>
@@ -106,7 +106,7 @@ export function CoachCard({ view }: { view: CoachCardView }) {
       ) : null}
 
       <Link href={view.settingsHref} className="mt-3 flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        Réglages du conseil
+        Régler le coach ›
         <ChevronRight className="size-4" aria-hidden="true" />
       </Link>
     </section>

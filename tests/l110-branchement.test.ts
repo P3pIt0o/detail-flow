@@ -24,14 +24,14 @@ describe("L110 — branchements", () => {
     expect(coach).toBeGreaterThan(due)
   })
 
-  it("onglet « Conseil du jour » dans « Messages aux clients », trouvable par la recherche, absent pour Spirit", () => {
-    expect(findCategoryByTab("conseils")).toMatchObject({ id: "communications", label: "Messages aux clients" })
+  it("onglet « Mon coach » dans « Messages », trouvable par la recherche, absent pour Spirit", () => {
+    expect(findCategoryByTab("conseils")).toMatchObject({ id: "communications", label: "Messages" })
     expect(findCategoryByTab("conseils", "spirit-acs")).toBeNull()
     const spirit = getVisibleSettingsCategories("spirit-acs").find((c) => c.id === "communications")
     expect(spirit?.subTabs.map((t) => t.value)).not.toContain("conseils")
-    const found = searchSettings("conseil du jour", null)
+    const found = searchSettings("coach", null)
     expect(found.some((r) => r.href.includes("tab=conseils"))).toBe(true)
-    expect(searchSettings("conseil du jour", "spirit-acs").some((r) => r.href.includes("tab=conseils"))).toBe(false)
+    expect(searchSettings("coach", "spirit-acs").some((r) => r.href.includes("tab=conseils"))).toBe(false)
     const page = read("app/admin/(dashboard)/parametres/page.tsx")
     expect(page).toContain('id="reglage-conseils"')
     expect(page).toContain("coachSchemaReady()")

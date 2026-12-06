@@ -43,7 +43,7 @@ export async function loadSignals(companyId: number, today: string): Promise<Coa
       SELECT count(*)::int AS n FROM bookings
       WHERE "companyId" = ${companyId} AND date >= ${today}::date AND date <= ${until}::date
         AND status IN ('confirmed', 'pending_deposit')`),
-    count(sql`SELECT count(*)::int AS n FROM reviews WHERE "companyId" = ${companyId} AND visible = true`),
+    count(sql`SELECT count(*)::int AS n FROM reviews WHERE "companyId" = ${companyId}`),
     getReviewsSourceConfig(companyId).catch(() => null),
   ])
   return {
