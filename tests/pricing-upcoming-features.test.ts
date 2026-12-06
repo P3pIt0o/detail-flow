@@ -22,8 +22,8 @@ const row = (label: string) => rows.find((r) => r.label === label)
 const FAQ = getLandingFaq(new Date("2026-12-01T12:00:00Z"))
 const ALL_PLANS = [...LEGACY_COMMERCIAL_PLANS, ...COMMERCIAL_PLANS]
 
-// L91 : « Automatisations avancées » est livré (incluse dans Performance) : il sort de « Prochainement ».
-const P6 = ["Marketing avancé", "Campagnes et relances clients", "Domaine personnalisé"]
+// L90 et L91 : « Campagnes et relances clients » et « Automatisations avancées » sont livrés : ils quittent la liste « Prochainement ».
+const P6 = ["Marketing avancé", "Domaine personnalisé"]
 const P11 =
   "Ces fonctionnalités sont en préparation. Elles ne sont pas incluses actuellement dans l'offre Performance. Leur disponibilité sera annoncée ultérieurement."
 
@@ -48,7 +48,8 @@ describe("L13 — A1 : fonctions futures séparées des droits", () => {
   it("PLAN_MATRIX figée (L138 : offre unique)", () => {
     const hash = createHash("sha256").update(JSON.stringify(PLAN_MATRIX)).digest("hex")
     // L112/L138 : PRO, BUSINESS et ENTERPRISE reçoivent tous les droits ; maxTeamMembers ajouté.
-    expect(hash).toBe("d24f95ce6934089b653eb66a2bf1d60aecdf22aa470797586f9f8600bfe2420a")
+    // L90 : droit `client_campaigns` ajouté à la matrice.
+    expect(hash).toBe("3072a1d6c82d6cf19e0f80adf4f5196627ee8ec7181ecfdc80c8709b6a8e8630")
   })
 })
 
@@ -78,7 +79,6 @@ describe("L13 — A5 : annonces identiques partout", () => {
     expect(byId.entreprise.upcomingFeatures).toEqual([
       "Comptes et agendas par collaborateur",
       "Rendez-vous simultanés",
-      "Campagnes et relances clients",
       "Domaine personnalisé",
     ])
     expect(byId.starter.upcomingFeatures).toEqual([])
@@ -142,6 +142,8 @@ describe("L13 — N1 : anciens points forts, valeurs issues des règles existant
       "0 % de commission sur vos paiements en ligne",
       "Gestion des prospects (CRM)",
       "Statistiques avancées et répartition du chiffre d'affaires",
+      // L90 : fonction livrée, adossée à `client_campaigns`.
+      "Campagnes et relances clients",
     ])
     expect(byId.ultime.description).toBe(
       "Développez votre activité avec une gestion avancée de vos clients, de vos prospects et de votre rentabilité.",

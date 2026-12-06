@@ -56,8 +56,8 @@ describe("source unique des offres — cohérence avec le moteur de licences", (
     expect(entreprise?.licensePlan).toBe("ENTERPRISE")
     expect(isLicensePlan(entreprise?.licensePlan)).toBe(true)
     expect(entreprise?.availability).toBe("coming_soon")
-    // Aucune feature d'équipe n'existe encore : rien n'est promis (invariant).
-    expect(entreprise?.includedFeatures).toEqual([])
+    // Aucune feature d'équipe n'existe encore : seule `client_campaigns` (L90) est promise.
+    expect(entreprise?.includedFeatures).toEqual(["client_campaigns"])
     // CTA désactivé : jamais de lien vers /demarrer.
     expect(entreprise?.cta.href).toBeNull()
   })

@@ -78,10 +78,9 @@ export default async function FlowSettingsPage() {
             knob: knob ? settings.knobs[knob] : lotD.reviewRequestOffsetHours,
             options: values.map((value) => ({ value, label: row.knobOption(value) })),
             example: examples[key],
+            soon: key === "prospecting" && !outreachDomain(),
             note:
-              key === "prospecting" && !outreachDomain()
-                ? "L'envoi des e-mails de prospection n'est pas encore disponible : rien ne part."
-                : key === "prospecting" && noPlan
+              key === "prospecting" && outreachDomain() && noPlan
                   ? "Aucun plan de la semaine validé : Flow ne prépare pas de nouveaux e-mails tant que vous n'avez pas validé le plan."
                   : null,
           }

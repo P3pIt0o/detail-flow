@@ -39,10 +39,10 @@ const count = (s: string, re: RegExp) => (s.match(re) ?? []).length
 describe("L146 — accueil (écran A)", () => {
   const out = html(createElement(FlowToday, { profile: answered, next: plan[0], count: plan.length, then: plan.slice(1, 4), tenant: null, autoOpen: false }))
 
-  it("une seule proposition en avant, compteur, « Plus tard », « Ensuite »", () => {
+  it("une seule proposition en avant, compteur, « Pas maintenant », « Ensuite »", () => {
     expect(out).toContain("Flow vous propose")
     expect(out).toContain(`1 sur ${plan.length}`)
-    expect(out).toContain("Plus tard")
+    expect(out).toContain("Pas maintenant")
     expect(out).toContain("Ensuite")
     expect(out).toContain(plan[0].title)
     for (const a of plan.slice(1, 4)) expect(out).toContain(a.title)
@@ -78,7 +78,7 @@ describe("L146 — liste des propositions (écran B)", () => {
   it("une carte par proposition, avec icône horloge accessible", () => {
     expect(count(out, /<li /g)).toBe(plan.length)
     const full = plan.filter((a) => a.key !== "pricing_check").length
-    expect(count(out, /aria-label="Me le reproposer demain"/g)).toBe(full)
+    expect(count(out, /aria-label="Pas maintenant"/g)).toBe(full)
     expect(out).toContain("Faite")
     expect(out).toContain("Pas pour moi")
   })
@@ -98,7 +98,7 @@ describe("L146 — liste des propositions (écran B)", () => {
     const li = row.split("<li ")[2] ?? ""
     expect(li).toContain(price.title)
     expect(li).not.toContain("Faite")
-    expect(li).not.toContain("Me le reproposer demain")
+    expect(li).not.toContain("Pas maintenant")
   })
 
   it("boutons de 44 px minimum, pas de boule, une catégorie par carte", () => {

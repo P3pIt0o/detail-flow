@@ -2,8 +2,11 @@
 
 import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
-import { btnOutline } from "@/components/admin/booking-hub/styles"
+import { ChevronRight } from "lucide-react"
+import { btnOutline, btnPrimary } from "@/components/admin/booking-hub/styles"
 import { cn } from "@/lib/utils"
+import { getFlowPack } from "@/lib/flow/packs"
+import { PROSPECTING_SOON } from "@/lib/flow/agent/settings"
 import {
   saveAutomationKnobAction,
   saveAutomationModeAction,
@@ -12,12 +15,19 @@ import {
 } from "@/app/admin/(dashboard)/flow/reglages/actions"
 import { markRepliedAction } from "@/app/admin/(dashboard)/flow/plan-actions"
 import { saveFlowServiceFollowupAction } from "@/app/admin/(dashboard)/flow/automatisations/actions"
+import { FlowSheet } from "./flow-ui"
 
-const MODE_LABELS = [
-  ["auto", "Flow s'en occupe"],
-  ["ask", "Flow me demande avant"],
-  ["off", "Désactivé"],
-] as const
+const MODES = ["auto", "ask", "off"] as const
+type Mode = (typeof MODES)[number]
+
+/** Une phrase par choix (L151 : trois choix en boutons radio, une phrase chacun). */
+const MODE_SENTENCE: Record<Mode, string> = {
+  auto: "Flow le fait tout seul, sans vous déranger. Vous retrouvez ce qui a été fait dans « Cette semaine ».",
+  ask: "Flow prépare, puis vous demande avant chaque envoi.",
+  off: "Flow ne fait rien et ne vous le propose plus.",
+}
+
+const KNOB_OF: Record<string, string | undefined> = { prospecting: "perDay", followups: "idleMonths", weather: "slots", instagram: "postDay", plan: "planHour" }
 
 export type SettingsRowView = {
   key: string
@@ -28,6 +38,8 @@ export type SettingsRowView = {
   knob: number
   options: Array<{ value: number; label: string }>
   example: { text: string; html?: string }
+  /** Adresse d'envoi pas prête : pastille « Bientôt », choix désactivés. */
+  soon?: boolean
   note: string | null
 }
 
@@ -35,8 +47,18 @@ export type SentView = { id: number; name: string; email: string; status: string
 
 const selectClass = "min-h-11 shrink-0 rounded-xl border border-border bg-card px-3 text-base text-foreground disabled:opacity-50"
 const cardClass = "flex flex-col gap-2 rounded-2xl border border-border bg-card p-4"
+const BADGE_COLOR: Record<string, string> = {
+  auto: "bg-emerald-500/15 text-emerald-500",
+  ask: "bg-sky-500/15 text-sky-500",
+  off: "bg-muted text-muted-foreground",
+  soon: "bg-amber-500/15 text-amber-600",
+}
 
-/** L137 — un seul écran : trois choix, une phrase, « Voir le message » et un réglage par ligne. */
+function Badge({ kind }: { kind: "auto" | "ask" | "off" | "soon" }) {
+  return <span className={cn("shrink-0 rounded-full px-3 py-1 text-sm font-semibold", BADGE_COLOR[kind])}>{getFlowPack().home.badge[kind]}</span>
+}
+
+/** L151 — « Ce que Flow fait pour moi » : une ligne par automatisation, un toucher ouvre la feuille du bas. */
 export function AgentSettingsScreen({
   paused,
   rows,
@@ -55,6 +77,8 @@ export function AgentSettingsScreen({
   const router = useRouter()
   const [pending, start] = useTransition()
   const [error, setError] = useState<string | null>(null)
+  const [openKey, setOpenKey] = useState<string | null>(null)
+  const open = rows.find((r) => r.key === openKey) ?? null
 
   const run = (fn: () => Promise<{ ok: boolean; error?: string; message?: string }>) =>
     start(async () => {
@@ -65,92 +89,76 @@ export function AgentSettingsScreen({
 
   return (
     <div className="flex flex-col gap-4">
-      {error ? (
+      <p className="text-base text-muted-foreground">
+        Voici ce que Flow fait pour vous. Touchez une ligne pour choisir : tout seul, avec votre accord, ou pas du tout.
+      </p>
+      {error && !open ? (
         <p role="alert" className="text-base font-semibold text-destructive">
           {error}
         </p>
       ) : null}
-      <section className={cardClass}>
-        <h2 className="text-base font-semibold text-foreground">Mettre Flow en pause (vacances)</h2>
-        <p className="text-sm text-muted-foreground">
-          {paused ? "Flow est en pause : rien n'est envoyé ni publié." : "En pause, rien n'est envoyé ni publié, même ce qui était en attente."}
-        </p>
-        <button type="button" role="switch" aria-checked={paused} disabled={pending} className={btnOutline} onClick={() => run(() => setFlowPauseAction(!paused))}>
-          {paused ? "Reprendre" : "Activer la pause"}
-        </button>
-      </section>
 
-      {rows.map((row) => (
-        <section key={row.key} className={cardClass}>
-          <h2 className="text-base font-semibold text-foreground">{row.label}</h2>
-          <p className="text-sm text-muted-foreground">{row.sentence}</p>
-          {row.note ? <p className="text-sm text-destructive">{row.note}</p> : null}
-          <fieldset className="flex flex-wrap gap-2" disabled={pending}>
-            <legend className="sr-only">{row.label}</legend>
-            {MODE_LABELS.map(([mode, label]) => (
-              <label
-                key={mode}
-                className={cn(
-                  "flex min-h-11 cursor-pointer items-center rounded-lg border border-border px-3 text-sm font-medium text-foreground focus-within:ring-2 focus-within:ring-ring",
-                  row.mode === mode && "border-primary bg-primary text-primary-foreground",
-                )}
-              >
-                <input type="radio" className="sr-only" name={`mode-${row.key}`} checked={row.mode === mode} onChange={() => run(() => saveAutomationModeAction(row.key, mode))} />
-                {label}
-              </label>
-            ))}
-          </fieldset>
-          <label className="flex min-h-11 items-center justify-between gap-3 text-sm text-foreground">
-            {row.knobLabel}
-            <select
-              className={selectClass}
-              disabled={pending}
-              value={row.knob}
-              onChange={(e) => {
-                const value = Number(e.target.value)
-                const knob = { prospecting: "perDay", followups: "idleMonths", weather: "slots", instagram: "postDay", plan: "planHour" }[row.key]
-                run(() => (knob ? saveAutomationKnobAction(knob, value) : saveReviewDelayAction(value)))
-              }}
-            >
-              {row.options.map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <details>
-            <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-primary">Voir le message</summary>
-            <p className="whitespace-pre-line rounded-xl border border-border bg-background/60 p-3 text-sm text-foreground">{row.example.text}</p>
-            {row.example.html ? (
-              <iframe title={`Aperçu : ${row.label}`} sandbox="" srcDoc={row.example.html} className="mt-2 h-96 w-full rounded-xl border border-border bg-white" />
-            ) : null}
-          </details>
-          {row.key === "followups" && services.length > 0 ? (
-            <details>
-              <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-primary">Délai par prestation</summary>
-              {services.map((s) => (
-                <label key={s.id} className="flex min-h-12 items-center justify-between gap-3 text-sm text-foreground">
-                  <span className="min-w-0 truncate">{s.name}</span>
-                  <select
-                    className={selectClass}
-                    disabled={pending}
-                    value={s.months ?? ""}
-                    onChange={(e) => run(() => saveFlowServiceFollowupAction(s.id, e.target.value === "" ? null : Number(e.target.value)))}
-                  >
-                    <option value="">Jamais</option>
-                    {choices.map((c) => (
-                      <option key={c} value={c}>
-                        {c} mois
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ))}
-            </details>
-          ) : null}
-        </section>
-      ))}
+      <button
+        type="button"
+        role="switch"
+        aria-checked={paused}
+        disabled={pending}
+        onClick={() => run(() => setFlowPauseAction(!paused))}
+        className="flex min-h-14 w-full items-center justify-between gap-3 border-y border-border py-2 text-left"
+      >
+        <span className="min-w-0">
+          <span className="block text-base font-semibold text-foreground">Mettre Flow en pause (vacances)</span>
+          <span className="block text-sm text-muted-foreground">
+            {paused ? "Flow est en pause : rien n'est envoyé ni publié." : "En pause, rien n'est envoyé ni publié."}
+          </span>
+        </span>
+        <span aria-hidden="true" className={cn("relative inline-block h-6 w-10 shrink-0 rounded-full transition-colors", paused ? "bg-primary" : "bg-muted")}>
+          <span className={cn("absolute top-0.5 size-5 rounded-full bg-white transition-all", paused ? "left-[18px]" : "left-0.5")} />
+        </span>
+      </button>
+
+      <ul className="flex flex-col divide-y divide-border border-b border-border">
+        {rows.map((row) => (
+          <li key={row.key}>
+            <button type="button" onClick={() => { setError(null); setOpenKey(row.key) }} className="flex min-h-16 w-full items-center gap-3 py-2 text-left">
+              <span className="min-w-0 flex-1">
+                <span className="block text-base font-semibold text-foreground">{row.label}</span>
+                <span className="block text-sm text-muted-foreground">{row.soon ? PROSPECTING_SOON : row.sentence}</span>
+              </span>
+              <Badge kind={row.soon ? "soon" : (row.mode as Mode)} />
+              <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+            </button>
+          </li>
+        ))}
+      </ul>
+
+      {open ? (
+        <RowSheet
+          key={open.key}
+          row={open}
+          pending={pending}
+          services={services}
+          choices={choices}
+          error={error}
+          onClose={() => setOpenKey(null)}
+          onSave={(mode, knob) =>
+            start(async () => {
+              if (!open.soon && mode !== open.mode) {
+                const r = await saveAutomationModeAction(open.key, mode)
+                if (!r.ok) return setError(r.error ?? "Enregistrement impossible.")
+              }
+              if (knob !== open.knob) {
+                const key = KNOB_OF[open.key]
+                const r = await (key ? saveAutomationKnobAction(key, knob) : saveReviewDelayAction(knob))
+                if (!r.ok) return setError(r.error ?? "Enregistrement impossible.")
+              }
+              setError(null)
+              setOpenKey(null)
+              router.refresh()
+            })
+          }
+        />
+      ) : null}
 
       {followups.length > 0 ? (
         <section id="relances" className={cn(cardClass, "scroll-mt-20")}>
@@ -187,5 +195,117 @@ export function AgentSettingsScreen({
         </section>
       ) : null}
     </div>
+  )
+}
+
+/** Feuille du bas : explication, trois choix en radio, un réglage, « Voir le message qui part », « Enregistrer ». */
+function RowSheet({
+  row,
+  pending,
+  services,
+  choices,
+  error,
+  onClose,
+  onSave,
+}: {
+  row: SettingsRowView
+  pending: boolean
+  services: Array<{ id: number; name: string; months: number | null }>
+  choices: number[]
+  error: string | null
+  onClose: () => void
+  onSave: (mode: Mode, knob: number) => void
+}) {
+  const router = useRouter()
+  const [mode, setMode] = useState<Mode>(row.mode as Mode)
+  const [knob, setKnob] = useState(row.knob)
+  const [local, start] = useTransition()
+  const locked = Boolean(row.soon)
+  return (
+    <FlowSheet open onClose={onClose} label={row.label}>
+      <div className="flex flex-col gap-3">
+        <h2 className="pr-10 text-xl font-bold text-foreground">{row.label}</h2>
+        <p className="text-base text-muted-foreground">{row.sentence}</p>
+        {locked ? <p className="text-base font-semibold text-foreground">{PROSPECTING_SOON}</p> : null}
+        {!locked && row.note ? <p className="text-sm text-muted-foreground">{row.note}</p> : null}
+
+        <fieldset className="flex flex-col gap-2" disabled={pending || locked}>
+          <legend className="sr-only">{row.label}</legend>
+          {MODES.map((m) => (
+            <label
+              key={m}
+              className={cn(
+                "flex min-h-14 cursor-pointer items-start gap-3 rounded-xl border border-border p-3 focus-within:ring-2 focus-within:ring-ring",
+                mode === m && "border-primary",
+                locked && "opacity-60",
+              )}
+            >
+              <input type="radio" className="mt-1 size-5 accent-primary" name={`mode-${row.key}`} checked={mode === m} onChange={() => setMode(m)} />
+              <span className="min-w-0">
+                <span className="block text-base font-semibold text-foreground">{getFlowPack().home.modeLabel[m]}</span>
+                <span className="block text-sm text-muted-foreground">{MODE_SENTENCE[m]}</span>
+              </span>
+            </label>
+          ))}
+        </fieldset>
+
+        <label className="flex min-h-11 items-center justify-between gap-3 text-sm text-foreground">
+          {row.knobLabel}
+          <select className={selectClass} disabled={pending || locked} value={knob} onChange={(e) => setKnob(Number(e.target.value))}>
+            {row.options.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <details>
+          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-primary">Voir le message qui part</summary>
+          <p className="whitespace-pre-line rounded-xl border border-border bg-background/60 p-3 text-sm text-foreground">{row.example.text}</p>
+          {row.example.html ? (
+            <iframe title={`Aperçu : ${row.label}`} sandbox="" srcDoc={row.example.html} className="mt-2 h-96 w-full rounded-xl border border-border bg-white" />
+          ) : null}
+        </details>
+
+        {row.key === "followups" && services.length > 0 ? (
+          <details>
+            <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-primary">Délai par prestation</summary>
+            {services.map((s) => (
+              <label key={s.id} className="flex min-h-12 items-center justify-between gap-3 text-sm text-foreground">
+                <span className="min-w-0 truncate">{s.name}</span>
+                <select
+                  className={selectClass}
+                  disabled={pending || local}
+                  value={s.months ?? ""}
+                  onChange={(e) =>
+                    start(async () => {
+                      await saveFlowServiceFollowupAction(s.id, e.target.value === "" ? null : Number(e.target.value))
+                      router.refresh()
+                    })
+                  }
+                >
+                  <option value="">Jamais</option>
+                  {choices.map((c) => (
+                    <option key={c} value={c}>
+                      {c} mois
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ))}
+          </details>
+        ) : null}
+
+        {error ? (
+          <p role="alert" className="text-base font-semibold text-destructive">
+            {error}
+          </p>
+        ) : null}
+        <button type="button" disabled={pending || locked} onClick={() => onSave(mode, knob)} className={cn(btnPrimary, "w-full")}>
+          Enregistrer
+        </button>
+      </div>
+    </FlowSheet>
   )
 }

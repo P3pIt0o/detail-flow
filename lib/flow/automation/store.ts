@@ -306,12 +306,26 @@ export async function hasRecentFollowupSent(companyId: number, contact: string, 
 
 export async function isOptedOut(companyId: number, contact: string): Promise<boolean> {
   const res = await db.execute(sql`SELECT 1 FROM flow_opt_outs WHERE "companyId" = ${companyId} AND contact = ${contact} LIMIT 1`)
-  return rowsOf(res).length > 0
+  if (rowsOf(res).length > 0) return true
+  return (await listCampaignOptedOut(companyId)).has(contact)
 }
 
 export async function listOptedOut(companyId: number): Promise<Set<string>> {
   const res = await db.execute(sql`SELECT contact FROM flow_opt_outs WHERE "companyId" = ${companyId}`)
-  return new Set(rowsOf<{ contact: string }>(res).map((r) => r.contact))
+  const flow = rowsOf<{ contact: string }>(res).map((r) => r.contact)
+  return new Set([...flow, ...(await listCampaignOptedOut(companyId))])
+}
+
+/**
+ * Désinscrits des campagnes (L90, lecture seule), au format des clés Flow :
+ * e-mail, sinon « tel:<mobile> ». Table absente (migration non appliquée) =
+ * aucun ; toute autre erreur remonte (aucun envoi sur une lecture ratée).
+ */
+async function listCampaignOptedOut(companyId: number): Promise<Set<string>> {
+  const ready = await db.execute(sql`SELECT to_regclass('client_campaign_unsubscribes') IS NOT NULL AS ok`)
+  if (rowsOf<{ ok: boolean }>(ready)[0]?.ok !== true) return new Set()
+  const res = await db.execute(sql`SELECT channel, contact FROM client_campaign_unsubscribes WHERE "companyId" = ${companyId}`)
+  return new Set(rowsOf<{ channel: string; contact: string }>(res).map((r) => (r.channel === "sms" ? `tel:${r.contact}` : r.contact)))
 }
 
 export async function recordOptOut(companyId: number, contact: string): Promise<void> {
