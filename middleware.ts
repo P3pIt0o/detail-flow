@@ -1,7 +1,10 @@
 import { NextResponse, type NextRequest } from "next/server"
 import {
   DEFAULT_TENANT_SLUG,
+  bookingLinkRefererSlug,
+  bookingLinkRequestSlug,
   marketingOrigin,
+  parseBookingLinkPath,
   parsePublicPagePath,
   publicPageDomainRedirect,
   publicPagePathRedirect,
@@ -67,6 +70,19 @@ export function middleware(req: NextRequest) {
     return NextResponse.rewrite(url, { request: { headers: ph } })
   }
 
+  // ── L108 : LIEN DE RÉSERVATION /r/<slug> (tunnel fermé) ───────────────────
+  // Tenant posé depuis le chemin (domaine racine, aperçu) ou depuis l'hôte sur le
+  // domaine d'un detailer ; la page répond 404 si les deux diffèrent. Servi tel
+  // quel (ni réécriture marketing, ni `?tenant=`). Les actions serveur du moteur
+  // de réservation, postées sur ce même chemin, héritent du même tenant.
+  const bookingLink = parseBookingLinkPath(path)
+  if (bookingLink) {
+    const bh = new Headers(req.headers)
+    bh.set("x-tenant-kind", res.kind === "tenant" ? "tenant" : "path")
+    bh.set("x-tenant-slug", bookingLinkRequestSlug(bookingLink.slug, res))
+    return NextResponse.next({ request: { headers: bh } })
+  }
+
   // ── PROTECTION ANTI-FUITE MARKETING ──────────────────────────────────────
   // Le site marketing DetailFlow vit physiquement sous /marketing. Sur le
   // domaine racine, le middleware y réécrit proprement `/` → /marketing. Mais
@@ -116,6 +132,15 @@ export function middleware(req: NextRequest) {
   const requestHeaders = new Headers(req.headers)
   requestHeaders.set("x-tenant-kind", res.kind)
   requestHeaders.set("x-tenant-slug", slug)
+
+  // L108 : visites du tunnel sur le domaine racine (ou l'aperçu sans ?tenant=).
+  if (path === "/api/track" && !hasExplicitTenant) {
+    const linkSlug = bookingLinkRefererSlug(req.headers.get("referer"), host)
+    if (linkSlug) {
+      requestHeaders.set("x-tenant-kind", "path")
+      requestHeaders.set("x-tenant-slug", linkSlug)
+    }
+  }
 
   // En aperçu v0 / dev, sans ?tenant= explicite, on se comporte comme le
   // domaine racine : `/` affiche la vitrine SaaS. Un site d'entreprise reste

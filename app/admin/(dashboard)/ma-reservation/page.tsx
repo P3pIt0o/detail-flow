@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import { redirect } from "next/navigation"
 import { isAdminRouteHidden } from "@/lib/admin/custom-site-admin-profile"
-import { ExternalLink, Info } from "lucide-react"
+import { ExternalLink, Info, Palette } from "lucide-react"
 import { requireCompanyMember } from "@/lib/admin"
 import { withTenant } from "@/lib/tenant-link"
 import { humanReservationUrl } from "@/lib/admin/public-link"
@@ -101,6 +101,20 @@ export default async function MaReservationPage({
             scriptSnippet={buildEmbedScriptSnippet(tenant.slug, rootDomain)}
             iframeSnippet={buildEmbedIframeSnippet(tenant.slug, rootDomain)}
           />
+
+          {/* L108 : personnalisation du lien (bannière, logo, couleur, prestations). */}
+          <a
+            href={href("/admin/mon-lien")}
+            className="flex items-center justify-between gap-3 rounded-2xl border border-border bg-card p-4 transition-colors hover:bg-muted sm:p-5"
+          >
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span className="text-base font-semibold text-foreground">Personnaliser mon lien de réservation</span>
+              <span className="text-sm text-muted-foreground text-pretty">
+                Bannière, logo, couleur et ordre des prestations, avec aperçu en direct.
+              </span>
+            </span>
+            <Palette className="size-5 shrink-0 text-primary" aria-hidden="true" />
+          </a>
         </>
       ) : (
         <Notice>

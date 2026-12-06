@@ -15,6 +15,8 @@ type Hidden<K extends string> = { [P in K]: string } & { reason: string }
 export type CustomSiteAdminProfile = {
   /** Pages absentes du menu ; l'adresse directe renvoie à l'accueil des paramètres. */
   hiddenRoutes: readonly Hidden<"route">[]
+  /** Pages absentes du menu mais toujours accessibles par leur adresse (aucune redirection). */
+  menuOnlyHiddenRoutes: readonly Hidden<"route">[]
   /** Sous-onglets des paramètres absents (même redirection). */
   hiddenSettingsTabs: readonly Hidden<"tab">[]
   /** Étapes « Vos premiers pas » retirées. */
@@ -27,6 +29,7 @@ export type CustomSiteAdminProfile = {
 
 const EMPTY_PROFILE: CustomSiteAdminProfile = {
   hiddenRoutes: [],
+  menuOnlyHiddenRoutes: [],
   hiddenSettingsTabs: [],
   hiddenOnboardingSteps: [],
   hideShareActions: false,
@@ -38,6 +41,10 @@ const CLEANYZER_PROFILE: CustomSiteAdminProfile = {
     { route: "/admin/page-publique", reason: "Son site est sur mesure : la page standard n'est pas utilisée." },
     { route: "/admin/ma-reservation", reason: "Lien, QR code et widget : la réservation est déjà sur son site." },
     { route: "/admin/site-personnalise", reason: "Il a déjà son site sur mesure." },
+  ],
+  // L108 : écran accessible par son adresse, mais pas mis en avant (réservation déjà sur son site).
+  menuOnlyHiddenRoutes: [
+    { route: "/admin/mon-lien", reason: "Lien de réservation : la réservation est déjà intégrée à son site." },
   ],
   hiddenSettingsTabs: [
     { tab: "gallery", reason: "La galerie de la page standard n'est jamais lue par son site." },
@@ -63,6 +70,12 @@ export function visibleShareHint(customSiteKey: string | null | undefined, hint:
 
 export function isAdminRouteHidden(customSiteKey: string | null | undefined, route: string): boolean {
   return getCustomSiteAdminProfile(customSiteKey).hiddenRoutes.some((h) => h.route === route)
+}
+
+/** Absente du MENU : page masquée (redirigée) ou seulement retirée du menu. */
+export function isAdminNavHidden(customSiteKey: string | null | undefined, route: string): boolean {
+  const profile = getCustomSiteAdminProfile(customSiteKey)
+  return profile.hiddenRoutes.some((h) => h.route === route) || profile.menuOnlyHiddenRoutes.some((h) => h.route === route)
 }
 
 export function isSettingsTabHidden(customSiteKey: string | null | undefined, tab: string | null | undefined): boolean {

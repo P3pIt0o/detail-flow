@@ -1,7 +1,7 @@
 import type { OnboardingIntentValue } from "@/lib/onboarding/intent"
 import { usesLegacyBookingWizard } from "@/lib/company/publication-shared"
 import { findCategoryByTab } from "@/lib/admin/settings-nav"
-import { isAdminRouteHidden } from "@/lib/admin/custom-site-admin-profile"
+import { isAdminNavHidden } from "@/lib/admin/custom-site-admin-profile"
 /**
  * Construction du menu admin — SOURCE DE VÉRITÉ pure (sans I/O, sans JSX).
  *
@@ -57,6 +57,16 @@ export const SPIRIT_ACS_HIDDEN_NAV = new Set<string>([
   "/admin/produits",
 ])
 
+/**
+ * L108 — « Mon lien de réservation » (tunnel `/r/<slug>`), distinct de « Mon site »,
+ * proposé à tous les parcours, sans restriction de forfait.
+ */
+export const BOOKING_LINK_NAV_ITEM: Readonly<AdminNavItem> = {
+  href: "/admin/mon-lien",
+  label: "Mon lien de réservation",
+  icon: "reservationLink",
+}
+
 /** Entrée « web » selon le parcours (voir doc du module). */
 export function webNavItem(intent: OnboardingIntentValue | null): AdminNavItem {
   if (intent === "booking_only") {
@@ -81,8 +91,8 @@ export function buildAdminNav(opts: {
   /** `companies.bookingDistributionMode` : "widget" masque « Page publique » (la route reste servie). */
   bookingDistributionMode?: string | null
 }): AdminNavItem[] {
-  // L102 : pages masquées par le profil du site sur mesure.
-  const nav = baseAdminNav(opts).filter((item) => !isAdminRouteHidden(opts.customSiteKey, item.href))
+  // L102 : pages masquées par le profil du site sur mesure (L108 : ou seulement retirées du menu).
+  const nav = baseAdminNav(opts).filter((item) => !isAdminNavHidden(opts.customSiteKey, item.href))
   if (opts.bookingDistributionMode === "widget") {
     return nav.filter((item) => item.href !== "/admin/page-publique")
   }
@@ -105,12 +115,16 @@ function baseAdminNav(opts: { intent: OnboardingIntentValue | null; customSiteKe
     { href: "/admin/offres", label: "Offres & réductions", icon: "offres" },
     { href: "/admin/analyse", label: "Analyse", icon: "analyse" },
     webNavItem(opts.intent),
+    BOOKING_LINK_NAV_ITEM,
     { href: "/admin/parametres", label: "Paramètres", icon: "settings" },
     { href: "/admin/abonnement", label: "Mon abonnement", icon: "billing" },
   ]
 
   // L21 : offres automatiques indisponibles pour les tunnels historiques (Spirit ACS, Rozan).
-  const withOffers = usesLegacyBookingWizard(opts.customSiteKey) ? nav.filter((item) => item.href !== "/admin/offres") : nav
+  // L108 : leur `/r/<slug>` renvoie vers leur page historique → pas de « Mon lien de réservation ».
+  const withOffers = usesLegacyBookingWizard(opts.customSiteKey)
+    ? nav.filter((item) => item.href !== "/admin/offres" && item.href !== BOOKING_LINK_NAV_ITEM.href)
+    : nav
   if (opts.customSiteKey === "spirit-acs") {
     return withOffers.filter((item) => !SPIRIT_ACS_HIDDEN_NAV.has(item.href))
   }
@@ -190,7 +204,7 @@ function withGroupedLabel(item: AdminNavItem): AdminNavItem {
 }
 
 /** Routes de l'entrée « web » (mutuellement exclusives selon le parcours). */
-const WEB_HREFS = new Set<string>(["/admin/ma-reservation", "/admin/page-publique"])
+const WEB_HREFS = new Set<string>(["/admin/ma-reservation", "/admin/page-publique", "/admin/mon-lien"])
 
 /**
  * Construit la navigation GROUPÉE du shell admin. Réutilise strictement
@@ -288,6 +302,7 @@ export function buildPlusGroups(opts: {
         // L127 — Flow : publication des avant/après (sans sous-titre : règle L77, seul « Mes prestations » en a un).
         { href: "/admin/flow", label: "Flow", icon: "web" as const },
         ...fromNav(webNavItem(opts.intent).href),
+        ...fromNav(BOOKING_LINK_NAV_ITEM.href),
         ...fromNav("/admin/offres"),
         ...settingsTab("reviews", "Avis clients", "reviews"),
         // Un tenant au site 100 % personnalisé l'a déjà : pas de proposition en double.
