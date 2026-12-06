@@ -2787,7 +2787,7 @@ export const flowOptOuts = pgTable(
 /**
  * Réglages du conseil du jour, par personne ET par entreprise. Aucune ligne =
  * valeurs par défaut (carte affichée, aucun envoi). `channel` null = jamais
- * répondu. Migration : scripts/coach-conseils-migration.sql.
+ * répondu. Migration : scripts/l110-coach-migration.sql.
  */
 export const coachPreferences = pgTable(
   "coach_preferences",

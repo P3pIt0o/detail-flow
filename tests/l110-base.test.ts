@@ -53,7 +53,7 @@ import { GET as unsubGET, POST as unsubPOST } from "@/app/api/coach/unsubscribe/
 const A = 1
 const B = 2
 const SPIRIT = 3
-const MIGRATION = readFileSync("scripts/coach-conseils-migration.sql", "utf8")
+const MIGRATION = readFileSync("scripts/l110-coach-migration.sql", "utf8")
 const SECRET = "test-secret-l110"
 /** 08:30 à Paris (hiver). */
 const NOW = new Date("2026-12-03T07:30:00Z")
