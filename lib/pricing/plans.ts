@@ -273,6 +273,8 @@ export const LEGACY_COMMERCIAL_PLANS: readonly CommercialPlan[] = [
       "0 % de commission sur vos paiements en ligne",
       "Gestion des prospects (CRM)",
       "Statistiques avancées et répartition du chiffre d'affaires",
+      // L90 — adossé à la FeatureKey `client_campaigns` (PLAN_MATRIX.BUSINESS).
+      "Campagnes et relances clients",
     ],
     // Toutes garanties true dans PLAN_MATRIX.BUSINESS. `automations` et `marketing`
     // n'ont aucun module livré : présentés en « Prochainement », pas promis.
@@ -283,8 +285,10 @@ export const LEGACY_COMMERCIAL_PLANS: readonly CommercialPlan[] = [
       "sms",
       // LOT 2 — la promesse « Leads / CRM » est désormais adossée à la FeatureKey réelle.
       "leads_crm",
+      // L90 — campagnes e-mail / SMS livrées.
+      "client_campaigns",
     ],
-    upcomingFeatures: ["Automatisations avancées", "Marketing avancé", "Campagnes et relances clients", "Domaine personnalisé"],
+    upcomingFeatures: ["Automatisations avancées", "Marketing avancé", "Domaine personnalisé"],
     upcomingNote:
       "Ces fonctionnalités sont en préparation. Elles ne sont pas incluses actuellement dans l'offre Performance. Leur disponibilité sera annoncée ultérieurement.",
     availability: "coming_soon",
@@ -308,16 +312,12 @@ export const LEGACY_COMMERCIAL_PLANS: readonly CommercialPlan[] = [
     monthlyPriceCents: 5990,
     description: "Pour les centres avec plusieurs collaborateurs.",
     trial: null,
-    // Aperçu L13 validé : aucun point fort coché tant que les modules d'équipe n'existent pas.
-    highlights: [],
-    // Aucune feature d'équipe n'existe encore -> rien n'est promis (invariant testé).
-    includedFeatures: [],
-    upcomingFeatures: [
-      "Comptes et agendas par collaborateur",
-      "Rendez-vous simultanés",
-      "Campagnes et relances clients",
-      "Domaine personnalisé",
-    ],
+    // Aperçu L13 validé : aucun point fort d'équipe tant que ces modules n'existent pas.
+    // L90 (aperçu validé) : seule la fonction livrée « Campagnes » est cochée.
+    highlights: ["Campagnes et relances clients"],
+    // Aucune feature d'équipe n'existe encore ; seule `client_campaigns` (L90) est promise.
+    includedFeatures: ["client_campaigns"],
+    upcomingFeatures: ["Comptes et agendas par collaborateur", "Rendez-vous simultanés", "Domaine personnalisé"],
     availability: "coming_soon",
     cta: { label: LEGACY_PRICING_COPY.comingSoonLabel, href: null },
     highlighted: false,
@@ -394,6 +394,7 @@ export const ALL_IN_PLAN: CommercialPlan = {
     "Devis et factures conformes, illimités",
     "Prospects (CRM), dépenses, rentabilité, statistiques",
     "Rappels et demandes d'avis automatiques",
+    "Campagnes et relances clients",
   ],
   // Toutes garanties true dans PLAN_MATRIX.ENTERPRISE (invariant testé). `e_invoicing` n'est PAS promis :
   // aucun module livré (affiché « arrive bientôt »).
@@ -412,6 +413,7 @@ export const ALL_IN_PLAN: CommercialPlan = {
     "customer_subscriptions",
     "flow",
     "custom_domain",
+    "client_campaigns",
   ],
   upcomingFeatures: [...ALL_IN_UPCOMING_FEATURES],
   upcomingNote: "Ces nouveautés arrivent bientôt et seront ajoutées à l'offre sans supplément.",

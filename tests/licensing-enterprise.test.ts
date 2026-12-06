@@ -87,6 +87,7 @@ const SNAPSHOT: Record<Exclude<LicensePlan, "ENTERPRISE">, readonly FeatureKey[]
     "marketing",
     "leads_crm",
     "customer_subscriptions",
+    "client_campaigns",
     "flow",
     // L92 : domaine personnalisé.
     "custom_domain",
