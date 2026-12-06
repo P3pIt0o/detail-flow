@@ -229,7 +229,11 @@ export async function runCoachPass(
         const unsubscribeUrl = buildCoachUnsubscribeUrl(r.companyId, r.userId)
         const base = resolvePublicBaseUrl()
         if (unsubscribeUrl && base && isValidNotificationEmail(r.email)) {
-          const mail = buildCoachEmail(daily.tip, { appUrl: `${base}/admin`, unsubscribeUrl })
+          const mail = buildCoachEmail(daily.tip, {
+            appUrl: `${base}${daily.tip.action.startsWith("/") ? daily.tip.action : "/admin"}`,
+            unsubscribeUrl,
+            actionLabel: daily.tip.actionLabel,
+          })
           const res = await deps.sendEmail({
             to: r.email.trim(),
             subject: mail.subject,

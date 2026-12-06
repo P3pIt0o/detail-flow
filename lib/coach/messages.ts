@@ -25,20 +25,24 @@ export function buildCoachPush(tip: Pick<CoachTip, "title" | "lines">, day: stri
   }
 }
 
-export function buildCoachEmail(tip: Pick<CoachTip, "title" | "lines">, opts: { appUrl: string; unsubscribeUrl: string }): CoachEmail {
+export function buildCoachEmail(
+  tip: Pick<CoachTip, "title" | "lines">,
+  opts: { appUrl: string; unsubscribeUrl: string; actionLabel?: string },
+): CoachEmail {
+  const label = opts.actionLabel?.trim() || "Ouvrir DetailFlow"
   const p = (inner: string) => `<p style="font-size:15px;line-height:1.6;margin:0 0 12px;">${inner}</p>`
   const html = `<div style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#0f172a;max-width:520px;">
 <p style="font-size:13px;color:#64748b;margin:0 0 8px;">Conseil du jour</p>
 <h1 style="font-size:19px;line-height:1.3;margin:0 0 14px;">${escapeHtml(tip.title)}</h1>
 ${tip.lines.map((l) => p(escapeHtml(l))).join("\n")}
-<p style="margin:20px 0;"><a href="${escapeHtml(opts.appUrl)}" style="display:inline-block;background:#1473f5;color:#fff;text-decoration:none;font-weight:600;border-radius:10px;padding:11px 18px;">Ouvrir DetailFlow</a></p>
+<p style="margin:20px 0;"><a href="${escapeHtml(opts.appUrl)}" style="display:inline-block;background:#1473f5;color:#fff;text-decoration:none;font-weight:600;border-radius:10px;padding:11px 18px;">${escapeHtml(label)}</a></p>
 <p style="font-size:12px;color:#64748b;margin:24px 0 0;">L'équipe DetailFlow · <a href="${escapeHtml(opts.unsubscribeUrl)}" style="color:#64748b;">Ne plus recevoir le conseil du jour</a></p>
 </div>`
   const text = [
     "Conseil du jour",
     tip.title,
     ...tip.lines,
-    `Ouvrir DetailFlow : ${opts.appUrl}`,
+    `${label} : ${opts.appUrl}`,
     "L'équipe DetailFlow",
     `Ne plus recevoir le conseil du jour : ${opts.unsubscribeUrl}`,
   ].join("\n")

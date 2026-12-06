@@ -42,7 +42,8 @@ vi.mock("@/lib/admin", () => ({
 
 import * as schema from "@/lib/db/schema"
 import { getCoachCard, runCoachPass, type CoachSendDeps } from "@/lib/coach/send"
-import { getPreferences, listHistory, savePreferences } from "@/lib/coach/store"
+import { getPreferences, listHistory, listSendRecipients, savePreferences } from "@/lib/coach/store"
+import { COACH_HOURS } from "@/lib/coach/types"
 import { loadSignals } from "@/lib/coach/signals"
 import { buildCoachUnsubscribeUrl, makeCoachOptOutToken } from "@/lib/coach/unsubscribe"
 import { makeFlowOptOutToken } from "@/lib/flow/automation/unsubscribe"
@@ -72,7 +73,7 @@ const BASE_TABLES = `
     p256dh text NOT NULL, auth text NOT NULL, "disabledTypes" jsonb NOT NULL DEFAULT '[]', "createdAt" timestamp NOT NULL DEFAULT now(),
     "updatedAt" timestamp NOT NULL DEFAULT now());
   CREATE TABLE invoices (id serial PRIMARY KEY, "companyId" int NOT NULL, "documentType" text NOT NULL DEFAULT 'invoice', status text NOT NULL,
-    "balanceCents" int NOT NULL DEFAULT 0, "totalCents" int NOT NULL DEFAULT 0, "originalInvoiceId" int);
+    "balanceCents" int NOT NULL DEFAULT 0, "totalCents" int NOT NULL DEFAULT 0, "originalInvoiceId" int, "dueDate" date);
   CREATE TABLE bookings (id serial PRIMARY KEY, "companyId" int NOT NULL, date date NOT NULL, status text NOT NULL);
   CREATE TABLE reviews (id serial PRIMARY KEY, "companyId" int NOT NULL, visible boolean NOT NULL DEFAULT true);
   CREATE TABLE settings (id serial PRIMARY KEY, "companyId" int NOT NULL UNIQUE, reviews_source text, google_place_id text,
@@ -139,7 +140,7 @@ beforeEach(async () => {
     INSERT INTO company_members ("companyId", "userId", role) VALUES
       (1, 'u-a', 'OWNER'), (1, 'u-a-emp', 'EMPLOYEE'), (2, 'u-b', 'OWNER'), (3, 'u-s', 'OWNER'), (4, 'u-m', 'OWNER');
     -- A : une facture impayée, agenda vide, aucun avis. B : rien d'impayé, agenda rempli, 6 avis.
-    INSERT INTO invoices ("companyId", status, "balanceCents", "totalCents") VALUES (1, 'issued', 5000, 5000), (2, 'paid', 0, 9000);
+    INSERT INTO invoices ("companyId", status, "balanceCents", "totalCents", "dueDate") VALUES (1, 'issued', 5000, 5000, '2000-01-01'), (2, 'paid', 0, 9000, '2000-01-01');
     INSERT INTO bookings ("companyId", date, status) VALUES (2, '2026-12-04', 'confirmed'), (1, '2026-12-20', 'confirmed');
     INSERT INTO reviews ("companyId") SELECT 2 FROM generate_series(1, 6);
     INSERT INTO settings ("companyId", reviews_source, mobile_service_enabled, workshop_enabled) VALUES (1, 'manual', true, false), (2, 'manual', true, true);
@@ -160,6 +161,27 @@ describe("L110 — signaux lus dans les seules données de l'entreprise", () => 
   it("A : impayés et agenda vide ; B : rien", async () => {
     expect(await loadSignals(A, TODAY)).toEqual({ impayes: true, agenda_vide: true, peu_avis: true })
     expect(await loadSignals(B, TODAY)).toEqual({ impayes: false, agenda_vide: false, peu_avis: false })
+  })
+
+  it("facture non échue ou sans échéance : pas d'impayé (« en retard » seulement)", async () => {
+    await pg.exec(`UPDATE invoices SET "dueDate" = '2999-01-01' WHERE "companyId" = 1`)
+    expect((await loadSignals(A, TODAY)).impayes).toBe(false)
+    await pg.exec(`UPDATE invoices SET "dueDate" = NULL WHERE "companyId" = 1`)
+    expect((await loadSignals(A, TODAY)).impayes).toBe(false)
+  })
+
+  it("heures d'envoi de 6 h à 20 h", () => {
+    expect([...COACH_HOURS]).toEqual(Array.from({ length: 15 }, (_, i) => i + 6))
+  })
+
+  it("e-mail professionnel : propriétaire/admin seulement, l'employé garde son adresse", async () => {
+    await pg.exec(`UPDATE settings SET "businessEmail" = 'pro@a.fr' WHERE "companyId" = 1`)
+    await pg.exec(`INSERT INTO "user" (id, email) VALUES ('u-a-emp', 'emp@a.fr') ON CONFLICT (id) DO UPDATE SET email = 'emp@a.fr'`)
+    await savePreferences(A, "u-a", { enabled: true, level: "debutant", channel: "email", hour: 8, disabledThemes: [] })
+    await savePreferences(A, "u-a-emp", { enabled: true, level: "debutant", channel: "email", hour: 8, disabledThemes: [] })
+    const mails = Object.fromEntries((await listSendRecipients()).map((r) => [r.userId, r.email]))
+    expect(mails["u-a"]).toBe("pro@a.fr")
+    expect(mails["u-a-emp"]).toBe("emp@a.fr")
   })
 
   it("avoir qui solde la facture : plus d'impayé ; source Google : signal d'avis coupé", async () => {

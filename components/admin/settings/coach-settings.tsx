@@ -58,17 +58,7 @@ export function CoachSettings({ initial, isEmployee }: { initial: CoachPreferenc
 
       <fieldset disabled={!enabled} className="disabled:opacity-60">
         <label className={row}>
-          <span className="text-sm text-foreground">Mon niveau</span>
-          <select className={select} value={level} onChange={(e) => setLevel(e.target.value as CoachLevel)}>
-            {COACH_LEVELS.map((l) => (
-              <option key={l} value={l}>
-                {COACH_LEVEL_LABELS[l]}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className={row}>
-          <span className="text-sm text-foreground">Chaque matin</span>
+          <span className="text-sm text-foreground">Envoi du matin</span>
           <select className={select} value={channel} onChange={(e) => setChannel(e.target.value as CoachChannel)}>
             {COACH_CHANNELS.map((c) => (
               <option key={c} value={c}>
@@ -78,11 +68,21 @@ export function CoachSettings({ initial, isEmployee }: { initial: CoachPreferenc
           </select>
         </label>
         <label className={row}>
-          <span className="text-sm text-foreground">Heure</span>
+          <span className="text-sm text-foreground">Heure d&apos;envoi</span>
           <select className={select} value={hour} onChange={(e) => setHour(Number(e.target.value))}>
             {COACH_HOURS.map((h) => (
               <option key={h} value={h}>
                 {h} h
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className={row}>
+          <span className="text-sm text-foreground">Mon niveau</span>
+          <select className={select} value={level} onChange={(e) => setLevel(e.target.value as CoachLevel)}>
+            {COACH_LEVELS.map((l) => (
+              <option key={l} value={l}>
+                {COACH_LEVEL_LABELS[l]}
               </option>
             ))}
           </select>

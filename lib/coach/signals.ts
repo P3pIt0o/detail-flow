@@ -33,7 +33,7 @@ export async function loadSignals(companyId: number, today: string): Promise<Coa
   const [unpaid, upcoming, reviews, source] = await Promise.all([
     count(sql`
       SELECT count(*)::int AS n FROM invoices i
-      WHERE i."companyId" = ${companyId} AND i."documentType" = 'invoice' AND i.status = 'issued'
+      WHERE i."companyId" = ${companyId} AND i."documentType" = 'invoice' AND i.status = 'issued' AND i."dueDate" < ${today}::date
         AND i."balanceCents" - coalesce((
           SELECT sum(cn."totalCents") FROM invoices cn
           WHERE cn."companyId" = ${companyId} AND cn."originalInvoiceId" = i.id

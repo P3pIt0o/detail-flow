@@ -195,7 +195,7 @@ export type CoachRecipient = {
  */
 export async function listSendRecipients(): Promise<CoachRecipient[]> {
   const res = await db.execute(sql`
-    SELECT p."companyId", p."userId", m.role, coalesce(nullif(trim(s."businessEmail"), ''), u.email) AS email, c.timezone, p.send_hour, p.channel, p.level, p.disabled_themes
+    SELECT p."companyId", p."userId", m.role, CASE WHEN m.role IN ('OWNER', 'ADMIN') THEN coalesce(nullif(trim(s."businessEmail"), ''), u.email) ELSE u.email END AS email, c.timezone, p.send_hour, p.channel, p.level, p.disabled_themes
     FROM coach_preferences p
     JOIN companies c ON c.id = p."companyId"
     JOIN company_members m ON m."companyId" = p."companyId" AND m."userId" = p."userId"

@@ -39,7 +39,7 @@ export const COACH_CHANNEL_LABELS: Record<CoachChannel, string> = {
   none: "Aucun envoi",
 }
 
-export const COACH_HOURS = [7, 8, 9, 12, 18] as const
+export const COACH_HOURS = [6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20] as const
 export const DEFAULT_COACH_HOUR = 8
 /** Fenêtre d'envoi après l'heure choisie (décision 4). */
 export const SEND_WINDOW_HOURS = 3
