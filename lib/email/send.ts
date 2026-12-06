@@ -31,6 +31,8 @@ type SendArgs = {
   /** Nom d'expéditeur affiché (ex. nom de l'entreprise). */
   fromName?: string
   replyTo?: string
+  /** Adresse d'expédition d'un domaine dédié (prospection) à la place d'`EMAIL_FROM`. */
+  fromAddress?: string
   attachments?: EmailAttachment[]
 }
 
@@ -84,7 +86,7 @@ export async function sendEmail(args: SendArgs): Promise<SendResult> {
   }
   try {
     const { data, error } = await resend.emails.send({
-      from: resolveFrom(args.fromName),
+      from: args.fromAddress ? `${sanitizeName(args.fromName)} <${args.fromAddress}>`.trim() : resolveFrom(args.fromName),
       to: args.to,
       subject: args.subject,
       html: args.html,

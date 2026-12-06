@@ -1,10 +1,15 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { ArrowLeft } from "lucide-react"
+import { redirect } from "next/navigation"
+import { getCustomSiteAdminProfile, isSettingsTabHidden } from "@/lib/admin/custom-site-admin-profile"
+import { ArrowLeft, ChevronRight } from "lucide-react"
+import { customDomainsEnabled } from "@/lib/custom-domains/shared"
+import { getCompanyDomain } from "@/lib/custom-domains/store"
 import { requireCompanyMember } from "@/lib/admin"
 import { TabsContent } from "@/components/ui/tabs"
 import { AdminTabsList, AdminTabsTrigger } from "@/components/admin/admin-tabs"
 import { SettingsTabs } from "@/components/admin/settings/settings-tabs"
+import { HideOnTab } from "@/components/admin/settings/hide-on-tab"
 import { getSettings, getBusinessHours, getTimeOff, getServices } from "@/lib/booking/queries"
 import { getFullSettings } from "@/lib/invoice/queries"
 import { BusinessContact } from "@/components/admin/settings/business-contact"
@@ -24,7 +29,6 @@ import { AppearanceSettings } from "@/components/admin/settings/appearance-setti
 import { LocationSettings } from "@/components/admin/settings/location-settings"
 import { getLocationConfig, locationColumnsExist } from "@/lib/booking/location"
 import { DEFAULT_LOCATION_CONFIG, describeLocation, sanitizeLocationLabels } from "@/lib/booking/location-shared"
-import { redirect } from "next/navigation"
 import { LinkActions, LinkDisplay } from "@/components/admin/booking-hub/link-actions"
 import { humanReservationUrl } from "@/lib/admin/public-link"
 import { buildSettingsStatus } from "@/lib/admin/settings-status"
@@ -83,6 +87,11 @@ import { OnlineBookingSettings } from "@/components/admin/settings/online-bookin
 import { buildWidgetPrimaryAction, resolveDashboardPrimaryMode } from "@/lib/admin/primary-action"
 import { getBookingDistributionMode } from "@/lib/company/booking-distribution"
 import { buildEmbedScriptSnippet } from "@/lib/embed/snippet"
+import { DigitalCardSettings } from "@/components/admin/settings/digital-card-settings"
+import { cardLine, resolveDigitalCard } from "@/lib/digital-card"
+import { DeviceNotifications } from "@/components/admin/settings/device-notifications"
+import { getVapidPublicKey } from "@/lib/push/web-push"
+import { isCompanyMember } from "@/lib/push/store"
 
 export const metadata: Metadata = { title: "Paramètres" }
 
@@ -91,7 +100,9 @@ export default async function ParametresPage({
 }: {
   searchParams: Promise<{ tab?: string; tenant?: string; sms_session?: string; bloc?: string }>
 }) {
-  const { tenant, role, isSuperAdmin } = await requireCompanyMember()
+  const { tenant, role, isSuperAdmin, user: currentUser } = await requireCompanyMember()
+  // L123 : un super-admin en assistance (non membre) ne s'abonne pas aux notifications.
+  const canSubscribePush = !isSuperAdmin || (await isCompanyMember(tenant.id, currentUser.id))
   // `tab` (historique) => sous-section ; `tenant` (URL) => isolation en aperçu.
   // `bloc` (recherche) est lu côté navigateur par SettingsHighlight.
   const { tab, tenant: tenantParam, sms_session, bloc } = await searchParams
@@ -105,6 +116,11 @@ export default async function ParametresPage({
   // standard, libellés de boutons Hero, sections « Pourquoi nous choisir » et
   // intro « Prestations » non rendues) et les modules non utilisés (Réservations,
   // Paiements en ligne, Codes promo). Les autres tenants restent inchangés.
+  // L102 : un onglet masqué par le profil du site sur mesure renvoie à l'accueil.
+  if (isSettingsTabHidden(tenant.customSiteKey, tab)) {
+    redirect(withTenant("/admin/parametres", tenantParam ?? null))
+  }
+  const adminProfile = getCustomSiteAdminProfile(tenant.customSiteKey)
   const isSpiritSite = tenant.customSiteKey === "spirit-acs"
   // Éditeur « Textes du site » réservé aux administrateurs (OWNER/ADMIN) ou au
   // super-admin plateforme. Un EMPLOYEE voit un message, sans faire échouer la
@@ -217,6 +233,7 @@ export default async function ParametresPage({
   // du tenant authentifié (NULL / link => rien ne change).
   const rootDomain = process.env.NEXT_PUBLIC_ROOT_DOMAIN
   const onlineBooking =
+    !adminProfile.hideShareActions &&
     resolveDashboardPrimaryMode(await getBookingDistributionMode(tenant.id)) === "widget"
       ? buildWidgetPrimaryAction({
           slug: tenant.slug,
@@ -224,6 +241,21 @@ export default async function ParametresPage({
           scriptSnippet: buildEmbedScriptSnippet(tenant.slug, rootDomain),
           rootDomain,
         })
+      : null
+
+  // L92 : ligne « Mon domaine » (interrupteur allumé uniquement : sinon aucune requête).
+  // Propriétaire/administrateur, hors sites sur mesure et mode « widget seul ».
+  const domainLine =
+    customDomainsEnabled() &&
+    !activeCategory &&
+    (isSuperAdmin || role === "OWNER" || role === "ADMIN") &&
+    !tenant.customSiteKey?.trim() &&
+    (await getBookingDistributionMode(tenant.id)) !== "widget"
+      ? await getCompanyDomain(tenant.id)
+          .then((row) =>
+            row?.status === "ACTIVE" ? "Actif" : row?.status === "PENDING" ? "En attente" : "Non configuré",
+          )
+          .catch(() => "Non configuré")
       : null
 
   const revolutUrl = process.env.REVOLUT_PAYMENT_URL ?? null
@@ -291,8 +323,10 @@ export default async function ParametresPage({
     vacationMessage: settings.vacationMessage ?? "",
   }
 
-  // Lien et QR code de la page de réservation (Spirit ACS fonctionne sur devis).
-  const reservationUrl = isSpiritSite ? null : humanReservationUrl(tenant.slug, rootDomain)
+  // Lien et QR code de la page de réservation (Spirit ACS fonctionne sur devis ;
+  // L116 : masqués aussi quand le profil du site sur mesure masque le partage).
+  const reservationUrl =
+    isSpiritSite || adminProfile.hideShareActions ? null : humanReservationUrl(tenant.slug, rootDomain)
 
   return (
     <div className="space-y-6">
@@ -314,6 +348,19 @@ export default async function ParametresPage({
             status={homeStatus}
             tenantParam={tenantParam ?? null}
           />
+          {domainLine ? (
+            <Link
+              href={withTenant("/admin/parametres/domaine", tenantParam ?? null)}
+              className="group flex min-h-14 items-center gap-3 border-y border-border py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:max-w-[calc(50%-1.25rem)]"
+            >
+              <div className="min-w-0 flex-1">
+                <h2 className="text-base font-semibold text-foreground">Mon domaine</h2>
+                <p className="text-sm text-muted-foreground text-pretty">Votre page à votre propre adresse.</p>
+              </div>
+              <span className="text-sm text-muted-foreground">{domainLine}</span>
+              <ChevronRight className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+            </Link>
+          ) : null}
         </>
       ) : (
         <div className="space-y-6">
@@ -329,15 +376,18 @@ export default async function ParametresPage({
             <h1 className="text-2xl font-bold tracking-tight text-balance text-foreground">{activeCategory.label}</h1>
           </div>
 
+          {/* L124 : absent de l'onglet carte digitale, qui a son propre lien et son QR code. */}
           {activeCategory.id === "site" && reservationUrl ? (
-            <section id="reglage-lien" aria-label="Lien et QR code" className="max-w-2xl space-y-3 border-b border-border pb-6">
-              <h3 className="text-base font-semibold text-foreground">Votre lien de réservation</h3>
-              <p className="text-sm text-muted-foreground text-pretty">
-                Vos clients réservent depuis ce lien ou en scannant le QR code.
-              </p>
-              <LinkDisplay url={reservationUrl} />
-              <LinkActions url={reservationUrl} />
-            </section>
+            <HideOnTab tab="digital-card" defaultTab={activeTab}>
+              <section id="reglage-lien" aria-label="Lien et QR code" className="max-w-2xl space-y-3 border-b border-border pb-6">
+                <h3 className="text-base font-semibold text-foreground">Votre lien de réservation</h3>
+                <p className="text-sm text-muted-foreground text-pretty">
+                  Vos clients réservent depuis ce lien ou en scannant le QR code.
+                </p>
+                <LinkDisplay url={reservationUrl} />
+                <LinkActions url={reservationUrl} />
+              </section>
+            </HideOnTab>
           ) : null}
 
           {/* Onglet piloté par l'adresse : un résultat de recherche cliqué depuis
@@ -470,7 +520,15 @@ export default async function ParametresPage({
                     </>
                   ) : (
                     <>
+                      {adminProfile.hideStandardSiteContent ? (
+                        <p className="mb-6 rounded-2xl border border-border bg-muted/30 p-4 text-sm text-muted-foreground text-pretty">
+                          Votre site est sur mesure : seuls les réglages qu&apos;il utilise sont affichés ici. Le logo et
+                          les réseaux sociaux servent aussi à Google.
+                        </p>
+                      ) : null}
                       <SiteBranding
+                        hideHeroCard={adminProfile.hideStandardSiteContent}
+                        customSiteWording={adminProfile.hideStandardSiteContent}
                         logoPathname={tenant.logoUrl ?? null}
                         cgv={tenant.cgv ?? ""}
                         socialLinks={(tenant.socialLinks as Record<string, string> | null) ?? null}
@@ -482,18 +540,22 @@ export default async function ParametresPage({
                           heroCtaSecondary: tenant.heroCtaSecondary ?? "",
                         }}
                       />
-                      <div className="mt-10 border-t border-border pt-8">
-                        <h2 className="mb-1 text-lg font-semibold text-foreground">Autres sections du site</h2>
-                        <PublicSiteContent content={resolveSiteContent(tenant.siteContent)} />
-                      </div>
-                      <div className="mt-10 border-t border-border pt-8">
-                        <SectionOrderSettings
-                          items={resolveSectionOrder(tenant.siteContent).map((key) => ({
-                            key,
-                            label: HOME_SECTION_LABELS[key],
-                          }))}
-                        />
-                      </div>
+                      {adminProfile.hideStandardSiteContent ? null : (
+                        <>
+                          <div className="mt-10 border-t border-border pt-8">
+                            <h2 className="mb-1 text-lg font-semibold text-foreground">Autres sections du site</h2>
+                            <PublicSiteContent content={resolveSiteContent(tenant.siteContent)} />
+                          </div>
+                          <div className="mt-10 border-t border-border pt-8">
+                            <SectionOrderSettings
+                              items={resolveSectionOrder(tenant.siteContent).map((key) => ({
+                                key,
+                                label: HOME_SECTION_LABELS[key],
+                              }))}
+                            />
+                          </div>
+                        </>
+                      )}
                     </>
                   )}
                   </div>
@@ -504,6 +566,7 @@ export default async function ParametresPage({
                       <AppearanceSettings
                         brandPrimary={tenant.brandPrimary ?? null}
                         brandSecondary={tenant.brandSecondary ?? null}
+                        customSiteWording={adminProfile.hideStandardSiteContent}
                       />
                     </div>
                   </TabsContent>
@@ -539,6 +602,18 @@ export default async function ParametresPage({
                     </div>
                   </TabsContent>
                 )}
+                <TabsContent value="digital-card" className="mt-6">
+                  <div id="reglage-digital-card">
+                    <DigitalCardSettings
+                      initial={resolveDigitalCard((tenant.siteContent as { digitalCard?: unknown } | null)?.digitalCard, tenant.brandPrimary)}
+                      name={settings.businessName?.trim() || tenant.name}
+                      line={cardLine(resolveSiteContent(tenant.siteContent).footer.tagline, tenant.city)}
+                      logoSrc={tenant.logoUrl ? `/api/company-logo?company=${encodeURIComponent(tenant.slug)}` : null}
+                      cardUrl={tenantPublicPathUrl("/carte", tenant.slug, rootDomain)}
+                      slug={tenant.slug}
+                    />
+                  </div>
+                </TabsContent>
               </>
             )}
 
@@ -626,7 +701,7 @@ export default async function ParametresPage({
                 <SmsSettings
                   featureEnabled={smsFeatureEnabled}
                   balance={smsBalance.balance}
-                  monthlyIncluded={monthlyIncludedSms(tenant.licensePlan)}
+                  monthlyIncluded={monthlyIncludedSms(tenant.licensePlan, tenant.billingMode)}
                   checkoutReturn={smsCheckoutReturn}
                   betaBonusGranted={Boolean(smsCreditRow[0]?.betaBonusGrantedAt)}
                   enabled={settings.smsRemindersEnabled}
@@ -641,7 +716,8 @@ export default async function ParametresPage({
             )}
             {activeCategory.id === "communications" && (
               <TabsContent value="notifications" className="mt-6">
-                <div id="reglage-notifications">
+                <div id="reglage-notifications" className="space-y-4">
+                <DeviceNotifications publicKey={getVapidPublicKey()} canSubscribe={canSubscribePush} />
                 <NotificationsSettings
                   canReminders={canEmailReminders}
                   canReviews={canReviewRequests}

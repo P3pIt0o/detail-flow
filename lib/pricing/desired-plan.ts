@@ -9,7 +9,10 @@
 
 import { withTenant } from "../tenant-link"
 
-/** Phase de lancement : seule l'intention PRO (Indépendant) est retenue. */
+/**
+ * Seule l'intention « PRO » est retenue : jeton historique d'« offre payante ». L112 : il mène à l'offre unique
+ * « DetailFlow » (page /admin/abonnement), l'ancien lien `?plan=PRO` reste donc valable. Aucun droit accordé.
+ */
 export const DESIRED_PLANS = ["PRO"] as const
 export type DesiredPlan = (typeof DESIRED_PLANS)[number]
 

@@ -13,13 +13,17 @@ import {
   Inbox,
   LayoutDashboard,
   LayoutGrid,
+  Newspaper,
   Package,
   Repeat,
+  SearchCheck,
   Settings,
+  ShoppingBag,
   Sparkles,
   Star,
   UserPlus,
   Users,
+  WandSparkles,
 } from "lucide-react"
 import type { MainNavIcon } from "@/lib/admin/nav"
 
@@ -46,4 +50,10 @@ export const NAV_ICONS: Record<MainNavIcon, ComponentType<{ className?: string }
   settings: Settings,
   billing: CreditCard,
   reviews: Star,
+  seo: SearchCheck,
+  blog: Newspaper,
+  // L125 : assistant Flow.
+  flow: WandSparkles,
+  // L111 : boutique des offres partenaires.
+  shop: ShoppingBag,
 }

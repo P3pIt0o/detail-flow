@@ -1,4 +1,5 @@
 import type { MetadataRoute } from "next"
+import { BRAND_ASSETS } from "@/lib/brand"
 
 /**
  * Manifest PWA de DetailFlow (V1 : application admin installable).
@@ -9,9 +10,12 @@ import type { MetadataRoute } from "next"
  * - Couleurs alignées sur l'identité sombre actuelle (#0a0a12).
  * - Icône maskable pour un rendu propre sur Android.
  *
- * Évolutions futures possibles sans refonte : shortcuts (Planning/Clients),
- * manifest par tenant, notifications push.
+ * L123 / L106 : raccourcis de l'icône (Aujourd'hui, Agenda, Nouveau client),
+ * ignorés sur iOS ; notifications et page hors connexion via `public/sw.js`
+ * (portée /admin). Manifest par tenant : plus tard.
  */
+const SHORTCUT_ICON = [{ src: BRAND_ASSETS.icon192, sizes: "192x192", type: "image/png" }]
+
 export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "DetailFlow",
@@ -27,9 +31,14 @@ export default function manifest(): MetadataRoute.Manifest {
     lang: "fr",
     categories: ["business", "productivity"],
     icons: [
-      { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
-      { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
-      { src: "/icons/icon-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+      { src: BRAND_ASSETS.icon192, sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: BRAND_ASSETS.icon512, sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: BRAND_ASSETS.iconMaskable512, sizes: "512x512", type: "image/png", purpose: "maskable" },
+    ],
+    shortcuts: [
+      { name: "Aujourd'hui", url: "/admin", icons: SHORTCUT_ICON },
+      { name: "Agenda", url: "/admin/calendrier", icons: SHORTCUT_ICON },
+      { name: "Nouveau client", url: "/admin/clients/new", icons: SHORTCUT_ICON },
     ],
   }
 }

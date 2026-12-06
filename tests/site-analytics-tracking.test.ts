@@ -48,10 +48,8 @@ describe("conservation de ?tenant= dans les appels sur le domaine principal", ()
     expect(withTenant("/api/track", "itinea-detailing")).toBe("/api/track?tenant=itinea-detailing")
   })
 
-  it("le tracker reconduit le ?tenant= courant vers /api/track", () => {
+  it("le tracker transmet à /api/track le tenant fourni par le serveur", () => {
     const src = read("components/site/site-tracker.tsx")
-    // Lit le tenant depuis l'URL courante et l'ajoute à l'appel de tracking.
-    expect(src).toContain('new URLSearchParams(window.location.search).get("tenant")')
     expect(src).toContain("`/api/track?tenant=${encodeURIComponent(tenant)}`")
   })
 })
@@ -119,7 +117,7 @@ describe("route /api/track — sécurité, observabilité, non-blocage", () => {
 describe("layout (site) — tracking uniquement sur un site tenant, jamais admin", () => {
   it("le tracker n'est monté que lorsqu'un tenant est résolu", () => {
     const src = read("app/(site)/layout.tsx")
-    expect(src).toContain("{tenant && <SiteTracker />}")
+    expect(src).toContain("{tenant && <SiteTracker tenant={tenant.slug} />}")
   })
 
   it("le layout admin ne monte aucun tracker", () => {

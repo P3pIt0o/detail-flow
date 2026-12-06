@@ -1,5 +1,7 @@
 import { legalConfig } from "@/config/legal"
-import { COMMERCIAL_PLANS } from "@/lib/pricing/plans"
+import { isAllInYearlyConfigured } from "@/lib/billing/config"
+import { OFFRE_UNIQUE } from "@/lib/pricing/offer-mode"
+import { LAUNCH_PRICE_COPY, getCommercialPlansAt, isLaunchPeriod } from "@/lib/pricing/plans"
 import { PageHeader } from "@/components/layout/page-header"
 import { LegalContent } from "@/components/layout/legal-content"
 
@@ -13,6 +15,10 @@ import { LegalContent } from "@/components/layout/legal-content"
  * (`lib/pricing/plans.ts`) : aucun prix recopié à la main.
  */
 export function ConditionsContent() {
+  const now = new Date()
+  const plans = getCommercialPlansAt(now)
+  const launch = isLaunchPeriod(now)
+  const showYearly = isAllInYearlyConfigured(process.env, launch)
   return (
     <>
       <PageHeader
@@ -46,16 +52,26 @@ export function ConditionsContent() {
 
         <h2>3. Offres, licences et disponibilité</h2>
         <p>
-          {legalConfig.brandName} propose plusieurs formules, dont une formule gratuite et des formules payantes :
+          {legalConfig.brandName} propose{" "}
+          {plans.length > 2
+            ? "plusieurs formules, dont une formule gratuite et des formules payantes"
+            : "une formule gratuite et une formule payante"}{" "}
+          :
         </p>
         <ul>
-          {COMMERCIAL_PLANS.map((plan) => (
+          {plans.map((plan) => (
             <li key={plan.id}>
               <strong>{plan.name}</strong> — {plan.price}
-              {plan.period ? ` ${plan.period}` : ""} : {plan.description}
+              {plan.period ? ` ${plan.period}` : ""}
+              {showYearly && plan.yearly ? ` ou ${plan.yearly.price} ${plan.yearly.period}` : ""} : {plan.description}
             </li>
           ))}
         </ul>
+        {OFFRE_UNIQUE && launch ? (
+          <p>
+            {LAUNCH_PRICE_COPY.guarantee}, {LAUNCH_PRICE_COPY.condition}. {LAUNCH_PRICE_COPY.next}.
+          </p>
+        ) : null}
         <p>
           Chaque formule confère un droit d&apos;utilisation limité aux fonctionnalités réellement activées pour cette
           formule. Certaines fonctionnalités peuvent être présentées comme « bientôt disponibles » : elles ne sont ni

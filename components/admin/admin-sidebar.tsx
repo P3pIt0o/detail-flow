@@ -95,12 +95,12 @@ export function AdminSidebar({
         <span className="text-lg font-bold tracking-tight text-foreground">
           {siteConfig.brand.name}
         </span>
-        <span className="rounded-md bg-primary/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-primary">
+        <span className="rounded-md bg-primary/10 px-1.5 py-0.5 text-sm font-semibold uppercase tracking-wider text-primary">
           Pro
         </span>
       </div>
 
-      <nav className="mt-6 flex flex-1 flex-col gap-1" aria-label="Navigation dashboard">
+      <nav className="mt-6 flex flex-1 flex-col gap-1" aria-label="Menu principal">
         {navItems.map(({ href, label, icon }) => {
           const Icon = NAV_ICONS[icon]
           return (
@@ -125,7 +125,7 @@ export function AdminSidebar({
         {isSuperAdmin && (
           <>
             <div className="my-3 border-t border-border" aria-hidden="true" />
-            <p className="px-3 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <p className="px-3 pb-1 text-sm font-semibold uppercase tracking-wider text-muted-foreground">
               Plateforme
             </p>
             <Link
