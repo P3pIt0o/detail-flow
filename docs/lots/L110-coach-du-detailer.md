@@ -33,3 +33,8 @@ Aperçu : la suggestion sur « Aujourd'hui », la notification, l'écran de rég
 
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
+
+## Décisions prises par délégation (revue métier, boucle 2)
+- L'aperçu (maquette) est périmé sur deux points, conformément au plan approuvé (décision 1) : le coach propose un menu à 3 choix (notification, e-mail, aucun) et non « E-mail du matin : Désactivé / pas de push » ; la carte « Aujourd'hui » pose la question du canal. Le code et ses tests font foi.
+- Objet et pied de l'e-mail : libellés du code, testés dans `tests/l110-branchement.test.ts`, plus explicites que la maquette ; à valider par Clément avant fusion.
+- Tests BDD : non exécutables côté agent ; Clément les lance avec la commande de vérification BDD du lot avant la fusion.
