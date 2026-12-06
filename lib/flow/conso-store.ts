@@ -126,7 +126,8 @@ export type ProductAlert = { id: number; kind: string; message: string }
 type UsageRow = { productId: number; jobs: number; createdAt: Date }
 
 /** Achats de la fenêtre triés par date (≥ 2) : ml purs par prestation, null si < 5 prestations entre le premier et le dernier. */
-function realFor(sorted: { id: number; purchaseDate: string; quantity: number }[], own: UsageRow[], containerMl: number): number | null {
+function realFor(sorted: { id: number; purchaseDate: string; quantity: number; containerMl: number | null }[], own: UsageRow[], containerMl: number): number | null {
+  // Contenance propre à chaque achat ; un ancien bidon terminé (contenance vidée) prend celle du produit suivi.
   const first = sorted[0].purchaseDate
   const last = sorted[sorted.length - 1].purchaseDate
   const jobsBetween = own
@@ -135,7 +136,7 @@ function realFor(sorted: { id: number; purchaseDate: string; quantity: number }[
       return d >= first && d < last
     })
     .reduce((s, u) => s + u.jobs, 0)
-  return realPureMlPerJob(sorted.map((r) => ({ date: r.purchaseDate, ml: r.quantity * containerMl })), jobsBetween)
+  return realPureMlPerJob(sorted.map((r) => ({ date: r.purchaseDate, ml: r.quantity * (r.containerMl ?? containerMl) })), jobsBetween)
 }
 
 /** Consommation réelle (ml purs par prestation) par produit suivi, pour la carte. Aucune valeur sous 2 achats / 5 prestations. */

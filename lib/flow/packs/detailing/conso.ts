@@ -61,7 +61,9 @@ export function savingMessage(o: { name: string; gapPct: number; euros: number; 
   const tip = o.bank?.conseil_terrain
   // Seulement un conseil qui parle de dilution, de dose ou de pulvérisation : sinon il serait hors sujet pour cette alerte.
   const onTopic = !!tip && /dilu|dos[ée]|dosage|quantit|pulv[ée]ris|mousse|surdos/i.test(tip)
-  const advice = tip && onTopic && !tip.startsWith("Plusieurs detailers") ?`${CONSO_TEXTS.formula} ce conseil : « ${tip} »` : o.advice
+  // Pas de reproche déguisé (« mal dilué », « surdoser », « trop… ») : ces conseils-là ne sont jamais repris.
+  const neutral = !!tip && !/mal dilu|surdos|\btrop\b|erreur|n'am[ée]liore pas|jamais/i.test(tip)
+  const advice = tip && onTopic && neutral && !tip.startsWith("Plusieurs detailers") ?`${CONSO_TEXTS.formula} ce conseil : « ${tip} »` : o.advice
   return `Votre « ${o.name} » part un peu vite : environ ${Math.round(o.gapPct)} % au-dessus de la dose conseillée.${gain} ${advice}`
 }
 

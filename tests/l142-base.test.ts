@@ -25,7 +25,7 @@ vi.mock("@/lib/flow/agent/apply-mode", () => ({ applyMode: async () => ({ ok: tr
 
 import { rebuyProductAction, saveProductConsoAction } from "@/app/admin/(dashboard)/produits/flow-actions"
 import { setProductTrackingAction } from "@/app/admin/(dashboard)/flow/reglages/actions"
-import { getConsoFields, isConsoEnabled, refreshProductAlerts } from "@/lib/flow/conso-store"
+import { getConsoFields, getRealConso, isConsoEnabled, refreshProductAlerts } from "@/lib/flow/conso-store"
 import { loadDayBrief } from "@/lib/flow/store"
 
 const read = (f: string) => readFileSync(join(process.cwd(), "scripts", f), "utf8")
@@ -213,5 +213,16 @@ describe("L142 — fiche produit et tenants", () => {
     expect(await alertsOf(B)).toEqual([])
     await setProductTrackingAction(false)
     expect(await isConsoEnabled(A)).toBe(true)
+  })
+})
+
+describe("L142 — contenances différentes entre deux achats", () => {
+  it("chaque achat compte avec sa propre contenance (1 L puis 5 L : 1000 ml / 10 prestations)", async () => {
+    as(B)
+    const first = await product(B, { name: "Mixte", date: "2026-11-12", stock: 0 })
+    await pg.exec(`UPDATE products SET "containerMl" = 1000 WHERE id = ${first}`)
+    const second = await product(B, { name: "Mixte", date: "2026-11-28", stock: 5000 })
+    await usages(B, first, 10)
+    expect((await getRealConso(B, now)).get(second)).toBe(100)
   })
 })

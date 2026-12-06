@@ -121,6 +121,12 @@ describe("L142 — banque de produits et textes", () => {
     const bank = { ...findBankEntry("Mon super foam", withDilution)!, conseil_terrain: "Plusieurs detailers le diluent bien plus fort que l'étiquette." }
     expect(savingMessage({ name: "Foam", gapPct: 30, euros: 9, advice: "Conseil.", bank })).not.toContain("Plusieurs detailers")
   })
+  it("conseil de la banque en forme de reproche (« Mal dilué… ») : jamais repris", () => {
+    const bank = { id: "z", nom: "Foam", conseil_terrain: "Mal dilué, il laisse les surfaces grasses.", dilution_fabricant: null }
+    const msg = savingMessage({ name: "Foam", gapPct: 30, euros: 9, advice: "Conseil.", bank })
+    expect(msg).toContain("Conseil.")
+    expect(msg).not.toContain("Mal dilué")
+  })
   it("aucun emoji dans les textes", () => {
     const all = [
       ...Object.values(CONSO_TEXTS.advice),
