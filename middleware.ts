@@ -3,13 +3,24 @@ import {
   DEFAULT_TENANT_SLUG,
   bookingLinkRefererSlug,
   bookingLinkRequestSlug,
+  hasSessionCookie,
+  isWidgetRequest,
   marketingOrigin,
   parseBookingLinkPath,
   parsePublicPagePath,
   publicPageDomainRedirect,
   publicPagePathRedirect,
   resolveHost,
+  tenantSubdomainRedirect,
+  tenantSubdomainUrlsEnabled,
+  WIDGET_ROBOTS_HEADER,
 } from "@/lib/tenant-shared"
+import {
+  CUSTOM_DOMAIN_KIND,
+  customDomainHost,
+  customDomainRedirect,
+  customDomainsEnabled,
+} from "@/lib/custom-domains/shared"
 
 /**
  * Routage multi-tenant par hostname.
@@ -30,6 +41,40 @@ export function middleware(req: NextRequest) {
   const res = resolveHost(host, rootDomain, queryTenant)
 
   const path = req.nextUrl.pathname
+
+  // ── L92 : DOMAINE PERSONNALISÉ D'UN PRO ──────────────────────────────────
+  // Interrupteur CUSTOM_DOMAINS_ENABLED coupé (défaut) : bloc ignoré, aucun
+  // changement. Allumé : un hôte inconnu (ni DetailFlow, ni Preview, ni la table
+  // fermée Cleanyzer/Spirit) est marqué « custom-domain » SANS slug ; le serveur
+  // le résout UNIQUEMENT via la table des domaines vérifiés (404 sinon).
+  // `?tenant=` est ignoré ; admin, inscription, marketing, /book et /p
+  // renvoient vers detailflow.fr.
+  const customHost = customDomainsEnabled() ? customDomainHost(host, rootDomain) : null
+  if (customHost) {
+    const target = customDomainRedirect(path, req.nextUrl.searchParams, rootDomain)
+    if (target) return NextResponse.redirect(target, 307)
+    const ch = new Headers(req.headers)
+    ch.set("x-tenant-kind", CUSTOM_DOMAIN_KIND)
+    ch.set("x-tenant-slug", "")
+    return NextResponse.next({ request: { headers: ch } })
+  }
+
+  // ── L78 : ADRESSE OFFICIELLE SUR SOUS-DOMAINE (interrupteur TENANT_SUBDOMAIN_URLS) ──
+  // `www.<racine>/…?tenant=<slug>` et `/p/<slug>/…` → 308 vers `https://<slug>.<racine>/…`,
+  // pages indexables seulement, GET/HEAD, jamais pour un visiteur connecté ni le widget.
+  // Interrupteur absent → aucun effet (null). Domaines personnalisés : règles ci-dessous.
+  const subdomainRedirect = tenantSubdomainRedirect({
+    enabled: tenantSubdomainUrlsEnabled(),
+    method: req.method,
+    host,
+    rootDomain,
+    pathname: path,
+    searchParams: req.nextUrl.searchParams,
+    signedIn: hasSessionCookie(req.cookies.getAll().map((c) => c.name)),
+  })
+  if (subdomainRedirect) {
+    return NextResponse.redirect(subdomainRedirect, 308)
+  }
 
   // ── PAGE PUBLIQUE PAR CHEMIN : /p/<slug>[/reste] (LOT 2) ──────────────────
   // Alias « joli » d'un site tenant, indépendant du sous-domaine. On résout le
@@ -67,7 +112,7 @@ export function middleware(req: NextRequest) {
     ph.set("x-tenant-slug", publicPage.slug)
     const url = req.nextUrl.clone()
     url.pathname = publicPage.rest
-    return NextResponse.rewrite(url, { request: { headers: ph } })
+    return widgetNoindex(req, NextResponse.rewrite(url, { request: { headers: ph } }))
   }
 
   // ── L108 : LIEN DE RÉSERVATION /r/<slug> (tunnel fermé) ───────────────────
@@ -175,7 +220,13 @@ export function middleware(req: NextRequest) {
     return NextResponse.rewrite(url, { request: { headers: requestHeaders } })
   }
 
-  return NextResponse.next({ request: { headers: requestHeaders } })
+  return widgetNoindex(req, NextResponse.next({ request: { headers: requestHeaders } }))
+}
+
+/** L78 : pages du widget de réservation (`?embed=1`) jamais indexées, quel que soit l'hôte. */
+function widgetNoindex(req: NextRequest, response: NextResponse): NextResponse {
+  if (isWidgetRequest(req.nextUrl.searchParams)) response.headers.set("X-Robots-Tag", WIDGET_ROBOTS_HEADER)
+  return response
 }
 
 export const config = {

@@ -68,7 +68,7 @@ export function BillingSetupCard({ data }: { data: BillingSetupResult }) {
         </div>
         <span className="shrink-0 text-right">
           <span className="block text-2xl font-bold text-foreground">{percent}%</span>
-          <span className="block text-[11px] text-muted-foreground">complété</span>
+          <span className="block text-sm text-muted-foreground">complété</span>
         </span>
       </div>
 
@@ -82,7 +82,7 @@ export function BillingSetupCard({ data }: { data: BillingSetupResult }) {
         ))}
       </ul>
 
-      <p className="mt-4 text-[11px] text-muted-foreground text-pretty">
+      <p className="mt-4 text-sm text-muted-foreground text-pretty">
         Vous pouvez enregistrer à tout moment : seule la confirmation finale du profil requiert les éléments
         indispensables. Ces indications ne constituent pas un conseil fiscal.
       </p>
@@ -104,13 +104,13 @@ function BillingSetupRow({ item }: { item: BillingSetupItem }) {
         <span className="min-w-0 flex-1">
           <span className="flex flex-wrap items-center gap-2">
             <span className="text-sm font-medium text-foreground">{item.label}</span>
-            <span className={`rounded-full px-2 py-0.5 text-[10px] font-medium ${meta.chip}`}>{meta.label}</span>
+            <span className={`rounded-full px-2 py-0.5 text-sm font-medium ${meta.chip}`}>{meta.label}</span>
             {item.recommendation ? (
-              <span className="rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+              <span className="rounded-full bg-muted px-2 py-0.5 text-sm font-medium text-muted-foreground">
                 Conseillé
               </span>
             ) : (
-              <span className="rounded-full border border-border px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+              <span className="rounded-full border border-border px-2 py-0.5 text-sm font-medium text-muted-foreground">
                 Indispensable
               </span>
             )}

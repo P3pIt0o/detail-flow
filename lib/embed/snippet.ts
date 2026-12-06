@@ -39,7 +39,8 @@ export function embedScriptSrc(rootDomain?: string): string {
 export function buildEmbedScriptSnippet(slug: string, rootDomain?: string): string {
   const src = embedScriptSrc(rootDomain)
   return [
-    `<div data-detailflow-reservation data-detailflow-slug="${slug}"></div>`,
+    // L78 : hauteur réservée avant le chargement (différé) de l'iframe → aucun saut de la page du detailer.
+    `<div data-detailflow-reservation data-detailflow-slug="${slug}" style="min-height:900px"></div>`,
     `<script src="${src}" async></script>`,
   ].join("\n")
 }

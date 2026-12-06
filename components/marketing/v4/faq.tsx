@@ -1,8 +1,9 @@
 import { Plus } from "lucide-react"
 import { Container, SectionIntro } from "./primitives"
-import { LANDING_FAQ } from "./faq-data"
+import { getLandingFaq } from "./faq-data"
 
 export function Faq() {
+  const items = getLandingFaq(new Date())
   return (
     <section id="faq" aria-labelledby="faq-title" className="scroll-mt-24 py-24 sm:py-32">
       <Container className="grid gap-12 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:gap-16">
@@ -20,7 +21,7 @@ export function Faq() {
           }
         />
         <div className="divide-y divide-border border-y border-border">
-          {LANDING_FAQ.map((item) => (
+          {items.map((item) => (
             <details key={item.q} className="group py-1">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-6 rounded-lg py-4 text-left text-base font-medium text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&::-webkit-details-marker]:hidden">
                 {item.q}

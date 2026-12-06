@@ -201,7 +201,7 @@ export async function rebuyProduct(
 }
 
 /**
- * Décompte d'une prestation terminée. Une prestation = un véhicule (booking_item) ;
+ * Décompte d'une prestation terminée. Une prestation = un élément de réservation (booking_item) ;
  * un produit sans prestation liée sert à toutes. Registre (produit, réservation)
  * unique : jamais de double décompte. Non bloquant : toute erreur est avalée.
  */
@@ -345,6 +345,8 @@ export type DayBrief = {
     url: string
   } | null
   lowProducts: { name: string; remainingJobs: number }[]
+  /** L142 — alertes de suivi des produits des 3 derniers jours (économie, rupture). */
+  alerts?: { id: number; kind: string; message: string }[]
   invite: boolean
 }
 
@@ -365,6 +367,21 @@ export async function loadDayBrief(
     tour: null,
     lowProducts: products.filter((p) => p.low).map((p) => ({ name: p.name, remainingJobs: p.remainingJobs })),
     invite: o.canProducts && products.length === 0 && ageDays <= INVITE_DAYS,
+  }
+  if (o.canProducts) {
+    // Import dynamique : conso-store dépend de ce fichier. null = migration L142 absente : comportement L131.
+    const conso = await (await import("./conso-store")).refreshProductAlerts(companyId, o.now ?? new Date(), exec)
+    if (conso) {
+      brief.alerts = conso.alerts
+      // Suivi activé : la rupture est dans les alertes (3 jours) ; le rappel L131 reste pour les autres produits bas.
+      if (conso.enabled) {
+        const { productKey } = await import("./conso")
+        const alerted = new Set(conso.stockKeys)
+        brief.lowProducts = products.filter((p) => p.low && !alerted.has(productKey(p.name))).map((p) => ({ name: p.name, remainingJobs: p.remainingJobs }))
+      } else {
+        brief.lowProducts = [] // suivi désactivé : plus aucune alerte produit
+      }
+    }
   }
   try {
     const stops = await dayStops(companyId, o.day, exec)

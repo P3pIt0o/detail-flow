@@ -237,7 +237,15 @@ export function buildAdminNavGroups(opts: {
 /*  Les liens métier viennent toujours de `buildAdminNav` (mêmes règles).     */
 /* ------------------------------------------------------------------------- */
 
-export type MainNavIcon = AdminNavIcon | "today" | "more" | "export" | "reviews"
+export type MainNavIcon = AdminNavIcon | "today" | "more" | "export" | "reviews" | "seo" | "blog" | "flow" | "shop"
+
+/** L78 (décision L56) : sites sur mesure sans blog — pas d'entrée « Blog » dans « Plus ». */
+const SITE_KEYS_WITHOUT_BLOG = new Set(["cleanyzer", "rozan"])
+
+/** L125 : assistant Flow — jamais pour Spirit ACS (écran d'accueil à part). */
+export function showFlow(opts: { customSiteKey: string | null; flow?: boolean }): boolean {
+  return opts.flow !== false && opts.customSiteKey !== "spirit-acs"
+}
 
 export type MainNavItem = { href: string; label: string; icon: MainNavIcon }
 
@@ -266,6 +274,10 @@ export function buildPlusGroups(opts: {
   bookingDistributionMode?: string | null
   /** Droit d'export lu côté serveur (OWNER/ADMIN/super-admin, comme la route `/admin/export`). Défaut : oui. */
   canExport?: boolean
+  /** L125 : droit `flow` lu côté serveur. Défaut : oui (la page /admin/flow revérifie le droit). */
+  flow?: boolean
+  /** L111 : au moins une offre partenaire visible (lu côté serveur). Défaut : non (pas d'entrée sans catalogue). */
+  shop?: boolean
 }): PlusGroup[] {
   const byHref = new Map(buildAdminNav(opts).map((i) => [i.href, i] as const))
   const fromNav = (href: string, label?: string, hint?: string): PlusItem[] => {
@@ -284,6 +296,8 @@ export function buildPlusGroups(opts: {
       items: [
         ...fromNav("/admin/prestations", "Mes prestations", "Vos prestations et leurs prix"),
         ...fromNav("/admin/produits"),
+        // L111 : toutes formules et tous rôles, seulement s'il existe une offre visible.
+        ...(opts.shop === true ? [{ href: "/admin/boutique", label: "Boutique", icon: "shop" as const }] : []),
         ...fromNav("/admin/factures", "Devis & factures"),
         ...(opts.canExport === false
           ? []
@@ -299,10 +313,15 @@ export function buildPlusGroups(opts: {
       id: "connaitre",
       label: "Me faire connaître",
       items: [
-        // L127 — Flow : publication des avant/après (sans sous-titre : règle L77, seul « Mes prestations » en a un).
-        { href: "/admin/flow", label: "Flow", icon: "web" as const },
+        // L127 (décision de Clément : sans sous-titre) ; L125 : masqué sans le droit `flow` ou sur Spirit ACS (showFlow)
+        ...(showFlow(opts) ? [{ href: "/admin/flow", label: "Flow", icon: "flow" as const }] : []),
         ...fromNav(webNavItem(opts.intent).href),
         ...fromNav(BOOKING_LINK_NAV_ITEM.href),
+        // L78 : « Référencement » et « Blog » sous « Mon site » (pas d'entrée dans le menu principal).
+        { href: "/admin/referencement", label: "Référencement", icon: "seo" as const },
+        ...(SITE_KEYS_WITHOUT_BLOG.has(opts.customSiteKey ?? "")
+          ? []
+          : [{ href: "/admin/blog", label: "Blog", icon: "blog" as const }]),
         ...fromNav("/admin/offres"),
         ...settingsTab("reviews", "Avis clients", "reviews"),
         // Un tenant au site 100 % personnalisé l'a déjà : pas de proposition en double.
@@ -324,6 +343,48 @@ export function buildPlusGroups(opts: {
   ]
   return groups.filter((g) => g.items.length > 0)
 }
+
+/**
+ * L106 — phrase d'aide sous chaque entrée de la page « Plus » (pas dans le menu ordinateur).
+ * Indexée par route ; l'entrée « web » suit le parcours via son libellé.
+ */
+const PLUS_HINTS: Readonly<Record<string, string>> = {
+  "/admin/prestations": "Vos prestations et leurs prix",
+  "/admin/produits": "Ce que vous vendez en plus",
+  "/admin/factures": "Créer, envoyer et suivre vos documents",
+  "/admin/export": "Télécharger vos clients, rendez-vous et factures",
+  "/admin/reservations": "Passés, à venir et annulés",
+  "/admin/analyse": "Chiffre d'affaires, visites et rendez-vous",
+  "/admin/demandes": "Les demandes de devis de vos clients",
+  "/admin/leads": "Les contacts à rappeler",
+  "/admin/abonnements-clients": "Les formules d'entretien de vos clients",
+  "/admin/ma-reservation": "Votre lien de réservation et votre QR code",
+  "/admin/offres": "Codes promo et réductions",
+  "/admin/boutique": "Les offres de nos partenaires",
+  "/admin/referencement": "Être trouvé sur Google",
+  "/admin/blog": "Écrire et publier des articles",
+  "/admin/parametres?tab=reviews": "Demander et afficher des avis",
+  "/admin/site-personnalise": "Un site à votre image, fait pour vous",
+  "/admin/parametres?tab=payments": "Acomptes et paiement en ligne",
+  "/admin/mon-agenda": "Relier votre agenda de téléphone",
+  "/admin/parametres": "Entreprise, horaires, lieu, factures…",
+  "/admin/abonnement": "Votre formule DetailFlow",
+}
+
+export function plusHint(item: Pick<PlusItem, "href" | "label" | "hint">): string {
+  if (item.hint) return item.hint
+  if (item.href === "/admin/page-publique") {
+    return item.label === "Mon site" ? "Modifier votre page visible par les clients" : "Votre page visible par les clients"
+  }
+  return PLUS_HINTS[item.href] ?? ""
+}
+
+/** « Une question ? Nous écrire » (adresse déjà utilisée par le formulaire d'assistance). */
+export const PLUS_SUPPORT = {
+  label: "Une question ? Nous écrire",
+  hint: "Ouvre votre messagerie",
+  href: "mailto:support@detailflow.fr",
+} as const
 
 /** Même règle que la route `/admin/export` (qui garde son 403). */
 export function canExportData(ctx: { role: string | null | undefined; isSuperAdmin?: boolean }): boolean {

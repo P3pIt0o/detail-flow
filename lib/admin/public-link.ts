@@ -7,7 +7,7 @@
  * route d'administration. Il réutilise les résolveurs existants (`tenant-shared`).
  *
  * Priorité (dans l'ordre) :
- *  1. Domaine personnalisé connecté et vérifié (`tenantCanonicalOrigin`).
+ *  1. Adresse officielle : domaine personnalisé vérifié, ou sous-domaine si `TENANT_SUBDOMAIN_URLS=1` (L78, `tenantOfficialOrigin`).
  *  2. / 3. À défaut, l'URL PUBLIQUE CANONIQUE « jolie » selon le parcours :
  *     - booking_only → lien de réservation `/r/<slug>` (L108) ;
  *     - sinon (page publique, site custom sans domaine, legacy) →
@@ -17,7 +17,7 @@
  * joignable → `null` (le shell affiche alors un état neutre, aucune URL).
  */
 
-import { bookingLinkUrl, tenantCanonicalOrigin, tenantPublicUrl } from "@/lib/tenant-shared"
+import { bookingLinkUrl, tenantOfficialOrigin, tenantPublicUrl } from "@/lib/tenant-shared"
 import type { OnboardingIntentValue } from "@/lib/onboarding/intent"
 
 export type PublicLinkKind = "custom_domain" | "public_page" | "reservation"
@@ -41,7 +41,7 @@ export function resolvePublicLink(opts: {
   if (opts.status === "SUSPENDED" || opts.status === "ARCHIVED") return null
 
   // 1. Domaine personnalisé réellement connecté et vérifié.
-  const canonical = tenantCanonicalOrigin(opts.slug)
+  const canonical = tenantOfficialOrigin(opts.slug, { rootDomain: opts.rootDomain })
   if (canonical) return { url: canonical, kind: "custom_domain" }
 
   // 2. Parcours « réservation seule » : le lien utile est la prise de RDV
@@ -64,7 +64,7 @@ export function resolvePublicLink(opts: {
  * Ne jamais renvoyer `/p/<slug>` (réservé à l'embed / l'aperçu interne).
  */
 export function humanSiteUrl(slug: string, rootDomain?: string): string {
-  return tenantCanonicalOrigin(slug) ?? tenantPublicUrl(slug, rootDomain)
+  return tenantOfficialOrigin(slug, { rootDomain }) ?? tenantPublicUrl(slug, rootDomain)
 }
 
 /**

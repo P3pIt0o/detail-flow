@@ -95,7 +95,7 @@ export async function sendProposalAction(formData: FormData): Promise<ActionResu
       return {
         ok: false,
         error:
-          "Vous avez atteint les 10 devis mensuels inclus dans Essentiel. Passez à Indépendant pour créer des devis sans limite.",
+          "Vous avez atteint les 10 devis mensuels inclus dans Essentiel. Passez à DetailFlow pour créer des devis sans limite.",
       }
     }
   }
