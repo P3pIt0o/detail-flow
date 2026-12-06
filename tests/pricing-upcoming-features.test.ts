@@ -22,7 +22,8 @@ const row = (label: string) => rows.find((r) => r.label === label)
 const FAQ = getLandingFaq(new Date("2026-12-01T12:00:00Z"))
 const ALL_PLANS = [...LEGACY_COMMERCIAL_PLANS, ...COMMERCIAL_PLANS]
 
-const P6 = ["Automatisations avancées", "Marketing avancé", "Campagnes et relances clients", "Domaine personnalisé"]
+// L91 : « Automatisations avancées » est livré (incluse dans Performance) : il sort de « Prochainement ».
+const P6 = ["Marketing avancé", "Campagnes et relances clients", "Domaine personnalisé"]
 const P11 =
   "Ces fonctionnalités sont en préparation. Elles ne sont pas incluses actuellement dans l'offre Performance. Leur disponibilité sera annoncée ultérieurement."
 
@@ -34,8 +35,8 @@ describe("L13 — A1 : fonctions futures séparées des droits", () => {
     }
   })
 
-  it("Performance ne promet plus automations ni marketing", () => {
-    expect(byId.ultime.includedFeatures).not.toContain("automations")
+  it("Performance inclut automations (L91) mais ne promet toujours pas marketing", () => {
+    expect(byId.ultime.includedFeatures).toContain("automations")
     expect(byId.ultime.includedFeatures).not.toContain("marketing")
   })
 

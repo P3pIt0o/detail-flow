@@ -274,8 +274,8 @@ export const LEGACY_COMMERCIAL_PLANS: readonly CommercialPlan[] = [
       "Gestion des prospects (CRM)",
       "Statistiques avancées et répartition du chiffre d'affaires",
     ],
-    // Toutes garanties true dans PLAN_MATRIX.BUSINESS. `automations` et `marketing`
-    // n'ont aucun module livré : présentés en « Prochainement », pas promis.
+    // Toutes garanties true dans PLAN_MATRIX.BUSINESS.
+    // L91 : `automations` est livré (relances automatiques) ; `marketing` reste « Prochainement ».
     includedFeatures: [
       "expense_management",
       "profitability_analysis",
@@ -283,8 +283,9 @@ export const LEGACY_COMMERCIAL_PLANS: readonly CommercialPlan[] = [
       "sms",
       // LOT 2 — la promesse « Leads / CRM » est désormais adossée à la FeatureKey réelle.
       "leads_crm",
+      "automations",
     ],
-    upcomingFeatures: ["Automatisations avancées", "Marketing avancé", "Campagnes et relances clients", "Domaine personnalisé"],
+    upcomingFeatures: ["Marketing avancé", "Campagnes et relances clients", "Domaine personnalisé"],
     upcomingNote:
       "Ces fonctionnalités sont en préparation. Elles ne sont pas incluses actuellement dans l'offre Performance. Leur disponibilité sera annoncée ultérieurement.",
     availability: "coming_soon",
@@ -394,6 +395,7 @@ export const ALL_IN_PLAN: CommercialPlan = {
     "Devis et factures conformes, illimités",
     "Prospects (CRM), dépenses, rentabilité, statistiques",
     "Rappels et demandes d'avis automatiques",
+    "Automatisations avancées : rappels, relances et remerciements",
   ],
   // Toutes garanties true dans PLAN_MATRIX.ENTERPRISE (invariant testé). `e_invoicing` n'est PAS promis :
   // aucun module livré (affiché « arrive bientôt »).
@@ -412,6 +414,7 @@ export const ALL_IN_PLAN: CommercialPlan = {
     "customer_subscriptions",
     "flow",
     "custom_domain",
+    "automations",
   ],
   upcomingFeatures: [...ALL_IN_UPCOMING_FEATURES],
   upcomingNote: "Ces nouveautés arrivent bientôt et seront ajoutées à l'offre sans supplément.",
