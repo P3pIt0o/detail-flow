@@ -232,6 +232,9 @@ export async function GET(request: Request) {
     const { getStripe } = await import("@/lib/payments/stripe-client")
     const { sendEmail } = await import("@/lib/email/send")
     const yearlyPriceIds = listAllInYearlyPriceIds()
+    if (yearlyPriceIds.length === 0) {
+      console.warn("[cron/reminders] Aucun Price annuel configuré : aucun rappel de renouvellement envoyé.")
+    }
     const store = createPgSubscriptionStore()
     yearlyRenewalReminders =
       yearlyPriceIds.length === 0

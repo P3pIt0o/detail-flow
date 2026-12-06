@@ -75,7 +75,7 @@ export function buildRenewalReminderEmail(input: { renewalDate: Date; yearlyPric
     html: [
       "<p>Bonjour,</p>",
       `<p>Votre abonnement DetailFlow sera renouvelé le ${date} pour un an, au prix de ${price}.</p>`,
-      "<p>Vous pouvez le gérer ou le résilier avant cette date depuis « Mon abonnement ».</p>",
+      "<p>Vous pouvez le gérer ou le résilier avant cette date depuis « Mon abonnement » (accès réservé au propriétaire du compte).</p>",
       "<p>L&apos;équipe DetailFlow</p>",
     ].join("\n"),
   }
