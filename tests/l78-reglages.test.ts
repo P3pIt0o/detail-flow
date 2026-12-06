@@ -88,7 +88,8 @@ describe("L78 — menu « Plus »", () => {
     buildPlusGroups({ intent: "public_page", customSiteKey }).find((g) => g.id === "connaitre")!.items.map((i) => i.href)
 
   it("Référencement et Blog sous « Mon site » ; menu principal inchangé", () => {
-    const items = connaitre(null)
+    // Flow (L125/L127) ouvre le groupe quand le droit est présent : il ne concerne pas L78.
+    const items = connaitre(null).filter((h) => h !== "/admin/flow")
     expect(items.slice(0, 3)).toEqual(["/admin/page-publique", "/admin/referencement", "/admin/blog"])
     expect(buildMainNav().map((i) => i.href)).toEqual(["/admin", "/admin/calendrier", "/admin/clients", "/admin/plus"])
     expect(NAV_ICONS.seo).toBeDefined()
