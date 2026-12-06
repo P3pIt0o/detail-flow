@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { BellOff } from "lucide-react"
 import { FOLLOW_UP_PRESETS } from "@/lib/leads/model"
 import { setLeadFollowUpAction } from "@/app/admin/(dashboard)/leads/actions"
+import { useConfirm } from "@/components/ui/confirm-dialog"
 
 /**
  * Contrôles de relance : presets (aujourd'hui / demain / +3j / +1 semaine),
@@ -22,6 +23,7 @@ export function LeadFollowUpControls({
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const [customDate, setCustomDate] = useState("")
+  const [ask, confirmDialog] = useConfirm()
 
   function run(fd: FormData) {
     setError(null)
@@ -49,7 +51,13 @@ export function LeadFollowUpControls({
     run(fd)
   }
 
-  function clear() {
+  async function clear() {
+    const ok = await ask({
+      title: "Supprimer la relance prévue ?",
+      description: "Plus aucune relance ne sera planifiée pour ce prospect.",
+      confirmLabel: "Oui, supprimer la relance",
+    })
+    if (!ok) return
     const fd = new FormData()
     fd.set("clear", "1")
     run(fd)
@@ -109,6 +117,7 @@ export function LeadFollowUpControls({
       </div>
 
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
+      {confirmDialog}
     </div>
   )
 }

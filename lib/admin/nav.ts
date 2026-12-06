@@ -329,6 +329,48 @@ export function buildPlusGroups(opts: {
   return groups.filter((g) => g.items.length > 0)
 }
 
+/**
+ * L106 — phrase d'aide sous chaque entrée de la page « Plus » (pas dans le menu ordinateur).
+ * Indexée par route ; l'entrée « web » suit le parcours via son libellé.
+ */
+const PLUS_HINTS: Readonly<Record<string, string>> = {
+  "/admin/prestations": "Vos prestations et leurs prix",
+  "/admin/produits": "Ce que vous vendez en plus",
+  "/admin/factures": "Créer, envoyer et suivre vos documents",
+  "/admin/export": "Télécharger vos clients, rendez-vous et factures",
+  "/admin/reservations": "Passés, à venir et annulés",
+  "/admin/analyse": "Chiffre d'affaires, visites et rendez-vous",
+  "/admin/demandes": "Les demandes de devis de vos clients",
+  "/admin/leads": "Les contacts à rappeler",
+  "/admin/abonnements-clients": "Les formules d'entretien de vos clients",
+  "/admin/ma-reservation": "Votre lien de réservation et votre QR code",
+  "/admin/offres": "Codes promo et réductions",
+  "/admin/boutique": "Les offres de nos partenaires",
+  "/admin/referencement": "Être trouvé sur Google",
+  "/admin/blog": "Écrire et publier des articles",
+  "/admin/parametres?tab=reviews": "Demander et afficher des avis",
+  "/admin/site-personnalise": "Un site à votre image, fait pour vous",
+  "/admin/parametres?tab=payments": "Acomptes et paiement en ligne",
+  "/admin/mon-agenda": "Relier votre agenda de téléphone",
+  "/admin/parametres": "Entreprise, horaires, lieu, factures…",
+  "/admin/abonnement": "Votre formule DetailFlow",
+}
+
+export function plusHint(item: Pick<PlusItem, "href" | "label" | "hint">): string {
+  if (item.hint) return item.hint
+  if (item.href === "/admin/page-publique") {
+    return item.label === "Mon site" ? "Modifier votre page visible par les clients" : "Votre page visible par les clients"
+  }
+  return PLUS_HINTS[item.href] ?? ""
+}
+
+/** « Une question ? Nous écrire » (adresse déjà utilisée par le formulaire d'assistance). */
+export const PLUS_SUPPORT = {
+  label: "Une question ? Nous écrire",
+  hint: "Ouvre votre messagerie",
+  href: "mailto:support@detailflow.fr",
+} as const
+
 /** Même règle que la route `/admin/export` (qui garde son 403). */
 export function canExportData(ctx: { role: string | null | undefined; isSuperAdmin?: boolean }): boolean {
   return ctx.role === "OWNER" || ctx.role === "ADMIN" || Boolean(ctx.isSuperAdmin)

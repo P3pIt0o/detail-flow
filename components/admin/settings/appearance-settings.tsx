@@ -4,6 +4,7 @@ import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { Loader2, Save, RotateCcw } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { useConfirm } from "@/components/ui/confirm-dialog"
 import { saveCompanySite } from "@/app/admin/(dashboard)/parametres/branding-actions"
 
 const inputClass =
@@ -35,6 +36,7 @@ export function AppearanceSettings({ brandPrimary, brandSecondary, customSiteWor
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [ask, confirmDialog] = useConfirm()
 
   const [primary, setPrimary] = useState(brandPrimary || DEFAULT_PRIMARY)
   const [secondary, setSecondary] = useState(brandSecondary || DEFAULT_SECONDARY)
@@ -70,7 +72,13 @@ export function AppearanceSettings({ brandPrimary, brandSecondary, customSiteWor
     persist({ primary, secondary }, false)
   }
 
-  function reset() {
+  async function reset() {
+    const ok = await ask({
+      title: "Réinitialiser les couleurs ?",
+      description: "Vos couleurs personnalisées seront effacées et le thème par défaut reviendra.",
+      confirmLabel: "Oui, réinitialiser",
+    })
+    if (!ok) return
     setPrimary(DEFAULT_PRIMARY)
     setSecondary(DEFAULT_SECONDARY)
     // Envoi de valeurs vides : les couleurs personnalisées sont effacées côté serveur.
@@ -79,6 +87,7 @@ export function AppearanceSettings({ brandPrimary, brandSecondary, customSiteWor
 
   return (
     <div className="space-y-6">
+      {confirmDialog}
       <div className={cardClass}>
         <h2 className="mb-1 text-base font-semibold text-foreground">Couleurs de marque</h2>
         <p className="mb-4 text-sm text-muted-foreground text-pretty">

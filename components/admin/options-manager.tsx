@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
+import { useConfirm } from "@/components/ui/confirm-dialog"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Switch } from "@/components/ui/switch"
@@ -103,20 +104,26 @@ export function OptionsManager({ options }: { options: Option[] }) {
 
 function DeleteBtn({ id, name }: { id: number; name: string }) {
   const [pending, startTransition] = useTransition()
+  const [ask, confirmDialog] = useConfirm()
   return (
-    <Button
-      variant="ghost"
-      size="icon"
-      className="size-11"
-      aria-label={`Supprimer ${name}`}
-      disabled={pending}
-      onClick={() => {
-        if (!confirm(`Supprimer l'option « ${name} » ?`)) return
-        startTransition(() => deleteOption(id))
-      }}
-    >
-      <Trash2 className="h-4 w-4 text-destructive" />
-    </Button>
+    <>
+      <Button
+        variant="ghost"
+        size="icon"
+        className="size-11"
+        aria-label={`Supprimer ${name}`}
+        disabled={pending}
+        onClick={async () => {
+          if (!(await ask({ title: `Supprimer l'option « ${name} » ?` }))) return
+          startTransition(async () => {
+            await deleteOption(id)
+          })
+        }}
+      >
+        <Trash2 className="h-4 w-4 text-destructive" />
+      </Button>
+      {confirmDialog}
+    </>
   )
 }
 
