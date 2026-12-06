@@ -63,7 +63,7 @@ describe("L91 — pas de doublon avec Flow, cron existant", () => {
   it("la passe L91 est branchée sur le cron existant, isolée, sans nouveau cron ni nouvelle variable", () => {
     const cron = read("app/api/cron/notifications/route.ts")
     expect(cron).toContain("runAdvancedAutomations(now, realAutomationDeps())")
-    expect(cron).toContain("export const maxDuration = 60")
+    expect(cron).toContain("export const maxDuration = 300") // L90 a porté la durée à 300 s (passe des campagnes)
     const vercel = JSON.parse(read("vercel.json")) as { crons: Array<{ path: string }> }
     expect(vercel.crons.filter((c) => c.path.includes("automation"))).toHaveLength(0)
   })
