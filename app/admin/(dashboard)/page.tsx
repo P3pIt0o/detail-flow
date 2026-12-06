@@ -32,7 +32,9 @@ import { ShareTour } from "@/components/admin/today/share-tour"
 import { planTour, shareText, shouldShowTour, tourStops, travelFeesLabel } from "@/lib/admin/day-tour"
 import { beforePhotosFor } from "@/lib/visits/store"
 import { loadDailyView } from "@/lib/flow/daily/service"
-import { getFlowDailyPack } from "@/lib/flow/packs"
+import { getFlowDailyPack, getFlowTipsPack } from "@/lib/flow/packs"
+import { loadWeekTip } from "@/lib/flow/tips/service"
+import { TipOfWeek } from "@/components/flow/tip-of-week"
 import { DailyBrief } from "@/components/flow/daily-brief"
 import { DailyActivate } from "@/components/flow/daily-activate"
 
@@ -128,6 +130,13 @@ export default async function DashboardPage({
     canFlow && !isSuperAdmin && (role === "OWNER" || role === "ADMIN")
       ? await loadDailyView(companyId, { timezone: company.timezone, fallbackName: company.name ?? "", phone: company.phone })
       : null
+  // L155 : « Astuce de la semaine » (OWNER / ADMIN, droit `flow`, jamais pour un super-admin en assistance).
+  const tipCard = await (async () => {
+    const tp = getFlowTipsPack()
+    if (!tp || !canFlow || isSpirit || isSuperAdmin || (role !== "OWNER" && role !== "ADMIN")) return null
+    const tip = await loadWeekTip(companyId, tp, company.timezone)
+    return tip ? <TipOfWeek title={tip.titre} text={tip.texte} texts={tp.texts} href={href("/admin/flow/bonnes-pratiques")} /> : null
+  })().catch(() => null)
   const dpack = getFlowDailyPack()
   const daily = dailyView ? (
     dailyView.memory.enabled ? (
@@ -275,6 +284,7 @@ export default async function DashboardPage({
       dayBrief={<DayBrief brief={brief} productsHref={href("/admin/produits")} />}
       automationBrief={automationBrief}
       flowPlan={flowPlan}
+      tipCard={tipCard}
       route={dayTour?.route ?? null}
       tourMap={dayTour?.map ?? null}
       tourShare={dayTour?.share ?? null}

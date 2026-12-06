@@ -230,7 +230,10 @@ export function TodayScreen({
   tourShare = null,
   tourFees = null,
   flowPlan = null,
+  tipCard = null,
 }: {
+  /** L155 : « Astuce de la semaine » (une par semaine), rendue côté serveur ; null = masquée. */
+  tipCard?: React.ReactNode
   model: TodayModel
   firstName: string | null
   tenant: string | null
@@ -297,6 +300,7 @@ export function TodayScreen({
                 </section>
               ) : null}
             </Slot>
+            <Slot at={1}>{tipCard}</Slot>
             <Slot at={1}>{flowPlan}</Slot>
             {/* L132 : « Réglages Flow » seulement sous le bloc Flow affiché, jamais seul. */}
             <Slot at={1} className="-mt-4">

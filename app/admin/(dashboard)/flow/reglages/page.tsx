@@ -18,6 +18,9 @@ import { canUseFeature } from "@/lib/licensing/enforce"
 import { ProductTrackingSetting } from "@/components/flow/product-tracking-setting"
 import { isConsoEnabled } from "@/lib/flow/conso-store"
 import { PRODUCTS_FEATURE } from "@/lib/flow/store"
+import { getFlowTipsPack } from "@/lib/flow/packs"
+import { tipsSetting as tipsSettingOf } from "@/lib/flow/tips/service"
+import { TipsSetting } from "@/components/flow/tips-setting"
 
 export const metadata: Metadata = { title: "Ce que Flow fait pour moi" }
 export const dynamic = "force-dynamic"
@@ -53,6 +56,8 @@ export default async function FlowSettingsPage() {
   const noPlan = settings.modes.prospecting !== "off" && plan?.status !== "validated"
   const canProducts = await canUseFeature(companyId, PRODUCTS_FEATURE)
   const productsOn = canProducts ? await isConsoEnabled(companyId) : true
+  const tipsPack = getFlowTipsPack()
+  const tipsSetting = await tipsSettingOf(companyId)
   const pack = getAgentPack()
   const examples = automationExamples({ business: company?.name ?? "", city: company?.city ?? null, serviceName: services[0]?.name ?? "prestation" })
 
@@ -97,6 +102,7 @@ export default async function FlowSettingsPage() {
         }))}
       />
       {canProducts ? <ProductTrackingSetting enabled={productsOn} /> : null}
+      {tipsPack && tipsSetting.ready ? <TipsSetting enabled={tipsSetting.enabled} label={tipsPack.texts.settingLabel} sentence={tipsPack.texts.settingSentence} /> : null}
     </div>
   )
 }
