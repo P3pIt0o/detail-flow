@@ -24,3 +24,6 @@ Ne pas redemander cette décision.
 
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
+
+## Décision de Clément (06/12 21:22) — tranchée par Apollon par délégation
+Corriger dans les fichiers du plan : n'envoyer aucun rappel si l'abonnement Stripe a un `pending_update` ou un `schedule` (avec un test), et remplacer le test par regex du cron par un test d'exécution avec mocks prouvant qu'une panne du rappel n'interrompt pas le cron. Garder le montant sans mention HT ni TTC et le texte actuel de l'article 4, sans toucher au portail Stripe par le code : noter dans le rapport que Clément doit confirmer avant fusion que le portail résilie en fin de période, sans remboursement. Ne pas contourner la garde : la correction attend que le lot soit rouvert par la voie prévue (par Clément si nécessaire), et il ne doit pas être fusionné d'ici là.
