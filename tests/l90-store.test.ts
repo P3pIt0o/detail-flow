@@ -105,7 +105,7 @@ describe("L90 — liens publics signés", () => {
       .mockResolvedValueOnce(rows([]))
       .mockResolvedValueOnce(rows([{ name: "Lavage A", timezone: "Europe/Paris", slug: "lavage-a" }]))
     const url = await recordClickSigned(REF, makeCampaignToken("c", 1, REF, SECRET))
-    expect(url).toBe("https://www.detailflow.fr/reservation?tenant=lavage-a")
+    expect(url).toBe("https://www.detailflow.fr/r/lavage-a") // L108 : lien de réservation = tunnel /r/<slug>
     expect(q(1).sql).toContain('"clickedAt" IS NULL')
     expect(q(1).params).toEqual(expect.arrayContaining([5, 1]))
   })

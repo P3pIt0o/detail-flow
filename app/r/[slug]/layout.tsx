@@ -53,7 +53,7 @@ export default async function BookingLinkLayout({
     // Widget (`df-embed` posée dans l'iframe) : pas de hauteur d'écran, la hauteur publiée peut redescendre.
     <div style={style} className="min-h-dvh [html.df-embed_&]:min-h-0 bg-background text-foreground">
       <BookingLinkFrameSync />
-      <SiteTracker />
+      <SiteTracker tenant={tenant.slug} />
       <main id="contenu">{children}</main>
     </div>
   )

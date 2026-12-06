@@ -359,6 +359,7 @@ const PLUS_HINTS: Readonly<Record<string, string>> = {
   "/admin/leads": "Les contacts à rappeler",
   "/admin/abonnements-clients": "Les formules d'entretien de vos clients",
   "/admin/ma-reservation": "Votre lien de réservation et votre QR code",
+  "/admin/mon-lien": "Le lien à partager pour réserver en ligne",
   "/admin/offres": "Codes promo et réductions",
   "/admin/boutique": "Les offres de nos partenaires",
   "/admin/referencement": "Être trouvé sur Google",

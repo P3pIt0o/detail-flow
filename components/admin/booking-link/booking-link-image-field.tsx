@@ -94,7 +94,7 @@ export function BookingLinkImageField({
       <div className="flex items-center gap-3">
         <span
           className={cn(
-            "flex shrink-0 items-center justify-center overflow-hidden border border-border bg-muted text-[11px] text-muted-foreground",
+            "flex shrink-0 items-center justify-center overflow-hidden border border-border bg-muted text-xs text-muted-foreground",
             kind === "banner" ? "aspect-[3/1] w-28 rounded-lg" : "size-14 rounded-xl",
             busy && "opacity-50",
           )}
