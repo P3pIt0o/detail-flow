@@ -58,3 +58,13 @@ existante des paiements).
 3. Si A_CORRIGER : `fix L74`, corriger uniquement les BLOQUANT/MAJEUR **qui contredisent cette fiche** ; un point qui reproche une règle écrite
    ci-dessus n'est pas à corriger : le noter dans le rapport.
 4. Recommencer jusqu'à OK partout, `verify L74` final, `done L74`. Ne jamais écrire dans `.lot-state/` à la main.
+
+## Délégation de Clément (26/11)
+Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
+
+## Décision de Clément (06/12 04:20) — tranchée par Apollon par délégation
+1. **Recréditer la carte** quand la réservation est annulée ou remboursée, une seule fois, comme le dit la règle 10 de la fiche. Un remboursement Stripe n'ajoute aucun recrédit en plus, et la carte reste utilisable jusqu'à son expiration d'origine.
+2. **Reste Stripe sur une réservation terminée :** aucun recrédit et aucun remboursement automatique, car la prestation a eu lieu. Le cas est signalé dans le rapport et l'admin du pro, et Clément traite tout remboursement à la main depuis Stripe.
+3. **Carte expirée :** elle est refusée, avec le même message neutre que pour un code inconnu. Si la réservation annulée avait consommé la carte avant son expiration, le recrédit se fait quand même, mais la carte reste expirée et inutilisable. Je ne prolonge pas la durée de 12 mois.
+
+**Retard de la branche (444 commits) :** fusionner `main` selon le plan approuvé (étape B2), puis corriger seulement les points BLOQUANT/MAJEUR de la relecture qui contredisent la fiche.
