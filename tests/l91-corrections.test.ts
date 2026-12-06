@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 import { runAdvancedAutomations, type AutomationDeps } from "@/lib/automations/run"
-import { MAX_SMS_SEGMENTS, smsSegments } from "@/lib/automations/rules"
+import { AUTOMATION_TYPES, MAX_SMS_SEGMENTS, buildAutomationMessage, smsSegments, toGsmFriendly } from "@/lib/automations/rules"
 import { journalLine } from "@/lib/automations/journal"
 
 vi.mock("server-only", () => ({}))
@@ -56,6 +56,30 @@ describe("L91 — SMS longs : segments débités ou repli e-mail", () => {
     expect(smsSegments("a".repeat(307))).toBe(3)
   })
 
+  it("Unicode (« — », ê, emoji) : 70 caractères seul, 67 par segment", () => {
+    expect(smsSegments("é".repeat(70))).toBe(1)
+    expect(smsSegments("ê".repeat(70))).toBe(1)
+    expect(smsSegments("ê".repeat(71))).toBe(2)
+    expect(smsSegments("a".repeat(69) + "—")).toBe(1)
+    expect(smsSegments("a".repeat(70) + "—")).toBe(2)
+    expect(smsSegments("a".repeat(134) + "ô")).toBe(3)
+    expect(smsSegments("€".repeat(81))).toBe(2) // extension GSM : 2 unités chacun
+  })
+
+  it("les textes préremplis restent en GSM-7 une fois ramenés (tiret, accents)", () => {
+    for (const type of AUTOMATION_TYPES) {
+      const m = buildAutomationMessage({
+        type,
+        body: null,
+        vars: { prenom: "Léa", entreprise: "Brillance", prestation: "Lavage", lien: "https://b.test/r" },
+        unsubscribeUrl: "https://x.test/u",
+      })
+      expect(m.text).not.toMatch(/[—ôêâîûç]/)
+      expect(smsSegments(m.text)).toBeLessThanOrEqual(MAX_SMS_SEGMENTS)
+    }
+    expect(toGsmFriendly("bientôt — l’entretien")).toBe("bientot - l'entretien")
+  })
+
   it("un SMS de plusieurs segments débite autant de crédits, après l'envoi", async () => {
     const { d, sent } = deps({})
     await runAdvancedAutomations(NOON, d)
@@ -88,7 +112,8 @@ describe("L91 — entretien : délai jamais choisi par le pro (L136)", () => {
     const candidate = ["Céramique", "Lavage intérieur", "Polish", "Rénovation phares", "Traitement cuir", "Protection", "Nettoyage"].find(
       (n) => pack.defaultFollowupNeedsApproval(n) && pack.defaultFollowupMonths(n),
     )
-    if (!candidate) return // aucun délai à approuver dans ce pack : rien à prouver
+    expect(candidate, "aucune prestation à approuver dans le pack : le test ne prouverait rien").toBeTruthy()
+    if (!candidate) return
     const months = pack.defaultFollowupMonths(candidate)!
     const date = new Date(NOON)
     date.setMonth(date.getMonth() - months)

@@ -111,7 +111,7 @@ export function buildAutomationMessage(input: {
 }): AutomationMessage {
   const template = input.body && input.body.trim() ? input.body : DEFAULT_BODIES[input.type]
   const rendered = renderBody(template, input.vars)
-  const text = `${rendered} Ne plus recevoir : ${input.unsubscribeUrl}`
+  const text = toGsmFriendly(`${rendered} Ne plus recevoir : ${input.unsubscribeUrl}`)
   const lien = input.vars.lien ? escapeHtml(input.vars.lien) : ""
   const paragraphs = rendered
     .split(/\n+/)
@@ -129,10 +129,47 @@ export function buildAutomationMessage(input: {
 /** SMS plus long que 3 segments : envoyé par e-mail (jamais un SMS au coût imprévisible). */
 export const MAX_SMS_SEGMENTS = 3
 
-/** Nombre de SMS facturés pour ce texte (160 caractères seul, 153 par segment au-delà). */
+const GSM7_BASIC =
+  "@£$¥èéùìòÇ\nØø\rÅåΔ_ΦΓΛΩΠΨΣΘΞÆæßÉ !\"#¤%&'()*+,-./0123456789:;<=>?¡ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÑÜ§¿abcdefghijklmnopqrstuvwxyzäöñüà"
+const GSM7_EXT = "^{}\\[~]|€"
+
+/** Longueur du texte en unités GSM-7 (extension = 2), ou null si un caractère impose l'Unicode (UCS-2). */
+function gsm7Length(text: string): number | null {
+  let n = 0
+  for (const ch of text) {
+    if (GSM7_BASIC.includes(ch)) n += 1
+    else if (GSM7_EXT.includes(ch)) n += 2
+    else return null
+  }
+  return n
+}
+
+/**
+ * Texte SMS : tirets et apostrophes typographiques remplacés, accents non GSM (ô, ê, â…) ramenés à la
+ * lettre simple, pour rester en GSM-7 (160 caractères par SMS). Les autres caractères (emoji) sont gardés
+ * et comptés en Unicode par `smsSegments`.
+ */
+export function toGsmFriendly(text: string): string {
+  let out = ""
+  for (const ch of text.replace(/[—–]/g, "-").replace(/[’‘]/g, "'").replace(/[“”«»]/g, '"').replace(/ | /g, " ")) {
+    if (GSM7_BASIC.includes(ch) || GSM7_EXT.includes(ch)) out += ch
+    else {
+      const base = ch.normalize("NFD").replace(/[̀-ͯ]/g, "")
+      out += base !== ch && [...base].every((b) => GSM7_BASIC.includes(b)) ? base : ch
+    }
+  }
+  return out
+}
+
+/**
+ * Nombre de SMS facturés pour ce texte. GSM-7 : 160 caractères seul, 153 par segment au-delà.
+ * Unicode (« — », ê, â, ô, emoji…) : 70 seul, 67 par segment au-delà.
+ */
 export function smsSegments(text: string): number {
+  const g = gsm7Length(text)
+  if (g !== null) return g <= 160 ? 1 : Math.ceil(g / 153)
   const n = text.length
-  return n <= 160 ? 1 : Math.ceil(n / 153)
+  return n <= 70 ? 1 : Math.ceil(n / 67)
 }
 
 /* --------------------------------- Échéances -------------------------------- */

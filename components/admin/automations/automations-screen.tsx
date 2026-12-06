@@ -38,6 +38,7 @@ export function AutomationsScreen({
   const router = useRouter()
   const [pending, start] = useTransition()
   const [error, setError] = useState<string | null>(null)
+  const [editDelays, setEditDelays] = useState(false)
   const [drafts, setDrafts] = useState<Record<string, string>>(() => Object.fromEntries(rules.map((r) => [r.type, r.body])))
 
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>) =>
@@ -55,9 +56,6 @@ export function AutomationsScreen({
           {error}
         </p>
       ) : null}
-      <p className="text-base text-foreground">
-        Envois : par SMS{smsLeft !== null ? ` (SMS offerts restants : ${smsLeft})` : ""}, sinon par e-mail. Un SMS long compte pour plusieurs SMS. Le remerciement s&apos;ajoute à votre demande d&apos;avis.
-      </p>
       {rules.map((r) => {
         const label = AUTOMATION_LABELS[r.type]
         const draft = drafts[r.type] ?? r.body
@@ -80,7 +78,7 @@ export function AutomationsScreen({
                 aria-label={`Activer : ${label.title}`}
               />
             </label>
-            {r.delayChoices.length > 0 && label.delayUnit ? (
+            {r.enabled && r.delayChoices.length > 0 && label.delayUnit ? (
               <label className="flex items-center justify-between gap-3 text-base text-foreground">
                 {r.type === "quote" ? "Relancer après" : "Relancer après une absence de"}
                 <select
@@ -97,7 +95,16 @@ export function AutomationsScreen({
                 </select>
               </label>
             ) : null}
-            {r.type === "maintenance" ? (
+            {r.enabled && r.type === "maintenance" ? (
+              <div className="flex flex-col gap-2 text-base text-foreground">
+                <span>
+                  Délai par prestation :{" "}
+                  {services.filter((s) => s.months).map((s) => `${s.name} ${s.months} mois`).join(" · ") || "aucun"}{" "}
+                  <button type="button" className="underline" onClick={() => setEditDelays((v) => !v)}>
+                    Modifier
+                  </button>
+                </span>
+                {editDelays ? (
               <ul className="flex flex-col gap-2">
                 {services.map((s) => (
                   <li key={s.id} className="flex items-center justify-between gap-3 text-base text-foreground">
@@ -119,7 +126,11 @@ export function AutomationsScreen({
                   </li>
                 ))}
               </ul>
+                ) : null}
+              </div>
             ) : null}
+            {r.enabled ? (
+            <>
             <label className="flex flex-col gap-1 text-base text-foreground">
               Texte du message
               <textarea
@@ -141,9 +152,14 @@ export function AutomationsScreen({
                 Rétablir le texte d&apos;origine
               </button>
             </div>
+            </>
+            ) : null}
           </section>
         )
       })}
+      <p className="rounded-2xl border border-border bg-card p-4 text-base text-muted-foreground">
+        Envois : SMS{smsLeft !== null ? ` (SMS offerts restants : ${smsLeft})` : ""}, sinon e-mail.
+      </p>
     </div>
   )
 }
