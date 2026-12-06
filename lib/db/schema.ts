@@ -1272,6 +1272,30 @@ export const flowProductUsages = pgTable(
   }),
 )
 
+/** L142 — alertes de suivi des produits : une par (entreprise, produit, type, période). */
+export const flowProductAlerts = pgTable(
+  "flow_product_alerts",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId").notNull(),
+    productKey: text("productKey").notNull(),
+    kind: text("kind").notNull(),
+    period: text("period").notNull(),
+    message: text("message").notNull(),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    unique: uniqueIndex("flow_product_alerts_unique_idx").on(t.companyId, t.productKey, t.kind, t.period),
+  }),
+)
+
+/** L142 — réglage « Suivi des produits » : une ligne par entreprise, absente = activé. */
+export const flowProductSettings = pgTable("flow_product_settings", {
+  companyId: integer("companyId").primaryKey(),
+  enabled: boolean("enabled").notNull().default(true),
+  updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+})
+
 /** L131 — itinéraire du jour : quota d'appels payants et résultat gardé pour la journée. */
 export const flowRouteDays = pgTable(
   "flow_route_days",

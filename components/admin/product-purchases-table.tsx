@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react"
 import { Plus, Pencil, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { useConfirm } from "@/components/ui/confirm-dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -42,6 +43,7 @@ export function ProductPurchasesTable({ purchases }: { purchases: Purchase[] }) 
   const [form, setForm] = useState(emptyForm())
   const [error, setError] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
+  const [ask, confirmDialog] = useConfirm()
 
   function openCreate() {
     setEditing(null)
@@ -79,8 +81,8 @@ export function ProductPurchasesTable({ purchases }: { purchases: Purchase[] }) 
     })
   }
 
-  function remove(id: number) {
-    if (!confirm("Supprimer cet achat ?")) return
+  async function remove(id: number) {
+    if (!(await ask({ title: "Supprimer cet achat ?" }))) return
     startTransition(async () => {
       await deleteProductPurchase(id)
     })
@@ -88,6 +90,7 @@ export function ProductPurchasesTable({ purchases }: { purchases: Purchase[] }) 
 
   return (
     <div className="space-y-4">
+      {confirmDialog}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogTrigger asChild>
           <Button onClick={openCreate}>

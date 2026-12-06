@@ -3,7 +3,9 @@
 /** L137 — « Ce que Flow fait pour moi ». Gérant seul ; entreprise de la session uniquement. */
 import { revalidatePath } from "next/cache"
 import { requireCompanyMember, type Role } from "@/lib/admin"
-import { canUseFeature } from "@/lib/licensing/enforce"
+import { canUseFeature, FEATURE_LOCKED_MESSAGE } from "@/lib/licensing/enforce"
+import { setConsoEnabled } from "@/lib/flow/conso-store"
+import { PRODUCTS_FEATURE } from "@/lib/flow/store"
 import { showFlow } from "@/lib/admin/nav"
 import { getLotDSettings } from "@/lib/notifications/settings-store"
 import { REVIEW_OFFSET_CHOICES } from "@/lib/notifications/schedule"
@@ -44,6 +46,18 @@ export async function saveReviewDelayAction(hours: unknown): Promise<AgentAction
     const r = await saveReviewRequestAction({ enabled: current.reviewRequestEnabled, offsetHours: hours as number, link: current.reviewRequestLink })
     return r.ok ? { ok: true } : { ok: false, error: r.error ?? "Enregistrement impossible." }
   })
+}
+
+/** L142 — ligne « Suivi des produits » : active ou coupe les alertes de consommation (gérant seul). */
+export async function setProductTrackingAction(enabled: unknown): Promise<AgentActionResult> {
+  const { tenant } = await requireCompanyMember(MANAGERS)
+  if (!showFlow({ customSiteKey: tenant.customSiteKey ?? null }) || !(await canUseFeature(tenant.id, "flow"))) return { ok: false, error: "Flow n'est pas disponible avec votre formule." }
+  if (typeof enabled !== "boolean") return INVALID
+  if (!(await canUseFeature(tenant.id, PRODUCTS_FEATURE))) return { ok: false, error: FEATURE_LOCKED_MESSAGE }
+  if (!(await setConsoEnabled(tenant.id, enabled))) return UNAVAILABLE
+  revalidatePath("/admin")
+  revalidatePath("/admin/flow/reglages")
+  return { ok: true }
 }
 
 export async function setFlowPauseAction(paused: unknown): Promise<AgentActionResult> {

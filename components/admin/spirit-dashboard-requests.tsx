@@ -97,14 +97,14 @@ export function SpiritDashboardRequests({
                 <div className="flex items-center gap-2">
                   <span className="truncate text-sm font-semibold text-foreground">{r.customerName}</span>
                   {r.isNew ? (
-                    <span className="shrink-0 rounded-full bg-primary px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-primary-foreground">
+                    <span className="shrink-0 rounded-full bg-primary px-1.5 py-0.5 text-sm font-bold uppercase tracking-wide text-primary-foreground">
                       Nouvelle
                     </span>
                   ) : null}
                 </div>
                 {r.vehicle ? <p className="truncate text-xs text-foreground/80">{r.vehicle}</p> : null}
                 <p className="truncate text-xs text-muted-foreground">{r.typeLabel}</p>
-                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground">
+                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
                   <span>Reçue le {formatDateShort(r.createdAt)}</span>
                   {r.photoCount > 0 ? (
                     <span className="inline-flex items-center gap-1">

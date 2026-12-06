@@ -2,12 +2,14 @@
 
 import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
+import { useConfirm } from "@/components/ui/confirm-dialog"
 import { deleteBlogPost, publishBlogPost, unpublishBlogPost } from "@/app/admin/(dashboard)/blog/actions"
 
 export function BlogRowActions({ id, published }: { id: number; published: boolean }) {
   const router = useRouter()
   const [pending, start] = useTransition()
   const [error, setError] = useState<string | null>(null)
+  const [ask, confirmDialog] = useConfirm()
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>) =>
     start(async () => {
       const r = await fn()
@@ -23,11 +25,14 @@ export function BlogRowActions({ id, published }: { id: number; published: boole
       <button
         className={`${btn} text-destructive`}
         disabled={pending}
-        onClick={() => window.confirm("Supprimer définitivement cet article ?") && run(() => deleteBlogPost(id))}
+        onClick={async () => {
+          if (await ask({ title: "Supprimer définitivement cet article ?" })) run(() => deleteBlogPost(id))
+        }}
       >
         Supprimer
       </button>
       {error && <span className="text-xs text-destructive">{error}</span>}
+      {confirmDialog}
     </div>
   )
 }
