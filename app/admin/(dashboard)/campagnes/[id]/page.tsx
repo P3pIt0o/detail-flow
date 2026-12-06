@@ -11,7 +11,7 @@ import {
   loadCampaignAccent,
   zoneOf,
 } from "@/lib/campaigns/store"
-import { campaignLink, campaignTitle, formatEuros, shortDate, zoneLabel } from "@/lib/campaigns/model"
+import { campaignLink, campaignTitle, formatEuros, shortDate, spendTargetWeek, zoneLabel } from "@/lib/campaigns/model"
 import { withTenant } from "@/lib/tenant-link"
 import { CampaignsInitializing, CampaignsLocked } from "@/components/admin/campaigns/campaigns-states"
 import { CampaignLaunchGuide } from "@/components/admin/campaigns/campaign-launch-guide"
@@ -85,6 +85,7 @@ export default async function CampaignPage({
   if (!measure || sp.guide === "1") return wrap(<>{title}{guide}{footer}</>)
 
   const { current, weeks, advice } = measure
+  const target = spendTargetWeek(weeks)
   return wrap(
     <>
       <div>
@@ -102,8 +103,11 @@ export default async function CampaignPage({
         </div>
         <div className="order-first max-w-xl rounded-xl border border-border bg-card p-3 sm:order-none">
           <CampaignSpendForm
+            key={target.week}
             campaignId={campaign.id}
-            initial={current.spendCents == null ? "" : centsToInput(current.spendCents)}
+            week={target.week === current.week ? undefined : target.week}
+            label={target.week === current.week ? undefined : `Budget dépensé en semaine ${target.week} (€)`}
+            initial={target.spendCents == null ? "" : centsToInput(target.spendCents)}
           />
         </div>
       </div>

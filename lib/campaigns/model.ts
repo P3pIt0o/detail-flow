@@ -292,7 +292,19 @@ export function weeklyAdvice(
   }
   const last = weeks[weeks.length - 2]
   const before = weeks.length > 2 ? weeks[weeks.length - 3] : null
-  return { ...campaignAdvice(last, before, marginCents), week: last.week }
+  const advice = campaignAdvice(last, before, marginCents)
+  // La semaine jugée est nommée : les compteurs affichés au-dessus sont ceux de la semaine en cours.
+  return { kind: advice.kind, text: `Semaine ${last.week} : ${advice.text}`, week: last.week }
+}
+
+/**
+ * Semaine visée par le champ budget principal : la dernière semaine TERMINÉE tant que son
+ * budget manque (c'est celui que le conseil réclame), sinon la semaine en cours.
+ */
+export function spendTargetWeek(weeks: CampaignWeek[]): CampaignWeek {
+  const ongoing = weeks[weeks.length - 1]
+  const last = weeks[weeks.length - 2]
+  return last && last.spendCents == null ? last : ongoing
 }
 
 /* ------------------------------ Réglages Meta ----------------------------- */

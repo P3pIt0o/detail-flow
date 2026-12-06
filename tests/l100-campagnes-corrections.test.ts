@@ -2,7 +2,7 @@
 import { describe, it, expect } from "vitest"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import { chosenAdText, zoneLabel } from "@/lib/campaigns/model"
+import { chosenAdText, spendTargetWeek, weeklyAdvice, weekRange, zoneLabel } from "@/lib/campaigns/model"
 import { layoutVisual } from "@/lib/campaigns/visuals"
 
 const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8")
@@ -58,6 +58,35 @@ describe("L100 — conseil conforme à l'aperçu validé", () => {
     expect(card).not.toContain("D&apos;après la semaine")
     const history = page.slice(page.indexOf("{weeks.length > 1"))
     expect(history).toContain("week={w.week}")
+  })
+})
+
+describe("L100 — le budget demandé et le conseil portent sur la même semaine", () => {
+  const wk = (week: number, spendCents: number | null) => {
+    const { start, end } = weekRange("2026-01-12", week)
+    return { week, start, end, spendCents, clicks: 3, bookings: 1, costCents: spendCents }
+  }
+
+  it("semaine terminée sans budget : le champ la vise et le conseil la nomme", () => {
+    // Un budget saisi sur la semaine en cours ne change pas la semaine demandée.
+    for (const ongoing of [wk(2, null), wk(2, 5000)]) {
+      const weeks = [wk(1, null), ongoing]
+      expect(spendTargetWeek(weeks).week).toBe(1)
+      expect(weeklyAdvice(weeks, 4500).text).toBe("Semaine 1 : Saisissez le budget dépensé pour obtenir le conseil.")
+    }
+  })
+
+  it("budget de la semaine terminée saisi, ou aucune semaine terminée : le champ vise la semaine en cours", () => {
+    expect(spendTargetWeek([wk(1, 4000), wk(2, null)]).week).toBe(2)
+    expect(spendTargetWeek([wk(1, null)]).week).toBe(1)
+    expect(weeklyAdvice([wk(1, 4000), wk(2, null)], 4500).text.startsWith("Semaine 1 : ")).toBe(true)
+    expect(weeklyAdvice([wk(1, null)], 4500).text.startsWith("Conseil disponible")).toBe(true)
+  })
+
+  it("la page branche le champ principal sur cette semaine", () => {
+    const page = read("app/admin/(dashboard)/campagnes/[id]/page.tsx")
+    expect(page).toContain("spendTargetWeek(weeks)")
+    expect(page).toContain("key={target.week}")
   })
 })
 

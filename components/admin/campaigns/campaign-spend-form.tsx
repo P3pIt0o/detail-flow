@@ -1,12 +1,12 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useId, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { saveSpendAction } from "@/app/admin/(dashboard)/campagnes/actions"
 
 /**
  * Saisie du budget dépensé d'une semaine (un seul champ).
- * Sans `week` : semaine en cours ; avec `week` : correction d'une semaine terminée.
+ * Sans `week` : semaine en cours ; avec `week` : saisie ou correction d'une semaine terminée.
  */
 export function CampaignSpendForm({
   campaignId,
@@ -23,7 +23,8 @@ export function CampaignSpendForm({
   const [value, setValue] = useState(initial)
   const [error, setError] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
-  const inputId = week == null ? "spend" : `spend-week-${week}`
+  // Le champ principal et la correction de l'historique peuvent viser la même semaine.
+  const inputId = useId()
   return (
     <form
       className="flex flex-col gap-1"
