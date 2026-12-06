@@ -29,6 +29,7 @@ import {
   type RebookEntry,
   countRebookClients,
   getBookingPrefill,
+  rebookRhythm,
 } from "@/lib/admin/rebook"
 import { buildTodayModel, RELAUNCH_AFTER_DAYS, type TodayData, type TodayContext } from "@/lib/admin/today"
 import { loadTodayData } from "@/lib/admin/today-query"
@@ -65,6 +66,19 @@ describe("L106 — calcul « à relancer » (pur)", () => {
     expect(due).toHaveLength(1)
     expect(due[0]).toMatchObject({ intervalDays: 60, lastVisit: "2026-09-29", dueDate: "2026-11-28" })
     expect(buildRebookList([row({ visits: ["2026-09-30"] })], TODAY)).toEqual([])
+  })
+
+  it("avec une seule visite, les 60 jours ne sont pas présentés comme l'habitude du client", () => {
+    const [one] = buildRebookList([row({ visits: ["2026-09-01"] })], TODAY)
+    expect(one.hasHabit).toBe(false)
+    expect(rebookRhythm(one)).toBe("rythme pas encore connu : rappel après 60 jours")
+    const [habit] = buildRebookList([row({ visits: ["2026-07-01", "2026-08-01"] })], TODAY)
+    expect(habit.hasHabit).toBe(true)
+    expect(rebookRhythm(habit)).toBe("tous les 31 jours environ")
+    expect(rebookRhythm({ hasHabit: true, intervalDays: 1 })).toBe("chaque jour")
+    const page = readFileSync("app/admin/(dashboard)/calendrier/a-relancer/page.tsx", "utf8")
+    expect(page).toContain("rebookRhythm(i)")
+    expect(page).not.toContain("fréquence habituelle")
   })
 
   it("rythme habituel : dû quand l'écart médian est atteint", () => {

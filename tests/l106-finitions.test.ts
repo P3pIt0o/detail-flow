@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { join } from "node:path"
 import { buildPlusGroups, plusHint, PLUS_SUPPORT } from "@/lib/admin/nav"
 import { confirmHandlers } from "@/components/ui/confirm-dialog"
-import { BACK_ONLINE_MS, nextNetworkState } from "@/lib/admin/network-status"
+import { nextNetworkState } from "@/lib/admin/network-status"
 import manifest from "@/app/manifest"
 import { ERREUR_TITRE, texteErreur } from "@/components/error-screen"
 
@@ -102,6 +102,13 @@ describe("L106 — confirmations", () => {
     expect(read("components/flow/social/new-post-wizard.tsx")).toMatch(/if \(!\(await ask\([\s\S]{0,200}?cancelSocialPostAction/)
   })
 
+  it("publication programmée : annulée seulement après un « oui »", () => {
+    const src = read("components/flow/social/social-dashboard.tsx")
+    expect(src).toMatch(/const ok = await ask\([\s\S]{0,250}?if \(ok\) run\(\(\) => cancelSocialPostAction\(p\.id\)\)/)
+    // Aucun autre appel qui contournerait le dialogue.
+    expect(src.match(/cancelSocialPostAction\(/g)).toHaveLength(1)
+  })
+
   it("règle de Flow et photo de visite : rien n'est supprimé avant la réponse", () => {
     expect(read("components/flow/memory-view.tsx")).toMatch(/if \(!\(await ask\([\s\S]{0,200}?removeRuleAction/)
     expect(read("components/admin/visit/visit-flow.tsx")).toMatch(/if \(!\(await ask\([\s\S]{0,200}?deleteVisitPhotoAction/)
@@ -138,14 +145,12 @@ describe("L106 — erreurs, chargement, réseau", () => {
     expect(read("app/admin/(dashboard)/loading.tsx")).toContain("Chargement en cours")
   })
 
-  it("bandeau réseau : hors ligne, de retour, puis disparaît", () => {
-    expect(nextNetworkState("online", "offline")).toBe("offline")
-    expect(nextNetworkState("offline", "online")).toBe("back")
-    expect(nextNetworkState("back", "timeout")).toBe("online")
-    expect(nextNetworkState("online", "online")).toBe("online")
-    expect(nextNetworkState("offline", "timeout")).toBe("offline")
-    expect(BACK_ONLINE_MS).toBeGreaterThan(0)
-    expect(read("components/admin/network-banner.tsx")).toContain("Pas de réseau. Vos changements ne sont pas enregistrés")
+  it("bandeau réseau : visible hors ligne seulement, texte de la maquette", () => {
+    expect(nextNetworkState("offline")).toBe("offline")
+    expect(nextNetworkState("online")).toBe("online")
+    const banner = read("components/admin/network-banner.tsx")
+    expect(banner).toMatch(/>\s*Pas de réseau\. Vos changements ne sont pas enregistrés\.\s*</)
+    expect(banner).not.toContain("De retour en ligne")
     expect(read("components/admin/admin-shell.tsx")).toContain("<NetworkBanner />")
   })
 })

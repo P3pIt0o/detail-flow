@@ -6,7 +6,7 @@ import { requireCompanyMember } from "@/lib/admin"
 import { db } from "@/lib/db"
 import { clients } from "@/lib/db/schema"
 import { todayInTimezone } from "@/lib/admin/queries"
-import { countRebookClients, findClientRecordId, getRebookList, newBookingPath, rebookMessage } from "@/lib/admin/rebook"
+import { countRebookClients, findClientRecordId, getRebookList, newBookingPath, rebookMessage, rebookRhythm } from "@/lib/admin/rebook"
 import { formatDateShort } from "@/lib/format"
 import { withTenant } from "@/lib/tenant-link"
 
@@ -44,7 +44,7 @@ export default async function ARelancerPage({ searchParams }: { searchParams: Pr
         <h1 className="text-2xl font-bold tracking-tight text-foreground">À relancer</h1>
         <p className="text-sm text-muted-foreground">
           {items.length > 0
-            ? `${clientCount} ${clientCount > 1 ? "clients à recontacter" : "client à recontacter"}, selon la fréquence habituelle de leur véhicule.`
+            ? `${clientCount} ${clientCount > 1 ? "clients à recontacter" : "client à recontacter"}, selon leur rythme de visite ou après 60 jours.`
             : "Personne à relancer pour le moment."}
         </p>
       </header>
@@ -63,7 +63,6 @@ export default async function ARelancerPage({ searchParams }: { searchParams: Pr
               : i.email
                 ? `mailto:${i.email}?subject=${encodeURIComponent("Votre prochain rendez-vous")}&body=${encodeURIComponent(body)}`
                 : null
-            const every = i.intervalDays === 1 ? "chaque jour" : `tous les ${i.intervalDays} jours environ`
             return (
               <li
                 key={`${i.clientKey}|${i.vehicleKey}`}
@@ -72,7 +71,7 @@ export default async function ARelancerPage({ searchParams }: { searchParams: Pr
                 <div className="min-w-0">
                   <p className="text-base font-bold text-foreground">{i.name}</p>
                   <p className="text-sm text-muted-foreground">
-                    {[i.vehicle, `dernière visite le ${formatDateShort(i.lastVisit)}`, every].filter(Boolean).join(" · ")}
+                    {[i.vehicle, `dernière visite le ${formatDateShort(i.lastVisit)}`, rebookRhythm(i)].filter(Boolean).join(" · ")}
                     {i.daysLate > 0 ? ` · en retard de ${i.daysLate} j` : ""}
                   </p>
                   {i.bookingId > 0 ? (

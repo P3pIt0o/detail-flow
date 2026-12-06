@@ -121,6 +121,8 @@ export function groupRebookRows(entries: RebookEntry[], today: string): RebookRo
 export type RebookItem = Omit<RebookRow, "visits" | "hasUpcoming" | "pendingDate"> & {
   lastVisit: string
   intervalDays: number
+  /** Faux : pas assez de visites, `intervalDays` n'est que le seuil par défaut. */
+  hasHabit: boolean
   dueDate: string
   /** Jours écoulés depuis la date prévue (0 = dû aujourd'hui). */
   daysLate: number
@@ -139,6 +141,12 @@ export function medianIntervalDays(dates: string[]): number | null {
   return gaps.length % 2 ? gaps[mid] : Math.round((gaps[mid - 1] + gaps[mid]) / 2)
 }
 
+/** Rythme affiché : le seuil par défaut n'est jamais présenté comme l'habitude du client. */
+export function rebookRhythm({ hasHabit, intervalDays }: { hasHabit: boolean; intervalDays: number }): string {
+  if (!hasHabit) return `rythme pas encore connu : rappel après ${intervalDays} jours`
+  return intervalDays === 1 ? "chaque jour" : `tous les ${intervalDays} jours environ`
+}
+
 /** Les plus en retard d'abord ; exclut « jamais venu », « déjà réservé » et « pas encore dû ». */
 export function buildRebookList(rows: RebookRow[], today: string): RebookItem[] {
   // Un rendez-vous à venir sans véhicule précisé couvre tous les véhicules du client (prudence).
@@ -154,13 +162,14 @@ export function buildRebookList(rows: RebookRow[], today: string): RebookItem[] 
       if (r.vehicleKey === "" && withVehicle.has(r.clientKey)) return []
       const other = keyless.get(r.clientKey)
       const lastVisit = latest([...r.visits, ...(other?.visits ?? [])])
-      const intervalDays = medianIntervalDays(r.visits) ?? REBOOK_DEFAULT_DAYS
+      const habit = medianIntervalDays(r.visits)
+      const intervalDays = habit ?? REBOOK_DEFAULT_DAYS
       // Ligne sans véhicule : le rendez-vous non clôturé de n'importe quel véhicule du client compte.
       const pending = r.vehicleKey === "" ? rows.filter((o) => o.clientKey === r.clientKey).map((o) => o.pendingDate) : [r.pendingDate, other?.pendingDate]
       const dueDate = addDays(latest([lastVisit, ...pending]), intervalDays)
       if (dueDate > today) return []
       const { visits: _v, hasUpcoming: _h, pendingDate: _p, ...rest } = r
-      return [{ ...rest, lastVisit, intervalDays, dueDate, daysLate: Math.round((toTime(today) - toTime(dueDate)) / DAY_MS) }]
+      return [{ ...rest, lastVisit, intervalDays, hasHabit: habit !== null, dueDate,daysLate: Math.round((toTime(today) - toTime(dueDate)) / DAY_MS) }]
     })
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.name.localeCompare(b.name, "fr"))
 }
