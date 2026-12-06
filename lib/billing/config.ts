@@ -435,3 +435,26 @@ export function resolveAllInIntervalForPriceId(
   if (!normalized) return null
   return allInPriceConfigs().find((c) => readEnv(env, c.stripePriceEnv) === normalized)?.interval ?? null
 }
+
+/**
+ * L101 — Montant annuel (centimes) du Price annuel de l'offre unique reconnu par `priceId`
+ * (390 € lancement, 490 € tarif L138). Mensuel, inconnu ou vide : `null`.
+ */
+export function resolveAllInYearlyAmountForPriceId(
+  priceId: string | null | undefined,
+  env: EnvLike = process.env,
+): number | null {
+  const normalized = typeof priceId === "string" ? priceId.trim() : ""
+  if (!normalized) return null
+  const match = allInPriceConfigs().find((c) => c.interval === "year" && readEnv(env, c.stripePriceEnv) === normalized)
+  return match ? match.unitAmount : null
+}
+
+/** L101 — Price IDs annuels configurés (lancement et tarif L138), pour sélectionner les abonnés annuels. */
+export function listAllInYearlyPriceIds(env: EnvLike = process.env): string[] {
+  const ids = allInPriceConfigs()
+    .filter((c) => c.interval === "year")
+    .map((c) => readEnv(env, c.stripePriceEnv))
+    .filter((id): id is string => isValidStripePriceId(id))
+  return [...new Set(ids)]
+}

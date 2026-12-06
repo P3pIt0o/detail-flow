@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server"
-import { and, eq, isNull, inArray } from "drizzle-orm"
+import { and, eq, gt, isNotNull, isNull, inArray, lte } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { bookings, settings as settingsTable, companies, smsCredits } from "@/lib/db/schema"
 import { sendReminderEmail } from "@/lib/email/notifications"
@@ -222,7 +222,65 @@ export async function GET(request: Request) {
     customerSubscriptionNotifications = { ok: false }
   }
 
+  // Rappel 15 jours avant le renouvellement d'un abonnement DetailFlow ANNUEL (L101).
+  // Isolé : une panne ici n'affecte ni les rappels de RDV ni les SMS.
+  let yearlyRenewalReminders: unknown = null
+  try {
+    const { processYearlyRenewalReminders } = await import("@/lib/billing/renewal-reminder")
+    const { listAllInYearlyPriceIds } = await import("@/lib/billing/config")
+    const { createPgSubscriptionStore } = await import("@/lib/billing/subscription-server")
+    const { getStripe } = await import("@/lib/payments/stripe-client")
+    const { sendEmail } = await import("@/lib/email/send")
+    const yearlyPriceIds = listAllInYearlyPriceIds()
+    const store = createPgSubscriptionStore()
+    yearlyRenewalReminders =
+      yearlyPriceIds.length === 0
+        ? { candidates: 0, sent: 0, skipped: 0, failed: 0 }
+        : await processYearlyRenewalReminders({
+            listCandidates: async () => {
+              const now = new Date()
+              const horizon = new Date(now.getTime() + 15 * 24 * 60 * 60 * 1000)
+              return db
+                .select({
+                  companyId: companies.id,
+                  email: companies.email,
+                  stripeSubscriptionId: companies.stripeSubscriptionId,
+                  stripeCustomerId: companies.stripeCustomerId,
+                  subscriptionPriceId: companies.subscriptionPriceId,
+                  currentPeriodEnd: companies.currentPeriodEnd,
+                })
+                .from(companies)
+                .where(
+                  and(
+                    eq(companies.billingMode, "subscription"),
+                    eq(companies.subscriptionStatus, "active"),
+                    eq(companies.cancelAtPeriodEnd, false),
+                    isNotNull(companies.stripeSubscriptionId),
+                    inArray(companies.subscriptionPriceId, yearlyPriceIds),
+                    gt(companies.currentPeriodEnd, now),
+                    lte(companies.currentPeriodEnd, horizon),
+                  ),
+                )
+                .then((rows) => rows.map((r) => ({ ...r, stripeSubscriptionId: r.stripeSubscriptionId ?? "" })))
+            },
+            stripe: getStripe() as unknown as {
+              subscriptions: { retrieve(id: string): Promise<import("stripe").Stripe.Subscription> }
+            },
+            isSent: (eventId) => store.isEventProcessed(eventId),
+            markSent: (eventId, eventType) => store.markEventProcessed(eventId, eventType),
+            // Un envoi ignoré (Resend non configuré) n'est pas un envoi : réessayé au prochain passage.
+            sendEmail: async (args) => {
+              const r = await sendEmail(args)
+              return { ok: r.ok && !r.skipped }
+            },
+          })
+  } catch (error) {
+    console.error("[billing-renewal-reminder] passe échouée", error instanceof Error ? error.message : "inconnue")
+    yearlyRenewalReminders = { ok: false }
+  }
+
   return NextResponse.json({
+    yearlyRenewalReminders,
     customerSubscriptionNotifications,
     ok: true,
     date: target,
