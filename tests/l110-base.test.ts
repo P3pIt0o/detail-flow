@@ -76,7 +76,8 @@ const BASE_TABLES = `
   CREATE TABLE bookings (id serial PRIMARY KEY, "companyId" int NOT NULL, date date NOT NULL, status text NOT NULL);
   CREATE TABLE reviews (id serial PRIMARY KEY, "companyId" int NOT NULL, visible boolean NOT NULL DEFAULT true);
   CREATE TABLE settings (id serial PRIMARY KEY, "companyId" int NOT NULL UNIQUE, reviews_source text, google_place_id text,
-    mobile_service_enabled boolean, workshop_enabled boolean, workshop_address text, workshop_postal_code text, workshop_city text);
+    mobile_service_enabled boolean, workshop_enabled boolean, workshop_address text, workshop_postal_code text, workshop_city text,
+    "businessEmail" text);
 `
 
 const rows = async <T,>(q: string, p: unknown[] = []) => (await pg.query<T>(q, p)).rows
