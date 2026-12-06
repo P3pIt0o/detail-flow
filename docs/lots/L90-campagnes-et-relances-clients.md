@@ -15,19 +15,3 @@ Aperçu : les 3 écrans de création sur téléphone.
 
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
-
-## Décisions prises par délégation (à relire par Clément)
-Elles complètent et, pour les offres, remplacent la ligne « BUSINESS et ENTERPRISE » ci-dessus.
-1. Offre unique : droit `client_campaigns` accordé à PRO, BUSINESS, ENTERPRISE (via `ALL_IN_FEATURES`), FOUNDER dérivé ; comptes sans offre refusés.
-2. « Campagnes et relances clients » ajouté à l'offre unique (points forts et droits) et au comparateur, ligne cochée pour l'offre payante,
-   description « Créez des campagnes et des relances clients par e-mail ou SMS. ». « Campagnes pub et automatisations » reste « arrive bientôt ».
-3. Ancienne grille : comparateur coché pour Performance et Équipe, campagnes retirées de la phrase FAQ « en préparation ».
-4. Désinscrits des relances Flow exclus des campagnes, à la sélection et au moment de l'envoi.
-5. Cron : passe des campagnes placée après le point du jour, mêmes bornes de temps.
-6. Limite affichée et durée estimée : minimum des deux plafonds pour l'e-mail.
-7. Clients « non relancés » et désinscrits : hors quota horaire.
-8. Plafonds de 100 par heure provisoires (plan approuvé le 28/11).
-9. Consentement (clients ayant déjà réservé et case de confirmation), SMS de 8 h à 20 h hors dimanche, crédit gardé si le résultat est
-   incertain, « ouvertures non disponibles », interrupteur `CAMPAIGNS_ENABLED`.
-10. La désinscription vaut dans les deux sens : Flow exclut aussi les désinscrits des campagnes.
-11. La proposition de prochain rendez-vous exclut aussi les désinscrits des campagnes ; la demande d'avis reste inchangée.
