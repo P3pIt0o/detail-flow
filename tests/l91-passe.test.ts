@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 import { runAdvancedAutomations, type AutomationDeps, type NewSend, type RuleRow, type SendRow } from "@/lib/automations/run"
-import type { AutomationType } from "@/lib/automations/rules"
+import { MAX_SMS_SEGMENTS, smsSegments, type AutomationType } from "@/lib/automations/rules"
 
 vi.mock("server-only", () => ({}))
 
@@ -274,8 +274,10 @@ describe("L91 — crédits SMS", () => {
     w.state.quotes[1] = [quote(1)]
     await runAdvancedAutomations(NOON, w.deps)
     expect(w.sends[0]).toMatchObject({ status: "sent", channel: "sms" })
-    expect(w.calls.debits).toEqual([1])
-    expect(w.state.sms[1]).toBe(4)
+    const segments = smsSegments(w.calls.sms[0].message)
+    expect(segments).toBeGreaterThanOrEqual(1)
+    expect(w.calls.debits).toHaveLength(segments)
+    expect(w.state.sms[1]).toBe(5 - segments)
   })
 
   it("solde épuisé : repli e-mail, aucun SMS, aucun débit", async () => {

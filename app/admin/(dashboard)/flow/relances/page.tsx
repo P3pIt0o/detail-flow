@@ -4,7 +4,7 @@ import { requireCompanyMember, type Role } from "@/lib/admin"
 import { showFlow } from "@/lib/admin/nav"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { getAutomationPack } from "@/lib/flow/automation/pack"
-import { listServiceFollowups } from "@/lib/flow/automation/store"
+import { getOfferedSmsLeft, listServiceFollowups } from "@/lib/flow/automation/store"
 import { AUTOMATIONS_FEATURE, automationSchemaReady, getRules } from "@/lib/automations/store"
 import { AUTOMATION_TYPES, DEFAULT_BODIES, DELAY_CHOICES, effectiveDelay } from "@/lib/automations/rules"
 import { AutomationsScreen, type AutomationView } from "@/components/admin/automations/automations-screen"
@@ -55,6 +55,7 @@ export default async function AutomationsPage() {
         Aucune relance n&apos;est activée d&apos;office. Chaque message part entre 9 h et 19 h et contient toujours un lien pour ne plus en recevoir.
       </p>
       <AutomationsScreen
+        smsLeft={(await canUseFeature(tenant.id, "sms")) ? await getOfferedSmsLeft(tenant.id) : null}
         rules={views}
         choices={[...getAutomationPack().followupChoices]}
         services={services.map((s) => ({ id: s.id, name: s.name, months: s.months }))}

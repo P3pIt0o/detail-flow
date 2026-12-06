@@ -86,7 +86,7 @@ describe("L13 — A5 : annonces identiques partout", () => {
   })
 
   it("comparateur : non livré en « soon », jamais coché ; livré sur main coché", () => {
-    for (const label of ["Facture électronique", "Cartes cadeaux", "Campagnes pub et automatisations", "Blog et référencement", "Équipe jusqu'à 3 personnes"]) {
+    for (const label of ["Facture électronique", "Cartes cadeaux", "Campagnes pub", "Blog et référencement", "Équipe jusqu'à 3 personnes"]) {
       expect(row(label)?.values, label).toEqual({ starter: false, detailflow: "soon" })
     }
     expect(row("Domaine personnalisé")?.values).toEqual({ starter: false, detailflow: true })

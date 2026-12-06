@@ -363,7 +363,7 @@ export const ALL_IN_UPCOMING_FEATURES: readonly string[] = [
   "Cartes cadeaux",
   "Facture électronique",
   "Blog et référencement",
-  "Campagnes pub et automatisations",
+  "Campagnes pub",
   "Équipe jusqu'à 3 personnes",
 ]
 

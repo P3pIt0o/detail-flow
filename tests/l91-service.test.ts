@@ -66,6 +66,14 @@ describe("L91 — droit contrôlé côté serveur", () => {
     expect(await saveAutomationRule(1, { type: "quote", enabled: true })).toEqual({ ok: false, error: "Bientôt disponible." })
   })
 
+  it("plan rétrogradé : peut COUPER une règle, jamais l'activer", async () => {
+    m.allowed.clear()
+    expect(await saveAutomationRule(1, { type: "quote", enabled: false })).toEqual({ ok: true })
+    expect(m.saved).toHaveLength(1)
+    expect((await saveAutomationRule(1, { type: "quote", enabled: true })).ok).toBe(false)
+    expect(m.saved).toHaveLength(1)
+  })
+
   it("valeurs invalides refusées : type, interrupteur, délai, texte trop long", async () => {
     for (const bad of [
       { type: "autre", enabled: true },

@@ -29,8 +29,10 @@ export async function saveAutomationRule(
   const delay = input.delay === undefined ? null : input.delay
   const body = sanitizeBody(input.body)
   if (!body.ok || !isValidDelay(input.type, delay)) return INVALID
-  const blocked = await gate(companyId)
+  // Un plan rétrogradé peut toujours COUPER une règle (jamais l'activer ni la modifier).
+  const blocked = input.enabled === false && !(await canUseFeature(companyId, AUTOMATIONS_FEATURE)) ? null : await gate(companyId)
   if (blocked) return blocked
+  if (input.enabled === false && !(await automationSchemaReady())) return UNAVAILABLE
   await saveRule(companyId, input.type, { enabled: input.enabled, delay: effectiveDelay(input.type, delay as number | null), body: body.body })
   return { ok: true }
 }

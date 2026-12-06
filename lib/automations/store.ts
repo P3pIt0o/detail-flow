@@ -120,7 +120,7 @@ function toSend(r: RawSend): SendRow {
   }
 }
 
-export type JournalEntry = { id: number; type: AutomationType; status: string; channel: string | null; at: Date }
+export type JournalEntry = { id: number; type: AutomationType; status: string; channel: string | null; reason: string | null; at: Date }
 
 /**
  * Journal d'UN client : lignes de CETTE entreprise rapprochées par e-mail / mobile du client.
@@ -133,13 +133,13 @@ export async function listClientJournal(companyId: number, email: string | null,
   const keys = [e, p ? `tel:${p}` : null].filter((k): k is string => !!k)
   try {
     const res = await db.execute(sql`
-      SELECT id, type, status, channel, COALESCE(sent_at, created_at) AS at FROM automation_sends
-      WHERE "companyId" = ${companyId} AND status <> 'dismissed'
+      SELECT id, type, status, channel, reason, COALESCE(sent_at, created_at) AS at FROM automation_sends
+      WHERE "companyId" = ${companyId} AND NOT (status = 'dismissed' AND reason IN ('disabled', 'expired'))
         AND (contact IN (${sql.join(keys.map((k) => sql`${k}`), sql`, `)}) ${e ? sql`OR lower(trim(recipient_email)) = ${e}` : sql``})
       ORDER BY COALESCE(sent_at, created_at) DESC, id DESC LIMIT ${Math.min(Math.max(limit, 1), 20)}`)
-    return rowsOf<{ id: number; type: string; status: string; channel: string | null; at: string | Date }>(res)
+    return rowsOf<{ id: number; type: string; status: string; channel: string | null; reason: string | null; at: string | Date }>(res)
       .filter((r) => isAutomationType(r.type))
-      .map((r) => ({ id: Number(r.id), type: r.type as AutomationType, status: r.status, channel: r.channel, at: new Date(r.at) }))
+      .map((r) => ({ id: Number(r.id), type: r.type as AutomationType, status: r.status, channel: r.channel, reason: r.reason, at: new Date(r.at) }))
   } catch {
     return []
   }

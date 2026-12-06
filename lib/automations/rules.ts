@@ -126,6 +126,15 @@ export function buildAutomationMessage(input: {
   return { text, subject: SUBJECTS[input.type](input.vars.entreprise), html }
 }
 
+/** SMS plus long que 3 segments : envoyé par e-mail (jamais un SMS au coût imprévisible). */
+export const MAX_SMS_SEGMENTS = 3
+
+/** Nombre de SMS facturés pour ce texte (160 caractères seul, 153 par segment au-delà). */
+export function smsSegments(text: string): number {
+  const n = text.length
+  return n <= 160 ? 1 : Math.ceil(n / 153)
+}
+
 /* --------------------------------- Échéances -------------------------------- */
 
 export type DueState = "early" | "due" | "missed"

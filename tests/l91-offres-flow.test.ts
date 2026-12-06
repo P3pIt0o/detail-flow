@@ -28,7 +28,7 @@ describe("L91 — droit et offres", () => {
   it("offre unique : ligne ajoutée aux points forts, inclus ; campagnes pub restent « arrive bientôt »", () => {
     expect(ALL_IN_PLAN.highlights).toContain("Automatisations avancées : rappels, relances et remerciements")
     expect(ALL_IN_PLAN.includedFeatures).toContain("automations")
-    expect(ALL_IN_PLAN.upcomingFeatures).toContain("Campagnes pub et automatisations")
+    expect(ALL_IN_PLAN.upcomingFeatures).toContain("Campagnes pub")
     expect(ALL_IN_PLAN.upcomingFeatures).not.toContain(LABEL)
   })
 

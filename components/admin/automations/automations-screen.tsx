@@ -28,7 +28,9 @@ export function AutomationsScreen({
   rules,
   choices,
   services,
+  smsLeft,
 }: {
+  smsLeft: number | null
   rules: AutomationView[]
   choices: number[]
   services: Array<{ id: number; name: string; months: number | null }>
@@ -53,11 +55,14 @@ export function AutomationsScreen({
           {error}
         </p>
       ) : null}
+      <p className="text-base text-foreground">
+        Envois : par SMS{smsLeft !== null ? ` (SMS offerts restants : ${smsLeft})` : ""}, sinon par e-mail. Un SMS long compte pour plusieurs SMS. Le remerciement s&apos;ajoute à votre demande d&apos;avis.
+      </p>
       {rules.map((r) => {
         const label = AUTOMATION_LABELS[r.type]
         const draft = drafts[r.type] ?? r.body
         const save = (patch: { enabled?: boolean; delay?: number | null; body?: string }) =>
-          run(() => saveAutomationRuleAction({ type: r.type, enabled: patch.enabled ?? r.enabled, delay: patch.delay !== undefined ? patch.delay : r.delay, body: patch.body ?? (r.customized ? r.body : null) }))
+          run(() => saveAutomationRuleAction({ type: r.type, enabled: patch.enabled ?? r.enabled, delay: patch.delay !== undefined ? patch.delay : r.delay, body: patch.body ?? (draft !== r.body ? draft : r.customized ? r.body : null) }))
         return (
           <section key={r.type} className={cardClass} aria-label={label.title}>
             <label className="flex min-h-11 items-center justify-between gap-3">

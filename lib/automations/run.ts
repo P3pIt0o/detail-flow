@@ -26,8 +26,10 @@ import {
 import {
   AUTO_SEND_LIMIT,
   CATCHUP_DAYS,
+  MAX_SMS_SEGMENTS,
   MIN_DAYS_BETWEEN_AUTO,
   buildAutomationMessage,
+  smsSegments,
   effectiveDelay,
   eventKeys,
   inactiveState,
@@ -167,6 +169,8 @@ async function prepare(deps: AutomationDeps, c: AutoCompany, active: Map<Automat
       if (d.cameBack) continue
       const months = overrides.has(d.serviceId) ? overrides.get(d.serviceId)! : pack.defaultFollowupMonths(d.serviceName)
       if (!months || maintenanceState(d.date, months, today) !== "due") continue
+      // L136 : délai proposé d'office jamais choisi par le pro = jamais d'envoi automatique.
+      if (!overrides.has(d.serviceId) && pack.defaultFollowupNeedsApproval(d.serviceName)) continue
       const contact = contactKey(d.email, d.phone)
       if (!contact || !(await free(contact))) continue
       const id = await deps.insert(c.id, {
@@ -315,7 +319,10 @@ export async function deliverAutomation(
       unsubscribeUrl,
     })
     const smsAllowed = await deps.smsAllowed(c.id)
-    const smsBalance = smsAllowed ? await deps.smsLeft(c.id) : 0
+    const segments = smsSegments(message.text)
+    const left = smsAllowed ? await deps.smsLeft(c.id) : 0
+    // Solde insuffisant pour TOUS les segments, ou texte trop long : e-mail, jamais un SMS non débité.
+    const smsBalance = segments <= MAX_SMS_SEGMENTS && left >= segments ? left : 0
     const channel = pickChannel({ phone: claimed.recipientPhone, email: claimed.recipientEmail, smsAllowed, smsBalance })
     if (!channel) return await stop("failed", "no_contact")
 
@@ -325,7 +332,12 @@ export async function deliverAutomation(
         await deps.finish(c.id, claimed.id, { status: "failed", channel, reason: "send_failed" })
         return false
       }
-      if (!(await deps.debitSms(c.id))) console.error("[automations] sms_debit_skipped", { companyId: c.id, id: claimed.id })
+      for (let i = 0; i < segments; i++) {
+        if (!(await deps.debitSms(c.id))) {
+          console.error("[automations] sms_debit_skipped", { companyId: c.id, id: claimed.id })
+          break
+        }
+      }
       await deps.finish(c.id, claimed.id, { status: "sent", channel, providerMessageId: r.id ?? null })
       return true
     }
