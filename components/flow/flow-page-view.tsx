@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { useState, useTransition, type ReactNode } from "react"
+import { useEffect, useState, useTransition, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
 import { ChevronRight } from "lucide-react"
 import { btnPrimary } from "@/components/admin/booking-hub/styles"
@@ -10,10 +10,9 @@ import { getFlowPack } from "@/lib/flow/packs"
 import type { FlowHomeItem } from "@/lib/flow/home"
 import type { FlowPlanAction } from "@/lib/flow/plan"
 import { defaultProfile, type FlowProfile } from "@/lib/flow/types"
-import { setFlowHelpAction } from "@/app/admin/(dashboard)/flow/actions"
-import { FlowHomeActions } from "./flow-home"
+import { markFlowShownAction, setFlowHelpAction } from "@/app/admin/(dashboard)/flow/actions"
+import { FlowHomeActions, FlowIdeas } from "./flow-home"
 import { FlowIntro } from "./flow-intro"
-import { FlowPlan } from "./flow-plan"
 import { FlowQuestionnaire } from "./flow-questionnaire"
 import { flowCardClass } from "./flow-ui"
 
@@ -40,7 +39,25 @@ export function FlowPageView({
   canSnooze = true,
   guideHref = null,
   guideLabel = "",
+  ideas = [],
+  todoTitle = "",
+  nothingNew = null,
+  mark = null,
+  settingsHref = null,
+  planCard = null,
 }: {
+  /** L151 — idées suivantes, une ligne chacune. */
+  ideas?: FlowHomeItem[]
+  /** L151 — « À faire maintenant » (UNE action). */
+  todoTitle?: string
+  /** L151 — rien de nouveau : phrase et mission la plus utile. */
+  nothingNew?: { line: string; mission: string | null } | null
+  /** L151 — type passé en tête, à mémoriser (null : assistance). */
+  mark?: { type: string; event: string } | null
+  /** L151 — ligne « Réglages » (Ce que Flow fait pour moi). */
+  settingsHref?: string | null
+  /** L151 — plan de la semaine, missions et cartes du plan (gérant). */
+  planCard?: ReactNode
   profile: FlowProfile | null
   /** Actions du plan de la semaine qui ne sont pas déjà dans les actions du jour. */
   plan: FlowPlanAction[]
@@ -85,6 +102,13 @@ export function FlowPageView({
     })
   }
 
+  // L151 : une fois par jour et par type, le serveur note que ce type est passé en tête.
+  const markType = mark?.type
+  const markEvent = mark?.event
+  useEffect(() => {
+    if (markType !== undefined && markEvent !== undefined) void markFlowShownAction(markType, markEvent).catch(() => undefined)
+  }, [markType, markEvent])
+
   const row = "flex min-h-14 w-full items-center justify-between gap-3 border-b border-border py-2 text-left last:border-b-0"
 
   return (
@@ -112,10 +136,35 @@ export function FlowPageView({
       {daily}
 
       {items.length > 0 ? (
-        <FlowHomeActions items={items} tenant={tenant} onAuthorize={() => setEditStep(3)} canSnooze={canSnooze} />
+        <section aria-labelledby="flow-todo" className="flex flex-col">
+          {todoTitle ? (
+            <h2 id="flow-todo" className="text-base font-semibold text-foreground">
+              {todoTitle}
+            </h2>
+          ) : null}
+          <FlowHomeActions items={items} tenant={tenant} onAuthorize={() => setEditStep(3)} canSnooze={canSnooze} />
+        </section>
+      ) : nothingNew ? (
+        <section aria-labelledby="flow-todo" className="flex flex-col gap-1">
+          <h2 id="flow-todo" className="text-lg font-semibold text-foreground">
+            {nothingNew.line}
+          </h2>
+          {nothingNew.mission ? <p className="text-base text-muted-foreground">{nothingNew.mission}</p> : null}
+        </section>
       ) : null}
 
+      {planCard}
+
+      <FlowIdeas items={ideas} tenant={tenant} onAuthorize={() => setEditStep(3)} />
+
       {children}
+
+      {settingsHref ? (
+        <Link href={settingsHref} className="flex min-h-14 items-center justify-between gap-3 border-y border-border text-base font-semibold text-foreground">
+          {getFlowPack().home.page.settings}
+          <ChevronRight className="size-4 text-muted-foreground" aria-hidden="true" />
+        </Link>
+      ) : null}
 
       <details className="group border-t border-border">
         <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 text-base font-semibold text-foreground [&::-webkit-details-marker]:hidden">
@@ -127,14 +176,6 @@ export function FlowPageView({
             offer ? null : <p className="text-base text-muted-foreground">{locked}</p>
           ) : (
             <>
-              {plan.length > 0 ? (
-                <section aria-labelledby="flow-week" className="flex flex-col gap-3">
-                  <h2 id="flow-week" className="text-base font-semibold text-foreground">
-                    Cette semaine
-                  </h2>
-                  <FlowPlan actions={plan} tenant={tenant} onAuthorize={() => setEditStep(3)} />
-                </section>
-              ) : null}
               <section aria-label="Plan de la semaine" className="flex flex-col">
                 {dailySettings}
                 {memoryHref ? (

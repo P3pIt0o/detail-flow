@@ -5,6 +5,7 @@
  */
 import { detailingCalls } from "./packs/detailing/calls"
 import { detailingProspects } from "./packs/detailing/prospects"
+import * as detailingConso from "./packs/detailing/conso"
 
 type Q = "feeling" | "review" | "next_booking"
 type SendKey = "sent" | "already" | "opted_out" | "not_allowed" | "unavailable" | "no_email" | "failed" | "none"
@@ -57,6 +58,11 @@ export function getFlowPack(): FlowCallsPack {
   return PACKS[FLOW_PACK]
 }
 
+/** Textes et banque de produits du suivi de consommation (L142). */
+export function getConsoPack(): typeof detailingConso {
+  return detailingConso
+}
+
 /** Titre et texte de l'encart ; `voice` = fournisseur vocal configuré (lu côté serveur). */
 export function flowInviteTexts(voice: boolean, time: string): { title: string; body: string } {
   const t = getFlowPack().calls.invite
@@ -68,6 +74,7 @@ export function flowInviteTexts(voice: boolean, time: string): { title: string; 
 // lue via getFlowPack() de lib/flow/packs (distinct des textes d'appels ci-dessus).
 // ---------------------------------------------------------------------------
 import type { FlowBlocker, FlowChannel, FlowPermission, FlowStage } from "./types"
+import type { WeekDoneTexts } from "./week-done"
 
 /** Clés neutres des actions que le plan peut proposer. */
 export const FLOW_ACTION_KEYS = [
@@ -82,7 +89,6 @@ export const FLOW_ACTION_KEYS = [
   "linkedin_post",
   "pricing_check",
   "no_show_deposit",
-  "quick_replies",
   "invoices_followup",
   "prospect_followup",
 ] as const
@@ -193,6 +199,22 @@ export type FlowHomeTexts = {
   journal: Record<FlowJournalKind, (name: string) => string>
   settingsTitle: string
   automationLink: string
+  /** L151 — « Cette semaine, Flow a travaillé pour vous » et tuiles de la page Flow. */
+  weekDone: WeekDoneTexts
+  /** L151 — « pourquoi aujourd'hui » d'une proposition jamais montrée en tête. */
+  whyNew: string
+  nothingNew: string
+  /** L151 — page Flow et réglages : libellés des trois modes et pastilles. */
+  modeLabel: Record<"auto" | "ask" | "off", string>
+  badge: Record<"auto" | "ask" | "off" | "soon", string>
+  page: {
+    thisWeek: string
+    todo: string
+    planTitle: (done: number, total: number) => string
+    missions: string
+    ideas: string
+    settings: string
+  }
 }
 
 // ---------------------------------------------------------------------------

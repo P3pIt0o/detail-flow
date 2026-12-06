@@ -3,6 +3,7 @@ import Link from "next/link"
 import { UserPlus } from "lucide-react"
 import { requireCompanyMember } from "@/lib/admin"
 import { getMergedClients } from "@/lib/admin/queries"
+import { canUseCampaignFeature } from "@/lib/campaigns/store"
 import { RELAUNCH_AFTER_DAYS } from "@/lib/admin/today"
 import { loadLapsedClients } from "@/lib/admin/today-query"
 import { withTenant } from "@/lib/tenant-link"
@@ -27,6 +28,9 @@ export default async function ClientsPage({
   const newHref = withTenant("/admin/clients/new", tenant ?? null)
   // Liste vide hors relance : l'état vide porte déjà « Ajouter un client ».
   const emptyWithButton = !lapsedOnly && clients.length === 0
+  // L90 — lien « Campagnes » seulement si l'offre le permet (contrôle aussi côté serveur).
+  const campaignsAllowed = await canUseCampaignFeature(company.id, "client_campaigns").catch(() => false)
+  const campaignsHref = withTenant("/admin/clients/campagnes", tenant ?? null)
 
   return (
     <div className="space-y-6 pb-24 lg:pb-0">
@@ -47,6 +51,11 @@ export default async function ClientsPage({
               <UserPlus className="size-4" aria-hidden="true" />
               Ajouter un client
             </Link>
+            {campaignsAllowed && !lapsedOnly ? (
+              <Link href={campaignsHref} className={cn(buttonVariants({ variant: "outline" }), "mt-2 h-11 w-full lg:mt-0 lg:ml-2 lg:w-auto")}>
+                Campagnes
+              </Link>
+            ) : null}
           </div>
         )}
       </div>

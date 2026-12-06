@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils"
 import { DaySummary, type DayRoute } from "./day-summary"
 import { ToFinish } from "./to-finish"
 import { SetupList } from "./setup-list"
+import { CopyLinkRound } from "./copy-link-round"
 import { ShareLink } from "./share-link"
 import { FlowInviteCard } from "@/components/flow/invite-card"
 import { getFlowPack } from "@/lib/flow/pack"
@@ -259,16 +260,19 @@ export function TodayScreen({
         <header className="flex items-start justify-between gap-4">
           <div className="min-w-0">
             <h1 className="text-2xl font-bold tracking-tight text-foreground text-balance">
-              {firstName ? `Bonjour ${firstName}` : "Bonjour 👋"}
+              {firstName ? `Bonjour ${firstName}` : "Bonjour"}
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">{model.dateLabel}</p>
           </div>
-          {model.dayTotalCents !== null ? (
-            <div className="shrink-0 text-right">
-              <p className="text-2xl font-bold tabular-nums text-foreground">{formatPrice(model.dayTotalCents)}</p>
-              <p className="text-sm text-muted-foreground">prévus aujourd&apos;hui</p>
-            </div>
-          ) : null}
+          <div className="flex shrink-0 items-start gap-3">
+            {model.dayTotalCents !== null ? (
+              <div className="text-right">
+                <p className="text-2xl font-bold tabular-nums text-foreground">{formatPrice(model.dayTotalCents)}</p>
+                <p className="text-sm text-muted-foreground">prévus aujourd&apos;hui</p>
+              </div>
+            ) : null}
+            {model.hideShare ? null : <CopyLinkRound url={shareUrl} />}
+          </div>
         </header>
 
         {/* L105 : sur téléphone, les deux colonnes se fondent (`max-lg:contents`) et `order`

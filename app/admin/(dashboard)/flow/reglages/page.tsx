@@ -14,6 +14,10 @@ import { currentPlan, loadSettings, recentFollowups } from "@/lib/flow/agent/ser
 import { getLotDSettings } from "@/lib/notifications/settings-store"
 import { REVIEW_OFFSET_CHOICES } from "@/lib/notifications/schedule"
 import { AgentSettingsScreen } from "@/components/flow/agent-settings"
+import { canUseFeature } from "@/lib/licensing/enforce"
+import { ProductTrackingSetting } from "@/components/flow/product-tracking-setting"
+import { isConsoEnabled } from "@/lib/flow/conso-store"
+import { PRODUCTS_FEATURE } from "@/lib/flow/store"
 
 export const metadata: Metadata = { title: "Ce que Flow fait pour moi" }
 export const dynamic = "force-dynamic"
@@ -47,6 +51,8 @@ export default async function FlowSettingsPage() {
   ])
   const plan = await currentPlan(companyId, new Date(), company?.timezone).catch(() => null)
   const noPlan = settings.modes.prospecting !== "off" && plan?.status !== "validated"
+  const canProducts = await canUseFeature(companyId, PRODUCTS_FEATURE)
+  const productsOn = canProducts ? await isConsoEnabled(companyId) : true
   const pack = getAgentPack()
   const examples = automationExamples({ business: company?.name ?? "", city: company?.city ?? null, serviceName: services[0]?.name ?? "prestation" })
 
@@ -70,10 +76,9 @@ export default async function FlowSettingsPage() {
             knob: knob ? settings.knobs[knob] : lotD.reviewRequestOffsetHours,
             options: values.map((value) => ({ value, label: row.knobOption(value) })),
             example: examples[key],
+            soon: key === "prospecting" && !outreachDomain(),
             note:
-              key === "prospecting" && !outreachDomain()
-                ? "L'envoi des e-mails de prospection n'est pas encore disponible : rien ne part."
-                : key === "prospecting" && noPlan
+              key === "prospecting" && outreachDomain() && noPlan
                   ? "Aucun plan de la semaine validé : Flow ne prépare pas de nouveaux e-mails tant que vous n'avez pas validé le plan."
                   : null,
           }
@@ -91,6 +96,7 @@ export default async function FlowSettingsPage() {
           replied: o.repliedAt !== null,
         }))}
       />
+      {canProducts ? <ProductTrackingSetting enabled={productsOn} /> : null}
     </div>
   )
 }

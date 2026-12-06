@@ -9,7 +9,12 @@ import { canUseFeature } from "@/lib/licensing/enforce"
 import { resolveDashboardIntent } from "@/lib/onboarding/intent"
 import type React from "react"
 import { FlowToday } from "@/components/flow/flow-today"
-import { buildWeekPlan } from "@/lib/flow/plan"
+import { outreachDomain } from "@/lib/brand"
+import { buildWeekPlan, frontBlocked, frontEvent, frontKey, pickFront, proposalType, usableModes, withoutAutomated, withoutReviewed } from "@/lib/flow/plan"
+import { loadAutomationModes } from "@/lib/flow/agent/view"
+import { loadMission } from "@/lib/flow/agent/results"
+import { loadReviewedNames, loadWeekDoneCounts } from "@/lib/flow/home-store"
+import { buildWeekDone } from "@/lib/flow/week-done"
 import { contextFromRaw, profileFromRaw } from "@/lib/flow/query"
 import { getFlowPack } from "@/lib/flow/packs"
 import { defaultProfile } from "@/lib/flow/types"
@@ -155,14 +160,35 @@ export default async function DashboardPage({
       data.today,
       company.name ?? "",
     )
-    const plan = buildWeekPlan(profile ?? defaultProfile(), context, getFlowPack(), new Date())
+    // L151 : modes (« Automatique » / « Arrêté » jamais proposés), avis seulement aux clients sans demande,
+    // une seule proposition en tête, un type au plus une fois par semaine.
+    const now = new Date()
+    const manager = !isSuperAdmin && (role === "OWNER" || role === "ADMIN")
+    const [rawModes, reviewed, weekCounts] = await Promise.all([
+      loadAutomationModes(companyId),
+      loadReviewedNames(companyId),
+      manager ? loadWeekDoneCounts(companyId, now) : null,
+    ])
+    const modes = usableModes(rawModes, Boolean(outreachDomain()))
+    const ruled = withoutReviewed(context, reviewed)
+    const plan = withoutAutomated(buildWeekPlan(profile ?? defaultProfile(), ruled, getFlowPack(), now), modes)
+    const memory = profile?.actions ?? {}
+    const { front, rest } = pickFront(plan, memory, now, (k) => frontEvent(k, ruled), company.timezone ?? undefined)
+    const hp = getFlowPack().home
+    const mission = front || !manager ? null : await loadMission(companyId, modes?.prospecting ?? "ask", null)
     flowPlan = (
       <>
         {daily}
         <FlowToday
           profile={profile}
-          next={plan[0] ?? null}
+          next={front}
           count={plan.length}
+          // « Pas maintenant » promeut la suivante : seulement une proposition non bloquée cette semaine.
+          then={rest.filter((a) => !frontBlocked(memory, a.key, frontEvent(a.key, ruled), now, company.timezone ?? undefined)).slice(0, 3)}
+          weekDone={buildWeekDone(weekCounts, hp.weekDone)}
+          whyToday={front && !memory[frontKey(proposalType(front.key))] ? hp.whyNew : null}
+          mark={front && manager ? { type: proposalType(front.key), event: frontEvent(front.key, ruled) } : null}
+          nothingNew={front ? null : { line: hp.nothingNew, mission: mission?.next ?? null }}
           tenant={tenant ?? null}
           // Jamais d'ouverture automatique pour un super-admin en assistance, ni avant la
           // présentation de Flow (L136).

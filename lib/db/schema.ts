@@ -1272,6 +1272,30 @@ export const flowProductUsages = pgTable(
   }),
 )
 
+/** L142 — alertes de suivi des produits : une par (entreprise, produit, type, période). */
+export const flowProductAlerts = pgTable(
+  "flow_product_alerts",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId").notNull(),
+    productKey: text("productKey").notNull(),
+    kind: text("kind").notNull(),
+    period: text("period").notNull(),
+    message: text("message").notNull(),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    unique: uniqueIndex("flow_product_alerts_unique_idx").on(t.companyId, t.productKey, t.kind, t.period),
+  }),
+)
+
+/** L142 — réglage « Suivi des produits » : une ligne par entreprise, absente = activé. */
+export const flowProductSettings = pgTable("flow_product_settings", {
+  companyId: integer("companyId").primaryKey(),
+  enabled: boolean("enabled").notNull().default(true),
+  updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+})
+
 /** L131 — itinéraire du jour : quota d'appels payants et résultat gardé pour la journée. */
 export const flowRouteDays = pgTable(
   "flow_route_days",
@@ -3142,5 +3166,96 @@ export const shopClicks = pgTable(
     byProduct: index("shop_clicks_product_idx").on(t.productId, t.createdAt),
     byPartnerDate: index("shop_clicks_partner_idx").on(t.partnerId, t.createdAt),
     byCompany: index("shop_clicks_company_idx").on(t.companyId),
+  }),
+)
+
+/* -------------------------------------------------------------------------- */
+/*  L90 — Campagnes et relances clients (scripts/l90-campagnes-migration.sql)  */
+/*  Toutes les lignes portent companyId ; toute requête filtre par companyId. */
+/* -------------------------------------------------------------------------- */
+
+/** Une campagne e-mail ou SMS envoyée par une entreprise à ses clients. */
+export const clientCampaigns = pgTable(
+  "client_campaigns",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    // "inactive_3m" | "inactive_6m" | "inactive_12m" | "service" | "all"
+    segment: text("segment").notNull(),
+    serviceId: integer("serviceId"),
+    serviceName: text("serviceName"),
+    // "email" | "sms"
+    channel: text("channel").notNull(),
+    subject: text("subject"),
+    body: text("body").notNull(),
+    // "scheduled" | "sending" | "done" | "cancelled"
+    status: text("status").notNull().default("scheduled"),
+    scheduledAt: timestamp("scheduledAt").notNull(),
+    recipientsCount: integer("recipientsCount").notNull().default(0),
+    creditsReserved: integer("creditsReserved").notNull().default(0),
+    createdByUserId: text("createdByUserId"),
+    finishedAt: timestamp("finishedAt"),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompany: index("client_campaigns_company_idx").on(t.companyId),
+    byDue: index("client_campaigns_due_idx").on(t.status, t.scheduledAt),
+  }),
+)
+
+/** Destinataire figé à la validation (crédits SMS réservés, statut, clic). */
+export const clientCampaignRecipients = pgTable(
+  "client_campaign_recipients",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    campaignId: integer("campaignId")
+      .notNull()
+      .references(() => clientCampaigns.id, { onDelete: "cascade" }),
+    // Référence aléatoire portée par les liens signés (aucune donnée personnelle).
+    ref: text("ref").notNull(),
+    contactKey: text("contactKey").notNull(),
+    email: text("email"),
+    phone: text("phone"),
+    name: text("name").notNull().default(""),
+    smsText: text("smsText"),
+    creditsHeld: integer("creditsHeld").notNull().default(0),
+    // "pending" | "sending" | "sent" | "failed" | "uncertain" | "unsubscribed" | "cancelled"
+    status: text("status").notNull().default("pending"),
+    attemptAt: timestamp("attemptAt"),
+    sentAt: timestamp("sentAt"),
+    clickedAt: timestamp("clickedAt"),
+    errorCode: text("errorCode"),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    byRef: uniqueIndex("client_campaign_recipients_ref_key").on(t.ref),
+    byContact: uniqueIndex("client_campaign_recipients_contact_key").on(t.campaignId, t.contactKey),
+    byCompany: index("client_campaign_recipients_company_idx").on(t.companyId),
+    byPending: index("client_campaign_recipients_pending_idx").on(t.campaignId, t.status),
+    byAttempt: index("client_campaign_recipients_attempt_idx").on(t.companyId, t.attemptAt),
+  }),
+)
+
+/** Désinscription d'un contact (e-mail ou téléphone) pour toutes les campagnes d'une entreprise. */
+export const clientCampaignUnsubscribes = pgTable(
+  "client_campaign_unsubscribes",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    // "email" | "sms"
+    channel: text("channel").notNull(),
+    contact: text("contact").notNull(),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    uniq: uniqueIndex("client_campaign_unsubscribes_key").on(t.companyId, t.channel, t.contact),
   }),
 )

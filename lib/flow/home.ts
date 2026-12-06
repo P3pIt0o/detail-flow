@@ -6,7 +6,8 @@
  */
 import type { FlowBrief, FlowProposalView } from "./automation/run"
 import type { FlowJournalKind, FlowPack } from "./pack"
-import { shortName, type FlowPlanAction } from "./plan"
+import type { AutomationKey, AutomationMode } from "./agent/settings"
+import { frontBlocked, isAutomated, shortName, withoutAutomated, type FlowPlanAction } from "./plan"
 import { isActionSnoozed, type FlowActionMemory } from "./types"
 
 export const FLOW_HOME_MAX = 3
@@ -70,12 +71,27 @@ export type FlowHomeInput = {
   locked?: string | null
   /** L136 — reports enregistrés (`flow_profiles.actions`). */
   memory?: FlowActionMemory
+  /** L151 — modes des automatisations (null / absent : illisibles, rien n'est retiré). */
+  modes?: Partial<Record<AutomationKey, AutomationMode>> | null
+  /** L151 — événement nouveau d'une action (lève la règle « une fois par semaine »). */
+  eventOf?: (key: string) => string
+  timezone?: string | null
 }
 
 /** Actions du jour (ordre fixe D2, coupé à 3) et phrase de Flow. */
-export function buildFlowHome(input: FlowHomeInput, pack: FlowPack): { say: string; items: FlowHomeItem[] } {
+export function buildFlowHome(
+  input: FlowHomeInput,
+  pack: FlowPack,
+): { say: string; items: FlowHomeItem[]; front: FlowHomeItem | null; later: FlowHomeItem[] } {
   const t = pack.home
-  if (!input.canAct) return { say: t.sayReadOnly, items: [] }
+  if (!input.canAct) return { say: t.sayReadOnly, items: [], front: null, later: [] }
+  const memory = input.memory ?? {}
+  const eventOf = input.eventOf ?? (() => "")
+  const blocked = (i: FlowHomeItem) => {
+    const key = i.kind === "plan" ? i.action.key : i.key === "instagram" ? "instagram" : null
+    return key !== null && frontBlocked(memory, key, eventOf(key), input.now, input.timezone || undefined)
+  }
+  const planKept = withoutAutomated(input.plan, input.modes)
   const plan = (a: FlowPlanAction): FlowHomeItem => {
     const { gain, shortCta } = pack.actions[a.key]
     const action = shortCta ? { ...a, cta: shortCta } : a
@@ -83,9 +99,9 @@ export function buildFlowHome(input: FlowHomeInput, pack: FlowPack): { say: stri
   }
   const p = input.proposal
   const ig = input.instagram
-  const igDue = ig.connected && ig.lastPostAt !== undefined && (ig.lastPostAt === null || input.now.getTime() - ig.lastPostAt.getTime() >= QUIET_MS)
+  const igDue = !isAutomated("instagram", input.modes) && ig.connected && ig.lastPostAt !== undefined && (ig.lastPostAt === null || input.now.getTime() - ig.lastPostAt.getTime() >= QUIET_MS)
   const items: FlowHomeItem[] = [
-    ...input.plan.filter((a) => MONEY_KEYS.has(a.key)).map(plan),
+    ...planKept.filter((a) => MONEY_KEYS.has(a.key)).map(plan),
     // Météo : « Voir » vers l'écran Aujourd'hui (Oui / Non) ; relance : « Envoyer » (aperçu validé).
     ...(p?.kind === "weather"
       ? [{ kind: "link" as const, key: `proposal:${p.id}`, title: p.title, detail: p.detail, gain: t.gains.weather, href: "/admin", cta: t.see }]
@@ -96,7 +112,7 @@ export function buildFlowHome(input: FlowHomeInput, pack: FlowPack): { say: stri
     ...(input.checkinCount > 0
       ? [{ kind: "link" as const, key: "checkin", ...t.checkin(input.checkinCount), gain: t.gains.checkin, href: "#flow-points", cta: t.see }]
       : []),
-    ...input.plan.filter((a) => !MONEY_KEYS.has(a.key)).map(plan),
+    ...planKept.filter((a) => !MONEY_KEYS.has(a.key)).map(plan),
     ...(igDue
       ? [{ kind: "link" as const, key: "instagram", ...t.instagram, gain: t.gains.instagram, href: "/admin/flow/instagram/nouvelle", cta: t.publish }]
       : []),
@@ -104,8 +120,11 @@ export function buildFlowHome(input: FlowHomeInput, pack: FlowPack): { say: stri
     .filter((i) => i.kind === "plan" || !isActionSnoozed(input.memory ?? {}, homeSnoozeKey(i.key), input.now))
     // Une seule action de recherche à la fois (la première).
     .filter((i, index, all) => !isSearchItem(i) || all.findIndex(isSearchItem) === index)
-    .slice(0, FLOW_HOME_MAX)
-  return { say: items.length > 0 ? t.sayActions : (input.locked ?? t.sayNothing), items }
+  // L151 : un type déjà passé en tête cette semaine suit les autres (il reste visible dans « Ensuite »).
+  const ordered = [...items.filter((i) => !blocked(i)), ...items.filter(blocked)].slice(0, FLOW_HOME_MAX)
+  const front = ordered.find((i) => !blocked(i)) ?? null
+  const say = front ? t.sayActions : ordered.length > 0 ? t.nothingNew : (input.locked ?? t.sayNothing)
+  return { say, items: ordered, front, later: ordered.filter((i) => i !== front) }
 }
 
 /** Bloc L130 de l'écran Aujourd'hui : rendu seulement s'il a un contenu (sinon il n'affiche que son lien). */
