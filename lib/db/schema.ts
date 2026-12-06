@@ -3314,3 +3314,25 @@ export const clientCampaignUnsubscribes = pgTable(
     uniq: uniqueIndex("client_campaign_unsubscribes_key").on(t.companyId, t.channel, t.contact),
   }),
 )
+
+/** L155 — état des astuces du terrain de Flow : une ligne par entreprise (scripts/flow-astuces-migration.sql). */
+export const flowTipsState = pgTable(
+  "flow_tips_state",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    enabled: boolean("enabled").notNull().default(true),
+    seen: jsonb("seen").$type<string[]>().notNull().default([]),
+    kept: jsonb("kept").$type<string[]>().notNull().default([]),
+    dismissedThemes: jsonb("dismissed_themes").$type<string[]>().notNull().default([]),
+    weekKey: text("week_key"),
+    weekTipId: text("week_tip_id"),
+    weekClosed: boolean("week_closed").notNull().default(false),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompany: uniqueIndex("flow_tips_state_companyId_idx").on(t.companyId),
+  }),
+)

@@ -65,14 +65,18 @@ export type DebriefFollowUp = {
   suggestions: Array<{ kind: "surcharge" | "duration"; label: string; href: string }>
 }
 
+/** Soucis du débrief dans l'ordre de priorité, « plus long » en dernier. */
+export const debriefKeys = (d: DebriefInput): string[] => [...d.issues, ...(d.duration === "longer" ? ["longer"] : [])]
+
 /**
  * Après enregistrement : un conseil de la banque SEULEMENT s'il colle au souci
  * signalé (ou à une durée plus longue), et les gestes utiles (supplément, durée).
  */
-export function debriefFollowUp(d: DebriefInput, pack: FlowDebriefPack): DebriefFollowUp {
-  const keys = [...d.issues, ...(d.duration === "longer" ? ["longer"] : [])]
+export function debriefFollowUp(d: DebriefInput, pack: FlowDebriefPack, opts: { tip?: boolean; surchargeListed?: boolean } = {}): DebriefFollowUp {
+  const keys = debriefKeys(d)
   let tip: DebriefFollowUp["tip"] = null
-  for (const k of keys) {
+  // L155 : `tip: false` → l'astuce vient de la mémoire des astuces (jamais deux fois la même).
+  for (const k of opts.tip === false ? [] : keys) {
     const wanted = pack.triggers[k] ?? []
     const found = pack.tips.find((t) => wanted.includes(t.declencheur))
     if (found) {
@@ -81,7 +85,12 @@ export function debriefFollowUp(d: DebriefInput, pack: FlowDebriefPack): Debrief
     }
   }
   const suggestions: DebriefFollowUp["suggestions"] = []
-  if (d.issues.some((k) => pack.surchargeIssues.includes(k))) suggestions.push({ kind: "surcharge", label: pack.surchargeCta, href: "/admin/prestations" })
+  // L155 : supplément déjà présent dans les prestations → pas de proposition en double.
+  const surchargeKey = d.issues.find((k) => pack.surchargeIssues.includes(k))
+  if (!opts.surchargeListed && surchargeKey) {
+    const issue = pack.issues.find((i) => i.key === surchargeKey)
+    suggestions.push({ kind: "surcharge", label: issue ? `${pack.surchargeCta} « ${issue.label.toLowerCase()} »` : pack.surchargeCta, href: "/admin/prestations" })
+  }
   if (d.duration === "longer") suggestions.push({ kind: "duration", label: pack.durationCta, href: "/admin/prestations" })
   return { tip, suggestions }
 }
