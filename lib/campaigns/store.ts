@@ -15,7 +15,9 @@ import { clientCampaignRecipients, clientCampaigns } from "@/lib/db/schema"
 import { loadLicenseContext } from "@/lib/licensing/server"
 import { campaignFeatureAllowed } from "./access"
 import { sendEmail } from "@/lib/email/send"
-import { sendSms } from "@/lib/sms/send"
+import { allocateDeltaToTenant, sendSms, tenantHasSmsSubAccount } from "@/lib/sms/send"
+import { ensureMonthlySmsGrant } from "@/lib/sms/credits"
+import { grantMonthlyAndAllocate } from "@/lib/sms/allocation-core"
 import { resolvePublicBaseUrl } from "@/lib/notifications/runtime"
 import { humanReservationUrl } from "@/lib/admin/public-link"
 import {
@@ -163,7 +165,24 @@ async function flowOptOutsReady(): Promise<boolean> {
   return row?.ok === true
 }
 
+/**
+ * SMS offerts du mois : attribution idempotente puis allocation au sous-compte, comme
+ * le cron des rappels. Un échec n'empêche pas de lire le solde existant.
+ */
+async function refreshMonthlySms(companyId: number): Promise<void> {
+  try {
+    await grantMonthlyAndAllocate(companyId, {
+      grant: ensureMonthlySmsGrant,
+      hasSubAccount: tenantHasSmsSubAccount,
+      allocate: allocateDeltaToTenant,
+    })
+  } catch (e) {
+    console.error("[campaigns] sms_grant_error", { companyId, error: e instanceof Error ? e.name : "unknown" })
+  }
+}
+
 async function smsBalance(companyId: number): Promise<number> {
+  await refreshMonthlySms(companyId)
   const row = rowsOf<{ balance: number }>(
     await db.execute(sql`SELECT balance FROM sms_credits WHERE "companyId" = ${companyId} LIMIT 1`),
   )[0]
@@ -191,6 +210,8 @@ const EMAIL_PAUSE_MS = 600
  * n'est écrit.
  */
 async function persistCampaign(args: PersistArgs): Promise<PersistResult> {
+  // Avant la transaction : l'attribution et l'allocation ont leurs propres verrous.
+  if (args.creditsNeeded > 0) await refreshMonthlySms(args.companyId)
   return db.transaction(async (tx) => {
     // Double validation (deux onglets, réponse perdue puis nouveau clic) : sous le verrou
     // de l'entreprise, une campagne identique et récente n'est ni recréée ni redébitée.

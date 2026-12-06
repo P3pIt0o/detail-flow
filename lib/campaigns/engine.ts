@@ -19,6 +19,7 @@ import {
   hourlyAllowance,
   insufficientCreditsMessage,
   localDate,
+  personalize,
   smsSegmentCount,
   smsWindowOpen,
   validateDraft,
@@ -280,7 +281,7 @@ async function deliver(
       })
       const res = await ports.sendEmail({
         to: r.email,
-        subject: c.subject ?? company.name,
+        subject: personalize(c.subject ?? "", firstNameOf(r.name)).replace(/^[\s,;:]+/, "") || company.name,
         html,
         fromName: company.name,
         ...(company.email ? { replyTo: company.email } : {}),
