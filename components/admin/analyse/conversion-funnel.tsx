@@ -18,7 +18,7 @@ export function ConversionFunnel({
   conversionRate: number | null
 }) {
   const steps = [
-    { label: "Visiteurs uniques", value: uniqueVisitors, icon: Eye },
+    { label: "Visiteurs", value: uniqueVisitors, icon: Eye },
     { label: "Clics « Réserver »", value: bookingClicks, icon: MousePointerClick },
     { label: "Réservations", value: bookingsCompleted, icon: CalendarCheck },
   ]
@@ -58,7 +58,7 @@ export function ConversionFunnel({
         <span className="font-semibold text-foreground">
           {conversionRate === null ? "—" : `${conversionRate.toLocaleString("fr-FR")}\u00A0%`}
         </span>{" "}
-        des visiteurs réservent.
+        des visiteurs réservent. Un même visiteur compte une fois par jour.
       </p>
     </div>
   )

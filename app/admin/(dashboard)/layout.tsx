@@ -1,10 +1,13 @@
 import type React from "react"
 import { requireCompanyMember } from "@/lib/admin"
 import { AdminShell } from "@/components/admin/admin-shell"
-import { buildAdminNavGroups, buildMobilePrimaryNav } from "@/lib/admin/nav"
+import { buildMainNav, buildPlusGroups, canExportData, showFlow } from "@/lib/admin/nav"
+import { canUseFeature } from "@/lib/licensing/enforce"
+import { getFlowProfile } from "@/lib/flow/server"
 import { resolvePublicLink } from "@/lib/admin/public-link"
+import { getCustomSiteAdminProfile } from "@/lib/admin/custom-site-admin-profile"
 import { resolveDashboardIntent } from "@/lib/onboarding/intent"
-import { siteConfig } from "@/config/site"
+import { getSupportContacts, siteConfig } from "@/config/site"
 import {
   buildWidgetPrimaryAction,
   resolveDashboardPrimaryMode,
@@ -15,6 +18,10 @@ import { getPublicationFlags } from "@/lib/company/publication"
 import { getBookingDistributionMode } from "@/lib/company/booking-distribution"
 import { isBookingLinkAccessible } from "@/lib/company/publication-shared"
 import { buildEmbedScriptSnippet } from "@/lib/embed/snippet"
+import { getVapidPublicKey } from "@/lib/push/web-push"
+import { isCompanyMember } from "@/lib/push/store"
+import { hasVisibleOffers } from "@/lib/shop/store"
+import { shopToday } from "@/lib/shop/types"
 
 export const metadata = {
   title: "Espace pro",
@@ -37,17 +44,25 @@ export default async function DashboardLayout({ children }: { children: React.Re
     customSiteKey: ctx.tenant.customSiteKey,
   })
 
-  // Navigation GROUPÉE + barre mobile — mêmes routes, mêmes règles d'éligibilité
-  // (Spirit ACS, parcours web) : seule la présentation change.
+  // Entrées principales + rubriques de « Plus » — mêmes routes, mêmes règles
+  // d'éligibilité (Spirit ACS, parcours web) : seule la présentation change.
   // Mode de distribution PERSISTÉ du tenant authentifié (jamais un slug client).
   const bookingDistributionMode = await getBookingDistributionMode(ctx.tenant.id)
+  // L125 : Flow (droit vérifié côté serveur ; jamais pour Spirit ACS).
+  const canFlow =
+    showFlow({ customSiteKey: ctx.tenant.customSiteKey ?? null }) && (await canUseFeature(ctx.tenant.id, "flow"))
+  const flowProfile = canFlow ? await getFlowProfile(ctx.tenant.id) : null
   const navOpts = {
     intent: onboardingIntent,
     customSiteKey: ctx.tenant.customSiteKey ?? null,
     bookingDistributionMode,
+    canExport: canExportData(ctx),
+    flow: canFlow,
+    // L111 : « Boutique » seulement s'il existe une offre visible (ne lève jamais : table absente → false).
+    shop: await hasVisibleOffers(shopToday()),
   }
-  const groups = buildAdminNavGroups(navOpts)
-  const primaryMobile = buildMobilePrimaryNav(navOpts)
+  const mainNav = buildMainNav()
+  const groups = buildPlusGroups(navOpts)
 
   // Meilleur lien PUBLIC réel (jamais d'URL technique) résolu côté serveur.
   const publicLink = resolvePublicLink({
@@ -61,7 +76,10 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // Action principale : widget si bookingDistributionMode = "widget", sinon
   // comportement inchangé. Tout est résolu depuis le tenant serveur.
   let widgetAction: WidgetPrimaryAction | null = null
-  if (resolveDashboardPrimaryMode(bookingDistributionMode) === "widget") {
+  // L102 : site sur mesure sans bouton de partage ; « Voir mon site » ouvre son
+  // domaine, y compris en mode widget.
+  const { hideShareActions } = getCustomSiteAdminProfile(ctx.tenant.customSiteKey)
+  if (!hideShareActions && resolveDashboardPrimaryMode(bookingDistributionMode) === "widget") {
     widgetAction = buildWidgetPrimaryAction({
       slug: ctx.tenant.slug,
       active: isBookingLinkAccessible(ctx.tenant.status, await getPublicationFlags(ctx.tenant.id)),
@@ -70,6 +88,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
     })
   }
 
+  // L123 : un super-admin en assistance (non membre) ne s'abonne pas aux notifications.
+  const canSubscribePush = !ctx.isSuperAdmin || (await isCompanyMember(ctx.tenant.id, ctx.user.id))
+
   return (
     <AdminShell
       widgetAction={widgetAction}
@@ -77,9 +98,25 @@ export default async function DashboardLayout({ children }: { children: React.Re
       companyName={ctx.tenant.name || siteConfig.brand.name}
       adminName={ctx.user.name || ctx.user.email}
       isSuperAdmin={ctx.isSuperAdmin}
+      mainNav={mainNav}
       groups={groups}
-      primaryMobile={primaryMobile}
-      publicUrl={resolveSiteLinkUrl(bookingDistributionMode, publicLink?.url ?? null)}
+      hideShareActions={hideShareActions}
+      pushPublicKey={getVapidPublicKey()}
+      canSubscribePush={canSubscribePush}
+      flowHelp={
+        canFlow
+          ? {
+              spontaneous: flowProfile?.helpEnabled ?? true,
+              companyName: ctx.tenant.name || "",
+              support: getSupportContacts(),
+            }
+          : null
+      }
+      publicUrl={
+        hideShareActions
+          ? (publicLink?.url ?? null)
+          : resolveSiteLinkUrl(bookingDistributionMode, publicLink?.url ?? null)
+      }
     >
       {children}
     </AdminShell>

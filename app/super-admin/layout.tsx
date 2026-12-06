@@ -29,6 +29,12 @@ export default async function SuperAdminLayout({ children }: { children: React.R
           </Link>
           <div className="flex items-center gap-4">
             <Link
+              href="/super-admin/boutique"
+              className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+            >
+              Boutique
+            </Link>
+            <Link
               href="/super-admin/paiements"
               className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
             >

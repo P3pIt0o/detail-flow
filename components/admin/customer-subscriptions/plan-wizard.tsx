@@ -6,6 +6,7 @@ import Link from "next/link"
 import { Lock } from "lucide-react"
 import { withTenant } from "@/lib/tenant-link"
 import { Button } from "@/components/ui/button"
+import { useConfirm } from "@/components/ui/confirm-dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
@@ -84,6 +85,7 @@ export function PlanWizard({
   const [stepIndex, setStepIndex] = useState(0)
   const [showErrors, setShowErrors] = useState(false)
   const [serverError, setServerError] = useState<string | null>(null)
+  const [ask, confirmDialog] = useConfirm()
   const [pending, startTransition] = useTransition()
 
   const step = WIZARD_STEPS[stepIndex]
@@ -134,9 +136,14 @@ export function PlanWizard({
       router.push(plansListHref)
     })
   }
-  function archive() {
+  async function archive() {
     if (planId === null) return
-    if (!window.confirm("Archiver cette formule ? Elle ne sera plus proposée. Vos abonnés actuels ne sont pas concernés.")) return
+    const ok = await ask({
+      title: "Archiver cette formule ?",
+      description: "Elle ne sera plus proposée. Vos abonnés actuels ne sont pas concernés.",
+      confirmLabel: "Oui, archiver la formule",
+    })
+    if (!ok) return
     startTransition(async () => {
       const r = await archivePlanAction(planId)
       if (!r.ok) return setServerError(r.message)
@@ -157,6 +164,7 @@ export function PlanWizard({
 
   return (
     <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
+      {confirmDialog}
       <div className="flex min-w-0 flex-1 flex-col gap-5 rounded-xl border border-border bg-card p-4 sm:p-7">
         <nav aria-label="Étapes" className="flex flex-col gap-2.5">
           <p className="text-sm font-medium text-muted-foreground">

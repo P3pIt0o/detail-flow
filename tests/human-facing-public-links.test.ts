@@ -11,6 +11,8 @@ const ROOT = "detailflow.fr"
 const SLUG = "syl-net-auto"
 const SITE = "https://www.detailflow.fr/?tenant=syl-net-auto"
 const RESA = "https://www.detailflow.fr/reservation?tenant=syl-net-auto"
+// L108 : les boutons de partage de l'admin donnent le lien de réservation (tunnel fermé).
+const LINK = "https://www.detailflow.fr/r/syl-net-auto"
 const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8")
 const stripComments = (s: string) => s.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, "")
 const base = { intent: null, customSiteKey: null, status: "ACTIVE", rootDomain: ROOT } as const
@@ -39,10 +41,10 @@ describe("syl-net-auto : mêmes URLs partout, jamais /p/", () => {
     expect(all["header Copier mon lien"]).toBe(SITE)
     expect(all["Voir mon site"]).toBe(SITE)
     expect(all["dashboard / StartFlowCard site"]).toBe(SITE)
-    expect(all["dashboard / StartFlowCard réservation"]).toBe(RESA)
-    expect(all["Ma réservation"]).toBe(RESA)
-    expect(all["lien de réservation booking_only"]).toBe(RESA)
-    expect(all["widget lien direct"]).toBe(RESA)
+    expect(all["dashboard / StartFlowCard réservation"]).toBe(LINK)
+    expect(all["Ma réservation"]).toBe(LINK)
+    expect(all["lien de réservation booking_only"]).toBe(LINK)
+    expect(all["widget lien direct"]).toBe(LINK)
     expect(all["Super Admin site"]).toBe(SITE)
     expect(all["Super Admin réservation"]).toBe(RESA)
   })
@@ -56,16 +58,18 @@ describe("syl-net-auto : mêmes URLs partout, jamais /p/", () => {
 
   it("les pages Admin passent les helpers centraux (dashboard, Ma réservation)", () => {
     const dash = stripComments(read("app/admin/(dashboard)/page.tsx"))
-    expect(dash).toMatch(/reservationUrl=\{humanReservationUrl\(company\.slug, rootDomain\)\}/)
-    expect(dash).toMatch(/pageUrl=\{humanSiteUrl\(company\.slug, rootDomain\)\}/)
+    // L96 : le lien à partager de l'accueil vient des mêmes helpers.
+    expect(dash).toMatch(/reservationUrl = humanReservationUrl\(company\.slug, rootDomain\)/)
+    expect(dash).toMatch(/pageUrl = humanSiteUrl\(company\.slug, rootDomain\)/)
+    expect(dash).toMatch(/shareUrl: [^\n]*\? reservationUrl : pageUrl/)
     expect(stripComments(read("app/admin/(dashboard)/ma-reservation/page.tsx"))).toMatch(/humanReservationUrl\(tenant\.slug, rootDomain\)/)
   })
 })
 
 describe("domaine personnalisé (Spirit ACS) inchangé", () => {
-  it("site = domaine custom, réservation = domaine custom + /reservation", () => {
+  it("site = domaine custom, réservation = domaine custom + /r/<slug> (L108)", () => {
     expect(humanSiteUrl("spirit-acs", ROOT)).toBe("https://www.spiritacs.com")
-    expect(humanReservationUrl("spirit-acs", ROOT)).toBe("https://www.spiritacs.com/reservation")
+    expect(humanReservationUrl("spirit-acs", ROOT)).toBe("https://www.spiritacs.com/r/spirit-acs")
     expect(resolvePublicLink({ ...base, slug: "spirit-acs" })?.url).toBe("https://www.spiritacs.com")
   })
 })
@@ -86,6 +90,9 @@ describe("garde anti-régression : pas de /p/<slug> dans les liens HUMAN-FACING"
     "lib/admin/primary-action.ts",
     "lib/super-admin/public-presentation.ts",
     "app/admin/(dashboard)/page.tsx",
+    "app/admin/(dashboard)/spirit-dashboard-home.tsx",
+    "lib/admin/today.ts",
+    "components/admin/today/share-link.tsx",
     "app/admin/(dashboard)/layout.tsx",
     "app/admin/(dashboard)/ma-reservation/page.tsx",
     "components/admin/start-flow-card.tsx",
@@ -99,8 +106,8 @@ describe("garde anti-régression : pas de /p/<slug> dans les liens HUMAN-FACING"
     expect(code).not.toMatch(/\bpublicPageUrl\(|\bpublicReservationUrl\(/)
   })
 
-  it("AUTORISÉ : embed / middleware restent sur /p/<slug> (technique)", () => {
-    expect(embedIframeSrc(SLUG, ROOT)).toBe("https://www.detailflow.fr/p/syl-net-auto/reservation?embed=1")
+  it("AUTORISÉ : middleware reste sur /p/<slug> (technique) ; le widget pointe vers /r/<slug> (L108)", () => {
+    expect(embedIframeSrc(SLUG, ROOT)).toBe("https://www.detailflow.fr/r/syl-net-auto?embed=1")
     expect(read("middleware.ts")).toMatch(/parsePublicPagePath/)
   })
 })

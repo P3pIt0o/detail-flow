@@ -94,7 +94,7 @@ export function QuoteAttachmentsGallery({
               />
             </button>
             <div className="flex items-center justify-between gap-2 px-2 py-1.5">
-              <span className="truncate text-[11px] text-muted-foreground" title={a.name}>
+              <span className="truncate text-sm text-muted-foreground" title={a.name}>
                 {a.name}
               </span>
               <a

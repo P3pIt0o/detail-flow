@@ -30,10 +30,11 @@ import { SpiritAvis } from "./spirit-avis"
 import { SpiritAvisGoogle } from "./spirit-avis-google"
 import { resolveTenantReviews, getTenantGoogleRating } from "@/lib/reviews/public"
 import { withTenant } from "@/lib/tenant-link"
+import { tenantHasPublishedBlog } from "@/lib/blog/server"
 import { getSpiritPublicCatalog } from "./public-catalog"
 import { spiritPhotoOverrides } from "./service-photos"
 import { listNavigationServicePages } from "@/lib/public-site/provider"
-import { SPIRIT_FAQ, SPIRIT_HERO_H1, SPIRIT_HERO_KICKER, SPIRIT_ZONE_CITIES } from "./seo-content"
+import { SPIRIT_CITIES, SPIRIT_FAQ, SPIRIT_HERO_H1, SPIRIT_HERO_KICKER } from "./seo-content"
 import {
   SPIRIT_SECTIONS,
   SPIRIT_LOGO_FALLBACK,
@@ -162,6 +163,8 @@ export async function SpiritAcsHome({ data }: { data: CustomSitePublicData }) {
     hasReviews ? { id: SPIRIT_SECTIONS.avis, label: "Avis" } : null,
     quoteEnabled ? { id: SPIRIT_SECTIONS.demandeDevis, label: "Devis" } : null,
     { id: SPIRIT_SECTIONS.faq, label: "FAQ" },
+    // L78 (décision L56) : « Blog » avant « Contact » s'il y a au moins un article publié.
+    (await tenantHasPublishedBlog()) ? { id: "blog", label: "Blog", route: "/blog" } : null,
     // A4 — « Contact » ouvre la page « /contact » (en haut de page), et non plus
     // l'ancre « #contact » du footer. Navigation Next standard, tenant conservé.
     { id: SPIRIT_SECTIONS.contact, label: "Contact", route: "/contact" },
@@ -239,9 +242,14 @@ export async function SpiritAcsHome({ data }: { data: CustomSitePublicData }) {
       {/* Déroulement en 4 étapes (contenu éditorial local). */}
       <SpiritProcess />
 
-      {/* Zone d'intervention : ville réelle + éventuelles communes confirmées
-          (SPIRIT_ZONE_CITIES, vide par défaut → aucune ville inventée). */}
-      <SpiritZone cities={SPIRIT_ZONE_CITIES} city={contact.city} text={spiritTexts.zoneText} />
+      {/* Zone d'intervention : ville réelle + les 14 communes confirmées
+          (SPIRIT_CITIES, source unique ; 5 ouvrent leur page dédiée). */}
+      <SpiritZone
+        cities={SPIRIT_CITIES}
+        city={contact.city}
+        text={spiritTexts.zoneText}
+        tenantSlug={data.tenant.slug}
+      />
 
       {/* Bandeau flotte / professionnels : conduit vers la MÊME demande de devis
           avec le contexte « flotte » (?demande=flotte → formulaire libre du

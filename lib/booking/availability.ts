@@ -21,19 +21,11 @@ import {
   getActiveBookingsForDate,
   countVehiclesForDate,
 } from "./queries"
+import { requireCompanyId } from "@/lib/tenant"
+import { getExternalBusyForDate } from "@/lib/calendar-sync/store"
+import { timeToMinutes, minutesToTime, computeSlotStarts, parseFixedStarts } from "./slot-times"
 
-/** "09:30" -> 570 (minutes depuis minuit). */
-export function timeToMinutes(t: string): number {
-  const [h, m] = t.split(":").map(Number)
-  return h * 60 + m
-}
-
-/** 570 -> "09:30". */
-export function minutesToTime(min: number): string {
-  const h = Math.floor(min / 60)
-  const m = min % 60
-  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`
-}
+export { timeToMinutes, minutesToTime }
 
 export type AvailabilityResult = {
   date: string
@@ -46,16 +38,41 @@ export type AvailabilityResult = {
   slots: string[]
 }
 
+type AvailabilityBase = [
+  Awaited<ReturnType<typeof getSettings>>,
+  Awaited<ReturnType<typeof getBusinessHours>>,
+  Awaited<ReturnType<typeof getTimeOff>>,
+]
+
+/**
+ * L84 — contexte d'UNE recherche (un seul professionnel, une seule requête) : réglages,
+ * horaires et congés lus une seule fois, à la première date réellement calculée.
+ * Ne jamais le conserver ni le partager entre recherches ou entre professionnels.
+ */
+export type AvailabilityContext = { load: () => Promise<AvailabilityBase> }
+
+export function createAvailabilityContext(companyId?: number): AvailabilityContext {
+  let base: Promise<AvailabilityBase> | null = null
+  return {
+    load: () => (base ??= Promise.all([getSettings(companyId), getBusinessHours(companyId), getTimeOff(companyId)])),
+  }
+}
+
 /**
  * Calcule les créneaux disponibles pour une date.
  * @param dateStr  Date au format "YYYY-MM-DD".
  * @param durationMin Durée totale de la prestation (véhicules + options).
  * @param vehicleCount Nombre de véhicules demandés (capacité journalière).
+ * @param context Facultatif (L84) : réglages/horaires/congés partagés au sein d'une seule recherche.
+ * @param companyId Facultatif (L103) : entreprise de la session côté pro ; absent = entreprise de la requête publique.
  */
 export async function getAvailability(
   dateStr: string,
   durationMin: number,
   vehicleCount = 1,
+  context?: AvailabilityContext,
+  /** L137 — SERVEUR seulement (cron, page à jeton) ; absent : tenant de la requête. Jamais fourni par le navigateur. */
+  companyId?: number,
 ): Promise<AvailabilityResult> {
   const empty = (reason: AvailabilityResult["reason"]): AvailabilityResult => ({
     date: dateStr,
@@ -66,12 +83,10 @@ export async function getAvailability(
 
   if (!durationMin || durationMin <= 0) return empty("no_duration")
 
-  const [settings, hours, timeOffRanges, existing, alreadyBooked] = await Promise.all([
-    getSettings(),
-    getBusinessHours(),
-    getTimeOff(),
-    getActiveBookingsForDate(dateStr),
-    countVehiclesForDate(dateStr),
+  const [[settings, hours, timeOffRanges], existing, alreadyBooked] = await Promise.all([
+    context ? context.load() : Promise.all([getSettings(companyId), getBusinessHours(companyId), getTimeOff(companyId)]),
+    getActiveBookingsForDate(dateStr, companyId),
+    countVehiclesForDate(dateStr, companyId),
   ])
 
   const day = new Date(dateStr + "T00:00:00")
@@ -94,9 +109,13 @@ export async function getAvailability(
     const publicLabel = fullDayBlock.publicLabel?.trim() || undefined
     return { ...empty("time_off"), publicLabel }
   }
+  // Blocages de l'agenda du téléphone (lecture base seule, jamais de réseau).
+  const external = await getExternalBusyForDate(companyId ?? (await requireCompanyId()), dateStr)
+  if (external.fullDay) return empty("time_off")
   const blockedRanges = dayBlocks
     .filter((r) => r.startTime && r.endTime)
     .map((r) => ({ start: timeToMinutes(r.startTime as string), end: timeToMinutes(r.endTime as string) }))
+    .concat(external.ranges)
 
   // 4. Ouvert ce jour-là ?
   const dow = day.getDay() // 0 = dimanche ... 6 = samedi
@@ -120,24 +139,18 @@ export async function getAvailability(
     end: timeToMinutes(b.endTime),
   }))
 
-  const slots: string[] = []
-  for (let start = open; start + durationMin <= close; start += step) {
-    const end = start + durationMin
-
-    // Respect du préavis minimum.
-    if (start < minStartFromNotice) continue
-
-    // Chevauchement avec une réservation existante (tampon des deux côtés).
-    const overlaps = busy.some((b) => start < b.end + buffer && end + buffer > b.start)
-    if (overlaps) continue
-
-    // Chevauchement avec une plage d'indisponibilité (durée prestation prise en
-    // compte : slotStart < blockedEnd && slotEnd > blockedStart).
-    const inBlocked = blockedRanges.some((r) => start < r.end && end > r.start)
-    if (inBlocked) continue
-
-    slots.push(minutesToTime(start))
-  }
+  // Heures fixes du jour si définies, sinon pas global (logique pure : slot-times.ts).
+  const slots = computeSlotStarts({
+    open,
+    close,
+    durationMin,
+    step,
+    buffer,
+    minStartFromNotice,
+    busy,
+    blockedRanges,
+    fixedStarts: parseFixedStarts(todayHours.fixedStartTimes),
+  })
 
   if (!slots.length) return empty("full")
   return { date: dateStr, available: true, slots }
