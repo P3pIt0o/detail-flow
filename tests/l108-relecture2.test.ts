@@ -81,7 +81,7 @@ describe("suivi des visites sur /r", () => {
   }
 
   it("le layout /r monte le suivi", () => {
-    expect(readFileSync("app/r/[slug]/layout.tsx", "utf8")).toContain("<SiteTracker />")
+    expect(readFileSync("app/r/[slug]/layout.tsx", "utf8")).toContain("<SiteTracker tenant={tenant.slug} />")
   })
 
   it("domaine racine : le tenant vient du chemin /r/<slug> de la page appelante", () => {
