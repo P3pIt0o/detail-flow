@@ -6,7 +6,7 @@ import "server-only"
  * = signal absent (on retombe sur la rotation des thèmes).
  *  - impayés : factures émises avec un reste dû (avoirs déduits) ;
  *  - agenda vide : aucune réservation active sur les 7 prochains jours ;
- *  - peu d'avis : moins de 5 avis visibles, signal coupé si la source est Google ;
+ *  - peu d'avis : moins de 5 avis enregistrés, signal coupé si la source est Google ;
  *  - lieu : réglages existants (je me déplace / j'ai un atelier).
  */
 import { sql } from "drizzle-orm"
