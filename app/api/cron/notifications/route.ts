@@ -2,6 +2,8 @@ import { NextResponse } from "next/server"
 import { processDueNotifications } from "@/lib/notifications/outbox"
 import { rejectUnauthorizedCron } from "@/lib/cron/auth"
 import { runFlowAutomations } from "@/lib/flow/automation/run"
+import { runAdvancedAutomations } from "@/lib/automations/run"
+import { realAutomationDeps } from "@/lib/automations/store"
 import { processFlowCalls } from "@/lib/flow/calls-store"
 import { processCustomDomains } from "@/lib/custom-domains/service"
 import { runFlowDailyPass } from "@/lib/flow/daily/service"
@@ -51,6 +53,16 @@ export async function GET(request: Request) {
     automations = { ran: false, reason: "error" }
   }
 
+  // L91 — automatisations avancées (entretien, devis, clients inactifs, remerciement) : même cron,
+  // même garde NOTIFICATIONS_ENABLED, droit `automations` relu. Isolée comme les autres passes.
+  let advancedAutomations: unknown = { ran: false }
+  try {
+    advancedAutomations = await runAdvancedAutomations(now, realAutomationDeps())
+  } catch (e) {
+    console.error("[cron/notifications] automations_error", { kind: e instanceof Error ? e.name : "unknown" })
+    advancedAutomations = { ran: false, reason: "error" }
+  }
+
   // Notifications clients AVANT le point du jour (plus lent) : un dépassement de
   // durée de la passe Flow ne retarde jamais les rappels ni les demandes d'avis.
   let result: Awaited<ReturnType<typeof processDueNotifications>> | null = null
@@ -92,5 +104,5 @@ export async function GET(request: Request) {
   }
 
   if (!result) return NextResponse.json({ ok: false, error: "internal_error" }, { status: 500 })
-  return NextResponse.json({ ok: true, ...result, campaigns, flow, automations, customDomains, daily })
+  return NextResponse.json({ ok: true, ...result, campaigns, flow, automations, advancedAutomations, customDomains, daily })
 }

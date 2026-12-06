@@ -17,6 +17,7 @@ import { notificationsRuntimeEnabled } from "@/lib/notifications/runtime"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { tenantLocalToInstant, formatInTenantTimeZone } from "@/lib/notifications/schedule"
 import { getAutomationPack } from "./pack"
+import { AUTOMATIONS_FEATURE, isAutomationRuleEnabled } from "@/lib/automations/store"
 import {
   AUTO_SEND_LIMIT,
   FORMER_CLIENT_IDLE_DAYS,
@@ -134,6 +135,15 @@ async function proposeWeather(c: FlowCompany, now: Date, deps: Deps): Promise<nu
 
 /* --------------------------------- Relances -------------------------------- */
 
+/**
+ * L91 — le pro a activé l'automatisation avancée du même type : elle REMPLACE la proposition Flow
+ * (jamais deux messages au même client). Les messages Flow déjà en file ne sont pas touchés.
+ */
+async function replacedByAdvanced(companyId: number, type: "maintenance" | "inactive"): Promise<boolean> {
+  if (!(await isAutomationRuleEnabled(companyId, type))) return false
+  return canUseFeature(companyId, AUTOMATIONS_FEATURE).catch(() => false)
+}
+
 async function prepareFollowups(c: FlowCompany & FlowSettings, now: Date): Promise<number> {
   const pack = getAutomationPack()
   const today = todayInTz(now, c.timezone)
@@ -144,7 +154,8 @@ async function prepareFollowups(c: FlowCompany & FlowSettings, now: Date): Promi
   // d'office. Traité en dernier pour ne pas bloquer (30 jours) une relance envoyée comme avant.
   const needsApproval = (d: (typeof done)[number]) => !overrides.has(d.serviceId) && pack.defaultFollowupNeedsApproval(d.serviceName)
   let n = 0
-  for (const d of [...done].sort((a, b) => Number(needsApproval(a)) - Number(needsApproval(b)))) {
+  const skipMaintenance = await replacedByAdvanced(c.id, "maintenance")
+  for (const d of skipMaintenance ? [] : [...done].sort((a, b) => Number(needsApproval(a)) - Number(needsApproval(b)))) {
     if (d.cameBack) continue
     const months = overrides.has(d.serviceId) ? overrides.get(d.serviceId)! : pack.defaultFollowupMonths(d.serviceName)
     if (!months || followupState(d.date, months, today) !== "due") continue
@@ -175,6 +186,7 @@ async function prepareFollowups(c: FlowCompany & FlowSettings, now: Date): Promi
  */
 async function prepareIdleFollowups(c: FlowCompany & FlowSettings, now: Date, optedOut: Set<string>): Promise<number> {
   if (!(await agentSchemaReady())) return 0
+  if (await replacedByAdvanced(c.id, "inactive")) return 0
   const { knobs, modes } = await getAgentSettings(c.id, true)
   if (modes.followups === "off") return 0
   const today = todayInTz(now, c.timezone)
