@@ -51,6 +51,9 @@ régression du lot (schéma ou import modifié) à corriger.
 3. **Lots pas encore fusionnés** : seuls les lots fusionnés sur main apparaissent dans l'e-mail et sur /nouveautes. La section « Pour les clients »
    ajoutée aux fiches non fusionnées sert seulement le jour de leur fusion ; aucune nouveauté n'est annoncée avant d'être en ligne.
 
+## Pour les clients
+Rien à annoncer.
+
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
 
