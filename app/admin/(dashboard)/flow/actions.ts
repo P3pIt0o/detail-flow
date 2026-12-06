@@ -19,7 +19,8 @@ import { businessHours, services } from "@/lib/db/schema"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { showFlow } from "@/lib/admin/nav"
 import { parseFlowAnswers, isFlowActionState, type FlowAnswersInput } from "@/lib/flow/types"
-import { isFlowActionKey, rememberFlowEntry, saveFlowAction, saveFlowAnswers, saveFlowHelpEnabled } from "@/lib/flow/server"
+import { getFlowProfile, isFlowActionKey, rememberFlowEntry, rememberFlowFront, saveFlowAction, saveFlowAnswers, saveFlowHelpEnabled } from "@/lib/flow/server"
+import { frontKey, isFrontEvent, isProposalType } from "@/lib/flow/plan"
 import { FLOW_INTRO_KEY, homeSnoozeKey, isHomeSnoozeTarget } from "@/lib/flow/home"
 import { saveBusinessHours } from "@/app/admin/(dashboard)/parametres/actions"
 import { saveService } from "@/app/admin/(dashboard)/prestations/actions"
@@ -204,6 +205,22 @@ export async function snoozeFlowHomeAction(itemKey: unknown): Promise<FlowPlanRe
   const res = await rememberForManager(homeSnoozeKey(itemKey), "later", false)
   if (res.ok) refresh()
   return res
+}
+
+/**
+ * L151 — un type de proposition vient de passer en tête (une fois par jour et par type).
+ * `companyId` : session seulement ; jamais en assistance ; type et événement validés.
+ */
+export async function markFlowShownAction(type: unknown, event: unknown): Promise<FlowPlanResult> {
+  if (!isProposalType(type) || !isFrontEvent(event)) return { ok: false, error: "Action inconnue." }
+  const ctx = await requireCompanyMember()
+  if (ctx.isSuperAdmin || (ctx.role !== "OWNER" && ctx.role !== "ADMIN")) return { ok: false, error: "Réservé au responsable de l'entreprise." }
+  if (!showFlow({ customSiteKey: ctx.tenant.customSiteKey ?? null }) || !(await canUseFeature(ctx.tenant.id, "flow"))) return DENIED
+  const companyId = ctx.tenant.id
+  const now = new Date()
+  const last = (await getFlowProfile(companyId))?.actions[frontKey(type)]
+  if (last && last.ev === event && Date.parse(last.at) > now.getTime() - 12 * 3_600_000) return { ok: true }
+  return (await rememberFlowFront(companyId, type, event, now)) ? { ok: true } : TABLE_MISSING
 }
 
 /** Horaires proposés par « Faites-le pour moi » : lundi → vendredi, 9 h – 18 h. */

@@ -154,13 +154,13 @@ describe("L132 — « Ce que j'ai fait pour vous »", () => {
 describe("L132 — rendu", () => {
   const html = (el: Parameters<typeof renderToStaticMarkup>[0]) => renderToStaticMarkup(el)
 
-  it("actions : une phrase, un bouton principal et « Me le reproposer demain »", () => {
+  it("actions : une phrase, un bouton principal et « Pas maintenant »", () => {
     const { items } = buildFlowHome(input({ proposal, checkinCount: 1 }), pack)
     const out = html(createElement(FlowHomeActions, { items, tenant: null, onAuthorize: () => {} }))
     expect(out).toContain(proposal.title)
     expect(out).toContain("Envoyer")
     expect(out).toContain("Voir")
-    expect(out.match(/Me le reproposer demain/g)).toHaveLength(2)
+    expect(out.match(/Pas maintenant/g)).toHaveLength(2)
   })
 
   it("journal : titre et lignes ; vide → rien", () => {

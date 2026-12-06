@@ -9,7 +9,39 @@ import { answerOutreachAction, approveOutreachAction, passProspectAction, type P
 import { ANSWERS } from "@/lib/flow/agent/missions"
 import { getAgentPack } from "@/lib/flow/agent/pack"
 import type { MissionView } from "@/lib/flow/agent/results"
-import { flowCardClass } from "./flow-ui"
+import { ChevronRight } from "lucide-react"
+import { getFlowPack } from "@/lib/flow/packs"
+import { FlowIconTile, FlowSheet, flowCardClass } from "./flow-ui"
+
+/**
+ * L151 — une mission en UNE ligne (icône, nom, prochaine étape, pastille « 2 / 6 ») ;
+ * un toucher ouvre la feuille avec toutes les étapes et UN bouton.
+ */
+export function MissionRow({ mission, planId, tenant }: { mission: MissionView; planId: number | null; tenant: string | null }) {
+  const [open, setOpen] = useState(false)
+  const done = mission.steps.filter((s) => s.state === "done").length
+  return (
+    <section aria-labelledby="flow-missions-title" className="flex flex-col">
+      <h2 id="flow-missions-title" className="text-base font-semibold text-foreground">
+        {getFlowPack().home.page.missions}
+      </h2>
+      <button type="button" onClick={() => setOpen(true)} className="flex min-h-14 w-full items-center gap-3 border-y border-border py-2 text-left">
+        <FlowIconTile actionKey="partners_outreach" className="size-9 rounded-lg" />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-base font-semibold text-foreground">{mission.noun}</span>
+          <span className="block truncate text-sm text-muted-foreground">{mission.next}</span>
+        </span>
+        <span className="shrink-0 rounded-full bg-violet-500/15 px-3 py-1 text-sm font-semibold text-violet-500">
+          {done} / {mission.steps.length}
+        </span>
+        <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      </button>
+      <FlowSheet open={open} onClose={() => setOpen(false)} label={mission.noun}>
+        <MissionCard mission={mission} planId={planId} tenant={tenant} />
+      </FlowSheet>
+    </section>
+  )
+}
 
 /** L147 — mission en 6 étapes : l'étape suivante est toujours affichée, jamais une impasse. */
 export function MissionCard({ mission, planId, tenant }: { mission: MissionView; planId: number | null; tenant: string | null }) {
