@@ -10,7 +10,8 @@ import { showFlow } from "@/lib/admin/nav"
 import { getLotDSettings } from "@/lib/notifications/settings-store"
 import { REVIEW_OFFSET_CHOICES } from "@/lib/notifications/schedule"
 import { saveReviewRequestAction } from "@/app/admin/(dashboard)/parametres/notifications-actions"
-import { isAutomationKey, isAutomationMode, isKnobKey, isKnobValue } from "@/lib/flow/agent/settings"
+import { outreachDomain } from "@/lib/brand"
+import { isAutomationKey, isAutomationMode, isKnobKey, isKnobValue, PROSPECTING_SOON } from "@/lib/flow/agent/settings"
 import { applyMode } from "@/lib/flow/agent/apply-mode"
 import { agentSchemaReady, saveKnob, setPaused } from "@/lib/flow/agent/settings-store"
 
@@ -31,7 +32,12 @@ async function managed(fn: (companyId: number) => Promise<AgentActionResult>): P
 }
 
 export async function saveAutomationModeAction(key: unknown, mode: unknown): Promise<AgentActionResult> {
-  return managed(async (companyId) => (isAutomationKey(key) && isAutomationMode(mode) ? applyMode(companyId, key, mode) : INVALID))
+  return managed(async (companyId) => {
+    if (!isAutomationKey(key) || !isAutomationMode(mode)) return INVALID
+    // L151 : tant que l'adresse d'envoi n'est pas prête, le mode de la prospection ne change pas.
+    if (key === "prospecting" && mode === "auto" && !outreachDomain()) return { ok: false, error: PROSPECTING_SOON }
+    return applyMode(companyId, key, mode)
+  })
 }
 
 export async function saveAutomationKnobAction(key: unknown, value: unknown): Promise<AgentActionResult> {

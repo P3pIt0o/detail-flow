@@ -219,10 +219,10 @@ describe("L136 — corrections de relecture", () => {
     expect(page).toContain("note: instagramNote")
   })
 
-  it("assistance : pas de « Me le reproposer demain » sur les lignes qu'elle ne peut pas reporter", () => {
+  it("assistance : pas de « Pas maintenant » sur les lignes qu'elle ne peut pas reporter", () => {
     const { items } = buildFlowHome(input({ plan: [action("share_work")], checkinCount: 1 }), pack)
     const out = html(createElement(FlowHomeActions, { items, tenant: null, onAuthorize: () => {}, canSnooze: false }))
-    expect(out.match(/Me le reproposer demain/g)).toHaveLength(1)
+    expect(out.match(/Pas maintenant/g)).toHaveLength(1)
   })
 
   it("les reports sont relus même sans le droit Flow", () => {
@@ -248,18 +248,18 @@ describe("L136 — page Flow", () => {
     expect(pack.home.tagline).toBe("Flow travaille pour vous : clients pros, relances, Instagram.")
   })
 
-  it("boutons courts et « Me le reproposer demain » ; « Autoriser » sur l'accueil", () => {
+  it("boutons courts et « Pas maintenant » ; « Autoriser » sur l'accueil", () => {
     const { items } = buildFlowHome(
       input({ plan: [action("empty_day", { href: null, allowed: false })], checkinCount: 1 }),
       pack,
     )
     const out = html(createElement(FlowHomeActions, { items, tenant: null, onAuthorize: () => {} }))
-    expect(out.match(/Me le reproposer demain/g)).toHaveLength(2)
+    expect(out.match(/Pas maintenant/g)).toHaveLength(2)
     expect(out).toContain(">Autoriser<")
     expect(out).not.toContain("Autoriser Flow")
     expect(out).not.toContain("Plus tard")
     const week = html(createElement(FlowPlan, { actions: [action("share_work")], tenant: null, onAuthorize: () => {} }))
-    expect(week).toContain("Me le reproposer demain")
+    expect(week).toContain("Pas maintenant")
     expect(week).not.toContain("Plus tard")
     for (const k of FLOW_ACTION_KEYS) {
       const [item] = buildFlowHome(input({ plan: [action(k, { cta: pack.actions[k].cta })] }), pack).items
@@ -267,7 +267,7 @@ describe("L136 — page Flow", () => {
     }
   })
 
-  it("« Me le reproposer demain » masque 24 h la proposition, le point et Instagram", () => {
+  it("« Pas maintenant » masque 24 h la proposition, le point et Instagram", () => {
     const all = input({
       proposal: { id: 7, kind: "followup", title: "t", detail: "d" },
       checkinCount: 1,
@@ -278,7 +278,7 @@ describe("L136 — page Flow", () => {
       ["proposal:7", "checkin", "instagram"].map((k) => [homeSnoozeKey(k), { state: "later" as const, at: NOW.toISOString() }]),
     )
     expect(buildFlowHome({ ...all, memory }, pack).items).toEqual([])
-    const tomorrow = new Date(NOW.getTime() + 86_400_000)
+    const tomorrow = new Date(NOW.getTime() + 3 * 86_400_000)
     expect(buildFlowHome({ ...all, memory, now: tomorrow }, pack).items).toHaveLength(3)
     for (const k of ["proposal:7", "checkin", "instagram"]) expect(isHomeSnoozeTarget(k)).toBe(true)
     for (const k of ["flow_intro", "plan:share_work", "proposal:x", "proposal:", 7, null]) expect(isHomeSnoozeTarget(k)).toBe(false)

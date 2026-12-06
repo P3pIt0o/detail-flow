@@ -5,8 +5,9 @@ import "server-only"
  * Journal = messages Flow envoyés (L130) + demandes d'avis envoyées (L128).
  * Table absente ou erreur : rien (la section est masquée), jamais d'erreur à l'écran.
  */
-import { and, desc, eq, inArray, isNotNull } from "drizzle-orm"
+import { and, desc, eq, inArray, isNotNull, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
+import { WEEK_DAYS, type WeekDoneCounts } from "./week-done"
 import { bookings, flowJournal, flowMessages, flowSocialPosts } from "@/lib/db/schema"
 import { FLOW_JOURNAL_MAX, type FlowJournalEntry } from "./home"
 import type { FlowJournalKind } from "./pack"
@@ -69,4 +70,33 @@ export async function lastSocialPostAt(companyId: number): Promise<Date | null |
       .limit(1),
   )
   return rows === null ? undefined : (rows[0]?.at ?? null)
+}
+
+const rowsOf = <T,>(res: unknown): T[] => ((res as { rows?: T[] } | null)?.rows ?? (Array.isArray(res) ? (res as T[]) : []))
+
+/** L151 — « Cette semaine » : VRAIS comptes des 7 derniers jours, filtrés par `companyId`. Lecture en échec : 0. */
+export async function loadWeekDoneCounts(companyId: number, now: Date): Promise<WeekDoneCounts> {
+  const s = new Date(now.getTime() - WEEK_DAYS * 86_400_000).toISOString()
+  const count = async (q: ReturnType<typeof sql>): Promise<number> =>
+    (await safe(async () => Number(rowsOf<{ n: number }>(await db.execute(q))[0]?.n ?? 0))) ?? 0
+  const [reviews, followups, emails, rain, posts] = await Promise.all([
+    count(sql`SELECT count(*)::int AS n FROM flow_journal WHERE "companyId" = ${companyId} AND question = 'review' AND outcome IN ('sent', 'auto:sent') AND created_at >= ${s}`),
+    count(sql`SELECT count(*)::int AS n FROM flow_messages WHERE "companyId" = ${companyId} AND kind = 'followup' AND status = 'sent' AND sent_at >= ${s}`),
+    count(sql`SELECT count(*)::int AS n FROM flow_outreach WHERE "companyId" = ${companyId} AND status = 'sent' AND sent_at >= ${s}`),
+    count(sql`SELECT count(*)::int AS n FROM flow_reschedules WHERE "companyId" = ${companyId} AND status = 'chosen' AND chosen_at >= ${s}`),
+    count(sql`SELECT count(*)::int AS n FROM flow_social_posts WHERE "companyId" = ${companyId} AND status = 'published' AND "publishedAt" >= ${s}`),
+  ])
+  return { reviews, followups, emails, rain, posts }
+}
+
+/** L151 — noms (minuscules) des clients qui ont déjà reçu une demande d'avis. Table absente : aucun exclu. */
+export async function loadReviewedNames(companyId: number): Promise<Set<string>> {
+  const rows = await safe(() =>
+    db
+      .select({ name: bookings.customerName })
+      .from(flowJournal)
+      .innerJoin(bookings, and(eq(bookings.id, flowJournal.bookingId), eq(bookings.companyId, companyId)))
+      .where(and(eq(flowJournal.companyId, companyId), eq(flowJournal.question, "review"), inArray(flowJournal.outcome, ["sent", "auto:sent"]))),
+  )
+  return new Set((rows ?? []).map((r) => (r.name ?? "").trim().toLowerCase()).filter(Boolean))
 }

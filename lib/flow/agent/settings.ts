@@ -10,6 +10,9 @@ export const MODES = ["auto", "ask", "off"] as const
 export type AutomationMode = (typeof MODES)[number]
 export type AutomationModes = Record<AutomationKey, AutomationMode>
 
+/** L151 — phrase affichée (et message de refus serveur) tant que l'adresse d'envoi n'est pas prête. */
+export const PROSPECTING_SOON = "Disponible dès que l'adresse d'envoi est prête."
+
 export const isAutomationKey = (v: unknown): v is AutomationKey => (AUTOMATIONS as readonly unknown[]).includes(v)
 export const isAutomationMode = (v: unknown): v is AutomationMode => (MODES as readonly unknown[]).includes(v)
 
