@@ -57,6 +57,16 @@ describe("L110 — branchements", () => {
     expect(cfg).toMatch(/"\/api\/cron\/notifications": \["\.\/content\/conseils\/\*\*"\]/)
   })
 
+  it("e-mail : le bouton est l'action du conseil (libellé et lien) ; repli « Ouvrir DetailFlow »", () => {
+    const tip = { title: "T", lines: ["L."] }
+    const u = "https://detailflow.test/u"
+    const a = buildCoachEmail(tip, { appUrl: "https://detailflow.test/admin/factures", unsubscribeUrl: u, actionLabel: "Voir mes factures" })
+    expect(a.html).toContain('href="https://detailflow.test/admin/factures"')
+    expect(a.html).toContain(">Voir mes factures</a>")
+    expect(a.text).toContain("Voir mes factures : https://detailflow.test/admin/factures")
+    expect(buildCoachEmail(tip, { appUrl: "https://detailflow.test/admin", unsubscribeUrl: u }).html).toContain(">Ouvrir DetailFlow</a>")
+  })
+
   it("textes de notification et d'e-mail : échappés, signés, sans données de client", () => {
     const tip = { title: "Testez <b>ici</b>", lines: ["Ligne & une.", "Deux.", "Trois."] }
     const mail = buildCoachEmail(tip, { appUrl: "https://detailflow.test/admin", unsubscribeUrl: "https://detailflow.test/api/coach/unsubscribe?c=1&u=x&t=y" })
