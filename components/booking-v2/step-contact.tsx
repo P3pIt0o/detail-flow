@@ -59,6 +59,12 @@ type Props = {
   remember: boolean
   onRemember: (value: boolean) => void
   error: string | null
+  /** L108 : « contact » = coordonnées seules ; « recap » = récapitulatif, code et paiement ; « all » par défaut. */
+  part?: "all" | "contact" | "recap"
+  /** L108 : lien vers les informations légales (fenêtre), affiché sous le paiement. */
+  legal?: React.ReactNode
+  /** L108 : false = le professionnel n'a pas de CGV, la phrase d'acceptation disparaît. */
+  cgvAvailable?: boolean
 }
 
 function Field({
@@ -163,7 +169,12 @@ export function StepContact(props: Props) {
     remember,
     onRemember,
     error,
+    part = "all",
+    legal,
+    cgvAvailable = true,
   } = props
+  const showFields = part !== "recap"
+  const showRecap = part !== "contact"
 
   const set = <K extends keyof ContactV2>(key: K, value: ContactV2[K]) => onContact({ ...contact, [key]: value })
   const service = services.find((s) => s.id === serviceId)
@@ -171,6 +182,7 @@ export function StepContact(props: Props) {
 
   return (
     <div>
+      {showFields && (
       <div className="grid grid-cols-2 gap-2.5">
         <Field
           id="bv2-first"
@@ -226,8 +238,11 @@ export function StepContact(props: Props) {
           />
         </div>
       </div>
+      )}
 
-      <SectionLabel>RÉCAPITULATIF</SectionLabel>
+      {showRecap && (
+        <>
+      <SectionLabel className={showFields ? undefined : "mt-6"}>RÉCAPITULATIF</SectionLabel>
       <div className="rounded-2xl border border-border bg-card p-4">
         <dl className="divide-y divide-border">
           <div className="pb-2">
@@ -372,9 +387,12 @@ export function StepContact(props: Props) {
         Mémoriser ma réservation sur cet appareil pendant 24 h. Aucune donnée de paiement n&apos;est enregistrée.
       </label>
       <p className="mt-3 text-pretty text-xs leading-relaxed text-muted-foreground">
-        En confirmant, vous acceptez les conditions générales de vente du professionnel. Le montant final est
-        recalculé et vérifié à la validation.
+        {cgvAvailable && "En confirmant, vous acceptez les conditions générales de vente du professionnel. "}Le montant
+        final est recalculé et vérifié à la validation.
       </p>
+      {legal}
+        </>
+      )}
 
       {error && (
         <div

@@ -1,15 +1,81 @@
+import { and, eq, gte, lte } from "drizzle-orm"
+import { db } from "@/lib/db"
+import { calendarExternalBlocks } from "@/lib/db/schema"
+import { requireCompanyMember } from "@/lib/admin"
 import { getBookingsBetween } from "@/lib/admin/queries"
-import { AdminCalendar } from "@/components/admin/admin-calendar"
+import { addDaysIso, addMonthsIso, zonedNow } from "@/lib/admin/agenda"
+import { computeAgendaDays, shortestDurationMin } from "@/lib/admin/agenda-slots"
+import { buildMyAvailabilityText } from "@/lib/admin/my-availability"
+import { getBusinessHours, getServices, getSettings, getTimeOff } from "@/lib/booking/queries"
+import { externalBlocksForDay, type BusyBlock } from "@/lib/calendar-sync/ics-parse"
+import { AdminCalendar, AgendaProvider } from "@/components/admin/admin-calendar"
+import { parseCalendarDate } from "@/lib/admin/today"
 
 export const metadata = { title: "Calendrier" }
 export const dynamic = "force-dynamic"
 
-export default async function CalendrierPage() {
-  // On charge une large fenêtre (±3 mois) pour naviguer sans recharger.
-  const now = new Date()
-  const start = new Date(now.getFullYear(), now.getMonth() - 3, 1).toISOString().slice(0, 10)
-  const end = new Date(now.getFullYear(), now.getMonth() + 4, 0).toISOString().slice(0, 10)
-  const bookings = await getBookingsBetween(start, end)
+/** Blocages de l'agenda du téléphone (L82) sur la fenêtre ; table absente ou erreur → aucun blocage (comme la réservation). */
+async function externalBlocks(companyId: number, from: string, to: string): Promise<BusyBlock[]> {
+  try {
+    return await db
+      .select({ startsAt: calendarExternalBlocks.startsAt, endsAt: calendarExternalBlocks.endsAt, allDay: calendarExternalBlocks.allDay })
+      .from(calendarExternalBlocks)
+      .where(
+        and(
+          eq(calendarExternalBlocks.companyId, companyId),
+          lte(calendarExternalBlocks.startsAt, new Date(`${addDaysIso(to, 2)}T00:00:00Z`)),
+          gte(calendarExternalBlocks.endsAt, new Date(`${addDaysIso(from, -2)}T00:00:00Z`)),
+        ),
+      )
+  } catch {
+    return []
+  }
+}
 
-  return <AdminCalendar bookings={bookings} />
+export default async function CalendrierPage({ searchParams }: { searchParams: Promise<{ date?: string | string[] }> }) {
+  const requested = parseCalendarDate((await searchParams).date)
+  // L103 : entreprise de la session uniquement ; toutes les lectures ci-dessous filtrent par ce companyId.
+  const { tenant } = await requireCompanyMember()
+  const companyId = tenant.id
+  const tz = tenant.timezone || "Europe/Paris"
+  const now = zonedNow(tz)
+
+  // On charge une large fenêtre (±3 mois) pour naviguer sans recharger.
+  const firstOfMonth = `${now.date.slice(0, 7)}-01`
+  const start = addMonthsIso(firstOfMonth, -3)
+  const end = addDaysIso(addMonthsIso(firstOfMonth, 4), -1)
+
+  const [bookings, settings, hours, timeOff, services, blocks] = await Promise.all([
+    getBookingsBetween(start, end, companyId),
+    getSettings(companyId),
+    getBusinessHours(companyId),
+    getTimeOff(companyId),
+    getServices(companyId),
+    externalBlocks(companyId, now.date, end),
+  ])
+
+  // Créneaux libres d'aujourd'hui à la fin de la fenêtre, avec la plus courte prestation active.
+  const durationMin = shortestDurationMin(services)
+  const dates: string[] = []
+  for (let d = now.date; d <= end; d = addDaysIso(d, 1)) dates.push(d)
+  const days = computeAgendaDays({
+    dates,
+    durationMin,
+    settings,
+    hours,
+    timeOff,
+    bookings,
+    external: (date) => externalBlocksForDay(blocks, date, tz),
+    today: now.date,
+    notice: zonedNow(tz, new Date(Date.now() + settings.minNoticeHours * 3_600_000)),
+  })
+  // Hors de la fenêtre chargée, le jour paraîtrait libre à tort : date ignorée.
+  const date = requested && requested >= start && requested <= end ? requested : null
+  const myAvailability = settings.vacationMode ? null : buildMyAvailabilityText(days, now.date, durationMin)
+
+  return (
+    <AgendaProvider value={{ today: now.date, from: start, to: end, days, myAvailability }}>
+      <AdminCalendar bookings={bookings} initialDate={date} phoneSync />
+    </AgendaProvider>
+  )
 }

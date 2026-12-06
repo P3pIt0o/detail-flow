@@ -15,7 +15,7 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/p/cleanyzer" }))
 import { ClzBaseProvider, ClzLink } from "@/components/custom-sites/cleanyzer/clz-link"
 import { CLZ_PARTNERS, CLZ_TESTIMONIALS, EXTERIEUR_FORMULAS, INTERIEUR_FORMULAS, partnerHref } from "@/components/custom-sites/cleanyzer/content"
 import { AvisSection, TemoignagesSection } from "@/components/custom-sites/cleanyzer/home-sections"
-import { AVANT_APRES_PAIRS, PAIRS, RS3_PAIR } from "@/components/custom-sites/cleanyzer/realisations-tom"
+import { AVANT_APRES_PAIRS, PAIRS, RS3_PAIR, TOM_PAIRS } from "@/components/custom-sites/cleanyzer/realisations-tom"
 import { clzBaseForHost, clzHref } from "@/components/custom-sites/cleanyzer/tokens"
 
 const ROOT = process.cwd()
@@ -170,7 +170,7 @@ describe("L60 — note Google une seule fois (point D)", () => {
     const out = html(createElement(AvisSection))
     expect(out).toContain("Ils ont adoré le résultat")
     expect(out).toContain("Voir les avis Google")
-    expect(out).not.toMatch(/5,0|\/ 5|92 avis|Basé sur|<svg/)
+    expect(out).not.toMatch(/5,0|\/ 5|96 avis|Basé sur|<svg/)
   })
 })
 
@@ -180,7 +180,7 @@ describe("L60 — avant / après RS3 (point B)", () => {
     expect(RS3_PAIR.altBefore).toBe("Audi RS3 pendant le lavage")
     expect(RS3_PAIR.altAfter).toBe("Audi RS3 après le lavage")
     for (const f of [RS3_PAIR.before, RS3_PAIR.after]) expect(existsSync(path.join(ROOT, "public", f))).toBe(true)
-    expect(AVANT_APRES_PAIRS.slice(2)).toEqual(PAIRS)
+    expect(AVANT_APRES_PAIRS.slice(1)).toEqual(TOM_PAIRS)
     expect(PAIRS.map((p) => p.before)).toEqual(["phare-avant-1", "phare-avant-2", "siege-avant"])
   })
 })
@@ -238,10 +238,10 @@ describe("L60 — accueil entier, C1 : chaque lien mène à sa cible dans les de
 })
 
 describe("L60 — accueil entier, D : note Google une seule fois", () => {
-  it("« 5,0 » et « 92 avis » apparaissent une seule fois sur toute la page", async () => {
+  it("« 5,0 » et « 96 avis » (repli, L79) apparaissent une seule fois sur toute la page", async () => {
     const text = (await renderHome("")).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ")
     expect((text.match(/5,0/g) ?? []).length).toBe(1)
-    expect((text.match(/92 avis/g) ?? []).length).toBe(1)
+    expect((text.match(/96 avis/g) ?? []).length).toBe(1)
   })
 
   it("logo Mouthon jamais affiché au-delà de sa taille réelle (75 px de haut)", async () => {

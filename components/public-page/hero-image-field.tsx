@@ -4,6 +4,7 @@ import { useRef, useState } from "react"
 import { upload } from "@vercel/blob/client"
 import { Loader2, Trash2, Upload } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { useConfirm } from "@/components/ui/confirm-dialog"
 import { saveHeroImage } from "@/app/admin/page-publique/actions"
 import { heroImagePrefix, resolveHeroImageSrc } from "@/lib/public-page/hero-image"
 import { getTenantHeroImage } from "@/lib/tenant-hero"
@@ -32,6 +33,7 @@ export function HeroImageField({
   const [busy, setBusy] = useState(false)
   const [dragOver, setDragOver] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [ask, confirmDialog] = useConfirm()
 
   async function persist(next: string | null, message: string) {
     const res = await saveHeroImage(next)
@@ -69,6 +71,12 @@ export function HeroImageField({
   }
 
   async function remove() {
+    const ok = await ask({
+      title: "Retirer la photo de la bannière ?",
+      description: "L'image par défaut sera rétablie sur votre page.",
+      confirmLabel: "Oui, retirer la photo",
+    })
+    if (!ok) return
     setError(null)
     setBusy(true)
     try {
@@ -82,6 +90,7 @@ export function HeroImageField({
 
   return (
     <div>
+      {confirmDialog}
       <span className="mb-1.5 block text-sm font-medium text-foreground">Photo de la bannière</span>
       <div
         className={`flex flex-col gap-3 rounded-xl border border-dashed p-3 sm:flex-row sm:items-center ${
@@ -102,7 +111,7 @@ export function HeroImageField({
         <div className="relative aspect-video w-full shrink-0 overflow-hidden rounded-lg border border-border bg-muted sm:w-40">
           {/* eslint-disable-next-line @next/next/no-img-element -- miniature d'une route privée */}
           <img src={src} alt="Aperçu de la photo de la bannière" className={`size-full object-cover ${busy ? "opacity-50" : ""}`} />
-          <span className="absolute bottom-1 left-1 rounded bg-background/80 px-1.5 py-0.5 text-[11px] font-medium text-foreground">
+          <span className="absolute bottom-1 left-1 rounded bg-background/80 px-1.5 py-0.5 text-sm font-medium text-foreground">
             {busy ? "Envoi…" : value ? "Image actuelle" : "Image par défaut"}
           </span>
         </div>

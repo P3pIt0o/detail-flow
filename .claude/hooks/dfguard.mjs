@@ -245,7 +245,7 @@ function check(lot) {
   say(`1/2 Vérification complète de ${lot} (typecheck + tests, quelques minutes)…`)
   const v = spawnSync(process.execPath, [path.join(top, ".claude", "hooks", "lot.mjs"), "verify", lot], { cwd: top, stdio: "inherit" })
   if (v.status !== 0) die(`verify ${lot} en échec : colle la sortie à Claude (rien d'autre n'a été lancé)`)
-  const base = st.base
+  const base = (readJson(sp) || st).base   // kit 2.1.8 : relue après verify (la base peut avoir suivi main)
   const changed = (spawnSync("git", ["-C", top, "diff", "--name-only", "--no-renames", base], { encoding: "utf8" }).stdout || "").split("\n").filter(Boolean)
   const RX = /process\.env\.(DATABASE_URL|[A-Z_]*TEST_DATABASE_URL)|describe\.skipIf\([^)]*(DATABASE_URL|hasDb|HAS_DB)|integration réelle/
   const files = changed.filter((f) => /^tests\/.*\.test\.ts$/.test(f) && existsSync(path.join(top, f)) && RX.test(readFileSync(path.join(top, f), "utf8")))

@@ -4,6 +4,7 @@ import { db } from "@/lib/db"
 import { bookings, bookingItems, companies, settings as settingsTable } from "@/lib/db/schema"
 import { sendEmail } from "./send"
 import { tenantPublicPathUrl } from "@/lib/tenant-shared"
+import { clientEmailLayout, companyLogoEmailUrl } from "./client-layout"
 import {
   clientConfirmationEmail,
   proNotificationEmail,
@@ -78,7 +79,7 @@ async function loadBookingEmailData(
   // sinon au nom légal de la société (point 19 — jamais un nom générique si
   // une identité tenant existe).
   const companyRows = await db
-    .select({ name: companies.name, slug: companies.slug })
+    .select({ name: companies.name, slug: companies.slug, logoUrl: companies.logoUrl })
     .from(companies)
     .where(eq(companies.id, booking.companyId))
     .limit(1)
@@ -113,6 +114,8 @@ async function loadBookingEmailData(
       serviceName: it.serviceName,
       vehicleTypeName: it.vehicleTypeName,
       priceCents: it.priceCents,
+      vehicleBrand: it.vehicleBrand,
+      vehicleModel: it.vehicleModel,
     })),
     servicesCents: booking.servicesCents,
     optionsCents: booking.optionsCents,
@@ -126,6 +129,8 @@ async function loadBookingEmailData(
     businessPhone: s?.businessPhone ?? null,
     manageUrl,
     newBookingUrl,
+    // L119 : logo de l'entreprise DE LA RÉSERVATION (route publique existante).
+    logoUrl: companyLogoEmailUrl(slug, Boolean(companyRows[0]?.logoUrl), rootDomain),
   }
 
   return { data, customerEmail: booking.customerEmail, proEmail: s?.businessEmail ?? null }
@@ -492,6 +497,65 @@ export async function sendReviewRequestEmail(
   } catch (e) {
     void e
     console.error("[notifications] review_request_exception", { bookingId })
+    return { state: "failed", reason: "exception" }
+  }
+}
+
+/** Textes fournis par l'appelant (pack Flow), jamais codés ici. */
+export type NextBookingOfferTexts = {
+  subject: (business: string) => string
+  heading: string
+  body: (client: string) => string
+  button: string
+}
+
+function escHtml(s: string): string {
+  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;")
+}
+
+/**
+ * Proposition du PROCHAIN RENDEZ-VOUS au client (L128), avec le lien de
+ * réservation du tenant et le lien de désinscription OBLIGATOIRE. Ne lève jamais.
+ */
+export async function sendNextBookingOfferEmail(
+  bookingId: number,
+  opts: { optOutUrl: string; texts: NextBookingOfferTexts },
+): Promise<NotificationOutcome> {
+  if (!notificationsRealSendEnabled()) return { state: "failed", reason: "notifications_disabled" }
+  try {
+    if (!isHttpsUrl(opts.optOutUrl)) return { state: "failed", reason: "opt_out_url_unavailable" }
+    const loaded = await loadBookingEmailData(bookingId)
+    if (!loaded) return { state: "failed", reason: "booking_not_found" }
+    const { data, customerEmail, proEmail } = loaded
+    if (!isValidNotificationEmail(customerEmail)) return { state: "invalid", reason: "invalid_recipient" }
+    // Lien de réservation du tenant introuvable : code borné existant.
+    if (!isHttpsUrl(data.newBookingUrl)) return { state: "failed", reason: "booking_not_found" }
+
+    const t = opts.texts
+    // Texte fourni par l'appelant (salutation incluse) : pas de « Bonjour » ajouté par le gabarit.
+    const html = clientEmailLayout({
+      identity: {
+        businessName: data.businessName,
+        replyEmail: isValidNotificationEmail(proEmail) ? proEmail.trim() : null,
+        businessPhone: data.businessPhone,
+        logoUrl: data.logoUrl,
+      },
+      title: t.heading,
+      introHtml: [escHtml(t.body(data.customerName))],
+      primary: { label: t.button, url: data.newBookingUrl },
+      afterHtml: [`Vous préférez ne plus recevoir ce type de message ? <a href="${escHtml(opts.optOutUrl)}" style="color:#64748b;">Se désinscrire</a>.`],
+    })
+    const res = await sendEmail({
+      to: customerEmail.trim(),
+      subject: t.subject(data.businessName),
+      html,
+      fromName: data.businessName,
+      replyTo: isValidNotificationEmail(proEmail) ? proEmail.trim() : undefined,
+    })
+    return res.ok ? { state: "sent", providerMessageId: res.id } : { state: "failed", reason: "provider_error" }
+  } catch (e) {
+    void e
+    console.error("[notifications] next_booking_offer_exception", { bookingId })
     return { state: "failed", reason: "exception" }
   }
 }

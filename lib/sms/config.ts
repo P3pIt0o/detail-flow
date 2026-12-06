@@ -5,6 +5,8 @@
  * ailleurs. Aucun autre composant ne doit coder de prix ou de quantité en dur.
  */
 
+import { OFFRE_UNIQUE } from "@/lib/pricing/offer-mode"
+
 /** Bonus offert automatiquement aux entreprises bêta (attribué UNE seule fois). */
 export const SMS_BETA_BONUS = 20
 
@@ -23,12 +25,37 @@ export const SMS_MAX_CUSTOM_QUANTITY = 5000
 /**
  * SMS crédités automatiquement chaque mois civil (fuseau du tenant), cumulables.
  * Source UNIQUE : landing et admin lisent ces valeurs. Les plans absents ne
- * reçoivent aucune attribution mensuelle automatique dans ce lot.
+ * reçoivent aucune attribution mensuelle automatique.
+ *
+ * L112 (`OFFRE_UNIQUE`) : 30 SMS pour l'offre « DetailFlow » (ENTERPRISE) et les anciens abonnés payants
+ * (PRO, BUSINESS), mensuel comme annuel ; 0 en gratuit. Une licence Lifetime (technique BUSINESS) n'en reçoit
+ * pas : voir `monthlyIncludedSms(plan, billingMode)`.
  */
-export const SMS_MONTHLY_INCLUDED_BY_PLAN = { FREE: 0, PRO: 20 } as const
+type SmsMonthlyByPlan = Readonly<Record<string, number>> & { readonly FREE: number; readonly PRO: number }
 
-export function monthlyIncludedSms(plan: string | null | undefined): number {
-  return plan === "FREE" || plan === "PRO" ? SMS_MONTHLY_INCLUDED_BY_PLAN[plan] : 0
+export const LEGACY_SMS_MONTHLY_INCLUDED_BY_PLAN: SmsMonthlyByPlan = { FREE: 0, PRO: 20 }
+export const SINGLE_OFFER_SMS_MONTHLY_INCLUDED_BY_PLAN: SmsMonthlyByPlan = {
+  FREE: 0,
+  PRO: 30,
+  BUSINESS: 30,
+  ENTERPRISE: 30,
+}
+
+export function smsMonthlyIncludedByPlan(singleOffer: boolean): SmsMonthlyByPlan {
+  return singleOffer ? SINGLE_OFFER_SMS_MONTHLY_INCLUDED_BY_PLAN : LEGACY_SMS_MONTHLY_INCLUDED_BY_PLAN
+}
+
+export const SMS_MONTHLY_INCLUDED_BY_PLAN = smsMonthlyIncludedByPlan(OFFRE_UNIQUE)
+
+/** SMS mensuels inclus d'un tenant. Une licence Lifetime n'a jamais de SMS mensuels (aucun montant décidé). */
+export function monthlyIncludedSms(
+  plan: string | null | undefined,
+  billingMode?: string | null,
+  singleOffer: boolean = OFFRE_UNIQUE,
+): number {
+  if (billingMode === "lifetime" || !plan) return 0
+  const table = smsMonthlyIncludedByPlan(singleOffer)
+  return Object.prototype.hasOwnProperty.call(table, plan) ? table[plan] : 0
 }
 
 /** Valide une quantité demandée (entier, bornes). Renvoie la quantité ou une erreur. */

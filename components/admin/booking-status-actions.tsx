@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react"
 import { Check, X, CheckCheck, RotateCcw } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { useConfirm } from "@/components/ui/confirm-dialog"
 import { updateBookingStatus, type ActionResult } from "@/app/admin/(dashboard)/actions"
 import type { BookingStatus } from "@/lib/booking/status"
 
@@ -33,13 +34,25 @@ export function BookingStatusActions({
 }) {
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
+  const [ask, confirmDialog] = useConfirm()
   const transitions = TRANSITIONS[status as BookingStatus] ?? []
 
   if (transitions.length === 0) {
     return <p className="text-sm text-muted-foreground">Aucune action disponible.</p>
   }
 
-  function run(to: BookingStatus) {
+  async function run(to: BookingStatus) {
+    // L106 : l'annulation prévient le client par e-mail ; rien ne part sans confirmation.
+    if (
+      to === "cancelled" &&
+      !(await ask({
+        title: "Annuler ce rendez-vous ?",
+        description: "S'il a indiqué une adresse e-mail, le client sera prévenu. Sinon, prévenez-le vous-même.",
+        confirmLabel: "Oui, annuler le rendez-vous",
+      }))
+    ) {
+      return
+    }
     setError(null)
     startTransition(async () => {
       const res: ActionResult = await updateBookingStatus(bookingId, to)
@@ -59,7 +72,7 @@ export function BookingStatusActions({
               size="sm"
               variant={t.variant ?? "default"}
               disabled={pending}
-              onClick={() => run(t.to)}
+              onClick={() => void run(t.to)}
             >
               <Icon className="mr-1.5 h-4 w-4" />
               {t.label}
@@ -68,6 +81,7 @@ export function BookingStatusActions({
         })}
       </div>
       {error && <p className="text-sm text-destructive">{error}</p>}
+      {confirmDialog}
     </div>
   )
 }
