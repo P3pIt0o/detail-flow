@@ -14,6 +14,10 @@ import { currentPlan, loadSettings, recentFollowups } from "@/lib/flow/agent/ser
 import { getLotDSettings } from "@/lib/notifications/settings-store"
 import { REVIEW_OFFSET_CHOICES } from "@/lib/notifications/schedule"
 import { AgentSettingsScreen } from "@/components/flow/agent-settings"
+import { GapCard } from "@/components/flow/daily-brief"
+import { getGapView } from "@/lib/flow/gaps/run"
+import { GAP_MAX_CHOICES, GAP_PER_WEEK_CHOICES } from "@/lib/flow/gaps/rules"
+import { canUseFeature } from "@/lib/licensing/enforce"
 
 export const metadata: Metadata = { title: "Ce que Flow fait pour moi" }
 export const dynamic = "force-dynamic"
@@ -24,7 +28,7 @@ const STATUS: Record<string, string> = { pending: "en attente", sending: "envoi 
 
 /** L137 — réglages de Flow (gérant seulement). `companyId` : session uniquement. */
 export default async function FlowSettingsPage() {
-  const { tenant } = await requireCompanyMember(MANAGERS)
+  const { tenant, isSuperAdmin } = await requireCompanyMember(MANAGERS)
   if (!showFlow({ customSiteKey: tenant.customSiteKey ?? null })) notFound()
   const companyId = tenant.id
   const title = <h1 className="text-2xl font-bold tracking-tight text-foreground">Ce que Flow fait pour moi</h1>
@@ -47,12 +51,15 @@ export default async function FlowSettingsPage() {
   ])
   const plan = await currentPlan(companyId, new Date(), company?.timezone).catch(() => null)
   const noPlan = settings.modes.prospecting !== "off" && plan?.status !== "validated"
+  // L152 : droit `flow` vérifié côté serveur ; la carte « jours creux » vit aussi sur cet écran.
+  const gapView = !isSuperAdmin && (await canUseFeature(companyId, "flow")) ?await getGapView(companyId) : null
   const pack = getAgentPack()
   const examples = automationExamples({ business: company?.name ?? "", city: company?.city ?? null, serviceName: services[0]?.name ?? "prestation" })
 
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-4">
       {title}
+      {gapView ? <GapCard view={gapView} maxChoices={GAP_MAX_CHOICES} perWeekChoices={GAP_PER_WEEK_CHOICES} /> : null}
       <AgentSettingsScreen
         paused={settings.paused}
         choices={[...getAutomationPack().followupChoices]}

@@ -119,7 +119,8 @@ export async function saveServiceFollowup(companyId: number, serviceId: number, 
 
 /* --------------------------------- Messages -------------------------------- */
 
-export type FlowKind = "weather" | "followup" | "season_offer" | "season"
+/** L152 : `gap_offer` = proposition du jour creux (au pro), `gap` = offre personnelle envoyée à un client. */
+export type FlowKind = "weather" | "followup" | "season_offer" | "season" | "gap_offer" | "gap"
 
 export type FlowMessageRow = {
   id: number

@@ -19,8 +19,12 @@ import { canUseFeature } from "@/lib/licensing/enforce"
 import { humanReservationUrl } from "@/lib/admin/public-link"
 import { tenantPublicPathUrl } from "@/lib/tenant-shared"
 import { formatInTenantTimeZone, tenantLocalToInstant } from "@/lib/notifications/schedule"
-import { followupMessage, idleMessage, seasonMessage,weatherMessage, type FlowMessage } from "./messages"
-import { MIN_DAYS_BETWEEN_FOLLOWUPS, detectWeatherAlert, isProposalExpired, pickChannel } from "./rules"
+import { followupMessage, gapMessage, idleMessage, seasonMessage,weatherMessage, type FlowMessage } from "./messages"
+import { MIN_DAYS_BETWEEN_FOLLOWUPS, detectWeatherAlert, isProposalExpired, pickChannel, todayInTz } from "./rules"
+import { buildGapLink, gapBlockReason, isGapExpired } from "@/lib/flow/gaps/rules"
+import { computeHabits } from "@/lib/flow/gaps/habits"
+import { freeSlotsFor, gapDayWord, getGapSettings, isGapLinkDead, listHabitRows } from "@/lib/flow/gaps/store"
+import { loadPromotionData } from "@/lib/booking/promotions-store"
 import { getAutomationPack } from "./pack"
 import { fetchCityForecast } from "./weather"
 import { buildFlowUnsubscribeUrl } from "./unsubscribe"
@@ -49,6 +53,12 @@ const REASON_LABELS: Record<string, string> = {
   no_contact: "Aucun numéro mobile ni e-mail utilisable pour ce client.",
   unsubscribe_unavailable: "Envoi impossible pour le moment.",
   send_failed: "L'envoi a échoué. Réessayez plus tard.",
+  stopped: "Les offres de jours creux sont arrêtées : message non envoyé.",
+  already_booked: "Ce client a déjà réservé : message non envoyé.",
+  over_cap: "La réduction dépasse votre maximum actuel : message non envoyé.",
+  auto_promo: "Une promotion automatique est active : message non envoyé.",
+  no_slot: "Il ne reste plus de créneau libre ce jour-là : message non envoyé.",
+  booking_closed: "La réservation en ligne est fermée : message non envoyé.",
 }
 
 export function deliverErrorLabel(reason: string | undefined): string {
@@ -154,7 +164,39 @@ async function deliverClaimed(row: FlowMessageRow, now: Date): Promise<DeliverRe
     }
     const unsubscribeUrl = buildFlowUnsubscribeUrl(companyId, contact)
     if (!unsubscribeUrl) return stop(row, "failed", "unsubscribe_unavailable")
-    if (row.kind === "followup" && row.payload.idle === true) {
+    if (row.kind === "gap") {
+      // L152 — offre personnelle d'un jour creux : jamais si arrêtée, périmée (au plus tard la veille) ou sans créneau.
+      const date = str(row.payload.date)
+      const vehicleTypeId = Number(row.payload.vehicleTypeId)
+      const code = str(row.payload.code)
+      const gapSettings = await getGapSettings(companyId)
+      if (gapSettings.mode === "off") return stop(row, "dismissed", "stopped")
+      if (await isGapLinkDead(companyId)) return stop(row, "dismissed", "booking_closed")
+      // Plafond baissé depuis la proposition : la remise figée ne doit jamais dépasser le choix actuel du professionnel.
+      if ((Number(row.payload.discountCents) || 0) > gapSettings.maxCents) return stop(row, "dismissed", "over_cap")
+      // Une offre automatique ou équivalence active peut changer le prix facturé : on n'annonce alors aucun prix.
+      const engine = await loadPromotionData({ id: companyId, customSiteKey: null })
+      if (gapBlockReason(engine, now, date)) return stop(row, "dismissed", "auto_promo")
+      const today = todayInTz(now, company.timezone)
+      if (isGapExpired(date, today)) return stop(row, "dismissed", "expired")
+      if (!row.serviceId || !Number.isInteger(vehicleTypeId) || !code) return stop(row, "failed", "send_failed")
+      // Réservé entre-temps (offre mise en file la nuit) : inutile d'écrire, ni de débiter un SMS.
+      if (computeHabits(await listHabitRows(companyId, today), today).upcoming.has(contact)) return stop(row, "dismissed", "already_booked")
+      const times = (await freeSlotsFor(companyId, company.timezone, date, now, row.serviceId, vehicleTypeId)).slice(0, 2)
+      if (times.length === 0) return stop(row, "dismissed", "no_slot")
+      message = gapMessage({
+        name,
+        companyName: company.name,
+        serviceName: str(row.payload.serviceName),
+        vehicleLabel: str(row.payload.vehicleLabel),
+        priceCents: Number(row.payload.priceCents) || 0,
+        finalCents: Number(row.payload.finalCents) || 0,
+        dayLabel: gapDayWord(date, today, company.timezone),
+        times,
+        bookingUrl: buildGapLink(bookingUrl, { serviceId: row.serviceId, vehicleTypeId, date, code }),
+        unsubscribeUrl,
+      })
+    } else if (row.kind === "followup" && row.payload.idle === true) {
       message = idleMessage({ name, companyName: company.name, bookingUrl, unsubscribeUrl })
     } else if (row.kind === "followup") {
       message = followupMessage({ name, companyName: company.name, serviceName: str(row.payload.serviceName), bookingUrl, unsubscribeUrl })

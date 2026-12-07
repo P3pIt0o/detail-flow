@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { processDueNotifications } from "@/lib/notifications/outbox"
 import { rejectUnauthorizedCron } from "@/lib/cron/auth"
-import { runFlowAutomations } from "@/lib/flow/automation/run"
+import { runFlowAutomations, runFlowGapPasses } from "@/lib/flow/automation/run"
 import { processFlowCalls } from "@/lib/flow/calls-store"
 import { processCustomDomains } from "@/lib/custom-domains/service"
 import { runFlowDailyPass } from "@/lib/flow/daily/service"
@@ -28,6 +28,7 @@ export async function GET(request: Request) {
   if (denied) return denied
 
   const now = new Date()
+  const startedAt = Date.now()
   // L128 : passe Flow isolée — son échec ne bloque jamais les notifications (et inversement).
   let flow: unknown = { ran: false }
   try {
@@ -78,6 +79,15 @@ export async function GET(request: Request) {
     daily = { ran: false, reason: "error" }
   }
 
+  // L152 — jours creux EN DERNIER : la passe n'a que le temps restant (route limitée à 60 s). Isolée.
+  let gaps: unknown = { ran: false }
+  try {
+    gaps = await runFlowGapPasses(now, startedAt + 45_000)
+  } catch (e) {
+    console.error("[cron/notifications] flow_error", { kind: e instanceof Error ? e.name : "unknown" })
+    gaps = { ran: false, reason: "error" }
+  }
+
   if (!result) return NextResponse.json({ ok: false, error: "internal_error" }, { status: 500 })
-  return NextResponse.json({ ok: true, ...result, flow, automations, customDomains, daily })
+  return NextResponse.json({ ok: true, ...result, flow, automations, customDomains, daily, gaps })
 }

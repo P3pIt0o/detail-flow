@@ -8,10 +8,12 @@ import { useBookingDraft } from "@/components/booking/use-booking-draft"
 import type { OptionRow, PriceMap, ServiceRow, VehicleRow } from "@/components/booking/shared"
 import type { TravelResult } from "@/lib/booking/types"
 import type { LocationType, PublicLocation } from "@/lib/booking/location-shared"
-import { createBookingAction, getQuoteAction, validatePromoCodeAction, type QuotePricing } from "@/app/(site)/reservation/actions"
+import { createBookingAction,getQuoteAction, validatePromoCodeAction, type QuotePricing } from "@/app/(site)/reservation/actions"
 import type { BookingSuggestion } from "@/lib/booking/promotions-apply"
+import { gapPrices,isGapOffDay, parseGapParams, shouldApplyGapPromo } from "@/lib/flow/gaps/rules"
 import {
   bookingEstimate,
+  formatPriceCompact,
   fromVehicleSelections,
   isV2VehicleComplete,
   joinName,
@@ -85,16 +87,30 @@ export function BookingV2(props: BookingV2Props) {
       ? services[0].id
       : null
 
+  // L152 : lien d'une offre « jour creux » (véhicule, jour et code déjà remplis) ; tout paramètre invalide est ignoré.
+  const [gap] = useState(() =>
+    parseGapParams((k) => searchParams.get(k), {
+      serviceIds: services.map((s) => s.id),
+      vehicleTypeIds: vehicleTypes.map((t) => t.id),
+      today: new Date().toLocaleDateString("en-CA"),
+    }),
+  )
   const [step, setStep] = useState(initialServiceId != null ? 1 : 0)
   const [serviceId, setServiceId] = useState<number | null>(initialServiceId)
-  const [vehicles, setVehicles] = useState<V2Vehicle[]>(() => [newV2Vehicle(vehicleTypes)])
-  const [date, setDate] = useState<string | null>(null)
+  const [vehicles, setVehicles] = useState<V2Vehicle[]>(() => {
+    const first = newV2Vehicle(vehicleTypes)
+    return [initialServiceId != null && gap.vehicleTypeId != null ? { ...first, vehicleTypeId: gap.vehicleTypeId } : first]
+  })
+  const [date, setDate] = useState<string | null>(initialServiceId != null ? (gap.date ?? null) : null)
   const [startTime, setStartTime] = useState<string | null>(null)
   const [locationType, setLocationType] = useState<LocationType | null>(forcedLocation)
   const [address, setAddress] = useState("")
   const [travel, setTravel] = useState<TravelResult | null>(null)
   const [contact, setContact] = useState<ContactV2>({ firstName: "", lastName: "", email: "", phone: "", notes: "" })
-  const [promoInput, setPromoInput] = useState("")
+  const [promoInput, setPromoInput] = useState(gap.promo ?? "")
+  const autoPromo = useRef(gap.promo != null)
+  // Incrémenté à chaque changement du panier : une réponse serveur partie avant est ignorée.
+  const cartVersion = useRef(0)
   const [appliedPromo, setAppliedPromo] = useState<AppliedPromoV2 | null>(null)
   const [promoError, setPromoError] = useState<string | null>(null)
   const [promoLoading, setPromoLoading] = useState(false)
@@ -160,10 +176,16 @@ export function BookingV2(props: BookingV2Props) {
   const atWorkshop = locationType === "workshop"
   const travelFeeCents = !atWorkshop && travel?.ok ? travel.feeCents : 0
   const locationReady = atWorkshop || (locationType === "client" && Boolean(travel?.ok))
-  const discountCents = appliedPromo?.discountCents ?? 0
+  // L152 : autre jour que celui de l'offre → ni remise, ni code envoyé (rétablis si le client revient au bon jour).
+  const offDay = isGapOffDay(gap, appliedPromo?.code, date)
+  const activePromo = offDay ? null : appliedPromo
+  const offerDayLabel = gap.date
+    ? new Date(`${gap.date}T12:00:00Z`).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" })
+    : ""
+  const discountCents = activePromo?.discountCents ?? 0
   const quoteAddress = !atWorkshop && travel?.ok ? address : undefined
   // Prix serveur retenu seulement s'il a été calculé pour le panier affiché (jamais une réponse périmée).
-  const priceKey = pricingKey(toSelectionsPayload(vehicles, serviceId), quoteAddress, appliedPromo?.code)
+  const priceKey = pricingKey(toSelectionsPayload(vehicles, serviceId), quoteAddress, activePromo?.code)
   const pricing = currentPricing(pricingState, priceKey)
   const serverPricing = step === 3 && pricing.status === "ok" ? pricing.pricing : null
   // Total annoncé : celui du serveur dès qu'il est connu (offres + code + déplacement).
@@ -203,6 +225,7 @@ export function BookingV2(props: BookingV2Props) {
 
   // Toute modification de la composition change la durée et l'assiette : créneau et promo sont revalidés.
   function invalidateSelection() {
+    cartVersion.current++
     setStartTime(null)
     setAppliedPromo(null)
     setPromoError(null)
@@ -225,12 +248,20 @@ export function BookingV2(props: BookingV2Props) {
 
   // Aperçu serveur (étapes véhicule et récapitulatif) : montant réel, explications, suggestions.
   const vehiclesComplete = vehicles.length > 0 && vehicles.every((v) => isV2VehicleComplete(v, serviceId))
+  // L152 : le code du lien est (ré)appliqué, revalidé par le serveur, après chaque changement du panier.
+  useEffect(() => {
+    if (serviceId == null || !shouldApplyGapPromo({ auto: autoPromo.current, applied: appliedPromo != null, vehicleTypeIds: vehicles.map((v) => v.vehicleTypeId), code: promoInput })) return
+    const t = setTimeout(() => void applyPromo(), 350)
+    return () => clearTimeout(t)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [serviceId, vehicles, promoInput, appliedPromo])
+  const offerPrices = gapPrices(estimate.priceCents, discountCents)
   useEffect(() => {
     if (serviceId == null || !vehiclesComplete || (step !== 1 && step !== 3)) return
     const id = ++quoteRequest.current
     const key = priceKey
     const t = setTimeout(() => {
-      getQuoteAction(toSelectionsPayload(vehicles, serviceId), quoteAddress, step === 3 ? appliedPromo?.code : undefined)
+      getQuoteAction(toSelectionsPayload(vehicles, serviceId), quoteAddress, step === 3 ? activePromo?.code : undefined)
         .then((r) => {
           if (id !== quoteRequest.current) return
           if (step === 3) setPricingState({ key, status: "ok", pricing: r.pricing })
@@ -272,8 +303,10 @@ export function BookingV2(props: BookingV2Props) {
     if (!code || serviceId == null) return
     setPromoLoading(true)
     setPromoError(null)
+    const version = cartVersion.current
     try {
       const res = await validatePromoCodeAction({ selections: selectionsPayload(), code })
+      if (version !== cartVersion.current) return
       if (res.ok) {
         setAppliedPromo({ code: res.code, discountType: res.discountType, discountValue: res.discountValue, discountCents: res.discountCents })
       } else {
@@ -306,7 +339,7 @@ export function BookingV2(props: BookingV2Props) {
         address: atWorkshop ? "" : address,
         locationType: locationType ?? undefined,
         notes: contact.notes,
-        promoCode: appliedPromo?.code,
+        promoCode: activePromo?.code,
       })
       if (!res.ok) {
         setError(res.error)
@@ -399,6 +432,27 @@ export function BookingV2(props: BookingV2Props) {
           />
         )}
 
+        {offDay ? (
+          <p role="status" className="mb-3 rounded-xl border border-border bg-muted p-3 text-sm text-foreground">
+            Cette offre est valable uniquement le {offerDayLabel}.
+          </p>
+        ) : null}
+
+        {step >= 1 && activePromo && activePromo.code === gap.promo && gap.date ? (
+          <p role="note" className="mb-3 rounded-xl border border-primary/30 bg-primary/5 p-3 text-sm text-foreground">
+            <b>Votre prestation habituelle{discountCents > 0 ? `, −${discountCents % 100 ? (discountCents / 100).toFixed(2).replace(".", ",") : discountCents / 100} €` : ""}</b>
+            <br />
+            {offerPrices ? (
+              <>
+                {services.find((s) => s.id === serviceId)?.name} · {vehicles[0]?.model?.trim() || vehicleTypes.find((t) => t.id === vehicles[0]?.vehicleTypeId)?.name}{" "}
+                <s>{formatPriceCompact(offerPrices.beforeCents)}</s> <b>{formatPriceCompact(offerPrices.afterCents)}</b>
+                <br />
+              </>
+            ) : null}
+            Offre personnelle valable le {offerDayLabel}.
+          </p>
+        ) : null}
+
         {step === 1 && (
           <StepVehicle
             vehicles={vehicles}
@@ -464,12 +518,16 @@ export function BookingV2(props: BookingV2Props) {
             depositValue={props.depositValue}
             promo={{
               input: promoInput,
-              onInput: setPromoInput,
-              applied: appliedPromo,
-              error: promoError,
+              onInput: (value: string) => {
+                autoPromo.current = false
+                setPromoInput(value)
+              },
+              applied: activePromo,
+              error: offDay ? `Cette offre est valable uniquement le ${offerDayLabel}.` : promoError,
               loading: promoLoading,
               onApply: applyPromo,
               onClear: () => {
+                autoPromo.current = false
                 setAppliedPromo(null)
                 setPromoInput("")
                 setPromoError(null)
