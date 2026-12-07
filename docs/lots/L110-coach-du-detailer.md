@@ -35,24 +35,5 @@ Aperçu : la suggestion sur « Aujourd'hui », la notification, l'écran de rég
 - Objet et pied des e-mails, menu à 3 choix : garder les libellés du code quand ils sont plus explicites que l'aperçu (écart accepté).
 - Corriger les autres points MAJEUR de la revue métier, puis relancer les relectures (la garde 2.1.10 autorise 3 relances).
 
-## Décisions prises par délégation (revue métier du 07/12)
-- La carte « Aujourd'hui » ne demande que le niveau (comme l'aperçu) ; l'envoi du matin se choisit dans « Mon coach ».
-- Un thème coupé retire aussitôt le conseil du jour déjà affiché ; le suivant arrive le lendemain.
-- Jamais deux conseils urgents (impayés, agenda vide, peu d'avis) deux jours de suite ; les autres jours, la rotation continue.
-
-## Décisions prises par délégation (2e revue métier du 07/12)
-- Plusieurs situations urgentes durables (impayés, agenda vide, peu d'avis) : elles alternent, la moins récemment servie d'abord.
-- Aucun conseil n'ouvre les réductions automatiques : démarchage et publicité mènent à l'écran du lien de réservation (« Voir mon lien », au lieu de la copie directe montrée dans l'aperçu : écart accepté), les propositions de formule aux prestations, le devis aux demandes.
-- Premier affichage de la carte : « Conseil du jour » et la question seuls, comme l'aperçu.
-
-## Décisions prises par délégation (3e revue métier du 07/12)
-- Formule sans « Mes produits » : les conseils concernés ouvrent les prestations (« Voir mes prestations »), sur la carte et dans l'e-mail.
-- Jamais deux conseils urgents d'affilée, même si le pro ne vient qu'un jour sur deux (idem pour les conseils de saison).
-- Un conseil urgent déjà vu revient au plus tôt 30 jours après ; entre-temps, la rotation des thèmes continue.
-
-## Décisions prises par délégation (4e revue métier du 07/12)
-- Conseil dont l'onglet de réglages est masqué (réservation seule, site sur mesure) : il ouvre les prestations (« Voir mes prestations »), sur la carte et dans l'e-mail.
-- Même règle pour une page entière masquée par un site sur mesure (ex. « Voir mon lien » chez Cleanyzer).
-
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
