@@ -4,7 +4,7 @@
  * sur des « faits par tenant » déjà agrégés.
  */
 
-import { COMMERCIAL_PLANS } from "@/lib/pricing/plans"
+import { COMMERCIAL_PLANS, LEGACY_COMMERCIAL_PLANS } from "@/lib/pricing/plans"
 
 export const DAY_MS = 86_400_000
 export const WEEKS_SHOWN = 12
@@ -35,7 +35,10 @@ export function stageOf(t: TenantFacts): Stage {
 }
 
 /** Libellés publics : `lib/pricing/plans.ts` fait foi ; FOUNDER n'est pas une offre vendue. */
+// Les comptes existants peuvent encore être sur une ancienne formule (offre unique depuis L101) :
+// on garde tous les noms, l'offre actuelle l'emportant pour une même licence.
 const PLAN_LABELS: Record<string, string> = {
+  ...Object.fromEntries(LEGACY_COMMERCIAL_PLANS.map((p) => [p.licensePlan, p.name])),
   ...Object.fromEntries(COMMERCIAL_PLANS.map((p) => [p.licensePlan, p.name])),
   FOUNDER: "Fondateur",
 }

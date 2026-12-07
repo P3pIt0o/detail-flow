@@ -17,6 +17,11 @@ import {
   type TenantFacts,
 } from "@/lib/super-admin/acquisition"
 import { verifyAcquisitionToken, bearerFrom } from "@/lib/super-admin/acquisition-token"
+import { COMMERCIAL_PLANS, LEGACY_COMMERCIAL_PLANS } from "@/lib/pricing/plans"
+
+// Nom affiché pour la licence ENTERPRISE : le nom de l'offre unique, ou celui de l'ancienne formule.
+const ENTERPRISE_LABEL =
+  (COMMERCIAL_PLANS.find((p) => p.licensePlan === "ENTERPRISE") ?? LEGACY_COMMERCIAL_PLANS.find((p) => p.licensePlan === "ENTERPRISE"))!.name
 
 const now = new Date("2026-11-25T12:00:00Z") // mercredi
 const ago = (days: number) => new Date(now.getTime() - days * DAY_MS)
@@ -149,7 +154,7 @@ describe("L65 — affichage conforme à l'aperçu", () => {
       "Essentiel",
       "Indépendant",
       "Performance",
-      "Équipe",
+      ENTERPRISE_LABEL,
       "Fondateur",
       "Autre",
       "À relancer (1)",
@@ -176,7 +181,7 @@ describe("L65 C2 — calculs", () => {
     expect(planLabel("FREE")).toBe("Essentiel")
     expect(planLabel("PRO")).toBe("Indépendant")
     expect(planLabel("BUSINESS")).toBe("Performance")
-    expect(planLabel("ENTERPRISE")).toBe("Équipe")
+    expect(planLabel("ENTERPRISE")).toBe(ENTERPRISE_LABEL)
     expect(planLabel("FOUNDER")).toBe("Fondateur")
     expect(planLabel(null)).toBe("Autre")
     expect(planLabel("XYZ")).toBe("Autre")
@@ -185,7 +190,7 @@ describe("L65 C2 — calculs", () => {
       { label: "Essentiel", count: 2 },
       { label: "Indépendant", count: 1 },
       { label: "Performance", count: 0 },
-      { label: "Équipe", count: 0 },
+      { label: ENTERPRISE_LABEL, count: 0 },
       { label: "Fondateur", count: 0 },
       { label: "Autre", count: 1 },
     ])
