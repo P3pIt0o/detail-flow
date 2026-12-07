@@ -16,9 +16,10 @@ import {
  * L110 — choix du conseil du jour : règles simples, module pur (testé seul).
  *
  * Priorité (décision 7) : impayés → agenda vide → peu d'avis → saison → rotation.
- *  - jamais deux conseils urgents deux jours de suite (une situation durable ne
- *    doit pas masquer les autres thèmes), et les situations durables alternent ;
- *  - un conseil de saison au plus un jour sur deux, une fois par saison ;
+ *  - jamais deux conseils urgents d'affilée, même à des jours d'écart (une
+ *    situation durable ne doit pas masquer les autres thèmes) ; les situations
+ *    durables alternent, et un conseil urgent déjà vu attend 30 jours ;
+ *  - jamais deux conseils de saison d'affilée, chacun une fois par saison ;
  *  - dans un thème, le conseil le moins vu passe d'abord : aucune répétition
  *    avant d'avoir épuisé le thème ;
  *  - « Pas pour moi » : plus jamais ; « Plus tard » : pas avant 3 jours ;
@@ -51,6 +52,7 @@ export type SelectInput = {
 export type Selection = { tip: CoachTip; reason: CoachReason }
 
 const SEASON_REPEAT_DAYS = 92
+const URGENT_REPEAT_DAYS = 30
 
 export function addDaysYmd(ymd: string, days: number): string {
   const [y, m, d] = ymd.split("-").map(Number)
@@ -107,20 +109,25 @@ export function selectTip(input: SelectInput): Selection | null {
     return [...list].sort((a, b) => (counts.get(a.id) ?? 0) - (counts.get(b.id) ?? 0) || hash(`${today}:${a.id}`) - hash(`${today}:${b.id}`))[0]
   }
 
-  const yesterday = past.find((h) => h.day === addDaysYmd(today, -1)) ?? null
-  const urgentYesterday = yesterday !== null && (COACH_SIGNALS as readonly string[]).includes(yesterday.reason)
+  const seenWithin = (days: number) => {
+    const from = addDaysYmd(today, -days)
+    return new Set(past.filter((h) => h.day >= from).map((h) => h.tipId))
+  }
+  // Dernier conseil reçu, quelle que soit sa date : un pro peu assidu n'a rien la veille.
+  const previous = past.reduce<CoachHistoryEntry | null>((p, h) => (p === null || h.day > p.day ? h : p), null)
+  const urgentBefore = previous !== null && (COACH_SIGNALS as readonly string[]).includes(previous.reason)
 
   // La situation servie le moins récemment d'abord ; à égalité, l'ordre de priorité.
   const lastServed = (s: CoachSignal) => past.reduce((max, h) => (h.reason === s && h.day > max ? h.day : max), "")
-  const urgent = urgentYesterday ? [] : COACH_SIGNALS.filter((s) => signals[s])
+  const urgent = urgentBefore ? [] : COACH_SIGNALS.filter((s) => signals[s])
+  const recentUrgent = seenWithin(URGENT_REPEAT_DAYS)
   for (const s of urgent.sort((a, b) => lastServed(a).localeCompare(lastServed(b)))) {
-    const tip = pick(base.filter((t) => t.signal === s))
+    const tip = pick(base.filter((t) => t.signal === s && !recentUrgent.has(t.id)))
     if (tip) return { tip, reason: s }
   }
 
-  if (yesterday?.reason !== "saison") {
-    const seasonFrom = addDaysYmd(today, -SEASON_REPEAT_DAYS)
-    const recent = new Set(past.filter((h) => h.day >= seasonFrom).map((h) => h.tipId))
+  if (previous?.reason !== "saison") {
+    const recent = seenWithin(SEASON_REPEAT_DAYS)
     const tip = pick(base.filter((t) => t.signal === null && t.season === season && !recent.has(t.id)))
     if (tip) return { tip, reason: "saison" }
   }

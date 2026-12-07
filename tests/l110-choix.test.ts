@@ -77,18 +77,26 @@ describe("L110 — priorités", () => {
     const history = [h(addDaysYmd(TODAY, -1), "argent-impaye-1", { reason: "impayes" })]
     const r = selectTip(input({ signals: { ...NO_SIGNALS, impayes: true }, history }))
     expect(r?.tip.theme).not.toBe("argent")
-    // Le surlendemain, l'urgence revient.
-    const later = [h(addDaysYmd(TODAY, -2), "argent-impaye-1", { reason: "impayes" })]
+    // Après un conseil ordinaire, l'urgence revient.
+    const later = [h(addDaysYmd(TODAY, -2), "argent-impaye-1", { reason: "impayes" }), h(addDaysYmd(TODAY, -1), "tech-tous")]
     expect(selectTip(input({ signals: { ...NO_SIGNALS, impayes: true }, history: later }))?.reason).toBe("impayes")
   })
+
+  /** Assez de conseils urgents pour observer l'alternance sur 14 jours. */
+  const MANY_URGENT = [
+    ...TIPS,
+    ...(["impayes", "agenda_vide", "peu_avis"] as const).flatMap((signal) =>
+      Array.from({ length: 7 }, (_, i) => tip(`${signal}-${i}`, { theme: signal === "impayes" ? "argent" : "clients", signal })),
+    ),
+  ]
 
   it("agenda vide durable : un jour sur deux au plus, tous les thèmes continuent de tourner", () => {
     const history: CoachHistoryEntry[] = []
     for (let i = 0; i < 14; i++) {
       const day = addDaysYmd(TODAY, i)
-      const r = selectTip(input({ today: day, history, signals: { ...NO_SIGNALS, agenda_vide: true } }))!
+      const r = selectTip(input({ tips: MANY_URGENT, today: day, history, signals: { ...NO_SIGNALS, agenda_vide: true } }))!
       expect(r.reason === "agenda_vide", day).toBe(i % 2 === 0)
-      history.push(h(day, r.tip.id, { reason: r.reason }))
+      history.push(h(day, r.tip.id, { reason: r.reason, theme: r.tip.theme }))
     }
     expect(new Set(history.map((e) => e.theme))).toEqual(new Set(["clients", "publicite", "argent", "technique", "produits"]))
   })
@@ -97,7 +105,7 @@ describe("L110 — priorités", () => {
     const history: CoachHistoryEntry[] = []
     for (let i = 0; i < 14; i++) {
       const day = addDaysYmd(TODAY, i)
-      const r = selectTip(input({ today: day, history, signals: { impayes: true, agenda_vide: true, peu_avis: true } }))!
+      const r = selectTip(input({ tips: MANY_URGENT, today: day, history, signals: { impayes: true, agenda_vide: true, peu_avis: true } }))!
       history.push(h(day, r.tip.id, { reason: r.reason }))
     }
     const urgent = history.filter((_, i) => i % 2 === 0).map((e) => e.reason)

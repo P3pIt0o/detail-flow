@@ -45,5 +45,10 @@ Aperçu : la suggestion sur « Aujourd'hui », la notification, l'écran de rég
 - Aucun conseil n'ouvre les réductions automatiques : démarchage et publicité mènent à l'écran du lien de réservation (« Voir mon lien », au lieu de la copie directe montrée dans l'aperçu : écart accepté), les propositions de formule aux prestations, le devis aux demandes.
 - Premier affichage de la carte : « Conseil du jour » et la question seuls, comme l'aperçu.
 
+## Décisions prises par délégation (3e revue métier du 07/12)
+- Formule sans « Mes produits » : les conseils concernés ouvrent les prestations (« Voir mes prestations »), sur la carte et dans l'e-mail.
+- Jamais deux conseils urgents d'affilée, même si le pro ne vient qu'un jour sur deux (idem pour les conseils de saison).
+- Un conseil urgent déjà vu revient au plus tôt 30 jours après ; entre-temps, la rotation des thèmes continue.
+
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.

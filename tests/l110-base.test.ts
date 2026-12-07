@@ -18,12 +18,14 @@ const { holder, emailMock, pushMock } = vi.hoisted(() => ({
     isSuperAdmin: false,
     customSiteKey: null as string | null,
     timezone: "Europe/Paris",
+    canProducts: true,
   },
   emailMock: vi.fn(),
   pushMock: vi.fn(),
 }))
 
 vi.mock("server-only", () => ({}))
+vi.mock("@/lib/licensing/enforce", () => ({ canUseFeature: async () => holder.canProducts }))
 vi.mock("@/lib/db", () => ({
   get db() {
     return holder.db
@@ -126,6 +128,7 @@ afterAll(() => {
 
 beforeEach(async () => {
   as(A, "u-a")
+  holder.canProducts = true
   emailMock.mockReset()
   emailMock.mockResolvedValue({ ok: true, id: "mail-1" })
   pushMock.mockReset()
@@ -276,6 +279,18 @@ describe("L110 — carte du jour et cloisonnement", () => {
   it("employé : ni argent ni clients ni publicité, même avec un impayé", async () => {
     const e = await card(A, "u-a-emp", { role: "EMPLOYEE" })
     expect(["Technique", "Produits"]).toContain(e?.tip.themeLabel)
+  })
+
+  it("formule sans « Mes produits » (FREE) : carte et e-mail mènent aux prestations", async () => {
+    await pg.exec(`INSERT INTO coach_history ("companyId", "userId", day, tip_id, theme, reason) VALUES (1, 'u-a', '${TODAY}', 'produits-shampoing', 'produits', 'rotation')`)
+    expect((await card(A, "u-a"))?.tip).toMatchObject({ href: "/admin/produits", actionLabel: "Voir mes produits" })
+    holder.canProducts = false
+    expect((await card(A, "u-a"))?.tip).toMatchObject({ href: "/admin/prestations", actionLabel: "Voir mes prestations" })
+    await choose(A, "u-a")
+    await runCoachPass(NOW, deps())
+    const mail = emailMock.mock.calls[0][0]
+    expect(mail.text).toContain("Voir mes prestations : https://detailflow.test/admin/prestations")
+    expect(mail.html).not.toContain("/admin/produits")
   })
 
   it("Spirit : ni carte, ni geste, ni envoi", async () => {

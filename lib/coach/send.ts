@@ -17,6 +17,7 @@ import { localHourInTz, todayInTz } from "@/lib/flow/automation/rules"
 import { sendEmail } from "@/lib/email/send"
 import { listUserRecipients, removeSubscriptionById } from "@/lib/push/store"
 import { getVapidConfig, sendWebPush, type PushTarget, type VapidConfig } from "@/lib/push/web-push"
+import { canUseFeature } from "@/lib/licensing/enforce"
 import { findTip, getCoachLibrary } from "./library"
 import { buildCoachEmail, buildCoachPush, unsubscribeHeaders } from "./messages"
 import { addDaysYmd, NO_SIGNALS, selectTip } from "./select"
@@ -48,6 +49,13 @@ export const SPIRIT_SITE_KEY = "spirit-acs"
 
 export type DailyTip = { entry: CoachHistoryRow | null; tip: CoachTip }
 
+/** « Mes produits » hors formule : le bouton (carte et e-mail) mène aux prestations. */
+async function withAllowedAction(companyId: number, tip: CoachTip): Promise<CoachTip> {
+  if (tip.action !== "/admin/produits") return tip
+  if (await canUseFeature(companyId, "expense_management").catch(() => false)) return tip
+  return { ...tip, action: "/admin/prestations", actionLabel: "Voir mes prestations" }
+}
+
 /**
  * Conseil du jour de la personne : celui déjà enregistré, sinon un nouveau
  * choix. `write: false` (consultation super-admin) : calculé, jamais enregistré.
@@ -68,7 +76,7 @@ export async function ensureDailyTip(input: {
     // Thème coupé depuis l'enregistrement : respect immédiat, rien d'autre avant demain.
     if (input.prefs.disabledThemes.includes(existing.theme)) return null
     const tip = findTip(existing.tipId)
-    return tip ? { entry: existing, tip } : null
+    return tip ? { entry: existing, tip: await withAllowedAction(companyId, tip) } : null
   }
   const isEmployee = input.role === "EMPLOYEE"
   const [history, signals, place] = await Promise.all([
@@ -87,7 +95,7 @@ export async function ensureDailyTip(input: {
     history,
   })
   if (!selection) return null
-  if (!input.write) return { entry: null, tip: selection.tip }
+  if (!input.write) return { entry: null, tip: await withAllowedAction(companyId, selection.tip) }
   const entry = await insertDayEntry(companyId, userId, {
     day: today,
     tipId: selection.tip.id,
@@ -95,7 +103,7 @@ export async function ensureDailyTip(input: {
     reason: selection.reason,
   })
   if (!entry) return null
-  return { entry, tip: findTip(entry.tipId) ?? selection.tip }
+  return { entry, tip: await withAllowedAction(companyId, findTip(entry.tipId) ?? selection.tip) }
 }
 
 /* ------------------------------ Carte du jour ------------------------------ */
