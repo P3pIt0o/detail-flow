@@ -13,7 +13,7 @@ import { hasRecentFollowup, insertFlowMessage, listOptedOut, type FlowCompany } 
 import { computeHabits, type Habit } from "@/lib/flow/gaps/habits"
 import { gapBlockReason } from "@/lib/flow/gaps/rules"
 import { getGapSettings, getServicePrice, isGapLinkDead, listHabitRows, listRecentlyOffered, loadGapAgenda } from "@/lib/flow/gaps/store"
-import { countRhythmWeek, hasFollowupSince } from "./store"
+import { countRhythmWeek, hasFollowupSince, hasRecentRuleSend } from "./store"
 import { engineStatus, weekRoom } from "./rules"
 
 const HISTORY_DAYS = 730
@@ -38,11 +38,17 @@ export async function nextSlots(companyId: number, tz: string, now: Date, servic
   return day ? { date: day.date, times: slots[day.date].slice(0, 2), priceCents: service.priceCents } : null
 }
 
-/** Réduction autorisée (centimes), 0 sinon : montant enregistré par le pro, jours creux non arrêtés, prix garanti. */
-export async function rhythmDiscountCents(companyId: number, now: Date, date: string): Promise<number> {
+/** Montant réglé (centimes), celui que le pro voit et accepte : 0 sans montant enregistré ou jours creux arrêtés. */
+export async function configuredRhythmCents(companyId: number): Promise<number> {
   const gap = await getGapSettings(companyId)
-  if (!gap.maxSet || gap.mode === "off") return 0
-  return gapBlockReason(await loadPromotionData({ id: companyId, customSiteKey: null }), now, date) ? 0 : gap.maxCents
+  return !gap.maxSet || gap.mode === "off" ? 0 : gap.maxCents
+}
+
+/** Réduction applicable à cette date : le montant réglé, seulement si le prix annoncé est garanti. */
+export async function rhythmDiscountCents(companyId: number, now: Date, date: string): Promise<number> {
+  const cents = await configuredRhythmCents(companyId)
+  if (!cents) return 0
+  return gapBlockReason(await loadPromotionData({ id: companyId, customSiteKey: null }), now, date) ? 0 : cents
 }
 
 export async function prepareRhythmFollowups(c: FlowCompany, now: Date, deadline = Infinity): Promise<number> {
@@ -67,6 +73,7 @@ export async function prepareRhythmFollowups(c: FlowCompany, now: Date, deadline
     if (n >= room || Date.now() >= deadline) break
     if (await hasFollowupSince(c.id, h.contact, h.lastVisit)) continue
     if (await hasRecentFollowup(c.id, h.contact, now, MIN_DAYS_BETWEEN_FOLLOWUPS)) continue
+    if (await hasRecentRuleSend(c.id, h.contact, now, MIN_DAYS_BETWEEN_FOLLOWUPS)) continue
     const key = `${h.serviceId}:${h.vehicleTypeId}`
     if (!slots.has(key)) slots.set(key, (await nextSlots(c.id, c.timezone, now, h.serviceId, h.vehicleTypeId)) !== null)
     if (!slots.get(key)) continue
@@ -82,6 +89,7 @@ export async function prepareRhythmFollowups(c: FlowCompany, now: Date, deadline
       payload: {
         rhythm: true,
         rhythmDays: h.rhythmDays,
+        lastVisit: h.lastVisit,
         serviceName: h.serviceName,
         vehicleTypeId: h.vehicleTypeId,
         vehicleLabel: h.vehicleLabel,

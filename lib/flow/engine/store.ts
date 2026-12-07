@@ -9,7 +9,8 @@ import { sql } from "drizzle-orm"
 import { deadRhythm, rowsOf } from "@/lib/flow/automation/store"
 import { firstNameOf } from "@/lib/flow/automation/rules"
 import { formatInTenantTimeZone, tenantLocalToInstant } from "@/lib/notifications/schedule"
-import { gapJournal } from "@/lib/flow/gaps/learning"
+import { automationSchemaReady } from "@/lib/automations/store"
+import { gapJournal, summarizeGaps } from "@/lib/flow/gaps/learning"
 import { listGapOutcomes } from "@/lib/flow/gaps/store"
 import { learnSlot, learnedSentence, type SendOutcome } from "./learning"
 import { buildEngineJournal, type JournalEntry, type JournalLine } from "./rules"
@@ -38,7 +39,17 @@ export async function hasFollowupSince(companyId: number, contact: string, since
   return rowsOf(res).length > 0
 }
 
-const toOutcomes = (res: unknown): SendOutcome[] => rowsOf<{ sent_at: string | Date; ok: boolean }>(res).map((r) => ({ sentAt: new Date(r.sent_at), ok: r.ok === true }))
+/** Message d'une relance automatique L91 (hors remerciement) parti ou en file depuis `days` jours. */
+export async function hasRecentRuleSend(companyId: number, contact: string, now: Date, days: number): Promise<boolean> {
+  if (!(await automationSchemaReady())) return false
+  const since = new Date(now.getTime() - days * 86400000).toISOString()
+  const res = await db.execute(sql`
+    SELECT 1 FROM automation_sends WHERE "companyId" = ${companyId} AND contact = ${contact} AND type <> 'thanks'
+      AND ((status = 'sent' AND sent_at >= ${since}) OR status = 'sending' OR (status = 'queued' AND created_at >= ${since})) LIMIT 1`)
+  return rowsOf(res).length > 0
+}
+
+const toOutcomes =(res: unknown): SendOutcome[] => rowsOf<{ sent_at: string | Date; ok: boolean }>(res).map((r) => ({ sentAt: new Date(r.sent_at), ok: r.ok === true }))
 
 /** Relances de rythme parties : réussite = réservation non annulée créée dans les 30 jours qui suivent. */
 export async function listRhythmOutcomes(companyId: number): Promise<SendOutcome[]> {
@@ -73,7 +84,7 @@ async function safe(run: () => Promise<JournalEntry[]>): Promise<JournalEntry[]>
 
 const who = (name: string | null | undefined) => firstNameOf(name) || "un client"
 
-export async function loadEngineJournal(companyId: number, tz: string, now: Date, auto: { rhythm?: boolean } = {}): Promise<JournalLine[]> {
+export async function loadEngineJournal(companyId: number, tz: string, now: Date, auto: { rhythm?: boolean; gaps?: boolean } = {}): Promise<JournalLine[]> {
   const day = (ymd: string, opts: Intl.DateTimeFormatOptions) => {
     const at = tenantLocalToInstant(ymd.slice(0, 10), "12:00", tz)
     return at ? formatInTenantTimeZone(at, tz, { ...opts, timeZone: tz }) : ymd
@@ -122,7 +133,13 @@ export async function loadEngineJournal(companyId: number, tz: string, now: Date
         SELECT message, "createdAt" AS at FROM flow_product_alerts WHERE "companyId" = ${companyId} ORDER BY "createdAt" DESC LIMIT 10`)
       return rowsOf<{ message: string; at: string }>(res).map((r) => ({ at: new Date(r.at), text: r.message.replace(/ Vous économiseriez[^€]*€ par mois\./, "") }))
     }),
-    safe(async () => gapJournal(await listGapOutcomes(companyId), (d) => day(d, { day: "numeric", month: "long" }), now, tz).map(({ at, text }) => ({ at, text }))),
+    safe(async () => {
+      const rows = await listGapOutcomes(companyId)
+      const lines: JournalEntry[] = gapJournal(rows, (d) => day(d, { day: "numeric", month: "long" }), now, tz).map(({ at, text }) => ({ at, text }))
+      const summary = summarizeGaps(rows, tz, now, auto.gaps === true)
+      if (summary.learned) lines.push({ at: new Date(Math.max(...rows.map((r) => r.sentAt.getTime()))), text: `Jours creux : ${summary.sentence}` })
+      return lines
+    }),
     safe(async () => learned(await listRhythmOutcomes(companyId), tz, auto.rhythm === true, "Relances")),
     safe(async () => learned(await listWeatherOutcomes(companyId), tz, false, "Météo")),
   ])

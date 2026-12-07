@@ -2,7 +2,7 @@ import type { ReactElement, ReactNode } from "react"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 /** L153 — l'écran d'accord montre la réduction et le message de la relance au rythme AVANT l'envoi. */
-const h = vi.hoisted(() => ({ discount: 0, price: 8900 }))
+const h = vi.hoisted(() => ({ discount: 0, price: 8900, gap: null as unknown }))
 
 vi.mock("server-only", () => ({}))
 vi.mock("next/navigation", () => ({ notFound: () => {}, useRouter: () => ({}) }))
@@ -33,10 +33,10 @@ vi.mock("@/lib/notifications/settings-store", () => ({ getLotDSettings: async ()
 vi.mock("@/components/flow/agent-settings", () => ({ AgentSettingsScreen: () => null }))
 vi.mock("@/components/flow/daily-brief", () => ({ GapCard: () => null }))
 vi.mock("@/components/flow/tips-setting", () => ({ TipsSetting: () => null }))
-vi.mock("@/lib/flow/gaps/run", () => ({ getGapView: async () => null }))
-vi.mock("@/lib/licensing/enforce", () => ({ canUseFeature: async () => false }))
+vi.mock("@/lib/flow/gaps/run", () => ({ getGapView: async () => h.gap }))
+vi.mock("@/lib/licensing/enforce", () => ({ canUseFeature: async (_id: number, feature: string) => feature === "flow" && h.gap !== null }))
 vi.mock("@/lib/flow/engine/store", () => ({ loadEngineJournal: async () => [] }))
-vi.mock("@/lib/flow/engine/rhythm", () => ({ rhythmDiscountCents: async () => h.discount }))
+vi.mock("@/lib/flow/engine/rhythm", () => ({ configuredRhythmCents: async () => h.discount }))
 vi.mock("@/lib/flow/conso-store", () => ({ isConsoEnabled: async () => false }))
 vi.mock("@/lib/flow/store", () => ({ PRODUCTS_FEATURE: "products" }))
 vi.mock("@/lib/flow/tips/service", () => ({ tipsSetting: async () => ({ ready: false }) }))
@@ -55,6 +55,15 @@ describe("L153 — réglages : la relance au rythme avant l'accord", () => {
   beforeEach(() => {
     h.discount = 0
     h.price = 8900
+    h.gap = null
+  })
+  it("jours creux sans proposition : message et réduction visibles avant de choisir", async () => {
+    h.gap = { settings: { mode: "off", maxCents: 1000, perWeek: 2 }, proposal: null }
+    const root = (await Page()) as ReactElement<{ children: ReactNode[] }>
+    const screen = root.props.children[1] as ReactElement<{ rows: Row[] }>
+    const row = screen.props.rows.find((r) => r.key === "gaps")!
+    expect(row.limits).toContain("réduction de 10 €")
+    expect(row.example.text).toContain("79 € au lieu de 89 €")
   })
   it("réduction enregistrée : montant sur la ligne et prix dans le message", async () => {
     h.discount = 1000

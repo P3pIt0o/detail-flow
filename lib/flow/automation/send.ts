@@ -21,8 +21,9 @@ import { tenantPublicPathUrl } from "@/lib/tenant-shared"
 import { formatInTenantTimeZone, tenantLocalToInstant } from "@/lib/notifications/schedule"
 import { followupMessage, gapMessage, idleMessage, rhythmMessage, seasonMessage,weatherMessage, type FlowMessage } from "./messages"
 import { nextSlots, rhythmDiscountCents } from "@/lib/flow/engine/rhythm"
-import { countRhythmWeek } from "@/lib/flow/engine/store"
-import { MIN_DAYS_BETWEEN_FOLLOWUPS, detectWeatherAlert, isProposalExpired, pickChannel, todayInTz } from "./rules"
+import { countRhythmWeek, hasRecentRuleSend } from "@/lib/flow/engine/store"
+import { AUTOMATIONS_FEATURE, isAutomationRuleEnabled } from "@/lib/automations/store"
+import { MIN_DAYS_BETWEEN_FOLLOWUPS, contactKey, detectWeatherAlert,isProposalExpired, pickChannel, todayInTz } from "./rules"
 import { buildGapLink, buildOffer, gapBlockReason, isGapExpired } from "@/lib/flow/gaps/rules"
 import { computeHabits } from "@/lib/flow/gaps/habits"
 import { createPersonalPromo, deactivatePromo, freeSlotsFor, gapDayWord, getGapSettings, isGapLinkDead, listHabitRows, listRecentlyOffered } from "@/lib/flow/gaps/store"
@@ -62,6 +63,9 @@ const REASON_LABELS: Record<string, string> = {
   no_slot: "Il ne reste plus de créneau libre ce jour-là : message non envoyé.",
   booking_closed: "La réservation en ligne est fermée : message non envoyé.",
   week_cap: "Vous avez atteint votre nombre de relances pour cette semaine : message non envoyé.",
+  replaced: "Votre relance automatique d'entretien remplace ce message : non envoyé.",
+  new_discount: "La réduction a changé depuis votre accord : à valider avant l'envoi.",
+  unavailable: "Flow n'est pas disponible avec votre formule : message non envoyé.",
 }
 
 export function deliverErrorLabel(reason: string | undefined): string {
@@ -205,14 +209,26 @@ async function deliverClaimed(row: FlowMessageRow, now: Date, origin: "proposed"
       if (!row.serviceId || !Number.isInteger(vehicleTypeId)) return stop(row, "failed", "send_failed")
       // Motifs temporaires (fermeture, plafond, agenda plein) : la ligne attend ; `dueBy` finira par la périmer.
       if (await isGapLinkDead(companyId)) return stop(row, origin, "booking_closed")
+      if (!(await canUseFeature(companyId, "flow"))) return stop(row, origin, "unavailable")
       const today = todayInTz(now, company.timezone)
-      if (computeHabits(await listHabitRows(companyId, today), today).upcoming.has(contact)) return stop(row, "dismissed", "already_booked")
+      // Revenu depuis la préparation (visite passée) ou rendez-vous à venir : plus rien à relancer.
+      const lastVisit = str(row.payload.lastVisit) || today
+      const visits = await listHabitRows(companyId, lastVisit)
+      const cameBack = visits.some((v) => v.date > lastVisit && (v.status === "completed" || v.status === "confirmed") && contactKey(v.email, v.phone) === contact)
+      if (cameBack || computeHabits(visits, today).upcoming.has(contact)) return stop(row, "dismissed", "already_booked")
       if ((await listRecentlyOffered(companyId, row.id)).has(contact)) return stop(row, "dismissed", "recent_followup")
-      const { knobs } = await getAgentSettings(companyId, true)
+      if (await hasRecentRuleSend(companyId, contact, now, MIN_DAYS_BETWEEN_FOLLOWUPS)) return stop(row, "dismissed", "recent_followup")
+      // La règle d'entretien L91, activée depuis la préparation, remplace ce message.
+      if ((await isAutomationRuleEnabled(companyId, "maintenance")) && (await canUseFeature(companyId, AUTOMATIONS_FEATURE))) {
+        return stop(row, "dismissed", "replaced")
+      }
+      const { knobs, rhythmCents = 0 } = await getAgentSettings(companyId, true)
       if ((await countRhythmWeek(companyId, true)) >= knobs.rhythmPerWeek) return stop(row, origin, "week_cap")
       const slot = await nextSlots(companyId, company.timezone, now, row.serviceId, vehicleTypeId)
       if (!slot) return stop(row, origin, "no_slot")
       const discount = await rhythmDiscountCents(companyId, now, slot.date)
+      // Envoi automatique : jamais une réduction apparue ou augmentée depuis l'accord.
+      if (origin === "queued" && discount > rhythmCents) return stop(row, "proposed", "new_discount")
       const offer = discount > 0 && discount < slot.priceCents ?buildOffer({ priceCents: slot.priceCents, discountCents: discount, maxCents: discount }) : null
       let code = ""
       if (offer?.ok) {

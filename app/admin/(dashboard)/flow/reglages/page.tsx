@@ -21,9 +21,9 @@ import { getGapView } from "@/lib/flow/gaps/run"
 import { GAP_MAX_CHOICES, GAP_PER_WEEK_CHOICES } from "@/lib/flow/gaps/rules"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { loadEngineJournal } from "@/lib/flow/engine/store"
-import { rhythmDiscountCents } from "@/lib/flow/engine/rhythm"
-import { rhythmMessage } from "@/lib/flow/automation/messages"
-import { formatEuros, todayInTz } from "@/lib/flow/automation/rules"
+import { configuredRhythmCents } from "@/lib/flow/engine/rhythm"
+import { gapMessage, rhythmMessage } from "@/lib/flow/automation/messages"
+import { formatEuros } from "@/lib/flow/automation/rules"
 import { getConsoPack } from "@/lib/flow/pack"
 import { isConsoEnabled } from "@/lib/flow/conso-store"
 import { PRODUCTS_FEATURE } from "@/lib/flow/store"
@@ -75,11 +75,13 @@ export default async function FlowSettingsPage() {
   const examples = automationExamples({ business: company?.name ?? "", city: company?.city ?? null, serviceName: services[0]?.name ?? "prestation" })
   // L153 — la même ligne pour chaque automatisation, avec ses limites ; un seul journal.
   const tz = company?.timezone || "Europe/Paris"
-  const journal = await loadEngineJournal(companyId, tz, new Date(), { rhythm: settings.rhythmAuto })
+  const journal = await loadEngineJournal(companyId, tz, new Date(), { rhythm: settings.rhythmAuto, gaps: gapView?.settings.mode === "auto" })
   const hours = "9 h - 19 h"
   // La réduction et le message de la relance au rythme sont montrés AVANT l'accord d'envoi.
   const price = services[0]?.priceCents ?? 0
-  const discount = await rhythmDiscountCents(companyId, new Date(), todayInTz(new Date(), tz)).catch(() => 0)
+  const discount = await configuredRhythmCents(companyId).catch(() => 0)
+  // Pas d'accord, ou réduction apparue ou augmentée depuis : pas d'envoi automatique avant « Enregistrer ».
+  const rhythmWaits = settings.modes.followups === "auto" && (!settings.rhythmAuto || discount > (settings.rhythmCents ?? 0))
   const rhythmExample = rhythmMessage({
     name: "Julie",
     companyName: company?.name ?? "",
@@ -97,17 +99,36 @@ export default async function FlowSettingsPage() {
     weather: `1 message par rendez-vous · ${hours}`,
     reviews: `Demande d'avis · 1 par client tous les 90 jours · ${hours}`,
   }
+  // Jours creux : message et réduction montrés même sans proposition (jamais d'offre à 0 €).
+  const gapMax = gapView?.settings.maxCents ?? 0
+  const gapService = services.find((s) => s.priceCents > gapMax)
+  const gapExample =
+    gapView?.proposal?.example ??
+    (gapView && gapService
+      ? gapMessage({
+          name: "Julie",
+          companyName: company?.name ?? "",
+          serviceName: gapService.name,
+          vehicleLabel: "",
+          priceCents: gapService.priceCents,
+          finalCents: gapService.priceCents - gapMax,
+          dayLabel: "jeudi",
+          times: ["10:00", "14:00"],
+          bookingUrl: "votre lien de réservation",
+          unsubscribeUrl: "lien de désinscription",
+        }).text
+      : "")
   const gapRow = gapView
     ? {
         key: "gaps",
         label: "Jours creux",
         sentence: "Quand un jour reste à moitié vide, vos clients habituels reçoivent leur prestation habituelle à prix réduit.",
-        limits: `${gapView.settings.perWeek} offre${gapView.settings.perWeek > 1 ? "s" : ""} par semaine · 1 par client par mois · ${hours}`,
+        limits: `${gapView.settings.perWeek} offre${gapView.settings.perWeek > 1 ? "s" : ""} par semaine · 1 par client par mois · ${hours} · réduction de ${formatEuros(gapMax)}`,
         mode: gapView.settings.mode,
         knobLabel: "Offres par semaine, au plus",
         knob: gapView.settings.perWeek,
         options: GAP_PER_WEEK_CHOICES.map((value) => ({ value, label: String(value) })),
-        example: { text: gapView.proposal?.example ?? "" },
+        example: { text: gapExample },
         note: null,
       }
     : null
@@ -152,11 +173,11 @@ export default async function FlowSettingsPage() {
             note:
               key === "prospecting" && outreachDomain() && noPlan
                   ? "Aucun plan de la semaine validé : Flow ne prépare pas de nouveaux e-mails tant que vous n'avez pas validé le plan."
-                  : key === "followups" && settings.modes.followups === "auto" && !settings.rhythmAuto
+                  : key === "followups" && rhythmWaits
                     ? "La relance au rythme du client attend votre accord : touchez « Enregistrer » pour qu'elle parte seule."
                     : null,
             limits: limits[key],
-            confirm: key === "followups" && settings.modes.followups === "auto" && !settings.rhythmAuto,
+            confirm: key === "followups" && rhythmWaits,
             extra:
               key === "followups"
                 ? {

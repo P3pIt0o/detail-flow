@@ -19,6 +19,7 @@ const h = vi.hoisted(() => ({
   linkDead: false,
   price: 8900,
   habits: {} as Record<number, unknown[]>,
+  gapOutcomes: {} as Record<number, unknown[]>,
 }))
 
 vi.mock("server-only", () => ({}))
@@ -43,6 +44,7 @@ vi.mock("@/lib/flow/gaps/store", async (original) => {
     loadGapAgenda: async () => ({ days: Object.keys(h.slots).map((date) => ({ date })), slots: h.slots }),
     createPersonalPromo: h.promo,
     deactivatePromo: h.deactivate,
+    listGapOutcomes: async (companyId: number) => h.gapOutcomes[companyId] ?? [],
   }
 })
 
@@ -98,13 +100,16 @@ beforeAll(async () => {
   `)
   await pg.exec(readFileSync("scripts/flow-automatisations-migration.sql", "utf8"))
   await pg.exec(readFileSync("scripts/flow-agent-migration.sql", "utf8"))
+  await pg.exec(`CREATE TABLE custom_requests (id serial PRIMARY KEY, "companyId" int)`)
+  await pg.exec(readFileSync("scripts/l91-automatisations-migration.sql", "utf8"))
   h.db = drizzle(pg)
 })
 afterAll(async () => {
   await pg.close()
 })
 beforeEach(async () => {
-  await pg.exec(`TRUNCATE flow_messages, flow_opt_outs, flow_agent_settings, flow_automation_settings, bookings`)
+  await pg.exec(`TRUNCATE flow_messages, flow_opt_outs, flow_agent_settings, flow_automation_settings, bookings, automation_rules, automation_sends`)
+  h.gapOutcomes = {}
   vi.clearAllMocks()
   h.email.mockResolvedValue({ ok: true, id: "e1" })
   h.promo.mockResolvedValue({ id: 5, code: "BCDFGH2345" })
@@ -327,5 +332,69 @@ describe("L153 — corrections de revue", () => {
     await replaceRhythmProposals(A, "julie@x.fr")
     expect((await messages(A))[0].status).toBe("dismissed")
     expect((await messages(B))[0].status).toBe("proposed")
+  })
+})
+
+describe("L153 — dernière revue", () => {
+  const auto = (cents?: number) => saveExtraMode(A, "rhythm", "auto", cents)
+  const sendAuto = async () => deliverFlowMessage(A, (await messages())[0].id, ["queued"], ["followup"], NOW)
+  const optIn = () => pg.exec(`INSERT INTO flow_automation_settings ("companyId", followups_auto_send) VALUES (1, true)`)
+  const l91 = (companyId: number) =>
+    pg.exec(`INSERT INTO automation_sends ("companyId", event_key, type, status, contact, sent_at)
+      VALUES (${companyId}, 'a', 'inactive', 'sent', 'julie@x.fr', '2026-12-01')`)
+
+  it("réduction apparue ou augmentée depuis l'accord : rien ne part seul, retour en proposition", async () => {
+    await optIn()
+    await auto(500)
+    h.maxSet = true
+    await prepare()
+    expect(await sendAuto()).toMatchObject({ ok: false, status: "proposed", reason: "new_discount" })
+    expect(h.email).not.toHaveBeenCalled()
+    expect(h.promo).not.toHaveBeenCalled()
+  })
+
+  it("réduction au montant accepté : envoi automatique avec le code ; l'accord de A ne vaut pas pour B", async () => {
+    await optIn()
+    await auto(1000)
+    h.maxSet = true
+    await prepare()
+    expect(await sendAuto()).toEqual({ ok: true, status: "sent" })
+    expect(h.promo).toHaveBeenCalled()
+    expect((await getAgentSettings(B, true)).rhythmCents).toBe(0)
+  })
+
+  it("client revenu depuis la préparation : rien", async () => {
+    await prepare()
+    h.habits[A] = [...julie, visit("2026-12-02")]
+    expect(await send()).toMatchObject({ ok: false, status: "dismissed", reason: "already_booked" })
+    expect(h.email).not.toHaveBeenCalled()
+  })
+
+  it("message automatique L91 récent : ni envoi, ni préparation ; celui de B ne bloque pas A", async () => {
+    await l91(B)
+    expect(await prepare()).toBe(1)
+    await l91(A)
+    expect(await send()).toMatchObject({ ok: false, reason: "recent_followup" })
+    await pg.exec(`TRUNCATE flow_messages`)
+    expect(await prepare()).toBe(0)
+    expect(h.email).not.toHaveBeenCalled()
+  })
+
+  it("règle d'entretien L91 activée après la préparation : la ligne ne part pas", async () => {
+    await prepare()
+    await pg.exec(`INSERT INTO automation_rules ("companyId", type, enabled) VALUES (1, 'maintenance', true)`)
+    expect(await send()).toMatchObject({ ok: false, status: "dismissed", reason: "replaced" })
+  })
+
+  it("ce que Flow a appris des jours creux est écrit au journal, chez ce seul tenant", async () => {
+    h.gapOutcomes[A] = Array.from({ length: 12 }, (_, i) => ({
+      sentAt: new Date("2026-12-01T17:00:00Z"),
+      date: i < 6 ? "2026-12-02" : "2026-12-05",
+      bookedAt: i === 0 ? new Date("2026-12-01T18:00:00Z") : null,
+      totalCents: 7900,
+    }))
+    const texts = (await loadEngineJournal(A, "Europe/Paris", NOW, { gaps: true })).map((l) => l.text)
+    expect(texts.some((t) => t.startsWith("Jours creux : Prochaine fois, j'écris la veille"))).toBe(true)
+    expect(await loadEngineJournal(B, "Europe/Paris", NOW)).toEqual([])
   })
 })

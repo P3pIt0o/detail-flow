@@ -68,7 +68,7 @@ export async function agentGate(companyId: number): Promise<{ paused: boolean; c
 }
 
 /** `rhythmAuto` : accord propre à la relance de rythme (L153), l'ancien accord d'envoi L130 ne la couvre pas. */
-export type AgentSettings ={ paused: boolean; modes: AutomationModes; knobs: Knobs; autoOfferAnswered: boolean; rhythmAuto?: boolean }
+export type AgentSettings ={ paused: boolean; modes: AutomationModes; knobs: Knobs; autoOfferAnswered: boolean; rhythmAuto?: boolean; rhythmCents?: number }
 
 /** `prospectingAllowed` : autorisation du questionnaire L125, lue par l'appelant. Suppose la migration appliquée. */
 export async function getAgentSettings(companyId: number, prospectingAllowed: boolean): Promise<AgentSettings> {
@@ -88,16 +88,21 @@ export async function getAgentSettings(companyId: number, prospectingAllowed: bo
     autoOfferAnswered: row?.auto_offer_answered === true,
     knobs: normalizeKnobs(row?.knobs),
     rhythmAuto: modes.followups === "auto" && row?.modes?.rhythm === "auto",
+    rhythmCents: Number(row?.modes?.rhythmCents) || 0,
     modes,
   }
 }
 
-/** L153 — choix propres à une ligne sans réglage historique (relance de rythme, produits). */
-export async function saveExtraMode(companyId: number, key: "rhythm" | "products", mode: AutomationMode): Promise<void> {
+/**
+ * L153 — choix propres à une ligne sans réglage historique (relance de rythme, produits).
+ * `rhythmCents` : réduction acceptée avec la relance de rythme ; rien de plus élevé ne part seul.
+ */
+export async function saveExtraMode(companyId: number, key: "rhythm" | "products", mode: AutomationMode, rhythmCents = 0): Promise<void> {
   if (!isAutomationMode(mode)) return
   await ensureRow(companyId)
+  const value = key === "rhythm" ? { rhythm: mode, rhythmCents } : { products: mode }
   await db.execute(sql`
-    UPDATE flow_agent_settings SET modes = modes || ${JSON.stringify({ [key]: mode })}::jsonb, updated_at = now()
+    UPDATE flow_agent_settings SET modes = modes || ${JSON.stringify(value)}::jsonb, updated_at = now()
     WHERE "companyId" = ${companyId}`)
 }
 
