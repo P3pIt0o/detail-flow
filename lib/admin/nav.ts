@@ -315,6 +315,8 @@ export function buildPlusGroups(opts: {
       items: [
         // L127 (décision de Clément : sans sous-titre) ; L125 : masqué sans le droit `flow` ou sur Spirit ACS (showFlow)
         ...(showFlow(opts) ? [{ href: "/admin/flow", label: "Flow", icon: "flow" as const }] : []),
+        // L155 : « Bonnes pratiques » sous Flow, masquée comme Flow (avec phrase d'aide, exigée par L106).
+        ...(showFlow(opts) ? [{ href: "/admin/flow/bonnes-pratiques", label: "Bonnes pratiques", icon: "flow" as const }] : []),
         ...fromNav(webNavItem(opts.intent).href),
         ...fromNav(BOOKING_LINK_NAV_ITEM.href),
         // L78 : « Référencement » et « Blog » sous « Mon site » (pas d'entrée dans le menu principal).
@@ -349,6 +351,7 @@ export function buildPlusGroups(opts: {
  * Indexée par route ; l'entrée « web » suit le parcours via son libellé.
  */
 const PLUS_HINTS: Readonly<Record<string, string>> = {
+  "/admin/flow/bonnes-pratiques": "Les astuces du terrain, par thème",
   "/admin/prestations": "Vos prestations et leurs prix",
   "/admin/produits": "Ce que vous vendez en plus",
   "/admin/factures": "Créer, envoyer et suivre vos documents",

@@ -77,7 +77,9 @@ export function DebriefCard({
         {done.tip ? (
           <>
             <p className="text-foreground">
-              {done.tip.title} : {done.tip.text}
+              {done.tipPrefix
+                ? `${done.tipPrefix}${done.tip.text}`
+                : `${done.tip.title} : ${done.tip.text}`}
             </p>
             <p className="text-sm text-muted-foreground">{done.manufacturer}</p>
           </>
@@ -89,7 +91,7 @@ export function DebriefCard({
         ))}
         {done.suggestions.length ? (
           <button type="button" onClick={() => setClosed(true)} className={btnOutline}>
-            {texts.noThanks}
+            {done.later || texts.noThanks}
           </button>
         ) : null}
       </section>
