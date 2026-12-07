@@ -33,7 +33,8 @@ vi.mock("@/lib/invoice/actions", () => ({ addInvoicePayment: vi.fn(), createInvo
 import * as schema from "@/lib/db/schema"
 import { loadBilans } from "@/lib/flow/bilans/facts"
 import { getBilanState, listPriceChanges } from "@/lib/flow/bilans/store"
-import { loadFacts } from "@/lib/flow/daily/facts"
+import { reviewFindings } from "@/lib/flow/bilans/model"
+import { loadFacts, recentReviewBookings } from "@/lib/flow/daily/facts"
 import { getVisitMinutes } from "@/lib/flow/debrief/store"
 import { getFlowDailyPack } from "@/lib/flow/packs"
 import {
@@ -69,7 +70,8 @@ const BASE = `
   CREATE TABLE booking_items (id serial PRIMARY KEY, "bookingId" int, "serviceId" int, "serviceName" text, "vehicleTypeId" int, "priceCents" int NOT NULL DEFAULT 0);
   CREATE TABLE booking_item_options (id serial PRIMARY KEY, "bookingItemId" int, "priceCents" int NOT NULL DEFAULT 0, "durationMin" int NOT NULL DEFAULT 0);
   CREATE TABLE payments (id serial PRIMARY KEY, "companyId" int, "bookingId" int, status text, "createdAt" timestamp NOT NULL DEFAULT now());
-  CREATE TABLE notification_outbox (id serial PRIMARY KEY, "companyId" int, "bookingId" int, type text);
+  CREATE TABLE notification_outbox (id serial PRIMARY KEY, "companyId" int, "bookingId" int, type text,
+    recipient text, status text, updated_at timestamptz NOT NULL DEFAULT now());
 `
 
 beforeAll(async () => {
@@ -118,6 +120,19 @@ const tariff = async () =>
   (await pg.query<{ price: number; duration: number }>(`SELECT "priceCents" AS price, "durationMin" AS duration FROM service_prices WHERE "serviceId" = 1`)).rows[0]
 
 describe("L141 — lecture", () => {
+  it("L153 : un client sollicité depuis moins de 90 jours n'est plus candidat aux avis ; la demande de B ne compte pas", async () => {
+    const asked = (cid: number, email: string, ago: number) =>
+      pg.query(`INSERT INTO notification_outbox ("companyId", "bookingId", type, recipient, status, updated_at)
+        VALUES ($1, 999, 'review_request', $2, 'sent', now() - $3 * interval '1 day')`, [cid, email, ago])
+    await pg.exec(`DELETE FROM notification_outbox`)
+    await asked(1, "C100@ex.fr", 10)
+    await asked(2, "c106@ex.fr", 10)
+    await asked(1, "c101@ex.fr", 120)
+    expect((await load()).others.reviews).toEqual(reviewFindings(11))
+    expect(await recentReviewBookings(A, TODAY)).toEqual([106])
+    await pg.exec(`DELETE FROM notification_outbox`)
+  })
+
   it("constats tirés des visites du tenant ; B n'a rien et le dit", async () => {
     const a = await load()
     expect(a.prices.findings.map((f) => f.key).sort()).toEqual(["duration:1", "rate:1"])
