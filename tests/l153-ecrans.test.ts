@@ -37,6 +37,11 @@ describe("L153 — réglages", () => {
     const empty = renderToStaticMarkup(createElement(AgentSettingsScreen, { paused: false, rows, services: [], choices: [], sent: [], followups: [] }))
     expect(empty).not.toContain("Ce que Flow a fait")
   })
+  it("la carte « jours creux » est entre les lignes et le journal (aperçu)", () => {
+    const html = renderToStaticMarkup(createElement(AgentSettingsScreen, { paused: false, rows, services: [], choices: [], sent: [], followups: [], journal }, "CARTE"))
+    expect(html.indexOf("CARTE")).toBeGreaterThan(html.indexOf("Surconsommation"))
+    expect(html.indexOf("CARTE")).toBeLessThan(html.indexOf("Ce que Flow a fait"))
+  })
   it("aucun emoji, aucune mention d'IA", () => {
     for (const f of ["components/flow/agent-settings.tsx", "lib/flow/engine/store.ts", "lib/flow/engine/rules.ts", "lib/flow/engine/learning.ts", "lib/flow/engine/rhythm.ts"]) {
       const src = readFileSync(f, "utf8")

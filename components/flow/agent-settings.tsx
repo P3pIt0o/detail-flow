@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useState, useTransition, type ReactNode } from "react"
 import { useRouter } from "next/navigation"
 import { ChevronRight } from "lucide-react"
 import { btnOutline, btnPrimary } from "@/components/admin/booking-hub/styles"
@@ -75,7 +75,10 @@ export function AgentSettingsScreen({
   sent,
   followups,
   journal = [],
+  children,
 }: {
+  /** L153 — carte « jours creux », placée entre les lignes et le journal. */
+  children?: ReactNode
   /** L153 — journal unique « Ce que Flow a fait » (masqué s'il est vide). */
   journal?: Array<{ date: string; text: string }>
   paused: boolean
@@ -179,6 +182,8 @@ export function AgentSettingsScreen({
           }
         />
       ) : null}
+
+      {children}
 
       {journal.length > 0 ? (
         <section id="journal" className={cn(cardClass, "scroll-mt-20")}>

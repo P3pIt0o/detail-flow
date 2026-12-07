@@ -215,12 +215,13 @@ export async function listProposed(companyId: number, kinds: FlowKind[]): Promis
   return rowsOf<RawRow>(res).map(toRow)
 }
 
+/** L153 — les lignes bloquées (motif temporaire) passent après les autres : elles n'occupent pas la file. */
 export async function listQueued(companyId: number, kinds: FlowKind[], limit: number): Promise<FlowMessageRow[]> {
   if (kinds.length === 0) return []
   const res = await db.execute(sql`
     SELECT ${COLUMNS} FROM flow_messages
     WHERE "companyId" = ${companyId} AND status = 'queued' AND kind IN (${sql.join(kinds.map((k) => sql`${k}`), sql`, `)})
-    ORDER BY id LIMIT ${limit}`)
+    ORDER BY (reason IS NOT NULL), updated_at, id LIMIT ${limit}`)
   return rowsOf<RawRow>(res).map(toRow)
 }
 

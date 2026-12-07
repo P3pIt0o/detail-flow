@@ -50,6 +50,7 @@ import { overdueHabits, prepareRhythmFollowups } from "@/lib/flow/engine/rhythm"
 import { computeHabits } from "@/lib/flow/gaps/habits"
 import { deliverFlowMessage } from "@/lib/flow/automation/send"
 import { listRecentlyOffered } from "@/lib/flow/gaps/store"
+import { listQueued, replaceRhythmProposals } from "@/lib/flow/automation/store"
 import { listRhythmOutcomes, loadEngineJournal } from "@/lib/flow/engine/store"
 import { getAgentSettings, saveExtraMode } from "@/lib/flow/agent/settings-store"
 
@@ -298,9 +299,33 @@ describe("L153 — corrections de revue", () => {
   })
 
   it("le réglage « rythme » enregistré par A ne touche pas B", async () => {
-    await pg.exec(`INSERT INTO flow_automation_settings ("companyId", followups_auto_send) VALUES (1, true), (2, true)`)
+    await pg.exec(`INSERT INTO flow_automation_settings ("companyId", followups_auto_send) VALUES (1, true), (2, true);
+      INSERT INTO flow_agent_settings ("companyId", modes) VALUES (2, '{"rhythm":"ask"}')`)
     await saveExtraMode(A, "rhythm", "auto")
     expect((await getAgentSettings(A, true)).rhythmAuto).toBe(true)
     expect((await getAgentSettings(B, true)).rhythmAuto).toBe(false)
+  })
+
+  it("20 relances bloquées en file ne retiennent pas la relance d'entretien arrivée après", async () => {
+    await pg.exec(`INSERT INTO flow_messages ("companyId", event_key, kind, status, contact, reason, payload)
+      SELECT 1, 'r' || i, 'followup', 'queued', 'c' || i, 'no_slot', '{"rhythm":true}' FROM generate_series(1, 20) i;
+      INSERT INTO flow_messages ("companyId", event_key, kind, status, contact) VALUES (1, 'followup:1:3', 'followup', 'queued', 'marc@x.fr')`)
+    const queued = await listQueued(A, ["followup"], 20)
+    expect(queued[0].contact).toBe("marc@x.fr")
+    expect(queued).toHaveLength(20)
+  })
+
+  it("le délai de 30 jours part de l'envoi, pas de la préparation", async () => {
+    await pg.exec(`INSERT INTO flow_messages ("companyId", event_key, kind, status, contact, created_at, sent_at, payload)
+      VALUES (1, 'r', 'followup', 'sent', 'julie@x.fr', now() - interval '31 days', now() - interval '1 day', '{"rhythm":true}')`)
+    expect(await listRecentlyOffered(A)).toEqual(new Set(["julie@x.fr"]))
+  })
+
+  it("retirer la proposition au rythme chez A ne touche pas celle de B", async () => {
+    await pg.exec(`INSERT INTO flow_messages ("companyId", event_key, kind, status, contact, payload)
+      VALUES (1, 'r', 'followup', 'proposed', 'julie@x.fr', '{"rhythm":true}'), (2, 'r', 'followup', 'proposed', 'julie@x.fr', '{"rhythm":true}')`)
+    await replaceRhythmProposals(A, "julie@x.fr")
+    expect((await messages(A))[0].status).toBe("dismissed")
+    expect((await messages(B))[0].status).toBe("proposed")
   })
 })

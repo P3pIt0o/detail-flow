@@ -196,7 +196,7 @@ export async function listRecentlyOffered(companyId: number, exceptId = 0): Prom
     SELECT DISTINCT contact FROM flow_messages
     WHERE "companyId" = ${companyId} AND (kind = 'gap' OR (kind = 'followup' AND payload->>'rhythm' = 'true'))
       AND id <> ${exceptId} AND contact IS NOT NULL AND status IN ('queued', 'sending', 'sent')
-      AND created_at >= now() - ${GAP_CLIENT_COOLDOWN_DAYS} * interval '1 day'`)
+      AND coalesce(sent_at, created_at) >= now() - ${GAP_CLIENT_COOLDOWN_DAYS} * interval '1 day'`)
   return new Set(rowsOf<{ contact: string }>(res).map((r) => r.contact))
 }
 

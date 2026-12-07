@@ -312,9 +312,13 @@ async function sendQueued(companyId: number, kinds: Array<"followup" | "season">
     const tz = (await getFlowCompany(companyId))?.timezone ?? "Europe/Paris"
     if (!slotOpen(learnSlot(await listRhythmOutcomes(companyId), tz), localHourInTz(now, tz))) rows = rows.filter((m) => m.payload?.rhythm !== true)
   }
+  let rhythmClosed = false
   for (const m of rows.slice(0, limit)) {
+    // Réservation fermée ou plafond atteint : inutile de recalculer l'agenda pour les relances suivantes.
+    if (rhythmClosed && m.payload?.rhythm === true) continue
     const r = await deliverFlowMessage(companyId, m.id, ["queued"], kinds, now)
     if (r.ok) n++
+    else if (m.payload?.rhythm === true && (r.reason === "booking_closed" || r.reason === "week_cap")) rhythmClosed = true
   }
   return n
 }

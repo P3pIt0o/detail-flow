@@ -76,3 +76,5 @@ Si une décision métier manque, ne t arrête pas : prends l option la plus logi
 13. Produits : économie affichée seulement si la consommation par prestation a réellement baissé (2 achats avant et après l'alerte).
 14. Ce qui a rapporté passe devant ; sans données, ordre inchangé ; une alerte pluie reste en tête.
 15. Droits par forfait inchangés.
+16. Une relance en file bloquée (réservation fermée, plafond, agenda plein) passe après les autres messages.
+17. Le délai de 30 jours entre offre de jour creux et relance au rythme se compte depuis l'envoi.

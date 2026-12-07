@@ -180,8 +180,9 @@ export default async function FlowSettingsPage() {
           status: `${o.step === 2 ? "relance, " : ""}${STATUS[o.status] ?? o.status}`,
           replied: o.repliedAt !== null,
         }))}
-      />
-      {gapView ? <GapCard view={gapView} maxChoices={GAP_MAX_CHOICES} perWeekChoices={GAP_PER_WEEK_CHOICES} hideJournal /> : null}
+      >
+        {gapView ? <GapCard view={gapView} maxChoices={GAP_MAX_CHOICES} perWeekChoices={GAP_PER_WEEK_CHOICES} hideJournal /> : null}
+      </AgentSettingsScreen>
       {tipsPack && tipsSetting.ready ? <TipsSetting enabled={tipsSetting.enabled} label={tipsPack.texts.settingLabel} sentence={tipsPack.texts.settingSentence} /> : null}
       {(await canUseFeature(companyId, AUTOMATIONS_FEATURE).catch(() => false)) ? (
         <Link href="/admin/flow/relances" className="rounded-2xl border border-border bg-card p-4 text-base font-semibold text-foreground">
