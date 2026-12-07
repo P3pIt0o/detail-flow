@@ -308,6 +308,21 @@ describe("L110 — carte du jour et cloisonnement", () => {
     }
   })
 
+  it("site sur mesure Cleanyzer : une page masquée renvoie aux prestations (carte et e-mail)", async () => {
+    await pg.exec(`INSERT INTO coach_history ("companyId", "userId", day, tip_id, theme, reason) VALUES (1, 'u-a', '${TODAY}', 'publicite-message-clair', 'publicite', 'rotation')`)
+    expect((await card(A, "u-a"))?.tip).toMatchObject({ href: "/admin/ma-reservation" })
+    await pg.exec(`UPDATE companies SET "customSiteKey" = 'cleanyzer' WHERE id = 1`)
+    try {
+      expect((await card(A, "u-a", { customSiteKey: "cleanyzer" }))?.tip).toMatchObject({ href: "/admin/prestations", actionLabel: "Voir mes prestations" })
+      await choose(A, "u-a")
+      await runCoachPass(NOW, deps())
+      expect(emailMock.mock.calls[0][0].text).toContain("https://detailflow.test/admin/prestations")
+      expect(emailMock.mock.calls[0][0].html).not.toContain("ma-reservation")
+    } finally {
+      await pg.exec(`UPDATE companies SET "customSiteKey" = NULL WHERE id = 1`)
+    }
+  })
+
   it("Spirit : ni carte, ni geste, ni envoi", async () => {
     await choose(SPIRIT, "u-s", { channel: "email" })
     expect(await card(SPIRIT, "u-s", { customSiteKey: "spirit-acs" })).toBeNull()

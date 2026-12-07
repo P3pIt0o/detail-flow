@@ -52,6 +52,7 @@ Aperçu : la suggestion sur « Aujourd'hui », la notification, l'écran de rég
 
 ## Décisions prises par délégation (4e revue métier du 07/12)
 - Conseil dont l'onglet de réglages est masqué (réservation seule, site sur mesure) : il ouvre les prestations (« Voir mes prestations »), sur la carte et dans l'e-mail.
+- Même règle pour une page entière masquée par un site sur mesure (ex. « Voir mon lien » chez Cleanyzer).
 
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.

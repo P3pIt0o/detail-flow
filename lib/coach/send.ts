@@ -18,6 +18,7 @@ import { sendEmail } from "@/lib/email/send"
 import { listUserRecipients, removeSubscriptionById } from "@/lib/push/store"
 import { getVapidConfig, sendWebPush, type PushTarget, type VapidConfig } from "@/lib/push/web-push"
 import { canUseFeature } from "@/lib/licensing/enforce"
+import { isAdminRouteHidden } from "@/lib/admin/custom-site-admin-profile"
 import { findCategoryByTab } from "@/lib/admin/settings-nav"
 import { resolveDashboardIntent } from "@/lib/onboarding/intent"
 import { findTip, getCoachLibrary } from "./library"
@@ -52,17 +53,18 @@ export const SPIRIT_SITE_KEY = "spirit-acs"
 
 export type DailyTip = { entry: CoachHistoryRow | null; tip: CoachTip }
 
-/** « Mes produits » hors formule ou onglet masqué : le bouton (carte et e-mail) mène aux prestations. */
+/** « Mes produits » hors formule, page ou onglet masqué : le bouton (carte et e-mail) mène aux prestations. */
 async function withAllowedAction(companyId: number, tip: CoachTip): Promise<CoachTip> {
   const [path, tab] = tip.action.split("?tab=")
+  const fallback = { ...tip, action: "/admin/prestations", actionLabel: "Voir mes prestations" }
   if (path === "/admin/produits") {
-    if (await canUseFeature(companyId, "expense_management").catch(() => false)) return tip
-  } else if (path === "/admin/parametres") {
-    const { customSiteKey, onboardingIntent } = await getSettingsVisibility(companyId)
-    const intent = resolveDashboardIntent({ persisted: onboardingIntent, customSiteKey })
-    if (findCategoryByTab(tab, customSiteKey, intent)) return tip
-  } else return tip
-  return { ...tip, action: "/admin/prestations", actionLabel: "Voir mes prestations" }
+    return (await canUseFeature(companyId, "expense_management").catch(() => false)) ? tip : fallback
+  }
+  const { customSiteKey, onboardingIntent } = await getSettingsVisibility(companyId)
+  if (isAdminRouteHidden(customSiteKey, path)) return fallback
+  if (path !== "/admin/parametres") return tip
+  const intent = resolveDashboardIntent({ persisted: onboardingIntent, customSiteKey })
+  return findCategoryByTab(tab, customSiteKey, intent) ? tip : fallback
 }
 
 /**
