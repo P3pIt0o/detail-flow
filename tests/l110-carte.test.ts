@@ -8,8 +8,8 @@ vi.mock("@/app/admin/(dashboard)/coach-actions", () => ({ coachAnswerAction: vi.
 
 const html = (askLevel: boolean) => {
   const view: CoachCardView = {
-    historyId: "h",
-    tip: { title: "Titre", lines: ["Une ligne."], themeLabel: "Produits", href: "/admin/prestations", actionLabel: "Voir" },
+    historyId: 1,
+    tip: { id: "t", title:"Titre", lines: ["Une ligne."], themeLabel: "Produits", href: "/admin/prestations", actionLabel: "Voir" },
     answered: false,
     askLevel,
     canWrite: true,
