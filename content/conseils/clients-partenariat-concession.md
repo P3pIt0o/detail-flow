@@ -3,8 +3,8 @@ id: clients-partenariat-concession
 theme: clients
 niveau: confirme
 lieu: tous
-action: /admin/offres
-action_label: Voir mes offres
+action: /admin/ma-reservation
+action_label: Voir mon lien
 ---
 # Proposez vos services à une concession de votre secteur
 Les concessions doivent préparer des véhicules avant chaque livraison.

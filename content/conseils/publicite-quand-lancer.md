@@ -3,8 +3,8 @@ id: publicite-quand-lancer
 theme: publicite
 niveau: debutant
 lieu: tous
-action: /admin/offres
-action_label: Voir mes offres
+action: /admin/ma-reservation
+action_label: Voir mon lien
 signal: agenda_vide
 ---
 # Lancez une campagne quand votre agenda a de la place

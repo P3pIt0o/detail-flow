@@ -3,8 +3,8 @@ id: clients-ete-vacances
 theme: clients
 niveau: tous
 lieu: tous
-action: /admin/offres
-action_label: Voir mes offres
+action: /admin/prestations
+action_label: Voir mes prestations
 saison: ete
 ---
 # Préparez les voitures avant les départs en vacances

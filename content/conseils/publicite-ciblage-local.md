@@ -3,8 +3,8 @@ id: publicite-ciblage-local
 theme: publicite
 niveau: confirme
 lieu: tous
-action: /admin/offres
-action_label: Voir mes offres
+action: /admin/ma-reservation
+action_label: Voir mon lien
 ---
 # Ciblez uniquement la zone où vous travaillez
 Une publicité vue trop loin de chez vous est de l'argent perdu.

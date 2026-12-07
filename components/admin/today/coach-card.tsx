@@ -40,7 +40,7 @@ export function CoachCard({ view }: { view: CoachCardView }) {
   return (
     <section aria-labelledby="coach-title" className="rounded-2xl border border-border bg-card p-4 sm:p-5">
       <h2 id="coach-title" className="text-sm font-semibold text-primary">
-        Conseil du jour · {view.tip.themeLabel}
+        {askLevel ? "Conseil du jour" : `Conseil du jour · ${view.tip.themeLabel}`}
       </h2>
 
       {askLevel ? (
@@ -90,10 +90,12 @@ export function CoachCard({ view }: { view: CoachCardView }) {
         </p>
       ) : null}
 
-      <Link href={view.settingsHref} className="mt-3 flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        Régler le coach
-        <ChevronRight className="size-4" aria-hidden="true" />
-      </Link>
+      {askLevel ? null : (
+        <Link href={view.settingsHref} className="mt-3 flex min-h-11 items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+          Régler le coach
+          <ChevronRight className="size-4" aria-hidden="true" />
+        </Link>
+      )}
     </section>
   )
 }

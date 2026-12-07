@@ -45,6 +45,11 @@ describe("L110 — bibliothèque", () => {
     }
   })
 
+  it("le bouton sert le conseil : le lien de réservation mène à son écran, rien vers les réductions", () => {
+    expect(tips.find((t) => t.id === "clients-partenariat-garage")?.action).toBe("/admin/ma-reservation")
+    expect(tips.filter((t) => t.action === "/admin/offres").map((t) => t.id)).toEqual([])
+  })
+
   it("aucune mention d'IA, aucune promesse, vouvoiement", () => {
     for (const t of tips) {
       const s = text(t)

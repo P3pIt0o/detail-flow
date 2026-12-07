@@ -3,8 +3,8 @@ id: publicite-eviter-promesses
 theme: publicite
 niveau: tous
 lieu: tous
-action: /admin/offres
-action_label: Voir mes offres
+action: /admin/prestations
+action_label: Voir mes prestations
 ---
 # Restez honnête dans vos publicités
 Une promesse non tenue fait perdre un client et peut donner un mauvais avis.

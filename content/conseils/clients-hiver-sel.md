@@ -3,8 +3,8 @@ id: clients-hiver-sel
 theme: clients
 niveau: tous
 lieu: tous
-action: /admin/offres
-action_label: Voir mes offres
+action: /admin/prestations
+action_label: Voir mes prestations
 saison: hiver
 ---
 # Parlez du sel de déneigement à vos clients

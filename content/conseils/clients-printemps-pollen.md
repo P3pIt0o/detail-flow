@@ -3,8 +3,8 @@ id: clients-printemps-pollen
 theme: clients
 niveau: tous
 lieu: tous
-action: /admin/offres
-action_label: Voir mes offres
+action: /admin/prestations
+action_label: Voir mes prestations
 saison: printemps
 ---
 # Proposez le grand nettoyage de printemps

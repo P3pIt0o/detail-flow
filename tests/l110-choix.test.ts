@@ -93,6 +93,17 @@ describe("L110 — priorités", () => {
     expect(new Set(history.map((e) => e.theme))).toEqual(new Set(["clients", "publicite", "argent", "technique", "produits"]))
   })
 
+  it("plusieurs situations durables : chacune revient à son tour sur 14 jours", () => {
+    const history: CoachHistoryEntry[] = []
+    for (let i = 0; i < 14; i++) {
+      const day = addDaysYmd(TODAY, i)
+      const r = selectTip(input({ today: day, history, signals: { impayes: true, agenda_vide: true, peu_avis: true } }))!
+      history.push(h(day, r.tip.id, { reason: r.reason }))
+    }
+    const urgent = history.filter((_, i) => i % 2 === 0).map((e) => e.reason)
+    expect(urgent.slice(0, 6)).toEqual(["impayes", "agenda_vide", "peu_avis", "impayes", "agenda_vide", "peu_avis"])
+  })
+
   it("saison : un conseil de la saison en cours, jamais celui d'une autre saison", () => {
     const r = selectTip(input())
     expect(r).toMatchObject({ reason: "saison", tip: { id: "tech-hiver" } })

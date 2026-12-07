@@ -3,8 +3,8 @@ id: clients-commercants-voisins
 theme: clients
 niveau: tous
 lieu: atelier
-action: /admin/offres
-action_label: Voir mes offres
+action: /admin/ma-reservation
+action_label: Voir mon lien
 signal: agenda_vide
 ---
 # Présentez-vous aux commerçants autour de votre atelier

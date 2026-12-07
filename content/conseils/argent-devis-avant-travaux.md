@@ -3,8 +3,8 @@ id: argent-devis-avant-travaux
 theme: argent
 niveau: tous
 lieu: tous
-action: /admin/offres
-action_label: Voir mes offres
+action: /admin/demandes
+action_label: Voir mes demandes
 ---
 # Envoyez un devis avant les travaux importants
 Pour une rénovation ou une protection longue, écrivez le prix avant de commencer.

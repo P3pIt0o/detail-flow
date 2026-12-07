@@ -3,8 +3,8 @@ id: clients-partenariat-garage
 theme: clients
 niveau: tous
 lieu: tous
-action: /admin/offres
-action_label: Voir mes offres
+action: /admin/ma-reservation
+action_label: Voir mon lien
 ---
 # Proposez un partenariat à un garage voisin
 Choisissez un garage proche de chez vous.

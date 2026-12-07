@@ -4,8 +4,8 @@ theme: produits
 niveau: tous
 lieu: tous
 saison: printemps
-action: /admin/offres
-action_label: Voir mes offres
+action: /admin/prestations
+action_label: Voir mes prestations
 ---
 # Rincez le pollen avant de toucher la carrosserie
 Le pollen frotté à sec peut rayer la peinture.

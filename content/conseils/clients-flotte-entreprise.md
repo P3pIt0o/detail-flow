@@ -3,8 +3,8 @@ id: clients-flotte-entreprise
 theme: clients
 niveau: confirme
 lieu: tous
-action: /admin/offres
-action_label: Voir mes offres
+action: /admin/ma-reservation
+action_label: Voir mon lien
 ---
 # Contactez les entreprises qui ont des véhicules de service
 Artisans, agences et commerciaux utilisent des véhicules tous les jours.

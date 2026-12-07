@@ -3,8 +3,8 @@ id: publicite-message-clair
 theme: publicite
 niveau: debutant
 lieu: tous
-action: /admin/offres
-action_label: Voir mes offres
+action: /admin/ma-reservation
+action_label: Voir mon lien
 ---
 # Écrivez une publicité avec un seul message
 Trop d'informations perdent le lecteur.

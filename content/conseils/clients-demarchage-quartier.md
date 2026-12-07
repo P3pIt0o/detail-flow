@@ -3,8 +3,8 @@ id: clients-demarchage-quartier
 theme: clients
 niveau: debutant
 lieu: domicile
-action: /admin/offres
-action_label: Voir mes offres
+action: /admin/ma-reservation
+action_label: Voir mon lien
 signal: agenda_vide
 ---
 # Faites-vous connaître dans un quartier précis

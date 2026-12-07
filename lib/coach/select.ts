@@ -17,7 +17,7 @@ import {
  *
  * Priorité (décision 7) : impayés → agenda vide → peu d'avis → saison → rotation.
  *  - jamais deux conseils urgents deux jours de suite (une situation durable ne
- *    doit pas masquer les autres thèmes) ;
+ *    doit pas masquer les autres thèmes), et les situations durables alternent ;
  *  - un conseil de saison au plus un jour sur deux, une fois par saison ;
  *  - dans un thème, le conseil le moins vu passe d'abord : aucune répétition
  *    avant d'avoir épuisé le thème ;
@@ -110,8 +110,10 @@ export function selectTip(input: SelectInput): Selection | null {
   const yesterday = past.find((h) => h.day === addDaysYmd(today, -1)) ?? null
   const urgentYesterday = yesterday !== null && (COACH_SIGNALS as readonly string[]).includes(yesterday.reason)
 
-  for (const s of COACH_SIGNALS) {
-    if (!signals[s] || urgentYesterday) continue
+  // La situation servie le moins récemment d'abord ; à égalité, l'ordre de priorité.
+  const lastServed = (s: CoachSignal) => past.reduce((max, h) => (h.reason === s && h.day > max ? h.day : max), "")
+  const urgent = urgentYesterday ? [] : COACH_SIGNALS.filter((s) => signals[s])
+  for (const s of urgent.sort((a, b) => lastServed(a).localeCompare(lastServed(b)))) {
     const tip = pick(base.filter((t) => t.signal === s))
     if (tip) return { tip, reason: s }
   }

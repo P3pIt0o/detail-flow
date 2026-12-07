@@ -4,8 +4,8 @@ theme: produits
 niveau: tous
 lieu: tous
 saison: hiver
-action: /admin/offres
-action_label: Voir mes offres
+action: /admin/prestations
+action_label: Voir mes prestations
 ---
 # Proposez un rinçage soigné contre le sel de déneigement
 Le sel s'accumule sous la caisse, dans les passages de roue et sur les bas de portes.
