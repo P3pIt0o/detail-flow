@@ -126,4 +126,6 @@ export type CoachCardView = {
   /** false = consultation super-admin : aucun bouton qui écrit. */
   canWrite: boolean
   settingsHref: string
+  /** false = personne non membre (super-admin en consultation) : l'onglet « Mon coach » n'existe pas pour elle, donc pas de lien « Régler le coach ». */
+  canConfigure?: boolean
 }

@@ -90,7 +90,7 @@ export function CoachCard({ view }: { view: CoachCardView }) {
         </p>
       ) : null}
 
-      {askLevel ? null : (
+      {askLevel || view.canConfigure === false ? null : (
         <Link href={view.settingsHref} className="mt-3 flex min-h-11 items-center justify-end gap-1 text-sm text-muted-foreground hover:text-foreground">
           Régler le coach
           <ChevronRight className="size-4" aria-hidden="true" />
