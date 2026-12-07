@@ -16,6 +16,8 @@ import { getFlowProfile } from "@/lib/flow/server"
 import { isTopicAnswer, parseBriefTime, removeRule, restoreTopic, NOTES_MAX_LENGTH, type FlowMemory } from "@/lib/flow/memory/model"
 import { getMemory, saveMemory } from "@/lib/flow/memory/store"
 import { answerDailyProposal, sendFreeText, type AnswerResult } from "@/lib/flow/daily/service"
+import { saveGapSettings } from "@/lib/flow/gaps/store"
+import { declineGapOffer, launchGapOffer } from "@/lib/flow/gaps/run"
 
 export type PointResult = { ok: true; message?: string } | { ok: false; error: string }
 
@@ -66,6 +68,35 @@ export async function updateDailySettingsAction(input: { enabled: unknown; time:
     briefTime: time,
     smsEnabled: input.sms as boolean,
   }))
+}
+
+/** L152 — réglages « Remplir mes jours creux » : valeurs validées côté serveur, `companyId` de la session. */
+export async function gapSettingsAction(input: { mode?: unknown; maxCents?: unknown; perWeek?: unknown }): Promise<PointResult> {
+  const t = await flowTenant()
+  if (!t) return { ok: false, error: DENIED }
+  const r = await saveGapSettings(t.id, { mode: input?.mode, maxCents: input?.maxCents, perWeek: input?.perWeek })
+  if (!r.ok) return { ok: false, error: "Choix invalide." }
+  refresh()
+  return { ok: true }
+}
+
+/** L152 — « Envoyer » la proposition d'un jour creux (la ligne est cherchée chez le tenant de la session). */
+export async function gapSendAction(id: unknown): Promise<PointResult> {
+  const t = await flowTenant()
+  if (!t) return { ok: false, error: DENIED }
+  if (typeof id !== "number" || !Number.isInteger(id) || id <= 0) return { ok: false, error: "Proposition inconnue." }
+  const r = await launchGapOffer(t.id, id)
+  refresh()
+  return r.ok ? { ok: true, message: r.message } : { ok: false, error: r.message ?? "Envoi impossible." }
+}
+
+export async function gapDeclineAction(id: unknown): Promise<PointResult> {
+  const t = await flowTenant()
+  if (!t) return { ok: false, error: DENIED }
+  if (typeof id !== "number" || !Number.isInteger(id) || id <= 0) return { ok: false, error: "Proposition inconnue." }
+  const r = await declineGapOffer(t.id, id)
+  refresh()
+  return r.ok ? { ok: true } : { ok: false, error: r.message ?? "Proposition inconnue." }
 }
 
 export async function answerProposalAction(id: unknown, answer: unknown): Promise<AnswerResult> {

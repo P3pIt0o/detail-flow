@@ -39,6 +39,7 @@ import {
 import { agentSchemaReady, getAgentSettings, isPaused } from "@/lib/flow/agent/settings-store"
 import { fetchCityForecast, type FetchLike } from "./weather"
 import { deliverErrorLabel, deliverFlowMessage } from "./send"
+import { runGapPass } from "@/lib/flow/gaps/run"
 import {
   acceptSeasonProposal,
   countQueued,
@@ -96,6 +97,30 @@ export async function runFlowAutomations(now: Date, deps: Deps = {}): Promise<Fl
     } catch (e) {
       void e
       console.error("[flow] company_pass_error", { companyId: c.id })
+    }
+  }
+  return { ran: true, companies: companies.length, proposed, sent }
+}
+
+/**
+ * L152 : jours creux (propositions ; envoi seul seulement en mode « Flow s'en occupe »). Appelée EN DERNIER
+ * par le cron. Aucune passe commencée après l'échéance ; le départ tourne à chaque demi-heure.
+ */
+export async function runFlowGapPasses(now: Date, deadline: number): Promise<FlowRunResult> {
+  if (!notificationsRuntimeEnabled()) return { ran: false, reason: "disabled" }
+  if (!(await flowSchemaReady())) return { ran: false, reason: "migration_pending" }
+  const companies = await listActiveCompanies()
+  let proposed = 0
+  let sent = 0
+  const offset = companies.length ? Math.floor(now.getTime() / 1_800_000) % companies.length : 0
+  for (const c of [...companies.slice(offset), ...companies.slice(0, offset)]) {
+    if (Date.now() >= deadline) break
+    try {
+      const g = await runGapPass(c, now, deadline)
+      proposed += g.proposed
+      sent += g.sent
+    } catch {
+      console.error("[flow] gap_pass_error", { companyId: c.id })
     }
   }
   return { ran: true, companies: companies.length, proposed, sent }

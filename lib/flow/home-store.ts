@@ -30,7 +30,8 @@ export async function loadFlowJournal(companyId: number): Promise<FlowJournalEnt
       db
         .select({ at: flowMessages.sentAt, kind: flowMessages.kind, name: flowMessages.recipientName })
         .from(flowMessages)
-        .where(and(eq(flowMessages.companyId, companyId), eq(flowMessages.status, "sent"), isNotNull(flowMessages.sentAt)))
+        // filtre `kind` avant la limite : les autres envois ne doivent pas évincer le journal
+        .where(and(eq(flowMessages.companyId, companyId), eq(flowMessages.status, "sent"), isNotNull(flowMessages.sentAt), inArray(flowMessages.kind, Object.keys(KIND))))
         .orderBy(desc(flowMessages.sentAt))
         .limit(FLOW_JOURNAL_MAX),
     ),

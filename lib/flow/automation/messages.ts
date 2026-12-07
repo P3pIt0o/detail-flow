@@ -85,6 +85,34 @@ export function followupMessage(input: {
   )
 }
 
+/** L152 — offre personnelle d'un jour creux : la prestation habituelle du client, à prix réduit. */
+export function gapMessage(input: {
+  name: string
+  companyName: string
+  serviceName: string
+  vehicleLabel: string
+  priceCents: number
+  finalCents: number
+  /** « demain », « mardi »… */
+  dayLabel: string
+  /** 1 ou 2 créneaux libres (« 09:00 »). */
+  times: string[]
+  bookingUrl: string
+  unsubscribeUrl: string
+}): FlowMessage {
+  const slots = input.times.slice(0, 2)
+  const left = slots.length === 2 ? `Il me reste ${slots[0]} ou ${slots[1]}.` : `Il me reste ${slots[0]}.`
+  return build(
+    `${input.serviceName} à ${formatEuros(input.finalCents)} ${input.dayLabel}`,
+    [
+      `${hello(input.name)}, votre ${[input.serviceName, input.vehicleLabel].filter(Boolean).join(" ")}, à ${formatEuros(input.finalCents)} au lieu de ${formatEuros(input.priceCents)} ${input.dayLabel}. ${left}`,
+      { label: "Réservez ici", link: input.bookingUrl },
+    ],
+    input.companyName,
+    input.unsubscribeUrl,
+  )
+}
+
 export function seasonMessage(input: {
   name: string
   companyName: string
