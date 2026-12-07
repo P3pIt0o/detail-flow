@@ -8,7 +8,10 @@ const nextConfig = {
    */
   outputFileTracingIncludes: {
     "/api/factures/**": ["./public/facturx-assets/**"],
-    "/admin/**": ["./public/facturx-assets/**"],
+    "/admin/**": ["./public/facturx-assets/**", "./content/conseils/**"],
+    /** L110 : bibliothèque du conseil du jour, lue sur disque (accueil et envoi du matin). */
+    "/admin": ["./content/conseils/**"],
+    "/api/cron/notifications": ["./content/conseils/**"],
   },
   typescript: {
     ignoreBuildErrors: true,

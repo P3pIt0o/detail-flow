@@ -90,6 +90,8 @@ import { buildEmbedScriptSnippet } from "@/lib/embed/snippet"
 import { DigitalCardSettings } from "@/components/admin/settings/digital-card-settings"
 import { cardLine, resolveDigitalCard } from "@/lib/digital-card"
 import { DeviceNotifications } from "@/components/admin/settings/device-notifications"
+import { CoachSettings } from "@/components/admin/settings/coach-settings"
+import { coachSchemaReady, getMemberRole, getPreferences } from "@/lib/coach/store"
 import { getVapidPublicKey } from "@/lib/push/web-push"
 import { isCompanyMember } from "@/lib/push/store"
 
@@ -142,8 +144,18 @@ export default async function ParametresPage({
   // Catégorie active déduite de l'onglet historique, en respectant le masquage
   // tenant : un ?tab= inconnu OU masqué (Spirit / booking_only) renvoie null => grille.
   const activeCategory = findCategoryByTab(tab, tenant.customSiteKey, dashboardIntent)
-  const activeTab = activeCategory && tab ? tab : undefined
-  const visibleSubTabs = activeCategory?.subTabs ?? []
+  // L110 : « Conseil du jour » masqué tant que la migration n'est pas appliquée ;
+  // réglages de la personne connectée (super-admin non membre : rien d'enregistrable).
+  const coach =
+    activeCategory?.id === "communications" && (await coachSchemaReady())
+      ? await (async () => {
+          const memberRole = await getMemberRole(tenant.id, currentUser.id)
+          if (memberRole === null) return null
+          return { prefs: await getPreferences(tenant.id, currentUser.id), isEmployee: memberRole === "EMPLOYEE" }
+        })().catch(() => null)
+      : null
+  const activeTab = activeCategory && tab && (tab !== "conseils" || coach) ? tab : undefined
+  const visibleSubTabs = (activeCategory?.subTabs ?? []).filter((t) => t.value !== "conseils" || coach)
 
   // Attribution mensuelle SMS incluse (idempotente) : un nouvel abonné PRO n'attend pas le cron.
   try {
@@ -731,6 +743,14 @@ export default async function ParametresPage({
                   reviewRequestLink={lotDSettings.reviewRequestLink}
                   resolvedReviewLink={resolvedReviewLink}
                 />
+                </div>
+              </TabsContent>
+            )}
+
+            {activeCategory.id === "communications" && coach && (
+              <TabsContent value="conseils" className="mt-6">
+                <div id="reglage-conseils">
+                  <CoachSettings initial={coach.prefs} isEmployee={coach.isEmployee} />
                 </div>
               </TabsContent>
             )}

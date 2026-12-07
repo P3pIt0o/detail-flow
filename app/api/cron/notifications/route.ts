@@ -5,6 +5,7 @@ import { runFlowAutomations } from "@/lib/flow/automation/run"
 import { runAdvancedAutomations } from "@/lib/automations/run"
 import { realAutomationDeps } from "@/lib/automations/store"
 import { processFlowCalls } from "@/lib/flow/calls-store"
+import { runCoachPass } from "@/lib/coach/send"
 import { processCustomDomains } from "@/lib/custom-domains/service"
 import { runFlowDailyPass } from "@/lib/flow/daily/service"
 import { processDueCampaigns } from "@/lib/campaigns/store"
@@ -92,6 +93,18 @@ export async function GET(request: Request) {
     daily = { ran: false, reason: "error" }
   }
 
+  // L110 — conseil du jour (notification ou e-mail choisis par la personne).
+  // Passe APRÈS les notifications dues (les rappels ne sont jamais retardés),
+  // plafonnée par passage ; même garde NOTIFICATIONS_ENABLED ; isolée : son
+  // échec ne touche rien d'autre.
+  let coach: unknown = { ran: false }
+  try {
+    coach = await runCoachPass(now)
+  } catch (e) {
+    console.error("[cron/notifications] coach_error", { kind: e instanceof Error ? e.name : "unknown" })
+    coach = { ran: false, reason: "error" }
+  }
+
   // L90 — passe des campagnes EN DERNIER : longue, elle ne doit pas faire couper le point
   // du jour. Fail-closed : CAMPAIGNS_ENABLED ≠ "true" ou migration absente => ran:false.
   // Isolée : son échec n'annule pas le résultat des notifications.
@@ -104,5 +117,5 @@ export async function GET(request: Request) {
   }
 
   if (!result) return NextResponse.json({ ok: false, error: "internal_error" }, { status: 500 })
-  return NextResponse.json({ ok: true, ...result, campaigns, flow, automations, advancedAutomations, customDomains, daily })
+  return NextResponse.json({ ok: true, ...result, campaigns, flow, automations, advancedAutomations, customDomains, daily, coach })
 }

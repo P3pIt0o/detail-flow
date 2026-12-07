@@ -22,6 +22,7 @@ Seule exception : l'acompte (voir en bas).
 | `?tab=promo` | Paiements et facturation › Codes promo | Paiements et factures › Codes promo |
 | `?tab=sms` | Communications › Rappels SMS | Messages aux clients › Rappels SMS |
 | `?tab=notifications` | Communications › Rappels & avis | Messages aux clients › Rappels & avis |
+| `?tab=conseils` | (nouveau, L110) | Messages aux clients › Conseil du jour |
 | `?tab=security` | Compte et assistance › Sécurité | Mon compte › Sécurité |
 | `?tab=data` | Compte et assistance › Mes données | Mon compte › Mes données |
 | `?tab=support` | Compte et assistance › Support | Mon compte › Assistance |
