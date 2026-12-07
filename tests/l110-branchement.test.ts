@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import { findCategoryByTab, getVisibleSettingsCategories } from "@/lib/admin/settings-nav"
 import { searchSettings } from "@/lib/admin/settings-search"
+import { getCoachLibrary } from "@/lib/coach/library"
 import { buildCoachEmail, buildCoachPush } from "@/lib/coach/messages"
 
 /** L110 — branchements : cron, réglages, accueil, bundle. */
@@ -43,6 +44,17 @@ describe("L110 — branchements", () => {
     const home = read("app/admin/(dashboard)/page.tsx")
     expect(home).toContain("const { tenant: company, user, isSuperAdmin } = await requireCompanyMember()")
     expect(home).toContain("getCoachCard(")
+  })
+
+  it("carte : « Régler le coach » est à droite, comme l'aperçu", () => {
+    expect(read("components/admin/today/coach-card.tsx")).toMatch(/view\.settingsHref\} className="[^"]*justify-end/)
+  })
+
+  it("parcours standard : aucun onglet visé par un conseil n'est masqué (donc jamais remplacé)", () => {
+    for (const t of getCoachLibrary()) {
+      const [path, query] = t.action.split("?tab=")
+      if (path === "/admin/parametres") expect(findCategoryByTab(query), t.id).not.toBeNull()
+    }
   })
 
   it("gestes : l'entreprise vient de requireCompanyMember, jamais du navigateur", () => {

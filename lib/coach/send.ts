@@ -18,6 +18,8 @@ import { sendEmail } from "@/lib/email/send"
 import { listUserRecipients, removeSubscriptionById } from "@/lib/push/store"
 import { getVapidConfig, sendWebPush, type PushTarget, type VapidConfig } from "@/lib/push/web-push"
 import { canUseFeature } from "@/lib/licensing/enforce"
+import { findCategoryByTab } from "@/lib/admin/settings-nav"
+import { resolveDashboardIntent } from "@/lib/onboarding/intent"
 import { findTip, getCoachLibrary } from "./library"
 import { buildCoachEmail, buildCoachPush, unsubscribeHeaders } from "./messages"
 import { addDaysYmd, NO_SIGNALS, selectTip } from "./select"
@@ -28,6 +30,7 @@ import {
   getDayEntry,
   getMemberRole,
   getPreferences,
+  getSettingsVisibility,
   insertDayEntry,
   listHistory,
   listSendRecipients,
@@ -49,10 +52,16 @@ export const SPIRIT_SITE_KEY = "spirit-acs"
 
 export type DailyTip = { entry: CoachHistoryRow | null; tip: CoachTip }
 
-/** « Mes produits » hors formule : le bouton (carte et e-mail) mène aux prestations. */
+/** « Mes produits » hors formule ou onglet masqué : le bouton (carte et e-mail) mène aux prestations. */
 async function withAllowedAction(companyId: number, tip: CoachTip): Promise<CoachTip> {
-  if (tip.action !== "/admin/produits") return tip
-  if (await canUseFeature(companyId, "expense_management").catch(() => false)) return tip
+  const [path, tab] = tip.action.split("?tab=")
+  if (path === "/admin/produits") {
+    if (await canUseFeature(companyId, "expense_management").catch(() => false)) return tip
+  } else if (path === "/admin/parametres") {
+    const { customSiteKey, onboardingIntent } = await getSettingsVisibility(companyId)
+    const intent = resolveDashboardIntent({ persisted: onboardingIntent, customSiteKey })
+    if (findCategoryByTab(tab, customSiteKey, intent)) return tip
+  } else return tip
   return { ...tip, action: "/admin/prestations", actionLabel: "Voir mes prestations" }
 }
 

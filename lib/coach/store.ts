@@ -48,6 +48,12 @@ export async function getMemberRole(companyId: number, userId: string): Promise<
   return rowsOf<{ role: string }>(res)[0]?.role ?? null
 }
 
+/** Ce qui décide des onglets de paramètres masqués pour cette entreprise. */
+export async function getSettingsVisibility(companyId: number): Promise<{ customSiteKey: string | null; onboardingIntent: string | null }> {
+  const res = await db.execute(sql`SELECT "customSiteKey", "onboardingIntent" FROM companies WHERE id = ${companyId} LIMIT 1`)
+  return rowsOf<{ customSiteKey: string | null; onboardingIntent: string | null }>(res)[0] ?? { customSiteKey: null, onboardingIntent: null }
+}
+
 /* --------------------------------- Réglages -------------------------------- */
 
 type PrefRow = { enabled: boolean; level: string | null; channel: string | null; send_hour: number; disabled_themes: unknown }

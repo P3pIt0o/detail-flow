@@ -68,7 +68,7 @@ let pg: PGlite
 const BASE_TABLES = `
   CREATE TABLE "user" (id text PRIMARY KEY, name text NOT NULL DEFAULT '', email text NOT NULL UNIQUE);
   CREATE TABLE companies (id serial PRIMARY KEY, name text NOT NULL, slug text NOT NULL UNIQUE, status text NOT NULL DEFAULT 'ACTIVE',
-    timezone text NOT NULL DEFAULT 'Europe/Paris', "customSiteKey" text);
+    timezone text NOT NULL DEFAULT 'Europe/Paris', "customSiteKey" text, "onboardingIntent" text);
   CREATE TABLE company_members (id serial PRIMARY KEY, "companyId" int NOT NULL REFERENCES companies(id), "userId" text NOT NULL REFERENCES "user"(id),
     role text NOT NULL DEFAULT 'EMPLOYEE', "createdAt" timestamp NOT NULL DEFAULT now(), UNIQUE ("companyId", "userId"));
   CREATE TABLE push_subscriptions (id serial PRIMARY KEY, "companyId" int NOT NULL, "userId" text NOT NULL, endpoint text NOT NULL,
@@ -291,6 +291,21 @@ describe("L110 — carte du jour et cloisonnement", () => {
     const mail = emailMock.mock.calls[0][0]
     expect(mail.text).toContain("Voir mes prestations : https://detailflow.test/admin/prestations")
     expect(mail.html).not.toContain("/admin/produits")
+  })
+
+  it("réservation seule : un onglet de vitrine masqué renvoie aux prestations (carte et e-mail)", async () => {
+    await pg.exec(`INSERT INTO coach_history ("companyId", "userId", day, tip_id, theme, reason) VALUES (1, 'u-a', '${TODAY}', 'publicite-page-site-a-jour', 'publicite', 'rotation')`)
+    expect((await card(A, "u-a"))?.tip).toMatchObject({ href: "/admin/parametres?tab=site", actionLabel: "Voir mon site" })
+    await pg.exec(`UPDATE companies SET "onboardingIntent" = 'booking_only' WHERE id = 1`)
+    try {
+      expect((await card(A, "u-a"))?.tip).toMatchObject({ href: "/admin/prestations", actionLabel: "Voir mes prestations" })
+      await choose(A, "u-a")
+      await runCoachPass(NOW, deps())
+      expect(emailMock.mock.calls[0][0].text).toContain("https://detailflow.test/admin/prestations")
+      expect(emailMock.mock.calls[0][0].html).not.toContain("tab=site")
+    } finally {
+      await pg.exec(`UPDATE companies SET "onboardingIntent" = NULL WHERE id = 1`)
+    }
   })
 
   it("Spirit : ni carte, ni geste, ni envoi", async () => {
