@@ -82,12 +82,15 @@ describe("L110 — priorités", () => {
     expect(selectTip(input({ signals: { ...NO_SIGNALS, impayes: true }, history: later }))?.reason).toBe("impayes")
   })
 
-  it("agenda vide hier par « clients » : aujourd'hui la publicité prend le relais", () => {
-    const history = [h(addDaysYmd(TODAY, -1), "clients-agenda-1", { reason: "agenda_vide" })]
-    expect(selectTip(input({ signals: { ...NO_SIGNALS, agenda_vide: true }, history }))).toMatchObject({
-      reason: "agenda_vide",
-      tip: { id: "pub-agenda-1" },
-    })
+  it("agenda vide durable : un jour sur deux au plus, tous les thèmes continuent de tourner", () => {
+    const history: CoachHistoryEntry[] = []
+    for (let i = 0; i < 14; i++) {
+      const day = addDaysYmd(TODAY, i)
+      const r = selectTip(input({ today: day, history, signals: { ...NO_SIGNALS, agenda_vide: true } }))!
+      expect(r.reason === "agenda_vide", day).toBe(i % 2 === 0)
+      history.push(h(day, r.tip.id, { reason: r.reason }))
+    }
+    expect(new Set(history.map((e) => e.theme))).toEqual(new Set(["clients", "publicite", "argent", "technique", "produits"]))
   })
 
   it("saison : un conseil de la saison en cours, jamais celui d'une autre saison", () => {

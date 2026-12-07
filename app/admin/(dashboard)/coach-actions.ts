@@ -5,7 +5,7 @@ import { requireCompanyMember } from "@/lib/admin"
 import { todayInTz } from "@/lib/flow/automation/rules"
 import { coachSchemaReady, getMemberRole, patchPreferences, recordFeedback, savePreferences } from "@/lib/coach/store"
 import { SPIRIT_SITE_KEY } from "@/lib/coach/send"
-import { isCoachFeedback, isCoachLevel, parseCoachPreferences, type CoachChannel, type CoachLevel } from "@/lib/coach/types"
+import { isCoachFeedback, isCoachLevel, parseCoachPreferences } from "@/lib/coach/types"
 
 /**
  * L110 — gestes du conseil du jour. `companyId` vient UNIQUEMENT de
@@ -55,22 +55,14 @@ export async function coachFeedbackAction(input: { historyId: unknown; feedback:
   }
 }
 
-/** Questions de la première carte : niveau, puis « Le recevoir chaque matin ? ». */
-export async function coachAnswerAction(input: { level?: unknown; morning?: unknown }): Promise<CoachActionResult> {
-  const patch: { level?: CoachLevel; channel?: CoachChannel } = {}
-  if (input?.level !== undefined) {
-    if (!isCoachLevel(input.level)) return { ok: false, error: INVALID }
-    patch.level = input.level
-  }
-  if (input?.morning !== undefined) {
-    if (typeof input.morning !== "boolean") return { ok: false, error: INVALID }
-    patch.channel = input.morning ? "push_or_email" : "none"
-  }
-  if (!patch.level && !patch.channel) return { ok: false, error: INVALID }
+/** Question de la première carte : le niveau. */
+export async function coachAnswerAction(input: { level?: unknown }): Promise<CoachActionResult> {
+  const level = input?.level
+  if (!isCoachLevel(level)) return { ok: false, error: INVALID }
   const ctx = await context()
   if (!ctx.ok) return ctx
   try {
-    await patchPreferences(ctx.companyId, ctx.userId, patch)
+    await patchPreferences(ctx.companyId, ctx.userId, { level })
     revalidatePath("/admin")
     return { ok: true }
   } catch (e) {

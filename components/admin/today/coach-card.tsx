@@ -12,12 +12,12 @@ const small = "min-h-11 flex-1 px-3 text-sm"
 
 /**
  * L110 — carte « Conseil du jour » (sous « À faire maintenant »). Affichée dès
- * le chargement, sans animation. Première fois : niveau et envoi du matin.
+ * le chargement, sans animation. Première fois : niveau seulement ; l'envoi du
+ * matin se choisit dans « Mon coach ».
  */
 export function CoachCard({ view }: { view: CoachCardView }) {
   const [answered, setAnswered] = useState(view.answered)
   const [askLevel, setAskLevel] = useState(view.askLevel)
-  const [askChannel, setAskChannel] = useState(view.askChannel)
   const [error, setError] = useState<string | null>(null)
   const [pending, start] = useTransition()
 
@@ -29,13 +29,12 @@ export function CoachCard({ view }: { view: CoachCardView }) {
       else setError(r.error)
     })
 
-  const answer = (input: { level?: "debutant" | "confirme"; morning?: boolean }) =>
+  const answer = (level: "debutant" | "confirme") =>
     start(async () => {
       setError(null)
-      const r = await coachAnswerAction(input)
+      const r = await coachAnswerAction({ level })
       if (!r.ok) return setError(r.error)
-      if (input.level) setAskLevel(false)
-      if (input.morning !== undefined) setAskChannel(false)
+      setAskLevel(false)
     })
 
   return (
@@ -48,10 +47,10 @@ export function CoachCard({ view }: { view: CoachCardView }) {
         <div className="mt-2">
           <p className="text-lg font-semibold text-foreground">Quel est votre niveau ?</p>
           <div className="mt-2 flex gap-2">
-            <button type="button" disabled={pending} onClick={() => answer({ level: "debutant" })} className={cn(btnOutline, small)}>
+            <button type="button" disabled={pending} onClick={() => answer("debutant")} className={cn(btnOutline, small)}>
               Je débute
             </button>
-            <button type="button" disabled={pending} onClick={() => answer({ level: "confirme" })} className={cn(btnOutline, small)}>
+            <button type="button" disabled={pending} onClick={() => answer("confirme")} className={cn(btnOutline, small)}>
               Je suis confirmé
             </button>
           </div>
@@ -84,20 +83,6 @@ export function CoachCard({ view }: { view: CoachCardView }) {
           ) : null}
         </>
       )}
-
-      {askChannel ? (
-        <div className="mt-4 border-t border-border pt-3">
-          <p className="text-base font-semibold text-foreground">Le recevoir chaque matin ?</p>
-          <div className="mt-2 flex gap-2 sm:max-w-md">
-            <button type="button" disabled={pending} onClick={() => answer({ morning: true })} className={cn(btnOutline, small)}>
-              Oui
-            </button>
-            <button type="button" disabled={pending} onClick={() => answer({ morning: false })} className={cn(btnOutline, small)}>
-              Non merci
-            </button>
-          </div>
-        </div>
-      ) : null}
 
       {error ? (
         <p role="alert" className="mt-2 text-sm text-destructive">

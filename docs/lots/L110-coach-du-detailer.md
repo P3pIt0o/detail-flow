@@ -35,5 +35,10 @@ Aperçu : la suggestion sur « Aujourd'hui », la notification, l'écran de rég
 - Objet et pied des e-mails, menu à 3 choix : garder les libellés du code quand ils sont plus explicites que l'aperçu (écart accepté).
 - Corriger les autres points MAJEUR de la revue métier, puis relancer les relectures (la garde 2.1.10 autorise 3 relances).
 
+## Décisions prises par délégation (revue métier du 07/12)
+- La carte « Aujourd'hui » ne demande que le niveau (comme l'aperçu) ; l'envoi du matin se choisit dans « Mon coach ».
+- Un thème coupé retire aussitôt le conseil du jour déjà affiché ; le suivant arrive le lendemain.
+- Jamais deux conseils urgents (impayés, agenda vide, peu d'avis) deux jours de suite ; les autres jours, la rotation continue.
+
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.

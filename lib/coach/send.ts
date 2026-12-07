@@ -65,6 +65,8 @@ export async function ensureDailyTip(input: {
   const today = todayInTz(input.now, input.timezone)
   const existing = await getDayEntry(companyId, userId, today)
   if (existing) {
+    // Thème coupé depuis l'enregistrement : respect immédiat, rien d'autre avant demain.
+    if (input.prefs.disabledThemes.includes(existing.theme)) return null
     const tip = findTip(existing.tipId)
     return tip ? { entry: existing, tip } : null
   }
@@ -141,7 +143,6 @@ export async function getCoachCard(input: {
       },
       answered: Boolean(daily.entry?.feedback),
       askLevel: canWrite && prefs.level === null,
-      askChannel: canWrite && prefs.channel === null,
       canWrite: canWrite && daily.entry !== null,
       settingsHref: input.href("/admin/parametres?tab=conseils"),
     }

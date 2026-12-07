@@ -217,13 +217,14 @@ describe("L110 — carte du jour et cloisonnement", () => {
     expect(await history(A, "u-a")).toHaveLength(1)
   })
 
-  it("première fois : niveau et envoi du matin demandés ; les réponses sont enregistrées pour soi seulement", async () => {
-    expect(await card(A, "u-a")).toMatchObject({ askLevel: true, askChannel: true, canWrite: true })
+  it("première fois : seul le niveau est demandé, enregistré pour soi seulement ; aucun envoi activé", async () => {
+    const first = await card(A, "u-a")
+    expect(first).toMatchObject({ askLevel: true, canWrite: true })
+    expect(first).not.toHaveProperty("askChannel")
     expect(await coachAnswerAction({ level: "confirme" })).toEqual({ ok: true })
-    expect(await coachAnswerAction({ morning: true })).toEqual({ ok: true })
-    expect(await getPreferences(A, "u-a")).toMatchObject({ level: "confirme", channel: "push_or_email" })
+    expect(await getPreferences(A, "u-a")).toMatchObject({ level: "confirme", channel: null })
     expect(await getPreferences(B, "u-a")).toMatchObject({ level: null, channel: null })
-    expect(await card(A, "u-a")).toMatchObject({ askLevel: false, askChannel: false })
+    expect(await card(A, "u-a")).toMatchObject({ askLevel: false })
     expect(await coachAnswerAction({ level: "expert" })).toMatchObject({ ok: false })
   })
 
@@ -264,6 +265,14 @@ describe("L110 — carte du jour et cloisonnement", () => {
     expect(a?.tip.themeLabel).not.toBe("Facturation et argent")
   })
 
+  it("carte déjà affichée puis thème coupé : le conseil n'est plus montré ni envoyé", async () => {
+    expect((await card(A, "u-a"))?.tip.themeLabel).toBe("Facturation et argent")
+    await choose(A, "u-a", { disabledThemes: ["argent"] })
+    expect(await card(A, "u-a")).toBeNull()
+    await runCoachPass(NOW, deps())
+    expect(emailMock).not.toHaveBeenCalled()
+  })
+
   it("employé : ni argent ni clients ni publicité, même avec un impayé", async () => {
     const e = await card(A, "u-a-emp", { role: "EMPLOYEE" })
     expect(["Technique", "Produits"]).toContain(e?.tip.themeLabel)
@@ -281,7 +290,7 @@ describe("L110 — carte du jour et cloisonnement", () => {
 
   it("super-admin non membre : il voit la carte sans rien enregistrer", async () => {
     const v = await card(A, "u-admin")
-    expect(v).toMatchObject({ canWrite: false, askLevel: false, askChannel: false, historyId: null })
+    expect(v).toMatchObject({ canWrite: false, askLevel: false, historyId: null })
     expect(await history(A, "u-admin")).toHaveLength(0)
     as(A, "u-admin", { isSuperAdmin: true })
     expect(await coachAnswerAction({ level: "confirme" })).toMatchObject({ ok: false })

@@ -16,7 +16,8 @@ import {
  * L110 — choix du conseil du jour : règles simples, module pur (testé seul).
  *
  * Priorité (décision 7) : impayés → agenda vide → peu d'avis → saison → rotation.
- *  - un même thème urgent n'est jamais proposé deux jours de suite ;
+ *  - jamais deux conseils urgents deux jours de suite (une situation durable ne
+ *    doit pas masquer les autres thèmes) ;
  *  - un conseil de saison au plus un jour sur deux, une fois par saison ;
  *  - dans un thème, le conseil le moins vu passe d'abord : aucune répétition
  *    avant d'avoir épuisé le thème ;
@@ -107,12 +108,11 @@ export function selectTip(input: SelectInput): Selection | null {
   }
 
   const yesterday = past.find((h) => h.day === addDaysYmd(today, -1)) ?? null
-  const yesterdayUrgentTheme =
-    yesterday && (COACH_SIGNALS as readonly string[]).includes(yesterday.reason) ? yesterday.theme : null
+  const urgentYesterday = yesterday !== null && (COACH_SIGNALS as readonly string[]).includes(yesterday.reason)
 
   for (const s of COACH_SIGNALS) {
-    if (!signals[s]) continue
-    const tip = pick(base.filter((t) => t.signal === s && t.theme !== yesterdayUrgentTheme))
+    if (!signals[s] || urgentYesterday) continue
+    const tip = pick(base.filter((t) => t.signal === s))
     if (tip) return { tip, reason: s }
   }
 
@@ -123,8 +123,9 @@ export function selectTip(input: SelectInput): Selection | null {
     if (tip) return { tip, reason: "saison" }
   }
 
-  // Rotation : le thème qui suit celui d'hier, puis les suivants.
-  const start = yesterday ? (themes.indexOf(yesterday.theme) + 1) % Math.max(themes.length, 1) : 0
+  // Rotation : le thème qui suit le dernier de la rotation (un conseil urgent ou de saison ne la décale pas).
+  const last = past.filter((h) => h.reason === "rotation").sort((a, b) => b.day.localeCompare(a.day))[0]
+  const start = last ? (themes.indexOf(last.theme) + 1) % Math.max(themes.length, 1) : 0
   for (let i = 0; i < themes.length; i++) {
     const theme = themes[(start + i) % themes.length]
     const tip = pick(base.filter((t) => t.theme === theme && t.signal === null))

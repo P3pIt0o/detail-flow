@@ -123,7 +123,6 @@ export type CoachCardView = {
   /** Réponse déjà donnée aujourd'hui : la carte affiche « C'est noté. ». */
   answered: boolean
   askLevel: boolean
-  askChannel: boolean
   /** false = consultation super-admin : aucun bouton qui écrit. */
   canWrite: boolean
   settingsHref: string
