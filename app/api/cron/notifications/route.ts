@@ -2,11 +2,20 @@ import { NextResponse } from "next/server"
 import { processDueNotifications } from "@/lib/notifications/outbox"
 import { rejectUnauthorizedCron } from "@/lib/cron/auth"
 import { runFlowAutomations } from "@/lib/flow/automation/run"
+import { runAdvancedAutomations } from "@/lib/automations/run"
+import { realAutomationDeps } from "@/lib/automations/store"
 import { processFlowCalls } from "@/lib/flow/calls-store"
 import { runCoachPass } from "@/lib/coach/send"
+import { processCustomDomains } from "@/lib/custom-domains/service"
+import { runFlowDailyPass } from "@/lib/flow/daily/service"
+import { processDueCampaigns } from "@/lib/campaigns/store"
 
 // Toujours dynamique : ne jamais mettre en cache l'exécution du cron.
 export const dynamic = "force-dynamic"
+// Passes Flow (appels, relances, point du jour) après les notifications.
+// L90 — la passe des campagnes a un budget de 180 s, borné à 280 s depuis le début de
+// la route (campaignPassDeadline) : la fonction vit au-delà pour ne jamais couper un envoi.
+export const maxDuration = 300
 
 /**
  * Passe des notifications LOT D, toutes les 30 minutes (vercel.json) :
@@ -24,6 +33,7 @@ export async function GET(request: Request) {
   const denied = rejectUnauthorizedCron(request)
   if (denied) return denied
 
+  const routeStartMs = Date.now()
   const now = new Date()
   // L128 : passe Flow isolée — son échec ne bloque jamais les notifications (et inversement).
   let flow: unknown = { ran: false }
@@ -44,11 +54,43 @@ export async function GET(request: Request) {
     automations = { ran: false, reason: "error" }
   }
 
+  // L91 — automatisations avancées (entretien, devis, clients inactifs, remerciement) : même cron,
+  // même garde NOTIFICATIONS_ENABLED, droit `automations` relu. Isolée comme les autres passes.
+  let advancedAutomations: unknown = { ran: false }
+  try {
+    advancedAutomations = await runAdvancedAutomations(now, realAutomationDeps())
+  } catch (e) {
+    console.error("[cron/notifications] automations_error", { kind: e instanceof Error ? e.name : "unknown" })
+    advancedAutomations = { ran: false, reason: "error" }
+  }
+
+  // Notifications clients AVANT le point du jour (plus lent) : un dépassement de
+  // durée de la passe Flow ne retarde jamais les rappels ni les demandes d'avis.
   let result: Awaited<ReturnType<typeof processDueNotifications>> | null = null
   try {
     result = await processDueNotifications(now)
   } catch (e) {
     console.error("[cron/notifications] unexpected_error", { kind: e instanceof Error ? e.name : "unknown" })
+  }
+
+  // L92 — domaines personnalisés (vérification, délai de 30 jours, détachement).
+  // APRÈS les notifications : un Vercel ou un DNS lent ne retarde jamais les e-mails/SMS.
+  // Interrupteur CUSTOM_DOMAINS_ENABLED coupé => aucune requête. Isolée, budget de temps.
+  let customDomains: unknown = { ran: false }
+  try {
+    customDomains = await processCustomDomains()
+  } catch (e) {
+    console.error("[cron/notifications] custom_domains_error", { kind: e instanceof Error ? e.name : "unknown" })
+    customDomains = { ran: false, reason: "error" }
+  }
+  // L129 — point du jour de Flow (une rédaction par jour et par entreprise, SMS du matin),
+  // même garde NOTIFICATIONS_ENABLED, budget de temps borné. Isolée : une erreur ne touche pas les notifications.
+  let daily: unknown = { ran: false }
+  try {
+    daily = await runFlowDailyPass(now)
+  } catch (e) {
+    console.error("[cron/notifications] flow_error", { kind: e instanceof Error ? e.name : "unknown" })
+    daily = { ran: false, reason: "error" }
   }
 
   // L110 — conseil du jour (notification ou e-mail choisis par la personne).
@@ -63,6 +105,17 @@ export async function GET(request: Request) {
     coach = { ran: false, reason: "error" }
   }
 
+  // L90 — passe des campagnes EN DERNIER : longue, elle ne doit pas faire couper le point
+  // du jour. Fail-closed : CAMPAIGNS_ENABLED ≠ "true" ou migration absente => ran:false.
+  // Isolée : son échec n'annule pas le résultat des notifications.
+  let campaigns: Awaited<ReturnType<typeof processDueCampaigns>> | { ran: false; reason: "error" } = { ran: false, reason: "error" }
+  try {
+    campaigns = await processDueCampaigns(now, routeStartMs)
+  } catch (e) {
+    console.error("[cron/notifications] campaigns_error", { kind: e instanceof Error ? e.name : "unknown" })
+    campaigns = { ran: false, reason: "error" }
+  }
+
   if (!result) return NextResponse.json({ ok: false, error: "internal_error" }, { status: 500 })
-  return NextResponse.json({ ok: true, ...result, flow, automations, coach })
+  return NextResponse.json({ ok: true, ...result, campaigns, flow, automations, advancedAutomations, customDomains, daily, coach })
 }

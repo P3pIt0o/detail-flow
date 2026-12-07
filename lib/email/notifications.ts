@@ -4,6 +4,7 @@ import { db } from "@/lib/db"
 import { bookings, bookingItems, companies, settings as settingsTable } from "@/lib/db/schema"
 import { sendEmail } from "./send"
 import { tenantPublicPathUrl } from "@/lib/tenant-shared"
+import { clientEmailLayout, companyLogoEmailUrl } from "./client-layout"
 import {
   clientConfirmationEmail,
   proNotificationEmail,
@@ -78,7 +79,7 @@ async function loadBookingEmailData(
   // sinon au nom légal de la société (point 19 — jamais un nom générique si
   // une identité tenant existe).
   const companyRows = await db
-    .select({ name: companies.name, slug: companies.slug })
+    .select({ name: companies.name, slug: companies.slug, logoUrl: companies.logoUrl })
     .from(companies)
     .where(eq(companies.id, booking.companyId))
     .limit(1)
@@ -113,6 +114,8 @@ async function loadBookingEmailData(
       serviceName: it.serviceName,
       vehicleTypeName: it.vehicleTypeName,
       priceCents: it.priceCents,
+      vehicleBrand: it.vehicleBrand,
+      vehicleModel: it.vehicleModel,
     })),
     servicesCents: booking.servicesCents,
     optionsCents: booking.optionsCents,
@@ -126,6 +129,8 @@ async function loadBookingEmailData(
     businessPhone: s?.businessPhone ?? null,
     manageUrl,
     newBookingUrl,
+    // L119 : logo de l'entreprise DE LA RÉSERVATION (route publique existante).
+    logoUrl: companyLogoEmailUrl(slug, Boolean(companyRows[0]?.logoUrl), rootDomain),
   }
 
   return { data, customerEmail: booking.customerEmail, proEmail: s?.businessEmail ?? null }
@@ -527,13 +532,19 @@ export async function sendNextBookingOfferEmail(
     if (!isHttpsUrl(data.newBookingUrl)) return { state: "failed", reason: "booking_not_found" }
 
     const t = opts.texts
-    const html = `<div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#0f172a;">
-  <p style="font-size:13px;color:#64748b;margin:0 0 8px;">${escHtml(data.businessName)}</p>
-  <h1 style="font-size:20px;margin:0 0 12px;">${escHtml(t.heading)}</h1>
-  <p style="font-size:14px;line-height:1.6;margin:0 0 20px;">${escHtml(t.body(data.customerName))}</p>
-  <p style="margin:0 0 24px;"><a href="${escHtml(data.newBookingUrl)}" style="display:inline-block;background:#2563eb;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:12px 24px;border-radius:10px;">${escHtml(t.button)}</a></p>
-  <p style="font-size:12px;line-height:1.6;color:#64748b;margin:0;">Vous préférez ne plus recevoir ce type de message ? <a href="${escHtml(opts.optOutUrl)}" style="color:#64748b;">Se désinscrire</a>.</p>
-</div>`
+    // Texte fourni par l'appelant (salutation incluse) : pas de « Bonjour » ajouté par le gabarit.
+    const html = clientEmailLayout({
+      identity: {
+        businessName: data.businessName,
+        replyEmail: isValidNotificationEmail(proEmail) ? proEmail.trim() : null,
+        businessPhone: data.businessPhone,
+        logoUrl: data.logoUrl,
+      },
+      title: t.heading,
+      introHtml: [escHtml(t.body(data.customerName))],
+      primary: { label: t.button, url: data.newBookingUrl },
+      afterHtml: [`Vous préférez ne plus recevoir ce type de message ? <a href="${escHtml(opts.optOutUrl)}" style="color:#64748b;">Se désinscrire</a>.`],
+    })
     const res = await sendEmail({
       to: customerEmail.trim(),
       subject: t.subject(data.businessName),

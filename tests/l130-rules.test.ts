@@ -21,7 +21,8 @@ describe("L130 — pack métier detailing", () => {
   it("céramique 6 mois, nettoyage complet 3 mois, le reste jamais", () => {
     expect(detailingAutomationPack.defaultFollowupMonths("Protection Céramique 3 ans")).toBe(6)
     expect(detailingAutomationPack.defaultFollowupMonths("Nettoyage complet")).toBe(3)
-    expect(detailingAutomationPack.defaultFollowupMonths("Lavage extérieur")).toBeNull()
+    expect(detailingAutomationPack.defaultFollowupMonths("Lavage extérieur")).toBe(1) // L136
+    expect(detailingAutomationPack.defaultFollowupMonths("Pose de film")).toBeNull()
   })
   it("saisons : après l'hiver (mars-avril), après le pollen (juin-mi-juillet)", () => {
     const s = detailingAutomationPack.seasons

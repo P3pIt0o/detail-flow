@@ -57,6 +57,7 @@ import { notificationsSchemaReady } from "./settings-store"
 import { resolveTenantReviewLink } from "./review-resolver"
 import { checkReviewOptOut } from "./opt-out-store"
 import { buildReviewOptOutUrl } from "./opt-out-url"
+import { isPaused, pausedCompanyIds } from "@/lib/flow/agent/settings-store"
 import { notificationsRuntimeEnabled, isValidNotificationEmail, isHttpsUrl } from "./runtime"
 import {
   sendNextBookingOfferEmail,
@@ -291,7 +292,10 @@ async function processReviewRequests(now: Date): Promise<PassResult> {
     })
     if (link) linkByCompany.set(e.company_id, link)
   }
-  const companyIds = [...linkByCompany.keys()]
+  if (linkByCompany.size === 0) return acc
+  // L137 : Flow en pause => aucune demande d'avis pour cette entreprise.
+  const paused = await pausedCompanyIds()
+  const companyIds = [...linkByCompany.keys()].filter((id) => !paused.has(id))
   if (companyIds.length === 0) return acc
 
   // Fenêtre bornée : prestations terminées dans les 3 derniers jours.
@@ -362,6 +366,16 @@ async function processReviewRequests(now: Date): Promise<PassResult> {
 
 export type ImmediateSendResult = "sent" | "already" | "opted_out" | "not_allowed" | "unavailable" | "no_email" | "failed"
 
+/** Désinscrit des campagnes de ce tenant (lecture seule). Table absente = non ; lecture ratée = lève. */
+async function isCampaignUnsubscribed(companyId: number, email: string): Promise<boolean> {
+  const ready = await db.execute(sql`SELECT to_regclass('client_campaign_unsubscribes') IS NOT NULL AS ok`)
+  if (rowsOf<{ ok: boolean }>(ready)[0]?.ok !== true) return false
+  const res = await db.execute(sql`
+    SELECT 1 FROM client_campaign_unsubscribes
+    WHERE "companyId" = ${companyId} AND channel = 'email' AND contact = ${email.toLowerCase()} LIMIT 1`)
+  return rowsOf(res).length > 0
+}
+
 /**
  * Envoi immédiat au client d'une réservation TERMINÉE du tenant, avec les mêmes
  * garanties que la passe cron : même outbox (anti-doublon avec l'envoi
@@ -381,8 +395,18 @@ async function sendNowToCustomer(
   if (!row) return "failed"
   const recipient = (row.email ?? "").trim()
   if (!isValidNotificationEmail(recipient)) return "no_email"
-  const optOut = await checkReviewOptOut(companyId, recipient)
+  if (await isPaused(companyId)) return "unavailable"
+  let optOut = await checkReviewOptOut(companyId, recipient)
   if (optOut === "unavailable") return "unavailable"
+  // Proposition de rendez-vous = message promotionnel : la désinscription des campagnes vaut aussi (L90).
+  if (type === "next_booking_offer" && optOut !== "opted_out") {
+    try {
+      if (await isCampaignUnsubscribed(companyId, recipient)) optOut = "opted_out"
+    } catch {
+      console.error("[notifications] campaign_opt_out_check_unavailable", { companyId, bookingId })
+      return "unavailable"
+    }
+  }
   if (optOut === "opted_out") {
     await recordSkip(companyId, bookingId, type, recipient, "opted_out", null)
     return "opted_out"

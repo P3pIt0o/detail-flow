@@ -292,21 +292,22 @@ describe("chiffres : même période du mois précédent", () => {
 
   it("« 0 € » et libellés courts", () => {
     const m = buildTodayModel(data({ figures }), ctx({ paymentsEnabled: true }))
-    expect(m.figures?.map((f) => [f.label, text(f.value), text(f.previous)])).toEqual([
-      ["Facturé", "420 €", "1–27 oct. : 980 €"],
-      ["Encaissé", "0 €", "1–27 oct. : 0 €"],
-      ["RDV", "0", "1–27 oct. : 12"],
+    // L132 : grand chiffre = ce mois-ci, dessous « … le mois dernier à la même date », aucune plage « 1– ».
+    expect(m.figures?.map((f) => [f.caption, text(f.value), text(f.previous)])).toEqual([
+      ["facturé ce mois-ci", "420 €", "980 € le mois dernier à la même date"],
+      ["encaissé ce mois-ci", "0 €", "0 € le mois dernier à la même date"],
+      ["rendez-vous ce mois-ci", "0", "12 le mois dernier à la même date"],
     ])
-    expect(buildTodayModel(data({ figures: { ...figures, ...samePeriod("2026-12-01") } }), ctx()).figures?.[0].previous).toMatch(
-      /^1er nov\. : /,
+    expect(buildTodayModel(data({ figures: { ...figures, ...samePeriod("2026-12-01") } }), ctx()).figures?.[0].previous).not.toMatch(
+      /1er|1–/,
     )
     expect(buildTodayModel(data({ today: "2026-12-01" }), ctx()).dateLabel).toBe("Mardi 1er décembre")
   })
 
   it("visites et réservations en ligne", () => {
-    expect(text(buildTodayModel(data({ figures }), ctx()).traffic)).toBe("207 visites · 4 réservations sur 30 jours")
+    expect(text(buildTodayModel(data({ figures }), ctx()).traffic)).toBe("207 visiteurs · 4 réservations sur 30 jours")
     expect(buildTodayModel(data({ figures: { ...figures, visits30: 1, onlineBookings30: 0 } }), ctx()).traffic).toBe(
-      "1 visite · 0 réservation sur 30 jours",
+      "1 visiteur · 0 réservation sur 30 jours",
     )
   })
 })

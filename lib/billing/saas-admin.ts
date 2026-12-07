@@ -11,11 +11,25 @@
  * rien de lib/payments/** ni de lib/customer-subscriptions/**.
  */
 
-import { BILLING_PLANS } from "./config"
-import { createSubscriptionCheckout, type SubscriptionCheckoutDeps } from "./subscription-checkout"
+import { OFFRE_UNIQUE } from "@/lib/pricing/offer-mode"
+import { ALL_IN_OFFER_NAME } from "@/lib/pricing/plans"
+import {
+  BILLING_PLANS,
+  getAllInPriceConfig,
+  isAllInYearlyConfigured,
+  resolveAllInIntervalForPriceId,
+  type BillingInterval,
+} from "./config"
+import {
+  createSubscriptionCheckout,
+  resolveLaunchPriceEligibility,
+  type SubscriptionCheckoutDeps,
+  type SubscriptionCheckoutStripeClient,
+} from "./subscription-checkout"
 import {
   SubscriptionError,
   describeSubscriptionPlan,
+  isLaunchPriceEligible,
   isSubscriptionPlan,
   type CompanyBillingState,
   type SubscriptionPlan,
@@ -25,24 +39,54 @@ import { createSubscriptionPortalSession, type SubscriptionPortalDeps } from "./
 import { withTenant } from "../tenant-link"
 
 /**
- * Formules souscriptibles en self-service depuis l'admin (phase de lancement) :
- * PRO uniquement. FREE n'est pas un abonnement Stripe ; BUSINESS et ENTERPRISE
- * restent des SubscriptionPlan reconnus (webhook, abonnements existants, portail)
- * mais aucun NOUVEAU Checkout n'est autorisé pour eux.
+ * Formules souscriptibles en self-service depuis l'admin.
+ * - L112 (`OFFRE_UNIQUE`) : ENTERPRISE uniquement = offre « DetailFlow » (mensuel ou annuel). Un nouvel achat
+ *   d'une ancienne formule (PRO, BUSINESS) est refusé.
+ * - Ancienne grille : PRO uniquement (Indépendant).
+ * FREE n'est pas un abonnement Stripe ; les autres plans restent reconnus (webhook, abonnements existants, portail).
  */
-export const SAAS_ADMIN_CHECKOUT_PLANS = ["PRO"] as const
-export type SaasAdminCheckoutPlan = (typeof SAAS_ADMIN_CHECKOUT_PLANS)[number]
+export const LEGACY_SAAS_ADMIN_CHECKOUT_PLANS = ["PRO"] as const
+export const SINGLE_OFFER_SAAS_ADMIN_CHECKOUT_PLANS = ["ENTERPRISE"] as const
+export type SaasAdminCheckoutPlan =
+  | (typeof LEGACY_SAAS_ADMIN_CHECKOUT_PLANS)[number]
+  | (typeof SINGLE_OFFER_SAAS_ADMIN_CHECKOUT_PLANS)[number]
 
-/** Formules présentées sur la page (achetables ou « Bientôt disponible »). */
-export const SAAS_ADMIN_DISPLAY_PLANS = ["PRO", "BUSINESS", "ENTERPRISE"] as const satisfies readonly SubscriptionPlan[]
-
-export function isSaasAdminCheckoutPlan(value: unknown): value is SaasAdminCheckoutPlan {
-  return (SAAS_ADMIN_CHECKOUT_PLANS as readonly unknown[]).includes(value)
+export function getSaasAdminCheckoutPlans(singleOffer: boolean = OFFRE_UNIQUE): readonly SaasAdminCheckoutPlan[] {
+  return singleOffer ? SINGLE_OFFER_SAAS_ADMIN_CHECKOUT_PLANS : LEGACY_SAAS_ADMIN_CHECKOUT_PLANS
 }
 
-export function parseSaasAdminCheckoutPlan(value: unknown): SaasAdminCheckoutPlan {
-  if (typeof value === "string" && isSaasAdminCheckoutPlan(value)) return value
+export const SAAS_ADMIN_CHECKOUT_PLANS: readonly SaasAdminCheckoutPlan[] = getSaasAdminCheckoutPlans()
+
+/** Formules présentées sur la page avec l'ancienne grille (achetables ou « Bientôt disponible »). */
+export const SAAS_ADMIN_DISPLAY_PLANS = ["PRO", "BUSINESS", "ENTERPRISE"] as const satisfies readonly SubscriptionPlan[]
+
+export function isSaasAdminCheckoutPlan(value: unknown, singleOffer: boolean = OFFRE_UNIQUE): value is SaasAdminCheckoutPlan {
+  return (getSaasAdminCheckoutPlans(singleOffer) as readonly unknown[]).includes(value)
+}
+
+export function parseSaasAdminCheckoutPlan(value: unknown, singleOffer: boolean = OFFRE_UNIQUE): SaasAdminCheckoutPlan {
+  if (typeof value === "string" && isSaasAdminCheckoutPlan(value, singleOffer)) return value
   throw new SubscriptionError("PLAN_NOT_SUBSCRIBABLE", "Cette formule n'est pas disponible à la souscription.")
+}
+
+/**
+ * L112 — périodicité demandée par le navigateur, revalidée ici : "month" par défaut ; "year" seulement pour l'offre
+ * unique ET si son Price est configuré (sinon refus clair, avant tout appel Stripe).
+ */
+export function parseSaasAdminCheckoutInterval(
+  value: unknown,
+  env: Record<string, string | undefined> = process.env,
+  singleOffer: boolean = OFFRE_UNIQUE,
+): BillingInterval {
+  if (value === undefined || value === null || value === "" || value === "month") return "month"
+  if (value === "year" && singleOffer) {
+    // Le tarif de l'entreprise n'est pas encore connu ici : le Checkout contrôle ensuite le Price exact.
+    if (!isAllInYearlyConfigured(env, true) && !isAllInYearlyConfigured(env, false)) {
+      throw new SubscriptionError("CONFIG", "L'offre annuelle n'est pas disponible pour le moment.")
+    }
+    return "year"
+  }
+  throw new SubscriptionError("PLAN_NOT_SUBSCRIBABLE", "Cette périodicité n'est pas disponible.")
 }
 
 /** Contexte serveur minimal (issu de requireCompanyMember, jamais du navigateur). */
@@ -71,10 +115,12 @@ function assertOwner(member: SaasAdminMember) {
 
 /** Démarre le Checkout SaaS : validation formule + rôle AVANT tout appel Stripe. */
 export async function startSaasAdminCheckout(
-  input: { member: SaasAdminMember; plan: unknown; origin: string },
+  input: { member: SaasAdminMember; plan: unknown; interval?: unknown; origin: string },
   deps: SubscriptionCheckoutDeps,
 ): Promise<{ url: string }> {
-  const plan = parseSaasAdminCheckoutPlan(input.plan)
+  const singleOffer = deps.singleOffer ?? OFFRE_UNIQUE
+  const plan = parseSaasAdminCheckoutPlan(input.plan, singleOffer)
+  const interval = parseSaasAdminCheckoutInterval(input.interval, deps.env ?? process.env, singleOffer)
   assertOwner(input.member)
   const urls = buildSaasAdminUrls(input.member.tenant.slug)
   return createSubscriptionCheckout(
@@ -82,6 +128,7 @@ export async function startSaasAdminCheckout(
       companyId: input.member.tenant.id,
       role: input.member.role,
       plan,
+      interval,
       successUrl: `${input.origin}${urls.success}`,
       cancelUrl: `${input.origin}${urls.cancel}`,
     },
@@ -111,9 +158,55 @@ export function getFreePlanDisplay() {
   return { name: BILLING_PLANS.FREE.commercialName, monthlyPriceCents: BILLING_PLANS.FREE.monthlyPriceCents }
 }
 
-export function describeCurrentSaasPlanName(licensePlan: string | null): string {
-  if (isSubscriptionPlan(licensePlan)) return describeSubscriptionPlan(licensePlan as SubscriptionPlan).name
+/** L112 : avec l'offre unique, tout abonnement payant (ancien ou nouveau) s'affiche « DetailFlow ». */
+export function describeCurrentSaasPlanName(licensePlan: string | null, singleOffer: boolean = OFFRE_UNIQUE): string {
+  if (isSubscriptionPlan(licensePlan)) {
+    return singleOffer ? ALL_IN_OFFER_NAME : describeSubscriptionPlan(licensePlan as SubscriptionPlan).name
+  }
   return getFreePlanDisplay().name
+}
+
+/**
+ * L112 — abonné payant à un ANCIEN prix (tout Price autre que ceux de l'offre unique) : il garde son prix et
+ * reçoit tous les droits. Lu uniquement depuis l'état en base synchronisé par le webhook.
+ */
+export function isLegacyPriceSubscriber(
+  company: Pick<CompanyBillingState, "stripeSubscriptionId" | "subscriptionPriceId" | "licensePlan">,
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  if (!company.stripeSubscriptionId || !isSubscriptionPlan(company.licensePlan)) return false
+  return resolveAllInIntervalForPriceId(company.subscriptionPriceId, env) === null
+}
+
+/** Affichage de l'offre unique dans « Mon abonnement » : le tarif que le Checkout facturera à cette entreprise. */
+export function getAllInOfferDisplay(
+  env: Record<string, string | undefined> = process.env,
+  company: Pick<CompanyBillingState, "createdAt" | "subscriptionStartedAt"> | null = null,
+  now: Date = new Date(),
+  launch: boolean = isLaunchPriceEligible(company, now),
+) {
+  return {
+    name: ALL_IN_OFFER_NAME,
+    monthlyPriceCents: getAllInPriceConfig("month", launch).unitAmount,
+    yearlyPriceCents: getAllInPriceConfig("year", launch).unitAmount,
+    yearlyAvailable: isAllInYearlyConfigured(env, launch),
+  }
+}
+
+/** « Mon abonnement » : même règle de tarif que le Checkout ; `null` si elle est invérifiable (aucun prix affiché). */
+export async function loadAllInOfferDisplay(
+  env: Record<string, string | undefined>,
+  company: CompanyBillingState | null,
+  getStripeClient: () => Pick<SubscriptionCheckoutStripeClient, "customers" | "invoices">,
+  now: Date = new Date(),
+) {
+  if (!company) return getAllInOfferDisplay(env, company, now)
+  try {
+    return getAllInOfferDisplay(env, company, now, await resolveLaunchPriceEligibility(company, now, getStripeClient))
+  } catch (error) {
+    if (error instanceof SubscriptionError) return null
+    throw error
+  }
 }
 
 export type SaasStatusBadge = { label: string; tone: "default" | "secondary" | "destructive" | "outline" }

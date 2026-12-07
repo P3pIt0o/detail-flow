@@ -4,6 +4,7 @@ import { db } from "@/lib/db"
 import { companies, settings as settingsTable } from "@/lib/db/schema"
 import { tenantPathUrl, tenantPublicPathUrl } from "@/lib/tenant-shared"
 import { sendEmail } from "./send"
+import { companyLogoEmailUrl } from "./client-layout"
 import {
   customRequestNewLeadEmail,
   customRequestProposalEmail,
@@ -22,7 +23,7 @@ async function loadIdentity(companyId: number) {
     .where(eq(settingsTable.companyId, companyId))
     .limit(1)
   const [c] = await db
-    .select({ name: companies.name, slug: companies.slug })
+    .select({ name: companies.name, slug: companies.slug, logoUrl: companies.logoUrl })
     .from(companies)
     .where(eq(companies.id, companyId))
     .limit(1)
@@ -32,6 +33,8 @@ async function loadIdentity(companyId: number) {
     businessEmail: s?.businessEmail ?? null,
     businessPhone: s?.businessPhone ?? null,
     slug: c?.slug ?? "",
+    // L119 : logo public de CETTE entreprise (e-mail client uniquement).
+    logoUrl: companyLogoEmailUrl(c?.slug, Boolean(c?.logoUrl)),
   }
 }
 
@@ -113,6 +116,7 @@ export async function sendCustomRequestProposal(input: {
       businessName: identity.businessName,
       businessEmail: identity.businessEmail,
       businessPhone: identity.businessPhone,
+      logoUrl: identity.logoUrl,
       customerName: input.customerName,
       proposalTitle: input.proposalTitle,
       proposalDescription: input.proposalDescription,

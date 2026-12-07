@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll } from "vitest"
+import { describe, it, expect, beforeAll, vi } from "vitest"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { PGlite } from "@electric-sql/pglite"
@@ -252,8 +252,8 @@ describe("outbox + cron (PGlite)", () => {
   beforeAll(async () => {
     pg = new PGlite()
     await pg.exec(`
-      CREATE TABLE companies (id serial PRIMARY KEY, slug text, "licensePlan" text, "stripeAccountId" text, "stripeChargesEnabled" boolean NOT NULL DEFAULT false, "paymentsEnabled" boolean NOT NULL DEFAULT false);
-      CREATE TABLE settings (id serial PRIMARY KEY, "companyId" integer NOT NULL UNIQUE, "businessName" text, "businessEmail" text);
+      CREATE TABLE companies (id serial PRIMARY KEY, slug text, "licensePlan" text, "stripeAccountId" text, "stripeChargesEnabled" boolean NOT NULL DEFAULT false, "paymentsEnabled" boolean NOT NULL DEFAULT false, "logoUrl" text);
+      CREATE TABLE settings (id serial PRIMARY KEY, "companyId" integer NOT NULL UNIQUE, "businessName" text, "businessEmail" text, "businessPhone" text);
       CREATE TABLE clients (id serial PRIMARY KEY, "companyId" integer NOT NULL);
       CREATE TABLE services (id serial PRIMARY KEY, "companyId" integer NOT NULL, name text NOT NULL, "basePriceCents" integer NOT NULL DEFAULT 0);
       CREATE TABLE bookings (id serial PRIMARY KEY);
@@ -347,5 +347,36 @@ describe("outbox + cron (PGlite)", () => {
     await drainCustomerSubscriptionOutbox(db, okSender(), NOW, { emailsAllowed: true })
     s = await pg.query<{ r: Date | null }>(`SELECT "renewalNoticeSentAt" r FROM maintenance_subscriptions WHERE id=$1`, [subscriptionId])
     expect(s.rows[0].r).not.toBeNull()
+  })
+
+  it("L119 : e-mail client avec logo et téléphone du tenant de l'e-mail, jamais ceux d'un autre tenant ; e-mail pro sans", async () => {
+    vi.stubEnv("NEXT_PUBLIC_ROOT_DOMAIN", "www.detailflow.fr")
+    try {
+      await pg.query(`DELETE FROM maintenance_subscription_email_outbox`)
+      await pg.query(`UPDATE companies SET "logoUrl"='https://blob.example/acme.png' WHERE id=$1`, [companyId])
+      await pg.query(`UPDATE settings SET "businessPhone"='06 11 11 11 11' WHERE "companyId"=$1`, [companyId])
+      const otherId = (await pg.query<{ id: number }>(`INSERT INTO companies (slug,"logoUrl") VALUES ('autre-atelier','https://blob.example/b.png') RETURNING id`)).rows[0].id
+      await pg.query(`INSERT INTO settings ("companyId","businessName","businessEmail","businessPhone") VALUES ($1,'Autre Atelier','pro@autre.test','07 22 22 22 22')`, [otherId])
+      await enqueueCustomerSubscriptionEmail(db, { companyId, type: "request_received", recipientRole: "client", dedupeKey: "test:l119:client", payload: { requestEmail: "client@example.test" } }, NOW)
+      await enqueueCustomerSubscriptionEmail(db, { companyId, type: "request_received_pro", recipientRole: "professional", dedupeKey: "test:l119:pro" }, NOW)
+      const sent: Array<{ to: string; html: string }> = []
+      const capture = (async (m: { to: string; html: string }) => {
+        sent.push(m)
+        return { ok: true, id: `msg_${sent.length}` }
+      }) as unknown as EmailSender
+      await drainCustomerSubscriptionOutbox(db, capture, NOW, { emailsAllowed: true })
+      const client = sent.find((m) => m.to === "client@example.test")
+      const pro = sent.find((m) => m.to === "pro@acme.test")
+      expect(client).toBeTruthy()
+      expect(client!.html).toContain("/api/company-logo?company=acme")
+      expect(client!.html).toContain("06 11 11 11 11")
+      expect(client!.html).not.toContain("autre-atelier")
+      expect(client!.html).not.toContain("07 22 22 22 22")
+      expect(client!.html).not.toContain("blob.example")
+      expect(pro).toBeTruthy()
+      expect(pro!.html).not.toContain("/api/company-logo")
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 })
