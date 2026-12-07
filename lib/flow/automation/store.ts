@@ -282,7 +282,14 @@ export async function acceptSeasonProposal(companyId: number, id: number, payloa
  */
 export const deadRhythm = (today: string) => sql`(coalesce(payload->>'rhythm', '') = 'true' AND (status = 'failed'
   OR (status = 'dismissed' AND coalesce(reason, '') <> 'declined')
-  OR (status = 'proposed' AND coalesce(payload->>'dueBy', '9999') < ${today})))`
+  OR (status IN ('proposed', 'queued') AND coalesce(payload->>'dueBy', '9999') < ${today})))`
+
+/** L153 — l'envoi automatique n'est plus autorisé : les relances au rythme en file redeviennent des propositions. */
+export async function requeueRhythm(companyId: number): Promise<void> {
+  await db.execute(sql`
+    UPDATE flow_messages SET status = 'proposed', reason = NULL, updated_at = now()
+    WHERE "companyId" = ${companyId} AND kind = 'followup' AND status = 'queued' AND payload->>'rhythm' = 'true'`)
+}
 
 /** L153 — l'envoi automatique d'entretien prime : la proposition au rythme en attente est retirée. */
 export async function replaceRhythmProposals(companyId: number, contact: string): Promise<void> {

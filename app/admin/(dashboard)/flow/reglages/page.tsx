@@ -75,7 +75,7 @@ export default async function FlowSettingsPage() {
   const examples = automationExamples({ business: company?.name ?? "", city: company?.city ?? null, serviceName: services[0]?.name ?? "prestation" })
   // L153 — la même ligne pour chaque automatisation, avec ses limites ; un seul journal.
   const tz = company?.timezone || "Europe/Paris"
-  const journal = await loadEngineJournal(companyId, tz, new Date(), { rhythm: settings.rhythmAuto, weather: settings.modes.weather === "auto" })
+  const journal = await loadEngineJournal(companyId, tz, new Date(), { rhythm: settings.rhythmAuto })
   const hours = "9 h - 19 h"
   // La réduction et le message de la relance au rythme sont montrés AVANT l'accord d'envoi.
   const price = services[0]?.priceCents ?? 0

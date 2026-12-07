@@ -70,6 +70,7 @@ import {
   listServiceFollowups,
   locationTypeColumnExists,
   replaceRhythmProposals,
+  requeueRhythm,
   type FlowCompany,
   type FlowMessageRow,
   type FlowSettings,
@@ -88,6 +89,8 @@ export async function runFlowAutomations(now: Date, deps: Deps = {}): Promise<Fl
   let sent = 0
   for (const c of companies) {
     try {
+      // L153 — avant tout : le pro a pu quitter « Automatique » depuis la mise en file.
+      if ((await agentSchemaReady()) && !(await getAgentSettings(c.id, true)).rhythmAuto) await requeueRhythm(c.id)
       if (c.weatherEnabled && hasLocation) proposed += await proposeWeather(c, now, deps)
       if (c.followupsEnabled) {
         proposed += await prepareFollowups(c, now)

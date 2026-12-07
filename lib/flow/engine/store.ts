@@ -73,7 +73,7 @@ async function safe(run: () => Promise<JournalEntry[]>): Promise<JournalEntry[]>
 
 const who = (name: string | null | undefined) => firstNameOf(name) || "un client"
 
-export async function loadEngineJournal(companyId: number, tz: string, now: Date, auto: { rhythm?: boolean; weather?: boolean } = {}): Promise<JournalLine[]> {
+export async function loadEngineJournal(companyId: number, tz: string, now: Date, auto: { rhythm?: boolean } = {}): Promise<JournalLine[]> {
   const day = (ymd: string, opts: Intl.DateTimeFormatOptions) => {
     const at = tenantLocalToInstant(ymd.slice(0, 10), "12:00", tz)
     return at ? formatInTenantTimeZone(at, tz, { ...opts, timeZone: tz }) : ymd
@@ -120,11 +120,11 @@ export async function loadEngineJournal(companyId: number, tz: string, now: Date
     safe(async () => {
       const res = await db.execute(sql`
         SELECT message, "createdAt" AS at FROM flow_product_alerts WHERE "companyId" = ${companyId} ORDER BY "createdAt" DESC LIMIT 10`)
-      return rowsOf<{ message: string; at: string }>(res).map((r) => ({ at: new Date(r.at), text: r.message }))
+      return rowsOf<{ message: string; at: string }>(res).map((r) => ({ at: new Date(r.at), text: r.message.replace(/ Vous économiseriez[^€]*€ par mois\./, "") }))
     }),
     safe(async () => gapJournal(await listGapOutcomes(companyId), (d) => day(d, { day: "numeric", month: "long" }), now, tz).map(({ at, text }) => ({ at, text }))),
     safe(async () => learned(await listRhythmOutcomes(companyId), tz, auto.rhythm === true, "Relances")),
-    safe(async () => learned(await listWeatherOutcomes(companyId), tz, auto.weather === true, "Météo")),
+    safe(async () => learned(await listWeatherOutcomes(companyId), tz, false, "Météo")),
   ])
   return buildEngineJournal(sources.flat(), tz)
 }

@@ -130,7 +130,7 @@ export async function loadResultCounts(companyId: number, now: Date): Promise<Re
       SELECT count(*)::int AS n, sum(b."totalCents")::int AS cents FROM bookings b
       WHERE b."companyId" = ${companyId} AND b.status <> 'cancelled' AND b."createdAt" >= ${s}
         AND EXISTS (SELECT 1 FROM flow_messages m WHERE m."companyId" = ${companyId} AND m.kind = 'followup' AND m.status = 'sent'
-          AND m.sent_at >= ${s} AND lower(trim(m.recipient_email)) = lower(trim(b."customerEmail")) AND b."createdAt" > m.sent_at)`)
+          AND m.sent_at >= ${s} AND trim(m.recipient_email) <> '' AND lower(trim(m.recipient_email)) = lower(trim(b."customerEmail")) AND b."createdAt" > m.sent_at)`)
     .then((r) => rowsOf<{ n: number; cents: number | null }>(r)[0])
     .catch(() => undefined)
   const [saved, partners, meetings, prices] = await Promise.all([
@@ -153,7 +153,7 @@ export async function loadResultCounts(companyId: number, now: Date): Promise<Re
         AND EXISTS (SELECT 1 FROM flow_messages g WHERE g."companyId" = ${companyId} AND g.kind = 'gap' AND g.status = 'sent'
           AND g.payload->>'promoCodeId' = b."promoCodeId"::text)
         AND NOT EXISTS (SELECT 1 FROM flow_messages m WHERE m."companyId" = ${companyId} AND m.kind = 'followup' AND m.status = 'sent'
-          AND m.sent_at >= ${s} AND lower(trim(m.recipient_email)) = lower(trim(b."customerEmail")) AND b."createdAt" > m.sent_at)`)
+          AND m.sent_at >= ${s} AND trim(m.recipient_email) <> '' AND lower(trim(m.recipient_email)) = lower(trim(b."customerEmail")) AND b."createdAt" > m.sent_at)`)
     .then((r) => rowsOf<{ n: number; cents: number | null }>(r)[0])
     .catch(() => undefined)
   const savings = await loadMeasuredSavingCents(companyId, new Date(s))

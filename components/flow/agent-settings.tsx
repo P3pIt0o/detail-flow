@@ -29,6 +29,13 @@ const MODE_SENTENCE: Record<Mode, string> = {
   off: "Flow ne fait rien et ne vous le propose plus.",
 }
 
+/** L153 — les produits n'envoient rien : Flow prévient seulement. */
+const PRODUCT_SENTENCE: Record<Mode, string> = {
+  auto: "Flow vous prévient quand un produit part vite ou va manquer. Rien n'est commandé.",
+  ask: "Flow vous prévient quand un produit part vite ou va manquer. Rien n'est commandé.",
+  off: "Flow ne suit plus vos produits et ne vous prévient plus.",
+}
+
 const KNOB_OF: Record<string, string | undefined> = { prospecting: "perDay", followups: "idleMonths", weather: "slots", instagram: "postDay", plan: "planHour" }
 
 export type SettingsRowView = {
@@ -281,7 +288,7 @@ function RowSheet({
               <input type="radio" className="mt-1 size-5 accent-primary" name={`mode-${row.key}`} checked={mode === m} onChange={() => setMode(m)} />
               <span className="min-w-0">
                 <span className="block text-base font-semibold text-foreground">{getFlowPack().home.modeLabel[m]}</span>
-                <span className="block text-sm text-muted-foreground">{MODE_SENTENCE[m]}</span>
+                <span className="block text-sm text-muted-foreground">{(row.key === "products" ? PRODUCT_SENTENCE : MODE_SENTENCE)[m]}</span>
               </span>
             </label>
           ))}
