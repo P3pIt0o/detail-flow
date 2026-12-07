@@ -71,8 +71,8 @@ export const detailingPack: FlowPack = {
     page: {
       thisWeek: "Cette semaine",
       todo: "À faire maintenant",
-      planTitle: (done, total) => `Plan de la semaine · ${done} sur ${total}`,
-      missions: "Missions en cours",
+      planTitle: (done, total) => `Objectif de la semaine · ${done} sur ${total}`,
+      missions: "Clients pros",
       ideas: "Idées de Flow",
       settings: "Réglages",
     },
@@ -339,10 +339,10 @@ export const detailingPack: FlowPack = {
     },
     flow: {
       title: "Flow",
-      intro: "Votre plan de la semaine. Chaque action se fait en un ou deux gestes.",
+      intro: "Vos propositions de la semaine. Chaque action se fait en un ou deux gestes.",
       faq: [
-        { q: "Flow envoie-t-il des messages à ma place ?", a: "Non. Il les prépare, c'est vous qui les envoyez." },
-        { q: "Comment changer mes réponses ?", a: "En bas de la page, « Mes réponses au questionnaire »." },
+        { q: "Flow envoie-t-il des messages à ma place ?", a: "Seulement pour les fonctions réglées sur « Tout seul ». Sur « Me demande », il les prépare et c'est vous qui les envoyez." },
+        { q: "Comment changer mes réponses ?", a: "Dans « Réglages », puis « Autres réglages », « Mes réponses au questionnaire »." },
         { q: "Pourquoi une action a disparu ?", a: "Vous l'avez faite ou mise de côté : elle reviendra plus tard." },
       ],
     },

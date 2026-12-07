@@ -99,6 +99,8 @@ export function gapMessage(input: {
   times: string[]
   bookingUrl: string
   unsubscribeUrl: string
+  /** L156 — mot ajouté par le pro. */
+  note?: string
 }): FlowMessage {
   const slots = input.times.slice(0, 2)
   const left = slots.length === 2 ? `Il me reste ${slots[0]} ou ${slots[1]}.` : `Il me reste ${slots[0]}.`
@@ -106,11 +108,27 @@ export function gapMessage(input: {
     `${input.serviceName} à ${formatEuros(input.finalCents)} ${input.dayLabel}`,
     [
       `${hello(input.name)}, votre ${[input.serviceName, input.vehicleLabel].filter(Boolean).join(" ")}, à ${formatEuros(input.finalCents)} au lieu de ${formatEuros(input.priceCents)} ${input.dayLabel}. ${left}`,
+      ...(input.note ? [input.note] : []),
       { label: "Réservez ici", link: input.bookingUrl },
     ],
     input.companyName,
     input.unsubscribeUrl,
   )
+}
+
+/** L156 — texte réécrit par le pro : la désinscription est TOUJOURS ajoutée ici, jamais saisie. */
+export function customFlowMessage(subject: string, text: string, unsubscribeUrl: string): FlowMessage {
+  const body = text.trim().replace(/[.\s]+$/, "")
+  const paragraphs = body
+    .split(/\n+/)
+    .map((p) => `<p style="font-size:15px;line-height:1.6;margin:0 0 12px;">${escapeHtml(p)}</p>`)
+    .join("")
+  const footer = `<p style="font-size:12px;color:#64748b;margin:24px 0 0;"><a href="${escapeHtml(unsubscribeUrl)}" style="color:#64748b;">Ne plus recevoir ces messages</a></p>`
+  return {
+    subject,
+    text: `${body}. Ne plus recevoir : ${unsubscribeUrl}`,
+    html: `<div style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#0f172a;max-width:520px;">${paragraphs}${footer}</div>`,
+  }
 }
 
 export function seasonMessage(input: {

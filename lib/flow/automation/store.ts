@@ -275,6 +275,22 @@ export async function acceptSeasonProposal(companyId: number, id: number, payloa
 }
 
 /**
+ * L156 — rappel L91 (entretien ou client absent) parti, en cours ou, à la préparation, en file : sans ce
+ * contrôle, couper la règle avancée ferait écrire deux fois au même client. Table absente = aucun rappel L91.
+ */
+async function hasRecentRuleReminder(companyId: number, contact: string, since: string, includeQueued: boolean): Promise<boolean> {
+  const ready = await db.execute(sql`SELECT to_regclass('automation_sends') IS NOT NULL AS ok`)
+  if (rowsOf<{ ok: boolean }>(ready)[0]?.ok !== true) return false
+  const res = await db.execute(sql`
+    SELECT 1 FROM automation_sends
+    WHERE "companyId" = ${companyId} AND contact = ${contact} AND type IN ('maintenance', 'inactive')
+      AND ((status = 'sent' AND sent_at >= ${since}) OR status = 'sending'
+        ${includeQueued ? sql`OR (status = 'queued' AND created_at >= ${since})` : sql``})
+    LIMIT 1`)
+  return rowsOf(res).length > 0
+}
+
+/**
  * Une relance a-t-elle déjà été préparée ou envoyée à ce client dans les
  * 30 derniers jours ? (hors échecs et hors la ligne `exceptId`)
  */
@@ -289,7 +305,7 @@ export async function hasRecentFollowup(companyId: number, contact: string, now:
         OR (status IN ('proposed', 'queued', 'sending', 'dismissed') AND created_at >= ${since})
       )
     LIMIT 1`)
-  return rowsOf(res).length > 0
+  return rowsOf(res).length > 0 || hasRecentRuleReminder(companyId, contact, since, true)
 }
 
 /** Une relance a-t-elle été ENVOYÉE (ou est en cours) à ce client dans les 30 jours ? */
@@ -300,7 +316,7 @@ export async function hasRecentFollowupSent(companyId: number, contact: string, 
     WHERE "companyId" = ${companyId} AND kind = 'followup' AND contact = ${contact} AND id <> ${exceptId}
       AND ((status = 'sent' AND sent_at >= ${since}) OR status = 'sending')
     LIMIT 1`)
-  return rowsOf(res).length > 0
+  return rowsOf(res).length > 0 || hasRecentRuleReminder(companyId, contact, since, false)
 }
 
 /* -------------------------------- Désinscription ------------------------------- */

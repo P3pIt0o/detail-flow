@@ -110,7 +110,7 @@ export default async function DashboardPage({
   const { role } = await requireCompanyMember()
   const flowBrief = role !== "EMPLOYEE" || isSuperAdmin ? await getFlowBrief(companyId) : null
   // L132 : bloc vide (seulement son lien de réglages) → non rendu.
-  const automationBrief = briefHasContent(flowBrief) ? <AutomationBrief brief={flowBrief} settingsHref={href("/admin/flow/automatisations")} /> : null
+  const automationBrief = briefHasContent(flowBrief) ? <AutomationBrief brief={flowBrief} settingsHref={href("/admin/flow/reglages")} /> : null
 
   // L128 : encart / lien Flow, propriétaire seulement ; sans migration ou en erreur : rien.
   const flow = await (async () => {

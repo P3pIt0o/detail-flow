@@ -170,10 +170,10 @@ describe("L132 — rendu", () => {
     expect(out).toContain("09:12")
   })
 
-  it("page Flow : réglages repliés sous « Réglages de Flow »", () => {
+  it("page Flow : réglages repliés sous « Autres réglages »", () => {
     const answered = { ...defaultProfile(), answeredAt: "2026-11-01T00:00:00Z" }
-    const out = html(createElement(FlowPageView, { profile: answered, plan: [], tenant: null }))
-    expect(out).toMatch(/<details[^>]*>\s*<summary[^>]*>[^]*Réglages de Flow/)
+    const out = html(createElement(FlowPageView, { profile: answered }))
+    expect(out).toMatch(/<details[^>]*>\s*<summary[^>]*>[^]*Autres réglages/)
     expect(out).not.toMatch(/<details[^>]* open/)
     expect(out).toContain("Mes réponses au questionnaire")
   })

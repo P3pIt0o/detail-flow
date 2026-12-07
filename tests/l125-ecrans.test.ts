@@ -57,13 +57,13 @@ describe("L125 — écrans Flow", () => {
   })
 
   it("page Flow : réglages (réponses, autorisations, aide spontanée activée)", () => {
-    const out = html(createElement(FlowPageView, { profile: answered, plan, tenant: null }))
-    expect(out).toContain("Réglages de Flow")
+    const out = html(createElement(FlowPageView, { profile: answered }))
+    expect(out).toContain("Autres réglages")
     expect(out).toContain("Mes réponses au questionnaire")
     expect(out).toContain("Ce que Flow a le droit de faire")
     expect(out).toContain("Flow propose son aide de lui-même")
     expect(out).toContain('aria-checked="true"')
-    const off = html(createElement(FlowPageView, { profile: { ...answered, helpEnabled: false }, plan, tenant: null }))
+    const off = html(createElement(FlowPageView, { profile: { ...answered, helpEnabled: false } }))
     expect(off).toContain("Désactivée")
   })
 

@@ -33,6 +33,7 @@ async function managed(fn: (companyId: number) => Promise<PlanActionResult>): Pr
   if (!(await agentSchemaReady())) return { ok: false, error: "Bientôt disponible." }
   const r = await fn(tenant.id)
   revalidatePath("/admin/flow")
+  revalidatePath("/admin/flow/clients-pros")
   revalidatePath("/admin/flow/reglages")
   return r
 }
@@ -40,7 +41,7 @@ async function managed(fn: (companyId: number) => Promise<PlanActionResult>): Pr
 export async function validatePlanAction(planId: number, removed: string[]): Promise<PlanActionResult> {
   return managed(async (companyId) => {
     if (!isId(planId) || !Array.isArray(removed) || removed.length > 10 || !removed.every((a) => typeof a === "string")) return INVALID
-    return (await acceptPlan(companyId, planId, removed, new Date())) ? { ok: true, message: "Plan validé." } : GONE
+    return (await acceptPlan(companyId, planId, removed, new Date())) ? { ok: true, message: "Objectif validé." } : GONE
   })
 }
 

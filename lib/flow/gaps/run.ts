@@ -164,7 +164,14 @@ export async function sendQueuedGaps(companyId: number, now: Date, deadline = In
 /* ------------------------------ Geste du pro / auto ------------------------------ */
 
 /** Envoie l'offre d'un jour creux : proposition acceptée une seule fois, un message personnel par client. */
-export async function launchGapOffer(companyId: number, id: number, now: Date = new Date(), deadline = Infinity): Promise<GapActionResult> {
+export async function launchGapOffer(
+  companyId: number,
+  id: number,
+  now: Date = new Date(),
+  deadline = Infinity,
+  /** L156 — mot ajouté par le pro ; prix, créneaux et code restent calculés. */
+  note: string | null = null,
+): Promise<GapActionResult> {
   const fail = (message: string): GapActionResult => ({ ok: false, message })
   if (!Number.isInteger(id) || id <= 0) return fail("Cette proposition n'est plus disponible.")
   if (await isPaused(companyId)) return fail("Flow est en pause : rien n'est envoyé.")
@@ -227,6 +234,7 @@ export async function launchGapOffer(companyId: number, id: number, now: Date = 
         promoCodeId: promo.id,
         code: promo.code,
         dueBy: addDaysYmd(date, -1),
+        ...(note ? { note } : {}),
       },
     })
     if (inserted) ids.push(inserted)

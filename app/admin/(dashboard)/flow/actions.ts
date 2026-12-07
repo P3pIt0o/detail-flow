@@ -13,6 +13,8 @@ import {
   type AnswerResult,
 } from "@/lib/flow/calls"
 import { getFlowPack } from "@/lib/flow/pack"
+import { agentGate } from "@/lib/flow/agent/settings-store"
+import { gatedCallSettings } from "@/lib/flow/lines"
 import { and, eq, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { businessHours, services } from "@/lib/db/schema"
@@ -78,6 +80,12 @@ export async function answerFlowInviteAction(accept: boolean): Promise<FlowActio
   })
 }
 
+/** L156 — choix des lignes Flow ; illisible : prudence, comme l'écran (« Me demande »). */
+const chosenLines = (companyId: number) =>
+  agentGate(companyId)
+    .then((g) => g.chosen)
+    .catch(() => ({ reviews: "ask" as const, followups: "ask" as const }))
+
 export async function answerFlowQuestionAction(input: {
   bookingId: number
   question: string
@@ -86,6 +94,10 @@ export async function answerFlowQuestionAction(input: {
 }): Promise<FlowActionResult> {
   return guarded(async (companyId) => {
     if (!isFlowQuestion(input?.question)) return { ok: false, error: t().checkin.invalid }
+    // L156 — écran resté ouvert ou ancien lien : avis « Arrêté », aucune demande ne part.
+    if (input.question === "review" && input.answer === "yes" && (await chosenLines(companyId)).reviews === "off") {
+      return { ok: false, error: "Les demandes d'avis sont arrêtées dans vos réglages Flow." }
+    }
     return fromAnswer(
       await answerQuestion(flowAnswerDeps, companyId, {
         bookingId: Number(input.bookingId),
@@ -99,7 +111,10 @@ export async function answerFlowQuestionAction(input: {
 
 export async function answerFlowAllYesAction(bookingId: number): Promise<FlowActionResult> {
   return guarded(async (companyId) => {
-    const res = await answerAllYes(flowAnswerDeps, companyId, Number(bookingId))
+    const res = await answerAllYes(flowAnswerDeps, companyId, Number(bookingId), async (s) => {
+      const chosen = await chosenLines(companyId)
+      return gatedCallSettings(s, chosen.reviews, chosen.followups)
+    })
     const failed = res.find((r) => !r.ok)
     if (failed && !failed.ok) return { ok: false, error: failed.error }
     const ok = res.filter((r): r is Extract<AnswerResult, { ok: true }> => r.ok)

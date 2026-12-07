@@ -13,7 +13,7 @@ const MANAGERS: Role[] = ["OWNER", "ADMIN"]
 async function managed(fn: (companyId: number) => Promise<RuleResult>): Promise<RuleResult> {
   const { tenant } = await requireCompanyMember(MANAGERS)
   const r = await fn(tenant.id)
-  revalidatePath("/admin/flow/relances")
+  revalidatePath("/admin/flow/reglages")
   return r
 }
 

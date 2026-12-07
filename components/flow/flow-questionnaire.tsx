@@ -109,7 +109,7 @@ export function FlowQuestionnaire({
   }
 
   const last = step === 3
-  const primaryLabel = last ? (mode === "welcome" ? "Voir mon plan de la semaine" : "Enregistrer") : "Continuer"
+  const primaryLabel = last ? (mode === "welcome" ? "Voir mes propositions" : "Enregistrer") : "Continuer"
   const secondaryLabel = step === 0 ? (mode === "welcome" ? "Plus tard" : "Annuler") : "Retour"
 
   // Rendu dans <body> : la carte Flow est animée (`flow-in`, transform), ce qui transformait le

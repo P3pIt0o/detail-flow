@@ -258,10 +258,13 @@ export function GapCard({
   view,
   maxChoices,
   perWeekChoices,
+  settingsOnly = false,
 }: {
   view: GapView
   maxChoices: readonly number[]
   perWeekChoices: readonly number[]
+  /** L156 — dans la ligne « Offres jours creux » : montants et fréquence (le choix et la proposition sont ailleurs). */
+  settingsOnly?: boolean
 }) {
   const router = useRouter()
   const [pending, start] = useTransition()
@@ -305,31 +308,30 @@ export function GapCard({
   ) : null
 
   return (
-    <section aria-labelledby="flow-gaps" className={cn(flowCardClass, "flex flex-col gap-3")}>
-      <FlowBadge>Flow · jours creux</FlowBadge>
-      <h2 id="flow-gaps" className="text-xl font-bold tracking-tight text-foreground">
-        Remplir mes jours creux
-      </h2>
-      <p className="text-muted-foreground">
-        Quand un jour reste à moitié vide, Flow propose à vos clients habituels leur prestation habituelle, à prix réduit. Vous gardez la main sur le montant.
-      </p>
-      {report}
+    <section aria-label="Remplir mes jours creux" className={cn(!settingsOnly && flowCardClass, "flex flex-col gap-3")}>
+      {settingsOnly ? null : (
+        <>
+          <FlowBadge>Flow · jours creux</FlowBadge>
+          <h2 className="text-xl font-bold tracking-tight text-foreground">Remplir mes jours creux</h2>
+          <p className="text-muted-foreground">
+            Quand un jour reste à moitié vide, Flow propose à vos clients habituels leur prestation habituelle, à prix réduit. Vous gardez la main sur le montant.
+          </p>
+          {report}
+        </>
+      )}
       <div className="flex flex-col gap-2">
-        <label className="flex min-h-11 items-center justify-between gap-3">
-          <span>Flow s&apos;en occupe</span>
-          <select
-            className={select}
-            value={settings.mode}
-            disabled={pending}
-            onChange={(e) => run(() => gapSettingsAction({ mode: e.target.value }))}
-          >
-            {(Object.keys(MODE_LABELS) as Array<keyof typeof MODE_LABELS>).map((m) => (
-              <option key={m} value={m}>
-                {MODE_LABELS[m]}
-              </option>
-            ))}
-          </select>
-        </label>
+        {settingsOnly ? null : (
+          <label className="flex min-h-11 items-center justify-between gap-3">
+            <span>Flow s&apos;en occupe</span>
+            <select className={select} value={settings.mode} disabled={pending} onChange={(e) => run(() => gapSettingsAction({ mode: e.target.value }))}>
+              {(Object.keys(MODE_LABELS) as Array<keyof typeof MODE_LABELS>).map((m) => (
+                <option key={m} value={m}>
+                  {MODE_LABELS[m]}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         <div role="group" aria-label="Réduction maximale" className="flex min-h-11 flex-wrap items-center justify-between gap-3">
           <span>Réduction maximale</span>
           <span className="flex flex-wrap gap-2">
@@ -393,7 +395,7 @@ export function GapCard({
           {view.blocked}
         </p>
       ) : null}
-      {proposal ? (
+      {proposal && !settingsOnly ? (
         <div className="flex flex-col gap-2 rounded-xl border border-border bg-background p-3">
           <p className="font-bold text-foreground">
             Le {proposal.label} a encore de la place : proposer {euros(proposal.discountCents)} de réduction à {proposal.count} client{proposal.count > 1 ? "s" : ""} ?

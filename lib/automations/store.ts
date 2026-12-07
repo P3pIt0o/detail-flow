@@ -76,6 +76,19 @@ export async function saveRule(
       enabled = EXCLUDED.enabled, delay = EXCLUDED.delay, body = EXCLUDED.body, updated_at = now()`)
 }
 
+/** L156 — devis et remerciement réglés sur « Me demande ». Table absente : aucun. */
+export async function askTypes(companyId: number): Promise<Set<AutomationType>> {
+  try {
+    const res = await db.execute(sql`SELECT modes->>'quote' AS quote, modes->>'thanks' AS thanks FROM flow_agent_settings WHERE "companyId" = ${companyId}`)
+    const r = rowsOf<{ quote: string | null; thanks: string | null }>(res)[0]
+    return new Set((["quote", "thanks"] as const).filter((t) => r?.[t] === "ask"))
+  } catch (e) {
+    const x = e as { code?: string; cause?: { code?: string } } | null
+    if ((x?.code ?? x?.cause?.code) === "42P01") return new Set()
+    throw e
+  }
+}
+
 /* ---------------------------------- Journal ---------------------------------- */
 
 type RawSend = {
@@ -162,16 +175,30 @@ export function realAutomationDeps(): AutomationDeps {
         WHERE status = 'sending' AND updated_at < now() - interval '15 minutes'`)
     },
     async listCompanies(): Promise<AutoCompany[]> {
+      // L156 : les entreprises en « Me demande » sont aussi parcourues (propositions, accords en file).
+      const agent = await db.execute(sql`SELECT count(*) > 0 AS ok FROM information_schema.tables WHERE table_name = 'flow_agent_settings'`)
+      const asking =
+        rowsOf<{ ok: boolean }>(agent)[0]?.ok === true
+          ? sql`OR EXISTS (SELECT 1 FROM flow_agent_settings a WHERE a."companyId" = c.id AND (a.modes->>'quote' = 'ask' OR a.modes->>'thanks' = 'ask'))`
+          : sql``
       const res = await db.execute(sql`
         SELECT c.id, c.name, c.slug, c.timezone FROM companies c
         WHERE c.status IN ('BETA', 'ACTIVE')
-          AND EXISTS (SELECT 1 FROM automation_rules r WHERE r."companyId" = c.id AND r.enabled = true)
+          AND (EXISTS (SELECT 1 FROM automation_rules r WHERE r."companyId" = c.id AND r.enabled = true) ${asking})
         ORDER BY c.id`)
       return rowsOf<AutoCompany>(res).map((r) => ({ ...r, id: Number(r.id) }))
     },
     canUse: (companyId) => canUseFeature(companyId, AUTOMATIONS_FEATURE).catch(() => false),
     isPaused: (companyId) => isPaused(companyId),
     getRules,
+    askTypes,
+    async approve(companyId, id, patch) {
+      const res = await db.execute(sql`
+        UPDATE automation_sends SET status = 'queued', payload = payload || ${JSON.stringify(patch)}::jsonb, updated_at = now()
+        WHERE id = ${id} AND "companyId" = ${companyId} AND status = 'proposed' RETURNING ${COLUMNS}`)
+      const r = rowsOf<RawSend>(res)[0]
+      return r ? toSend(r) : null
+    },
     optedOut: listOptedOut,
     isOptedOut,
     async hasRecentAuto(companyId, contact, now, days, opts) {
@@ -180,7 +207,7 @@ export function realAutomationDeps(): AutomationDeps {
         SELECT 1 FROM automation_sends
         WHERE "companyId" = ${companyId} AND contact = ${contact} AND type <> 'thanks' AND id <> ${opts.exceptId ?? 0}
           AND ((status = 'sent' AND sent_at >= ${since}) OR status = 'sending'
-            ${opts.includeQueued ? sql`OR (status = 'queued' AND created_at >= ${since})` : sql``})
+            ${opts.includeQueued ? sql`OR (status IN ('queued', 'proposed') AND created_at >= ${since})` : sql``})
         LIMIT 1`)
       if (rowsOf(mine).length > 0) return true
       const flow = await db.execute(sql`
@@ -228,7 +255,7 @@ export function realAutomationDeps(): AutomationDeps {
       const res = await db.execute(sql`
         INSERT INTO automation_sends ("companyId", event_key, type, status, contact, recipient_name, recipient_email, recipient_phone,
           "bookingId", "serviceId", "requestId", payload)
-        VALUES (${companyId}, ${m.eventKey}, ${m.type}, 'queued', ${m.contact}, ${m.recipientName}, ${m.recipientEmail}, ${m.recipientPhone},
+        VALUES (${companyId}, ${m.eventKey}, ${m.type}, ${m.status ?? "queued"}, ${m.contact}, ${m.recipientName}, ${m.recipientEmail}, ${m.recipientPhone},
           ${m.bookingId ?? null}, ${m.serviceId ?? null}, ${m.requestId ?? null}, ${JSON.stringify(m.payload)}::jsonb)
         ON CONFLICT ("companyId", event_key) DO NOTHING
         RETURNING id`)

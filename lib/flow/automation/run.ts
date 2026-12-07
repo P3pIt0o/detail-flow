@@ -36,7 +36,7 @@ import {
   todayInTz,
   withinSendHours,
 } from "./rules"
-import { agentSchemaReady, getAgentSettings, isPaused } from "@/lib/flow/agent/settings-store"
+import { agentGate, agentSchemaReady, getAgentSettings, isPaused } from "@/lib/flow/agent/settings-store"
 import { fetchCityForecast, type FetchLike } from "./weather"
 import { deliverErrorLabel, deliverFlowMessage } from "./send"
 import { runGapPass } from "@/lib/flow/gaps/run"
@@ -214,6 +214,8 @@ async function prepareIdleFollowups(c: FlowCompany & FlowSettings, now: Date, op
   if (await replacedByAdvanced(c.id, "inactive")) return 0
   const { knobs, modes } = await getAgentSettings(c.id, true)
   if (modes.followups === "off") return 0
+  // L156 : envoi seul uniquement si « Tout seul » a été choisi sur le nouvel écran (l'ancien accord ne les couvrait pas).
+  const auto = c.followupsAutoSend && (await agentGate(c.id).catch(() => null))?.chosen.absents === "auto"
   const today = todayInTz(now, c.timezone)
   const idleDays = knobs.idleMonths * 30
   const oldest = addDaysYmd(today, -(idleDays + FOLLOWUP_CATCHUP_DAYS))
@@ -225,8 +227,7 @@ async function prepareIdleFollowups(c: FlowCompany & FlowSettings, now: Date, op
     const id = await insertFlowMessage(c.id, {
       eventKey: `idle:${contact}:${cl.lastVisit}`,
       kind: "followup",
-      // Toujours « demande avant » : l'accord d'envoi automatique L130 ne couvre pas ce nouveau type de relance.
-      status: "proposed",
+      status: auto ? "queued" : "proposed",
       contact,
       recipientName: cl.name,
       recipientEmail: cl.email,

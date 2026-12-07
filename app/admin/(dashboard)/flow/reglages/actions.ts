@@ -14,6 +14,8 @@ import { outreachDomain } from "@/lib/brand"
 import { isAutomationKey, isAutomationMode, isKnobKey, isKnobValue, PROSPECTING_SOON } from "@/lib/flow/agent/settings"
 import { applyMode } from "@/lib/flow/agent/apply-mode"
 import { agentSchemaReady, saveKnob, setPaused } from "@/lib/flow/agent/settings-store"
+import { isLineKey, isLineState, isPreset } from "@/lib/flow/lines"
+import { applyPreset, setLine } from "@/lib/flow/lines-store"
 
 export type AgentActionResult = { ok: boolean; error?: string }
 
@@ -37,6 +39,20 @@ export async function saveAutomationModeAction(key: unknown, mode: unknown): Pro
     // L151 : tant que l'adresse d'envoi n'est pas prête, le mode de la prospection ne change pas.
     if (key === "prospecting" && mode === "auto" && !outreachDomain()) return { ok: false, error: PROSPECTING_SOON }
     return applyMode(companyId, key, mode)
+  })
+}
+
+/** L156 — choix d'une ligne : écrit dans le réglage que le moteur d'envoi lit. */
+export async function setLineAction(key: unknown, state: unknown): Promise<AgentActionResult> {
+  return managed(async (companyId) => (isLineKey(key) && isLineState(state) ? setLine(companyId, key, state) : INVALID))
+}
+
+/** L156 — Discret / Équilibré / Autonome. Les lignes personnalisées gardent leur choix. */
+export async function applyPresetAction(preset: unknown): Promise<AgentActionResult> {
+  return managed(async (companyId) => {
+    if (!isPreset(preset)) return INVALID
+    const r = await applyPreset(companyId, preset)
+    return r.errors.length ? { ok: false, error: r.errors.join(" ") } : { ok: true }
   })
 }
 

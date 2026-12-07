@@ -27,5 +27,6 @@ export function journalLine(
   if (entry.status === "sent") return `${what} ${feminine ? "envoyée" : "envoyé"} le ${day}${by}`
   if (entry.status === "failed") return `${what} : l'envoi a échoué le ${day}`
   if (entry.status === "dismissed") return `${what} ${feminine ? "non envoyée" : "non envoyé"} : ${REASONS[entry.reason ?? ""] ?? "plus d'actualité"}`
+  if (entry.status === "proposed") return `${what} : en attente de votre accord`
   return `${what} ${feminine ? "prévue" : "prévu"}`
 }
