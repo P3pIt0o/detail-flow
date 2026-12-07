@@ -7,7 +7,8 @@
 import type { FlowBrief, FlowProposalView } from "./automation/run"
 import type { FlowJournalKind, FlowPack } from "./pack"
 import type { AutomationKey, AutomationMode } from "./agent/settings"
-import { frontBlocked, isAutomated, shortName, withoutAutomated, type FlowPlanAction } from "./plan"
+import { frontBlocked, isAutomated, proposalType, shortName, withoutAutomated, type FlowPlanAction } from "./plan"
+import { rankByYield } from "./engine/rules"
 import { isActionSnoozed, type FlowActionMemory } from "./types"
 
 export const FLOW_HOME_MAX = 3
@@ -76,6 +77,8 @@ export type FlowHomeInput = {
   /** L151 — événement nouveau d'une action (lève la règle « une fois par semaine »). */
   eventOf?: (key: string) => string
   timezone?: string | null
+  /** L153 — ce que chaque famille de proposition a réellement rapporté (centimes). */
+  yields?: Record<string, number>
 }
 
 /** Actions du jour (ordre fixe D2, coupé à 3) et phrase de Flow. */
@@ -87,9 +90,19 @@ export function buildFlowHome(
   if (!input.canAct) return { say: t.sayReadOnly, items: [], front: null, later: [] }
   const memory = input.memory ?? {}
   const eventOf = input.eventOf ?? (() => "")
+  // L153 : la relance proposée suit la même règle ; une alerte météo (urgente) n'y est jamais soumise.
+  const keyOf = (i: FlowHomeItem) => (i.kind === "plan" ? i.action.key : i.kind === "proposal" ? "empty_day" : i.key === "instagram" ? "instagram" : null)
   const blocked = (i: FlowHomeItem) => {
-    const key = i.kind === "plan" ? i.action.key : i.key === "instagram" ? "instagram" : null
-    return key !== null && frontBlocked(memory, key, eventOf(key), input.now, input.timezone || undefined)
+    const key = keyOf(i)
+    return key !== null && frontBlocked(memory, key, i.kind === "proposal" ? "" : eventOf(key), input.now, input.timezone || undefined)
+  }
+  const yields = input.yields ?? {}
+  const hasYield = Object.values(yields).some((v) => v > 0)
+  const yieldOf = (i: FlowHomeItem) => {
+    if (!hasYield) return 0
+    if (i.kind === "link" && i.key.startsWith("proposal:")) return Infinity
+    const key = keyOf(i)
+    return key ? (yields[proposalType(key)] ?? 0) : 0
   }
   const planKept = withoutAutomated(input.plan, input.modes)
   const plan = (a: FlowPlanAction): FlowHomeItem => {
@@ -121,7 +134,12 @@ export function buildFlowHome(
     // Une seule action de recherche à la fois (la première).
     .filter((i, index, all) => !isSearchItem(i) || all.findIndex(isSearchItem) === index)
   // L151 : un type déjà passé en tête cette semaine suit les autres (il reste visible dans « Ensuite »).
-  const ordered = [...items.filter((i) => !blocked(i)), ...items.filter(blocked)].slice(0, FLOW_HOME_MAX)
+  const ranked = rankByYield(items, yieldOf)
+  const all = [...ranked.filter((i) => !blocked(i)), ...ranked.filter(blocked)]
+  const ordered = all.slice(0, FLOW_HOME_MAX)
+  // L153 : une relance qui attend l'accord du pro n'est jamais coupée de la liste.
+  const waiting = all.find((i) => i.kind === "proposal")
+  if (waiting && !ordered.includes(waiting)) ordered[ordered.length - 1] = waiting
   const front = ordered.find((i) => !blocked(i)) ?? null
   const say = front ? t.sayActions : ordered.length > 0 ? t.nothingNew : (input.locked ?? t.sayNothing)
   return { say, items: ordered, front, later: ordered.filter((i) => i !== front) }

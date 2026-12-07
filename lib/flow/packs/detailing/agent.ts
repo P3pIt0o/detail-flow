@@ -4,6 +4,7 @@
  * catalogue du pro).
  */
 import type { AgentPack } from "@/lib/flow/agent/pack"
+import { formatEuros } from "@/lib/flow/automation/rules"
 
 const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`
 
@@ -132,7 +133,7 @@ export const detailingAgentPack: AgentPack = {
       knobOption: (v) => `${v} mois`,
     },
     weather: {
-      label: "Météo et décalage",
+      label: "Pluie et gel",
       sentence: "La veille d'une pluie forte ou d'un gel, votre client reçoit des créneaux libres à choisir, par SMS ou e-mail.",
       knobLabel: "Créneaux proposés",
       knobOption: (v) => String(v),
@@ -144,7 +145,7 @@ export const detailingAgentPack: AgentPack = {
       knobOption: (v) => ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"][v - 1],
     },
     reviews: {
-      label: "Demandes d'avis",
+      label: "Après une prestation",
       sentence: "Après chaque prestation terminée, votre client reçoit une demande d'avis par e-mail.",
       knobLabel: "Envoi après la prestation",
       knobOption: (v) => `${v} h`,
@@ -185,6 +186,9 @@ export const detailingAgentPack: AgentPack = {
         const amount = c.followupCents != null ? ` (${(c.followupCents / 100).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} € de prestations)` : ""
         out.push(`${plural(c.followupBookings, "rendez-vous pris", "rendez-vous pris")} par des clients relancés${amount}`)
       }
+      const euros = (cents: number) => `${(cents / 100).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} €`
+      if (c.gapBookings) out.push(`${plural(c.gapBookings, "rendez-vous pris", "rendez-vous pris")} après une offre de jour creux (${euros(c.gapCents ?? 0)} de prestations)`)
+      if (c.productSavingCents) out.push(`${formatEuros(c.productSavingCents)} de produit économisés`)
       if (c.savedFromRain > 0) out.push(`${plural(c.savedFromRain, "rendez-vous sauvé", "rendez-vous sauvés")} de la pluie, décalés au lieu d'être annulés`)
       if (c.partners > 0) out.push(plural(c.partners, "partenaire pro gagné", "partenaires pros gagnés"))
       if (c.partnerMeetings > 0) out.push(plural(c.partnerMeetings, "rendez-vous avec un prospect pro", "rendez-vous avec des prospects pros"))

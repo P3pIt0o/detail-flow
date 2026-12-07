@@ -53,6 +53,8 @@ import {
   sendWindowState,
   tenantLocalToInstant,
 } from "./schedule"
+import { withinSendHours } from "@/lib/flow/automation/rules"
+import { REVIEW_CLIENT_DAYS, deferToSendWindow } from "@/lib/flow/engine/rules"
 import { notificationsSchemaReady } from "./settings-store"
 import { resolveTenantReviewLink } from "./review-resolver"
 import { checkReviewOptOut } from "./opt-out-store"
@@ -157,6 +159,17 @@ async function recordSkip(
     void e
     console.error("[notifications] record_terminal_error", { companyId, bookingId, type })
   }
+}
+
+/** L153 — un client reçoit au plus une demande d'avis sur 90 jours, quel que soit le chemin. Lecture ratée : lève. */
+async function askedRecently(companyId: number, email: string, bookingId: number, now: Date): Promise<boolean> {
+  const since = new Date(now.getTime() - REVIEW_CLIENT_DAYS * 86400000).toISOString()
+  const res = await db.execute(sql`
+    SELECT 1 FROM notification_outbox
+    WHERE "companyId" = ${companyId} AND type = 'review_request' AND lower(recipient) = ${email.toLowerCase()}
+      AND "bookingId" <> ${bookingId} AND status IN (${"sent"}, ${"sending"}, ${"simulated"}) AND updated_at >= ${since}
+    LIMIT 1`)
+  return rowsOf(res).length > 0
 }
 
 export type PassResult = {
@@ -270,11 +283,12 @@ async function processProReminders(now: Date): Promise<PassResult> {
 
 async function processReviewRequests(now: Date): Promise<PassResult> {
   const acc: PassResult = { ...EMPTY }
-  const enabled = rowsOf<{ company_id: number; offset_hours: number }>(
+  const enabled = rowsOf<{ company_id: number; offset_hours: number; timezone: string | null }>(
     await db.execute(sql`
-      SELECT s."companyId" AS company_id, s.review_request_offset_hours AS offset_hours
-      FROM settings s WHERE s.review_request_enabled = true`),
+      SELECT s."companyId" AS company_id, s.review_request_offset_hours AS offset_hours, c.timezone AS timezone
+      FROM settings s JOIN companies c ON c.id = s."companyId" WHERE s.review_request_enabled = true`),
   )
+  const zoneByCompany = new Map(enabled.map((e) => [e.company_id, e.timezone || "Europe/Paris"]))
   if (enabled.length === 0) return acc
 
   const licensed = await licensedTenants(enabled, "review_requests")
@@ -314,11 +328,13 @@ async function processReviewRequests(now: Date): Promise<PassResult> {
     if (!reviewUrl) continue
     const offset = offsetByCompany.get(b.company_id) ?? 2
     const completedAt = new Date(b.completed_at)
-    const sendAt = reviewSendAt(completedAt, offset)
+    const tz = zoneByCompany.get(b.company_id) ?? "Europe/Paris"
+    // L153 : envoi automatique entre 9 h et 19 h seulement, décalé au lendemain 9 h, jamais perdu.
+    const sendAt = deferToSendWindow(reviewSendAt(completedAt, offset), tz)
     const recipient = (b.customer_email ?? "").trim()
 
     const win = sendWindowState(now, sendAt)
-    if (win === "early") continue
+    if (win === "early" || (win === "due" && !withinSendHours(now, tz))) continue
     if (win === "missed") {
       acc.skipped += 1
       await recordSkip(b.company_id, b.id, "review_request", recipient || "—", "missed_window", sendAt)
@@ -344,6 +360,16 @@ async function processReviewRequests(now: Date): Promise<PassResult> {
     if (optOut === "opted_out") {
       acc.skipped += 1
       await recordSkip(b.company_id, b.id, "review_request", recipient, "opted_out", sendAt)
+      continue
+    }
+    const recent = await askedRecently(b.company_id, recipient, b.id, now).catch(() => null)
+    if (recent === null) {
+      acc.deferred += 1
+      continue
+    }
+    if (recent) {
+      acc.skipped += 1
+      await recordSkip(b.company_id, b.id, "review_request", recipient, "recent_request", sendAt)
       continue
     }
     const id = await claim(b.company_id, b.id, "review_request", recipient, sendAt)
@@ -411,6 +437,7 @@ async function sendNowToCustomer(
     await recordSkip(companyId, bookingId, type, recipient, "opted_out", null)
     return "opted_out"
   }
+  if (type === "review_request" && (await askedRecently(companyId, recipient, bookingId, new Date()))) return "already"
   const id = await claim(companyId, bookingId, type, recipient, new Date(), true)
   if (id == null) {
     // Ligne existante non reprise : « déjà envoyée » seulement si un envoi a eu lieu ou est en cours.

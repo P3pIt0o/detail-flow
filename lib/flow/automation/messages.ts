@@ -85,6 +85,31 @@ export function followupMessage(input: {
   )
 }
 
+/** L153 — client en retard sur son rythme : sa prestation habituelle et 2 vrais créneaux ; prix seulement s'il y a une réduction. */
+export function rhythmMessage(input: {
+  name: string
+  companyName: string
+  serviceName: string
+  vehicleLabel: string
+  dayLabel: string
+  times: string[]
+  price: { priceCents: number; finalCents: number } | null
+  bookingUrl: string
+  unsubscribeUrl: string
+}): FlowMessage {
+  const what = [input.serviceName, input.vehicleLabel].filter(Boolean).join(" ")
+  const offer = input.price ? ` Ce jour-là, il est à ${formatEuros(input.price.finalCents)} au lieu de ${formatEuros(input.price.priceCents)}.` : ""
+  return build(
+    `Votre ${input.serviceName}`,
+    [
+      `${hello(input.name)}, c'est le moment pour votre ${what}. Il me reste ${input.dayLabel} à ${input.times.slice(0, 2).join(" ou ")}.${offer}`,
+      { label: "Réservez ici", link: input.bookingUrl },
+    ],
+    input.companyName,
+    input.unsubscribeUrl,
+  )
+}
+
 /** L152 — offre personnelle d'un jour creux : la prestation habituelle du client, à prix réduit. */
 export function gapMessage(input: {
   name: string
