@@ -9,6 +9,7 @@ import { db } from "@/lib/db"
 import { sql } from "drizzle-orm"
 import { rowsOf } from "@/lib/flow/automation/store"
 import { loadProspectSetup } from "@/lib/flow/prospects-store"
+import { loadMeasuredSavingCents } from "@/lib/flow/conso-store"
 import { hasUsableLead } from "./outreach"
 import { buildMission, buildResults, nextCircleOf, pickMission, type Mission, type MissionCounts, type ResultsView } from "./missions"
 import { getAgentPack, type ResultCounts } from "./pack"
@@ -144,8 +145,23 @@ export async function loadResultCounts(companyId: number, now: Date): Promise<Re
     // Le gain de L141 est simulé : on compte seulement les changements acceptés et non annulés, sans montant.
     count(sql`SELECT count(*)::int AS n FROM flow_price_changes WHERE "companyId" = ${companyId} AND applied_at >= ${s} AND undone_at IS NULL`),
   ])
+  // L153 — réservations faites avec le code d'un jour creux, sans recompter celles déjà comptées en relance.
+  const gap = await db
+    .execute(sql`
+      SELECT count(*)::int AS n, sum(b."totalCents")::int AS cents FROM bookings b
+      WHERE b."companyId" = ${companyId} AND b.status IN ('confirmed', 'completed') AND b."createdAt" >= ${s}
+        AND EXISTS (SELECT 1 FROM flow_messages g WHERE g."companyId" = ${companyId} AND g.kind = 'gap' AND g.status = 'sent'
+          AND g.payload->>'promoCodeId' = b."promoCodeId"::text)
+        AND NOT EXISTS (SELECT 1 FROM flow_messages m WHERE m."companyId" = ${companyId} AND m.kind = 'followup' AND m.status = 'sent'
+          AND m.sent_at >= ${s} AND lower(trim(m.recipient_email)) = lower(trim(b."customerEmail")) AND b."createdAt" > m.sent_at)`)
+    .then((r) => rowsOf<{ n: number; cents: number | null }>(r)[0])
+    .catch(() => undefined)
+  const savings = await loadMeasuredSavingCents(companyId, new Date(s))
   const n = Number(booked?.n ?? 0)
+  const gapBookings = Number(gap?.n ?? 0)
   return {
+    ...(gapBookings > 0 ? { gapBookings, gapCents: Number(gap?.cents ?? 0) } : {}),
+    ...(savings > 0 ? { productSavingCents: savings } : {}),
     followupBookings: n,
     followupCents: n > 0 && booked?.cents != null ? Number(booked.cents) : null,
     savedFromRain: saved,

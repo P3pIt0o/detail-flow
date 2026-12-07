@@ -19,11 +19,13 @@ import { canUseFeature } from "@/lib/licensing/enforce"
 import { humanReservationUrl } from "@/lib/admin/public-link"
 import { tenantPublicPathUrl } from "@/lib/tenant-shared"
 import { formatInTenantTimeZone, tenantLocalToInstant } from "@/lib/notifications/schedule"
-import { followupMessage, gapMessage, idleMessage, seasonMessage,weatherMessage, type FlowMessage } from "./messages"
+import { followupMessage, gapMessage, idleMessage, rhythmMessage, seasonMessage,weatherMessage, type FlowMessage } from "./messages"
+import { nextSlots, rhythmDiscountCents } from "@/lib/flow/engine/rhythm"
+import { countRhythmWeek } from "@/lib/flow/engine/store"
 import { MIN_DAYS_BETWEEN_FOLLOWUPS, detectWeatherAlert, isProposalExpired, pickChannel, todayInTz } from "./rules"
-import { buildGapLink, gapBlockReason, isGapExpired } from "@/lib/flow/gaps/rules"
+import { buildGapLink, buildOffer, gapBlockReason, isGapExpired } from "@/lib/flow/gaps/rules"
 import { computeHabits } from "@/lib/flow/gaps/habits"
-import { freeSlotsFor, gapDayWord, getGapSettings, isGapLinkDead, listHabitRows } from "@/lib/flow/gaps/store"
+import { createPersonalPromo, deactivatePromo, freeSlotsFor, gapDayWord, getGapSettings, isGapLinkDead, listHabitRows, listRecentlyOffered } from "@/lib/flow/gaps/store"
 import { loadPromotionData } from "@/lib/booking/promotions-store"
 import { getAutomationPack } from "./pack"
 import { fetchCityForecast } from "./weather"
@@ -59,6 +61,7 @@ const REASON_LABELS: Record<string, string> = {
   auto_promo: "Une promotion automatique est active : message non envoyé.",
   no_slot: "Il ne reste plus de créneau libre ce jour-là : message non envoyé.",
   booking_closed: "La réservation en ligne est fermée : message non envoyé.",
+  week_cap: "Vous avez atteint votre nombre de relances pour cette semaine : message non envoyé.",
 }
 
 export function deliverErrorLabel(reason: string | undefined): string {
@@ -194,6 +197,45 @@ async function deliverClaimed(row: FlowMessageRow, now: Date): Promise<DeliverRe
         dayLabel: gapDayWord(date, today, company.timezone),
         times,
         bookingUrl: buildGapLink(bookingUrl, { serviceId: row.serviceId, vehicleTypeId, date, code }),
+        unsubscribeUrl,
+      })
+    } else if (row.kind === "followup" && row.payload.rhythm === true) {
+      // L153 — créneaux, réduction et code décidés AU MOMENT de l'envoi (la proposition a pu attendre).
+      const vehicleTypeId = Number(row.payload.vehicleTypeId)
+      if (!row.serviceId || !Number.isInteger(vehicleTypeId)) return stop(row, "failed", "send_failed")
+      if (await isGapLinkDead(companyId)) return stop(row, "dismissed", "booking_closed")
+      const today = todayInTz(now, company.timezone)
+      if (computeHabits(await listHabitRows(companyId, today), today).upcoming.has(contact)) return stop(row, "dismissed", "already_booked")
+      if ((await listRecentlyOffered(companyId, row.id)).has(contact)) return stop(row, "dismissed", "recent_followup")
+      const { knobs } = await getAgentSettings(companyId, true)
+      if ((await countRhythmWeek(companyId, true)) >= knobs.rhythmPerWeek) return stop(row, "dismissed", "week_cap")
+      const slot = await nextSlots(companyId, company.timezone, now, row.serviceId, vehicleTypeId)
+      if (!slot) return stop(row, "dismissed", "no_slot")
+      const discount = await rhythmDiscountCents(companyId, now, slot.date)
+      const offer = discount > 0 ? buildOffer({ priceCents: slot.priceCents, discountCents: discount, maxCents: discount }) : null
+      let code = ""
+      if (offer?.ok) {
+        const promo = await createPersonalPromo(companyId, {
+          discountCents: offer.discountCents,
+          serviceId: row.serviceId,
+          date: slot.date,
+          timezone: company.timezone,
+          email: row.recipientEmail,
+          phone: row.recipientPhone,
+        })
+        if (!promo) return stop(row, "failed", "send_failed")
+        code = promo.code
+        withdraw = () => deactivatePromo(companyId, promo.id)
+      }
+      message = rhythmMessage({
+        name,
+        companyName: company.name,
+        serviceName: str(row.payload.serviceName),
+        vehicleLabel: str(row.payload.vehicleLabel),
+        dayLabel: gapDayWord(slot.date, today, company.timezone),
+        times: slot.times,
+        price: offer?.ok ? { priceCents: slot.priceCents, finalCents: offer.finalCents } : null,
+        bookingUrl: buildGapLink(bookingUrl, { serviceId: row.serviceId, vehicleTypeId, date: slot.date, code }),
         unsubscribeUrl,
       })
     } else if (row.kind === "followup" && row.payload.idle === true) {

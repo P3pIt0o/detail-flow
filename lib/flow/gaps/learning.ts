@@ -4,7 +4,10 @@
  */
 import { formatPriceCompact } from "@/lib/booking/v2"
 import { localHourInTz, todayInTz } from "@/lib/flow/automation/rules"
+import { SLOT_END, SLOT_PHRASE, SLOT_START, best, slotOf, type Slot } from "@/lib/flow/engine/learning"
 import { DEFAULT_GAP_WINDOW, GAP_LEARN_MIN_SENT, type GapWindow } from "./rules"
+
+export { slotOf }
 
 export type GapOutcomeRow = {
   /** Offre envoyée (instant d'envoi). */
@@ -23,7 +26,7 @@ export type GapOutcomeRow = {
 }
 
 export type Lead = "eve" | "early"
-export type Slot = "morning" | "afternoon" | "evening"
+export type { Slot }
 
 export type GapSummary = {
   sent: number
@@ -41,34 +44,6 @@ export type GapSummary = {
 
 const DAY = 86_400_000
 const dayGap = (from: string, to: string) => Math.round((Date.parse(`${to}T12:00:00Z`) - Date.parse(`${from}T12:00:00Z`)) / DAY)
-
-export const slotOf = (hour: number): Slot => (hour < 12 ? "morning" : hour < 17 ? "afternoon" : "evening")
-const SLOT_START: Record<Slot, number> = { morning: 9, afternoon: 14, evening: 17 }
-const SLOT_END: Record<Slot, number> = { morning: 12, afternoon: 17, evening: 19 }
-const SLOT_PHRASE: Record<Slot, string> = { morning: "le matin", afternoon: "l'après-midi", evening: "en fin de journée" }
-
-/** Meilleur groupe par taux de réservation ; null sans 2 groupes à comparer, sans réservation ou à égalité. */
-function best<K extends string>(rows: Array<{ key: K; booked: boolean }>): K | null {
-  const stats = new Map<K, { sent: number; booked: number }>()
-  for (const r of rows) {
-    const s = stats.get(r.key) ?? { sent: 0, booked: 0 }
-    s.sent++
-    if (r.booked) s.booked++
-    stats.set(r.key, s)
-  }
-  if (stats.size < 2) return null
-  let top: { key: K; rate: number } | null = null
-  let tie = false
-  for (const [key, s] of stats) {
-    if (s.booked === 0) continue
-    const rate = s.booked / s.sent
-    if (!top || rate > top.rate) {
-      top = { key, rate }
-      tie = false
-    } else if (rate === top.rate) tie = true
-  }
-  return top && !tie ? top.key : null
-}
 
 /** `auto` : Flow envoie seul. Sinon la fenêtre apprise n'est pas appliquée : on constate, sans rien promettre. */
 export function summarizeGaps(rows: GapOutcomeRow[], tz: string, now: Date = new Date(), auto = true): GapSummary {
@@ -115,7 +90,7 @@ export function windowFrom(s: Pick<GapSummary, "bestLead" | "bestSlot">): GapWin
   }
 }
 
-export type GapJournalLine = { date: string; text: string; detail?: string }
+export type GapJournalLine = { date: string; text: string; detail?: string; at: Date }
 
 /** « Nom de la prestation, 79 € · il y a 2 h ». */
 function bookingDetail(r: GapOutcomeRow, now: Date): string {
@@ -149,6 +124,7 @@ export function gapJournal(rows: GapOutcomeRow[], label: (ymd: string) => string
     .slice(0, 3)
     .map((r) => ({
       date: r.date,
+      at: r.bookedAt as Date,
       text: `${(r.customerName as string).trim().split(/\s+/)[0]} a réservé le ${label(r.bookingDate as string)} à ${r.bookingTime}.`,
       detail: bookingDetail(r, now),
     }))
@@ -157,6 +133,7 @@ export function gapJournal(rows: GapOutcomeRow[], label: (ymd: string) => string
     .slice(0, 5)
     .map(([date, d]) => ({
       date,
+      at: d.at,
       text: `Offre du ${label(date)} : envoyée à ${d.sent} client${d.sent > 1 ? "s" : ""}, ${
         d.booked === 0 ? "aucune réservation pour l'instant" : d.booked === 1 ? "1 a réservé" : `${d.booked} ont réservé`
       }.`,

@@ -10,9 +10,11 @@ import { PROSPECTING_SOON } from "@/lib/flow/agent/settings"
 import {
   saveAutomationKnobAction,
   saveAutomationModeAction,
+  saveProductsModeAction,
   saveReviewDelayAction,
   setFlowPauseAction,
 } from "@/app/admin/(dashboard)/flow/reglages/actions"
+import { gapSettingsAction } from "@/app/admin/(dashboard)/flow/point-actions"
 import { markRepliedAction } from "@/app/admin/(dashboard)/flow/plan-actions"
 import { saveFlowServiceFollowupAction } from "@/app/admin/(dashboard)/flow/automatisations/actions"
 import { FlowSheet } from "./flow-ui"
@@ -41,6 +43,12 @@ export type SettingsRowView = {
   /** Adresse d'envoi pas prête : pastille « Bientôt », choix désactivés. */
   soon?: boolean
   note: string | null
+  /** L153 — limites en une ligne courte. */
+  limits?: string
+  /** L153 — second réglage chiffré (relances au rythme du client). */
+  extra?: { key: string; label: string; value: number; options: Array<{ value: number; label: string }> }
+  /** L153 — « Enregistrer » vaut accord même sans changer de position. */
+  confirm?: boolean
 }
 
 export type SentView = { id: number; name: string; email: string; status: string; replied: boolean }
@@ -66,7 +74,10 @@ export function AgentSettingsScreen({
   choices,
   sent,
   followups,
+  journal = [],
 }: {
+  /** L153 — journal unique « Ce que Flow a fait » (masqué s'il est vide). */
+  journal?: Array<{ date: string; text: string }>
   paused: boolean
   rows: SettingsRowView[]
   services: Array<{ id: number; name: string; months: number | null }>
@@ -123,7 +134,7 @@ export function AgentSettingsScreen({
             <button type="button" onClick={() => { setError(null); setOpenKey(row.key) }} className="flex min-h-16 w-full items-center gap-3 py-2 text-left">
               <span className="min-w-0 flex-1">
                 <span className="block text-base font-semibold text-foreground">{row.label}</span>
-                <span className="block text-sm text-muted-foreground">{row.soon ? PROSPECTING_SOON : row.sentence}</span>
+                <span className="block text-sm text-muted-foreground">{row.soon ? PROSPECTING_SOON : (row.limits ?? row.sentence)}</span>
               </span>
               <Badge kind={row.soon ? "soon" : (row.mode as Mode)} />
               <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -141,15 +152,24 @@ export function AgentSettingsScreen({
           choices={choices}
           error={error}
           onClose={() => setOpenKey(null)}
-          onSave={(mode, knob) =>
+          onSave={(mode, knob, extra) =>
             start(async () => {
-              if (!open.soon && mode !== open.mode) {
-                const r = await saveAutomationModeAction(open.key, mode)
+              if (!open.soon && (mode !== open.mode || open.confirm)) {
+                const r =
+                  open.key === "gaps"
+                    ? await gapSettingsAction({ mode })
+                    : open.key === "products"
+                      ? await saveProductsModeAction(mode)
+                      : await saveAutomationModeAction(open.key, mode)
                 if (!r.ok) return setError(r.error ?? "Enregistrement impossible.")
               }
               if (knob !== open.knob) {
                 const key = KNOB_OF[open.key]
-                const r = await (key ? saveAutomationKnobAction(key, knob) : saveReviewDelayAction(knob))
+                const r = await (open.key === "gaps" ? gapSettingsAction({ perWeek: knob }) : key ? saveAutomationKnobAction(key, knob) : saveReviewDelayAction(knob))
+                if (!r.ok) return setError(r.error ?? "Enregistrement impossible.")
+              }
+              if (open.extra && extra !== open.extra.value) {
+                const r = await saveAutomationKnobAction(open.extra.key, extra)
                 if (!r.ok) return setError(r.error ?? "Enregistrement impossible.")
               }
               setError(null)
@@ -158,6 +178,18 @@ export function AgentSettingsScreen({
             })
           }
         />
+      ) : null}
+
+      {journal.length > 0 ? (
+        <section id="journal" className={cn(cardClass, "scroll-mt-20")}>
+          <h2 className="text-base font-semibold text-foreground">Ce que Flow a fait</h2>
+          {journal.map((j, i) => (
+            <p key={i} className="border-b border-border py-2 text-sm text-foreground last:border-b-0">
+              {j.text}
+              <span className="block text-muted-foreground">{j.date}</span>
+            </p>
+          ))}
+        </section>
       ) : null}
 
       {followups.length > 0 ? (
@@ -214,11 +246,12 @@ function RowSheet({
   choices: number[]
   error: string | null
   onClose: () => void
-  onSave: (mode: Mode, knob: number) => void
+  onSave: (mode: Mode, knob: number, extra: number) => void
 }) {
   const router = useRouter()
   const [mode, setMode] = useState<Mode>(row.mode as Mode)
   const [knob, setKnob] = useState(row.knob)
+  const [extra, setExtra] = useState(row.extra?.value ?? 0)
   const [local, start] = useTransition()
   const locked = Boolean(row.soon)
   return (
@@ -249,24 +282,40 @@ function RowSheet({
           ))}
         </fieldset>
 
-        <label className="flex min-h-11 items-center justify-between gap-3 text-sm text-foreground">
-          {row.knobLabel}
-          <select className={selectClass} disabled={pending || locked} value={knob} onChange={(e) => setKnob(Number(e.target.value))}>
-            {row.options.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
-              </option>
-            ))}
-          </select>
-        </label>
+        {row.options.length > 0 ? (
+          <label className="flex min-h-11 items-center justify-between gap-3 text-sm text-foreground">
+            {row.knobLabel}
+            <select className={selectClass} disabled={pending || locked} value={knob} onChange={(e) => setKnob(Number(e.target.value))}>
+              {row.options.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+        {row.extra ? (
+          <label className="flex min-h-11 items-center justify-between gap-3 text-sm text-foreground">
+            {row.extra.label}
+            <select className={selectClass} disabled={pending || locked} value={extra} onChange={(e) => setExtra(Number(e.target.value))}>
+              {row.extra.options.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
 
-        <details>
-          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-primary">Voir le message qui part</summary>
-          <p className="whitespace-pre-line rounded-xl border border-border bg-background/60 p-3 text-sm text-foreground">{row.example.text}</p>
-          {row.example.html ? (
-            <iframe title={`Aperçu : ${row.label}`} sandbox="" srcDoc={row.example.html} className="mt-2 h-96 w-full rounded-xl border border-border bg-white" />
-          ) : null}
-        </details>
+        {row.example.text ? (
+          <details>
+            <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold text-primary">Voir le message qui part</summary>
+            <p className="whitespace-pre-line rounded-xl border border-border bg-background/60 p-3 text-sm text-foreground">{row.example.text}</p>
+            {row.example.html ? (
+              <iframe title={`Aperçu : ${row.label}`} sandbox="" srcDoc={row.example.html} className="mt-2 h-96 w-full rounded-xl border border-border bg-white" />
+            ) : null}
+          </details>
+        ) : null}
 
         {row.key === "followups" && services.length > 0 ? (
           <details>
@@ -302,7 +351,7 @@ function RowSheet({
             {error}
           </p>
         ) : null}
-        <button type="button" disabled={pending || locked} onClick={() => onSave(mode, knob)} className={cn(btnPrimary, "w-full")}>
+        <button type="button" disabled={pending || locked} onClick={() => onSave(mode, knob, extra)} className={cn(btnPrimary, "w-full")}>
           Enregistrer
         </button>
       </div>

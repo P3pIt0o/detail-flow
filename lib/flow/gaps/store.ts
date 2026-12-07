@@ -37,7 +37,8 @@ import {
 
 /* --------------------------------- Réglages -------------------------------- */
 
-export type GapSettings = { mode: GapMode; maxCents: number; perWeek: number; paused: boolean }
+/** `maxSet` : montant de réduction réellement enregistré par le pro (pas la valeur par défaut). */
+export type GapSettings = { mode: GapMode; maxCents: number; perWeek: number; paused: boolean; maxSet?: boolean }
 
 export async function getGapSettings(companyId: number): Promise<GapSettings> {
   const res = await db.execute(sql`
@@ -51,6 +52,7 @@ export async function getGapSettings(companyId: number): Promise<GapSettings> {
     maxCents: isGapMaxCents(max) ? max : DEFAULT_GAP_MAX_CENTS,
     perWeek: isGapPerWeek(per) ? per : DEFAULT_GAP_PER_WEEK,
     paused: r?.paused === true,
+    maxSet: isGapMaxCents(max),
   }
 }
 
@@ -188,11 +190,12 @@ export async function countGapSentWeek(companyId: number): Promise<number> {
   return Number(rowsOf<{ n: number }>(res)[0]?.n ?? 0)
 }
 
-/** Clients ayant reçu (ou sur le point de recevoir) une offre depuis 30 jours. */
-export async function listRecentlyOffered(companyId: number): Promise<Set<string>> {
+/** Clients ayant reçu (ou sur le point de recevoir) une offre ou une relance de rythme depuis 30 jours. */
+export async function listRecentlyOffered(companyId: number, exceptId = 0): Promise<Set<string>> {
   const res = await db.execute(sql`
     SELECT DISTINCT contact FROM flow_messages
-    WHERE "companyId" = ${companyId} AND kind = 'gap' AND contact IS NOT NULL AND status IN ('queued', 'sending', 'sent')
+    WHERE "companyId" = ${companyId} AND (kind = 'gap' OR (kind = 'followup' AND payload->>'rhythm' = 'true'))
+      AND id <> ${exceptId} AND contact IS NOT NULL AND status IN ('queued', 'sending', 'sent')
       AND created_at >= now() - ${GAP_CLIENT_COOLDOWN_DAYS} * interval '1 day'`)
   return new Set(rowsOf<{ contact: string }>(res).map((r) => r.contact))
 }

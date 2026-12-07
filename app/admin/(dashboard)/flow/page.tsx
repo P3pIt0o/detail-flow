@@ -34,6 +34,7 @@ import { getGapView } from "@/lib/flow/gaps/run"
 import { GAP_MAX_CHOICES, GAP_PER_WEEK_CHOICES } from "@/lib/flow/gaps/rules"
 import { DailyActivate } from "@/components/flow/daily-activate"
 import { loadAgentView } from "@/lib/flow/agent/view"
+import { loadResultCounts } from "@/lib/flow/agent/results"
 import { WeekPlanCard } from "@/components/flow/week-plan"
 import { FlowWeekTiles } from "@/components/flow/flow-week-tiles"
 import { frontEvent, proposalType, usableModes } from "@/lib/flow/plan"
@@ -152,6 +153,8 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
         })
       : null
   const agent = canAct && flowData ? await loadAgentView(company.id, company.timezone, now, ctx.isSuperAdmin) : null
+  // L153 : les propositions sont classées selon ce qu'elles ont réellement rapporté à CE pro.
+  const earned = canAct && flowData ? await loadResultCounts(company.id, now).catch(() => null) : null
   // L151 : « Automatique » et « Arrêté » ne sont jamais proposés ; un type de proposition en tête au plus une fois par semaine.
   const day = buildFlowHome(
     {
@@ -167,6 +170,7 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
       modes: usableModes(agent?.modes ?? null, Boolean(outreachDomain())),
       eventOf: (k) => (flowData ? frontEvent(k, flowData.context) : ""),
       timezone: company.timezone,
+      yields: earned ? { followups: (earned.followupCents ?? 0) + (earned.gapCents ?? 0) } : undefined,
     },
     getFlowPlanPack(),
   )
@@ -175,7 +179,9 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
   const mark =
     frontKeyOfDay && flowData && !ctx.isSuperAdmin
       ? { type: proposalType(frontKeyOfDay), event: frontEvent(frontKeyOfDay, flowData.context) }
-      : null
+      : day.front?.kind === "proposal" && flowData && !ctx.isSuperAdmin
+        ? { type: "followups", event: "" }
+        : null
   // L126 : compteurs de prospects (filtrés par companyId).
   const prospects = flowData ? await prospectCounts(company.id, now) : null
   const onHome = new Set(day.items.flatMap((i) => (i.kind === "plan" ? [i.action.key] : [])))
