@@ -21,7 +21,7 @@ une niche de savoir-faire : comme une IA qui aide le detailer chaque jour avec d
   est marqué « exemple »), sans promesse de résultat ; règles de sécurité pour les produits (gants, aération, test sur zone cachée, fiche de données de
   sécurité du fabricant). Aucune mention d'IA.
 - Sources de savoir-faire fournies par Clément (conseils échangés dans son groupe de detailers) : **résumées et reformulées, jamais copiées mot pour mot,
-  sans nom ni numéro de personne** ; déposées dans `~/lots-a-venir/L110-sources/` quand elles arrivent.
+  sans nom ni numéro de personne** ; déposées dans `~/lots-a-venir/L110-medias/` quand elles arrivent.
 - Choix du conseil du jour par règles simples et testées (pas de répétition avant d'avoir épuisé le thème, priorité aux situations urgentes). Une version
   plus tard avec un assistant qui répond aux questions pourra s'appuyer sur la même bibliothèque.
 
@@ -31,10 +31,9 @@ notification de l'application si l'installation le permet ; aucune donnée d'une
 additive (préférences, historique des conseils vus), exécutée par Clément.
 Aperçu : la suggestion sur « Aujourd'hui », la notification, l'écran de réglage (téléphone).
 
+## Décision de Clément (06/12, confirmée par écrit à 23 h 05)
+- Objet et pied des e-mails, menu à 3 choix : garder les libellés du code quand ils sont plus explicites que l'aperçu (écart accepté).
+- Corriger les autres points MAJEUR de la revue métier, puis relancer les relectures (la garde 2.1.10 autorise 3 relances).
+
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
-
-## Décisions prises par délégation (revue métier, boucle 2)
-- L'aperçu (maquette) est périmé sur deux points, conformément au plan approuvé (décision 1) : le coach propose un menu à 3 choix (notification, e-mail, aucun) et non « E-mail du matin : Désactivé / pas de push » ; la carte « Aujourd'hui » pose la question du canal. Le code et ses tests font foi.
-- Objet et pied de l'e-mail : libellés du code, testés dans `tests/l110-branchement.test.ts`, plus explicites que la maquette ; à valider par Clément avant fusion.
-- Tests BDD : non exécutables côté agent ; Clément les lance avec la commande de vérification BDD du lot avant la fusion.
