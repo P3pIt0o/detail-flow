@@ -119,11 +119,12 @@ function toHistory(r: HistRow): CoachHistoryRow {
   }
 }
 
-/** Historique de la personne dans CETTE entreprise (400 derniers jours). */
+/** Historique de la personne dans CETTE entreprise depuis `sinceDay`, plus tous ses « Pas pour moi » (définitifs). */
 export async function listHistory(companyId: number, userId: string, sinceDay: string): Promise<CoachHistoryRow[]> {
   const res = await db.execute(sql`
     SELECT id, day::text AS day, tip_id, theme, reason, feedback, sent_at FROM coach_history
-    WHERE "companyId" = ${companyId} AND "userId" = ${userId} AND day >= ${sinceDay}::date
+    WHERE "companyId" = ${companyId} AND "userId" = ${userId}
+      AND (day >= ${sinceDay}::date OR feedback = 'pas_pour_moi')
     ORDER BY day DESC`)
   return rowsOf<HistRow>(res).map(toHistory)
 }

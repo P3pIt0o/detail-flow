@@ -213,6 +213,14 @@ describe("L110 — carte du jour et cloisonnement", () => {
     expect(await listHistory(B, "u-a", "2000-01-01")).toEqual([])
   })
 
+  it("« Pas pour moi » reste connu au-delà de la fenêtre d'historique", async () => {
+    await pg.exec(`INSERT INTO coach_history ("companyId", "userId", day, tip_id, theme, reason, feedback) VALUES
+      (1, 'u-a', '2020-01-01', 'refuse', 'argent', 'rotation', 'pas_pour_moi'),
+      (1, 'u-a', '2020-01-02', 'vu', 'argent', 'rotation', NULL),
+      (2, 'u-a', '2020-01-03', 'autre-entreprise', 'argent', 'rotation', 'pas_pour_moi')`)
+    expect((await listHistory(A, "u-a", "2025-01-01")).map((h) => h.tipId)).toEqual(["refuse"])
+  })
+
   it("même conseil toute la journée (un seul enregistrement par jour)", async () => {
     const first = await card(A, "u-a")
     const second = await card(A, "u-a")
