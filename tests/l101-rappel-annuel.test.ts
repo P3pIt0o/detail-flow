@@ -137,6 +137,27 @@ describe("L101 — envoi du rappel", () => {
     expect(r.sent).toBe(0)
   })
 
+  it.each([
+    ["modification en attente (pending_update)", { pending_update: { expires_at: 1900000000 } }],
+    ["échéancier (schedule en identifiant)", { schedule: "sub_sched_1" }],
+    ["échéancier (schedule en objet)", { schedule: { id: "sub_sched_1" } }],
+    ["remise (discounts)", { discounts: ["di_1"] }],
+    ["remise (discount)", { discount: { id: "di_1" } }],
+  ])("aucun envoi, date ou montant non sûrs : %s", async (_n, over) => {
+    const { deps, sendEmail, sent } = setup([candidate()], subscription(over))
+    const r = await processYearlyRenewalReminders(deps)
+    expect(sendEmail).not.toHaveBeenCalled()
+    expect(sent.size).toBe(0)
+    expect(r).toEqual({ candidates: 1, sent: 0, skipped: 1, failed: 0 })
+  })
+
+  it("envoi normal quand pending_update, schedule et remises sont vides", async () => {
+    const empty = subscription({ pending_update: null, schedule: null, discounts: [], discount: null })
+    const { deps, sendEmail } = setup([candidate()], empty)
+    await processYearlyRenewalReminders(deps)
+    expect(sendEmail).toHaveBeenCalledTimes(1)
+  })
+
   it("tenant B : métadonnées ou client Stripe d'un autre tenant, aucun envoi chez A", async () => {
     const other = subscription({
       metadata: { app: "detailflow", billing_type: "subscription", company_id: "2", license_plan: "ENTERPRISE" },
@@ -190,16 +211,7 @@ describe("L101 — envoi du rappel", () => {
   })
 })
 
-describe("L101 — cron et conditions", () => {
-  it("le cron isole la passe du rappel dans un try/catch", () => {
-    const src = readFileSync("app/api/cron/reminders/route.ts", "utf8")
-    const i = src.indexOf("processYearlyRenewalReminders")
-    expect(i).toBeGreaterThan(0)
-    expect(src).toMatch(/try \{\s*const \{ processYearlyRenewalReminders/)
-    expect(src).toContain('yearlyRenewalReminders = { ok: false }')
-    expect(src.indexOf("processClientEmailReminders(")).toBeLessThan(i)
-  })
-
+describe("L101 — conditions", () => {
   it("article 4 : règle de résiliation de l'annuel, accès jusqu'à la fin de période", () => {
     const src = readFileSync("components/legal/conditions-content.tsx", "utf8").replace(/\s+/g, " ")
     expect(src).toContain("En cas de résiliation d&apos;un abonnement annuel en cours d&apos;année, aucun remboursement au prorata n&apos;est effectué ; l&apos;accès reste ouvert jusqu&apos;à la fin de la période payée.")

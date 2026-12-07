@@ -1,6 +1,11 @@
 # L101 — Facturation annuelle des abonnements (reprise de L3, décisions prises le 27/11)
 
 Risque : critique (Stripe Billing). Après L89. Fiche de référence : `docs/lots/L3-facturation-annuelle.md`.
+
+> **Remplacé** : le premier bloc de décisions (dont les prix annuels 199 / 349 / 599 €) et la section « À faire » ci-dessous ne sont plus à
+> appliquer. Voir « Décision de Clément (27/11/2026) » et « Décision de Clément (06/12 21:22) » en fin de fiche : un seul prix annuel,
+> 390 €/an, et un périmètre limité au rappel 15 jours avant l'échéance et aux règles de résiliation.
+
 Clément a délégué les décisions (27/11 : « je te laisse prendre les meilleures décisions »). **Décisions retenues** (à reporter dans la fiche L3) :
 - Prix annuel = 10 × le mensuel (« 2 mois offerts », −17 %) : Indépendant **199 €/an**, Performance **349 €/an**, Équipe **599 €/an**, même convention
   HT/TTC que les prix mensuels affichés aujourd'hui. Montants en centimes dérivés de `monthlyPriceCents` × 10 dans `plans.ts` (une seule source).

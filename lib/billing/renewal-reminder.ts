@@ -5,6 +5,7 @@
  * Règles :
  * - abonnements `active` facturés à l'année, sans résiliation programmée
  *   (état relu chez Stripe juste avant l'envoi) ;
+ * - aucun envoi avec une modification en attente, un échéancier ou une remise ;
  * - échéance dans 15 jours ou moins ;
  * - une seule fois par échéance : identifiant dans `billing_events`, écrit
  *   APRÈS un envoi réussi (un échec d'envoi est réessayé le lendemain) ;
@@ -103,6 +104,14 @@ function checkFreshSubscription(
   if (subscription.cancel_at_period_end === true || (typeof subscription.cancel_at === "number" && subscription.cancel_at > 0)) {
     return null
   }
+  // Modification en attente, échéancier ou remise : la date ou le montant annoncés pourraient être faux.
+  const { pending_update, schedule, discounts, discount } = subscription as {
+    pending_update?: unknown
+    schedule?: unknown
+    discounts?: unknown[]
+    discount?: unknown
+  }
+  if (pending_update || schedule || discounts?.length || discount) return null
   const items = subscription.items?.data ?? []
   if (items.length !== 1) return null
   const yearlyPriceCents = resolveAllInYearlyAmountForPriceId(items[0].price?.id ?? "", env)
