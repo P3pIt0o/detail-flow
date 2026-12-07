@@ -29,7 +29,9 @@ import { FlowJournal } from "@/components/flow/flow-home"
 import { loadDailyView } from "@/lib/flow/daily/service"
 import { missingDebriefs } from "@/lib/flow/debrief/store"
 import { getFlowDailyPack, getFlowDebriefPack, getFlowGuide } from "@/lib/flow/packs"
-import { DailyBrief, DailySettingsRow } from "@/components/flow/daily-brief"
+import { DailyBrief, DailySettingsRow, GapCard } from "@/components/flow/daily-brief"
+import { getGapView } from "@/lib/flow/gaps/run"
+import { GAP_MAX_CHOICES, GAP_PER_WEEK_CHOICES } from "@/lib/flow/gaps/rules"
 import { DailyActivate } from "@/components/flow/daily-activate"
 import { loadAgentView } from "@/lib/flow/agent/view"
 import { WeekPlanCard } from "@/components/flow/week-plan"
@@ -74,6 +76,8 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
   const dailyView = canDaily
     ? await loadDailyView(company.id, { timezone: company.timezone, fallbackName: company.name ?? "", phone: company.phone })
     : null
+  // L152 — jours creux : mêmes droits que le point du jour (gérant, droit `flow`, jamais en assistance).
+  const gapView = canDaily ? await getGapView(company.id) : null
   const dpack = getFlowDailyPack()
   const dailyNode = dailyView ? (
     dailyView.memory.enabled ? (
@@ -284,7 +288,14 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
         items={day.front ? [day.front] : []}
         locked={locked}
         settings={settings}
-        daily={dailyNode}
+        daily={
+          dailyNode || gapView ? (
+            <>
+              {dailyNode}
+              {gapView ? <GapCard view={gapView} maxChoices={GAP_MAX_CHOICES} perWeekChoices={GAP_PER_WEEK_CHOICES} /> : null}
+            </>
+          ) : null
+        }
         dailySettings={dailySettings}
         memoryHref={dailyView ? withTenant("/admin/flow/memoire", tenant ?? null) : null}
         practicesHref={canDaily ? withTenant("/admin/flow/bonnes-pratiques", tenant ?? null) : null}

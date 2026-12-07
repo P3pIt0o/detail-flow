@@ -16,14 +16,16 @@ export default async function SuperAdminLayout({ children }: { children: React.R
   const admin = await requireSuperAdmin()
 
   return (
-    <div className="min-h-svh bg-background">
+    <div className="group/sa min-h-svh bg-background">
       <header className="border-b border-border bg-card">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-6">
           <Link href="/super-admin" className="flex items-center gap-2 font-semibold text-foreground">
             <span className="flex size-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
               <ShieldCheck className="size-5" aria-hidden="true" />
             </span>
-            DetailFlow · Super-admin
+            <span>
+              <span className="hidden sm:inline">DetailFlow · </span>Super-admin
+            </span>
           </Link>
           <div className="flex items-center gap-4">
             <Link
@@ -37,6 +39,12 @@ export default async function SuperAdminLayout({ children }: { children: React.R
               className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
             >
               Paiements
+            </Link>
+            <Link
+              href="/super-admin/acquisition"
+              className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground group-has-[[data-page=acquisition]]/sa:text-foreground"
+            >
+              Acquisition
             </Link>
             <span className="hidden text-sm text-muted-foreground sm:inline">{admin.email}</span>
           </div>

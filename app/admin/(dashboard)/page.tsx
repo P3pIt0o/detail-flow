@@ -26,6 +26,8 @@ import { loadDayBrief, PRODUCTS_FEATURE } from "@/lib/flow/store"
 import { DayBrief } from "@/components/admin/flow/day-brief"
 import { getFlowBrief } from "@/lib/flow/automation/run"
 import { AutomationBrief } from "@/components/flow/automation-brief"
+import { getCoachCard } from "@/lib/coach/send"
+import { CoachCard } from "@/components/admin/today/coach-card"
 import { briefHasContent, FLOW_INTRO_KEY } from "@/lib/flow/home"
 import { TourMap, TravelFees } from "@/components/admin/today/tour-map"
 import { ShareTour } from "@/components/admin/today/share-tour"
@@ -123,6 +125,17 @@ export default async function DashboardPage({
       href: href("/admin/flow"),
     }
   })().catch(() => null)
+
+  // L110 — conseil du jour (masqué sans migration ; Spirit est déjà sorti plus haut).
+  // Un super-admin en consultation le voit sans rien enregistrer.
+  const coach = await getCoachCard({
+    companyId,
+    userId: user.id,
+    role,
+    timezone: company.timezone,
+    customSiteKey: company.customSiteKey,
+    href,
+  })
 
   // L129 : point du jour (OWNER / ADMIN, droit `flow`, migration appliquée ; sinon rien).
   // Jamais pour un super-admin en assistance : afficher le point le créerait (envois autorisés compris).
@@ -283,6 +296,7 @@ export default async function DashboardPage({
       flow={flow}
       dayBrief={<DayBrief brief={brief} productsHref={href("/admin/produits")} />}
       automationBrief={automationBrief}
+      coachCard={coach ? <CoachCard view={coach} /> : null}
       flowPlan={flowPlan}
       tipCard={tipCard}
       route={dayTour?.route ?? null}

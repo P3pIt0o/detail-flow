@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server"
 import { processDueNotifications } from "@/lib/notifications/outbox"
 import { rejectUnauthorizedCron } from "@/lib/cron/auth"
-import { runFlowAutomations } from "@/lib/flow/automation/run"
+import { runFlowAutomations, runFlowGapPasses } from "@/lib/flow/automation/run"
 import { runAdvancedAutomations } from "@/lib/automations/run"
 import { realAutomationDeps } from "@/lib/automations/store"
 import { processFlowCalls } from "@/lib/flow/calls-store"
+import { runCoachPass } from "@/lib/coach/send"
 import { processCustomDomains } from "@/lib/custom-domains/service"
 import { runFlowDailyPass } from "@/lib/flow/daily/service"
 import { processDueCampaigns } from "@/lib/campaigns/store"
@@ -34,6 +35,7 @@ export async function GET(request: Request) {
 
   const routeStartMs = Date.now()
   const now = new Date()
+  const startedAt = Date.now()
   // L128 : passe Flow isolée — son échec ne bloque jamais les notifications (et inversement).
   let flow: unknown = { ran: false }
   try {
@@ -92,6 +94,27 @@ export async function GET(request: Request) {
     daily = { ran: false, reason: "error" }
   }
 
+  // L110 — conseil du jour (notification ou e-mail choisis par la personne).
+  // Passe APRÈS les notifications dues (les rappels ne sont jamais retardés),
+  // plafonnée par passage ; même garde NOTIFICATIONS_ENABLED ; isolée : son
+  // échec ne touche rien d'autre.
+  let coach: unknown = { ran: false }
+  try {
+    coach = await runCoachPass(now)
+  } catch (e) {
+    console.error("[cron/notifications] coach_error", { kind: e instanceof Error ? e.name : "unknown" })
+    coach = { ran: false, reason: "error" }
+  }
+
+  // L152 — jours creux, juste avant les campagnes : la passe s'arrête à 45 s (route limitée à 60 s). Isolée.
+  let gaps: unknown = { ran: false }
+  try {
+    gaps = await runFlowGapPasses(now, startedAt + 45_000)
+  } catch (e) {
+    console.error("[cron/notifications] flow_error", { kind: e instanceof Error ? e.name : "unknown" })
+    gaps = { ran: false, reason: "error" }
+  }
+
   // L90 — passe des campagnes EN DERNIER : longue, elle ne doit pas faire couper le point
   // du jour. Fail-closed : CAMPAIGNS_ENABLED ≠ "true" ou migration absente => ran:false.
   // Isolée : son échec n'annule pas le résultat des notifications.
@@ -104,5 +127,5 @@ export async function GET(request: Request) {
   }
 
   if (!result) return NextResponse.json({ ok: false, error: "internal_error" }, { status: 500 })
-  return NextResponse.json({ ok: true, ...result, campaigns, flow, automations, advancedAutomations, customDomains, daily })
+  return NextResponse.json({ ok: true, ...result, campaigns, flow, automations, advancedAutomations, customDomains, daily, coach, gaps })
 }

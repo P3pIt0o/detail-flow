@@ -225,6 +225,7 @@ export function TodayScreen({
   flow = null,
   dayBrief,
   automationBrief = null,
+  coachCard = null,
   route = null,
   tourMap = null,
   tourShare = null,
@@ -250,6 +251,8 @@ export function TodayScreen({
   dayBrief?: React.ReactNode
   /** L130 : bloc Flow (météo, relances, offre de saison), rendu côté serveur ; null = masqué. */
   automationBrief?: React.ReactNode
+  /** L110 : conseil du jour, sous « À faire maintenant » ; null = masqué. */
+  coachCard?: React.ReactNode
   /** L125 : bloc Flow (phrase + prochaine action du plan de la semaine), rendu côté serveur ; null = masqué. */
   flowPlan?: React.ReactNode
 }) {
@@ -320,6 +323,7 @@ export function TodayScreen({
             <Slot at={7}>{week ? <Week days={week} /> : null}</Slot>
             <Slot at={8}>{setup ? <SetupList steps={setup.steps} doneCount={setup.doneCount} shareUrl={shareUrl} /> : null}</Slot>
             <Slot at={9}>{main ? <MainAction card={main} quiet={Boolean(day?.next) || main.key === "relaunch"} /> : null}</Slot>
+            <Slot at={9}>{coachCard}</Slot>
             <Slot at={10}>{automationBrief}</Slot>
             <Slot at={11}>{flow?.invite ? <FlowInviteCard callTime={flow.callTime} voice={flow.voice} /> : null}</Slot>
             <Slot at={12}>{dayBrief}</Slot>
