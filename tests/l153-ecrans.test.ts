@@ -50,7 +50,7 @@ describe("L153 — « Ce que Flow vous a rapporté »", () => {
   const base = { followupBookings: 0, followupCents: null, savedFromRain: 0, partners: 0, partnerMeetings: 0, priceChanges: 0 }
   it("jours creux et produits : montants réels ; rien sans donnée", () => {
     const lines = getAgentPack().results.lines({ ...base, gapBookings: 2, gapCents: 15800, productSavingCents: 1250 })
-    expect(lines).toEqual(["2 rendez-vous pris après une offre de jour creux (158 € de prestations)", "12,5 € de produit économisés depuis les alertes"])
+    expect(lines).toEqual(["2 rendez-vous pris après une offre de jour creux (158 € de prestations)", "12,50 € de produit économisés"])
     expect(getAgentPack().results.lines(base)).toEqual([])
   })
 })
@@ -77,5 +77,12 @@ describe("L153 — propositions du jour classées par ce qu'elles ont rapporté"
     expect(home({ memory }).front?.key).toBe("checkin")
     const weather = { id: 9, kind: "weather" as const, title: "Pluie", detail: "d" }
     expect(home({ memory, proposal: weather, yields: { pricing: 5000 } }).front?.key).toBe("proposal:9")
+  })
+  it("relance reléguée et suivie de 3 autres : elle reste dans « Ensuite »", () => {
+    const memory = { "front:followups": { status: "shown", at: "2026-12-04T09:00:00Z" } }
+    const r = home({ memory, plan: [action("pricing_check"), action("invoices_followup")] })
+    expect(r.items).toHaveLength(3)
+    expect(r.later.map((i) => i.key)).toContain("proposal:4")
+    expect(r.front?.key).toBe("plan:invoices_followup")
   })
 })

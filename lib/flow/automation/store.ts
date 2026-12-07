@@ -248,7 +248,8 @@ export async function claimFlowMessage(companyId: number, id: number, from: Arra
 export async function finishFlowMessage(
   companyId: number,
   id: number,
-  outcome: { status: "sent" | "failed" | "dismissed"; channel?: string | null; reason?: string | null; providerMessageId?: string | null },
+  /** « proposed » / « queued » : motif temporaire, la ligne reprend sa place. */
+  outcome: { status: "sent" | "failed" | "dismissed" | "proposed" | "queued"; channel?: string | null; reason?: string | null; providerMessageId?: string | null },
 ): Promise<void> {
   await db.execute(sql`
     UPDATE flow_messages SET status = ${outcome.status}, channel = ${outcome.channel ?? null}, reason = ${outcome.reason ?? null},
@@ -275,6 +276,21 @@ export async function acceptSeasonProposal(companyId: number, id: number, payloa
 }
 
 /**
+ * L153 — relance au rythme qui n'est jamais partie et ne partira pas (échec, écartée sans refus du pro,
+ * proposition périmée) : elle ne bloque aucune autre relance.
+ */
+export const deadRhythm = (today: string) => sql`(coalesce(payload->>'rhythm', '') = 'true' AND (status = 'failed'
+  OR (status = 'dismissed' AND coalesce(reason, '') <> 'declined')
+  OR (status = 'proposed' AND coalesce(payload->>'dueBy', '9999') < ${today})))`
+
+/** L153 — l'envoi automatique d'entretien prime : la proposition au rythme en attente est retirée. */
+export async function replaceRhythmProposals(companyId: number, contact: string): Promise<void> {
+  await db.execute(sql`
+    UPDATE flow_messages SET status = 'dismissed', reason = 'replaced', updated_at = now()
+    WHERE "companyId" = ${companyId} AND contact = ${contact} AND kind = 'followup' AND status = 'proposed' AND payload->>'rhythm' = 'true'`)
+}
+
+/**
  * Une relance a-t-elle déjà été préparée ou envoyée à ce client dans les
  * 30 derniers jours ? (hors échecs et hors la ligne `exceptId`)
  */
@@ -284,6 +300,7 @@ export async function hasRecentFollowup(companyId: number, contact: string, now:
     SELECT 1 FROM flow_messages
     WHERE "companyId" = ${companyId} AND kind = 'followup' AND contact = ${contact}
       AND id <> ${exceptId ?? 0}
+      AND NOT ${deadRhythm(now.toISOString().slice(0, 10))}
       AND (
         (status = 'sent' AND sent_at >= ${since})
         OR (status IN ('proposed', 'queued', 'sending', 'dismissed') AND created_at >= ${since})

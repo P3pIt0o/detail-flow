@@ -6,7 +6,7 @@ import "server-only"
  */
 import { db } from "@/lib/db"
 import { sql } from "drizzle-orm"
-import { rowsOf } from "@/lib/flow/automation/store"
+import { deadRhythm, rowsOf } from "@/lib/flow/automation/store"
 import { firstNameOf } from "@/lib/flow/automation/rules"
 import { formatInTenantTimeZone, tenantLocalToInstant } from "@/lib/notifications/schedule"
 import { gapJournal } from "@/lib/flow/gaps/learning"
@@ -26,11 +26,15 @@ export async function countRhythmWeek(companyId: number, sentOnly = false): Prom
   return Number(rowsOf<{ n: number }>(res)[0]?.n ?? 0)
 }
 
-/** Une relance (L130, ou seulement de rythme) existe-t-elle pour ce client depuis son dernier passage ? */
-export async function hasFollowupSince(companyId: number, contact: string, sinceYmd: string, rhythmOnly = false): Promise<boolean> {
+/**
+ * Une relance existe-t-elle pour ce client depuis son dernier passage ? Avec `rhythmToday` (date du jour) :
+ * seulement une relance au rythme partie, encore en attente ou refusée par le pro.
+ */
+export async function hasFollowupSince(companyId: number, contact: string, sinceYmd: string, rhythmToday?: string): Promise<boolean> {
   const res = await db.execute(sql`
     SELECT 1 FROM flow_messages WHERE "companyId" = ${companyId} AND kind = 'followup' AND contact = ${contact}
-      AND status <> 'failed' AND created_at >= ${sinceYmd} AND (${!rhythmOnly} OR payload->>'rhythm' = 'true') LIMIT 1`)
+      AND status <> 'failed' AND created_at >= ${sinceYmd}
+      ${rhythmToday ? sql`AND payload->>'rhythm' = 'true' AND NOT ${deadRhythm(rhythmToday)}` : sql``} LIMIT 1`)
   return rowsOf(res).length > 0
 }
 
@@ -41,7 +45,7 @@ export async function listRhythmOutcomes(companyId: number): Promise<SendOutcome
   return toOutcomes(
     await db.execute(sql`
       SELECT m.sent_at, EXISTS (SELECT 1 FROM bookings b WHERE b."companyId" = m."companyId" AND b.status <> 'cancelled'
-        AND lower(trim(b."customerEmail")) = lower(trim(m.recipient_email)) AND b."createdAt" > m.sent_at
+        AND trim(m.recipient_email) <> '' AND lower(trim(b."customerEmail")) = lower(trim(m.recipient_email)) AND b."createdAt" > m.sent_at
         AND b."createdAt" <= m.sent_at + interval '30 days') AS ok
       FROM flow_messages m WHERE m."companyId" = ${companyId} AND m.kind = 'followup' AND m.payload->>'rhythm' = 'true'
         AND m.status = 'sent' AND m.sent_at >= now() - interval '180 days'`),
@@ -81,7 +85,7 @@ export async function loadEngineJournal(companyId: number, tz: string, now: Date
         FROM flow_messages m
         LEFT JOIN LATERAL (
           SELECT b."createdAt" AS at, b.date::text AS date, b."startTime" AS time FROM bookings b
-          WHERE b."companyId" = ${companyId} AND b.status <> 'cancelled' AND lower(trim(b."customerEmail")) = lower(trim(m.recipient_email))
+          WHERE b."companyId" = ${companyId} AND b.status <> 'cancelled' AND trim(m.recipient_email) <> '' AND lower(trim(b."customerEmail")) = lower(trim(m.recipient_email))
             AND b."createdAt" > m.sent_at AND b."createdAt" <= m.sent_at + interval '30 days'
           ORDER BY b."createdAt" LIMIT 1
         ) bk ON true

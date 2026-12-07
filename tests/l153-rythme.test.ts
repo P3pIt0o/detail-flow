@@ -17,6 +17,7 @@ const h = vi.hoisted(() => ({
   maxSet: false,
   gapMode: "ask" as "auto" | "ask" | "off",
   linkDead: false,
+  price: 8900,
   habits: {} as Record<number, unknown[]>,
 }))
 
@@ -38,7 +39,7 @@ vi.mock("@/lib/flow/gaps/store", async (original) => {
     getGapSettings: async () => ({ mode: h.gapMode, maxCents: 1000, perWeek: 2, paused: false, maxSet: h.maxSet }),
     isGapLinkDead: async () => h.linkDead,
     listHabitRows: async (companyId: number) => h.habits[companyId] ?? [],
-    getServicePrice: async () => ({ name: "Lavage complet", priceCents: 8900, durationMin: 60 }),
+    getServicePrice: async () => ({ name: "Lavage complet", priceCents: h.price, durationMin: 60 }),
     loadGapAgenda: async () => ({ days: Object.keys(h.slots).map((date) => ({ date })), slots: h.slots }),
     createPersonalPromo: h.promo,
     deactivatePromo: h.deactivate,
@@ -49,7 +50,8 @@ import { overdueHabits, prepareRhythmFollowups } from "@/lib/flow/engine/rhythm"
 import { computeHabits } from "@/lib/flow/gaps/habits"
 import { deliverFlowMessage } from "@/lib/flow/automation/send"
 import { listRecentlyOffered } from "@/lib/flow/gaps/store"
-import { loadEngineJournal } from "@/lib/flow/engine/store"
+import { listRhythmOutcomes, loadEngineJournal } from "@/lib/flow/engine/store"
+import { getAgentSettings, saveExtraMode } from "@/lib/flow/agent/settings-store"
 
 const A = 1
 const B = 2
@@ -110,6 +112,7 @@ beforeEach(async () => {
   h.maxSet = false
   h.gapMode = "ask"
   h.linkDead = false
+  h.price = 8900
 })
 
 const prepare = (id = A) => prepareRhythmFollowups(company(id), NOW)
@@ -254,5 +257,50 @@ describe("L153 — journal et entreprises", () => {
     expect(await deliverFlowMessage(B, id, ["proposed"], ["followup"], NOW)).toMatchObject({ ok: false, status: "not_found" })
     expect(await prepare(B)).toBe(0)
     expect(h.email).not.toHaveBeenCalled()
+  })
+})
+
+describe("L153 — corrections de revue", () => {
+  const capReached = () =>
+    pg.exec(`INSERT INTO flow_agent_settings ("companyId", knobs) VALUES (1, '{"rhythmPerWeek":5}');
+      INSERT INTO flow_messages ("companyId", event_key, kind, status, contact, sent_at, payload)
+      SELECT 1, 'r' || i, 'followup', 'sent', 'c' || i, now(), '{"rhythm":true}' FROM generate_series(1, 5) i`)
+
+  it.each([
+    ["week_cap", capReached],
+    ["no_slot", async () => void (h.slots = {})],
+    ["booking_closed", async () => void (h.linkDead = true)],
+  ])("motif temporaire %s : la proposition reste en attente", async (reason, block) => {
+    await prepare()
+    const id = (await messages())[0].id
+    await block()
+    expect(await deliverFlowMessage(A, id, ["proposed"], ["followup"], NOW)).toMatchObject({ ok: false, reason })
+    expect((await messages()).find((m) => m.id === id)).toMatchObject({ status: "proposed", reason })
+    expect(h.email).not.toHaveBeenCalled()
+  })
+
+  it("réduction au moins égale au prix : jamais d'offre à 0 €, message sans prix ni code", async () => {
+    h.maxSet = true
+    h.price = 1000
+    await prepare()
+    await send()
+    expect(sentText().html).not.toContain("€")
+    expect(h.promo).not.toHaveBeenCalled()
+  })
+
+  it("client sans e-mail : une réservation à e-mail vide n'est jamais comptée", async () => {
+    await pg.exec(`INSERT INTO flow_messages ("companyId", event_key, kind, status, contact, recipient_name, recipient_email, sent_at, payload)
+      VALUES (1, 'r', 'followup', 'sent', '0611', 'Marc', '', now(), '{"rhythm":true}');
+      INSERT INTO bookings ("companyId", "customerEmail", status, date, "startTime", "createdAt")
+      VALUES (1, '', 'confirmed', '2026-12-10', '10:00', now() + interval '1 minute')`)
+    expect((await listRhythmOutcomes(A)).map((o) => o.ok)).toEqual([false])
+    expect((await loadEngineJournal(A, "Europe/Paris", new Date())).map((l) => l.text).join()).not.toContain("a réservé")
+  })
+
+  it("le réglage « rythme » enregistré par A ne touche pas B", async () => {
+    await pg.exec(`INSERT INTO flow_automation_settings ("companyId", followups_auto_send) VALUES (1, true), (2, true)`)
+    await saveExtraMode(A, "rhythm", "auto")
+    expect((await getAgentSettings(A, true)).rhythmAuto).toBe(true)
+    expect((await getAgentSettings(B, true)).rhythmAuto).toBe(false)
   })
 })

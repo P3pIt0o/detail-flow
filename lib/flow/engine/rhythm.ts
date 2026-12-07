@@ -45,7 +45,7 @@ export async function rhythmDiscountCents(companyId: number, now: Date, date: st
   return gapBlockReason(await loadPromotionData({ id: companyId, customSiteKey: null }), now, date) ? 0 : gap.maxCents
 }
 
-export async function prepareRhythmFollowups(c: FlowCompany, now: Date): Promise<number> {
+export async function prepareRhythmFollowups(c: FlowCompany, now: Date, deadline = Infinity): Promise<number> {
   if (!(await agentSchemaReady())) return 0
   if (!(await canUseFeature(c.id, "flow").catch(() => false))) return 0
   const { modes, knobs, rhythmAuto } = await getAgentSettings(c.id, true)
@@ -64,7 +64,7 @@ export async function prepareRhythmFollowups(c: FlowCompany, now: Date): Promise
   const slots = new Map<string, boolean>()
   let n = 0
   for (const h of overdueHabits(habits, { today, upcoming, optedOut, recentlyContacted })) {
-    if (n >= room) break
+    if (n >= room || Date.now() >= deadline) break
     if (await hasFollowupSince(c.id, h.contact, h.lastVisit)) continue
     if (await hasRecentFollowup(c.id, h.contact, now, MIN_DAYS_BETWEEN_FOLLOWUPS)) continue
     const key = `${h.serviceId}:${h.vehicleTypeId}`

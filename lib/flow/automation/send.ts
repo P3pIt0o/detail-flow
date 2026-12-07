@@ -43,7 +43,7 @@ import {
   type FlowMessageRow,
 } from "./store"
 
-export type DeliverResult = { ok: boolean; status: "sent" | "failed" | "dismissed" | "not_found"; reason?: string }
+export type DeliverResult = { ok: boolean; status: "sent" | "failed" | "dismissed" | "proposed" | "queued" | "not_found"; reason?: string }
 
 const REASON_LABELS: Record<string, string> = {
   paused: "Flow est en pause : rien n'est envoyé.",
@@ -84,7 +84,7 @@ export async function deliverFlowMessage(
   const row = await claimFlowMessage(companyId, id, from, kinds)
   if (!row) return { ok: false, status: "not_found" }
   try {
-    return await deliverClaimed(row, now)
+    return await deliverClaimed(row, now, from[0])
   } catch (e) {
     void e
     console.error("[flow] deliver_error", { companyId, id })
@@ -93,12 +93,12 @@ export async function deliverFlowMessage(
   }
 }
 
-async function stop(row: FlowMessageRow, status: "failed" | "dismissed", reason: string): Promise<DeliverResult> {
+async function stop(row: FlowMessageRow, status: "failed" | "dismissed" | "proposed" | "queued", reason: string): Promise<DeliverResult> {
   await finishFlowMessage(row.companyId, row.id, { status, reason })
   return { ok: false, status, reason }
 }
 
-async function deliverClaimed(row: FlowMessageRow, now: Date): Promise<DeliverResult> {
+async function deliverClaimed(row: FlowMessageRow, now: Date, origin: "proposed" | "queued"): Promise<DeliverResult> {
   const companyId = row.companyId
   const company = await getFlowCompany(companyId)
   if (!company) return stop(row, "failed", "send_failed")
@@ -203,16 +203,17 @@ async function deliverClaimed(row: FlowMessageRow, now: Date): Promise<DeliverRe
       // L153 — créneaux, réduction et code décidés AU MOMENT de l'envoi (la proposition a pu attendre).
       const vehicleTypeId = Number(row.payload.vehicleTypeId)
       if (!row.serviceId || !Number.isInteger(vehicleTypeId)) return stop(row, "failed", "send_failed")
-      if (await isGapLinkDead(companyId)) return stop(row, "dismissed", "booking_closed")
+      // Motifs temporaires (fermeture, plafond, agenda plein) : la ligne attend ; `dueBy` finira par la périmer.
+      if (await isGapLinkDead(companyId)) return stop(row, origin, "booking_closed")
       const today = todayInTz(now, company.timezone)
       if (computeHabits(await listHabitRows(companyId, today), today).upcoming.has(contact)) return stop(row, "dismissed", "already_booked")
       if ((await listRecentlyOffered(companyId, row.id)).has(contact)) return stop(row, "dismissed", "recent_followup")
       const { knobs } = await getAgentSettings(companyId, true)
-      if ((await countRhythmWeek(companyId, true)) >= knobs.rhythmPerWeek) return stop(row, "dismissed", "week_cap")
+      if ((await countRhythmWeek(companyId, true)) >= knobs.rhythmPerWeek) return stop(row, origin, "week_cap")
       const slot = await nextSlots(companyId, company.timezone, now, row.serviceId, vehicleTypeId)
-      if (!slot) return stop(row, "dismissed", "no_slot")
+      if (!slot) return stop(row, origin, "no_slot")
       const discount = await rhythmDiscountCents(companyId, now, slot.date)
-      const offer = discount > 0 ? buildOffer({ priceCents: slot.priceCents, discountCents: discount, maxCents: discount }) : null
+      const offer = discount > 0 && discount < slot.priceCents ?buildOffer({ priceCents: slot.priceCents, discountCents: discount, maxCents: discount }) : null
       let code = ""
       if (offer?.ok) {
         const promo = await createPersonalPromo(companyId, {

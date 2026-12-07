@@ -21,6 +21,9 @@ import { getGapView } from "@/lib/flow/gaps/run"
 import { GAP_MAX_CHOICES, GAP_PER_WEEK_CHOICES } from "@/lib/flow/gaps/rules"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { loadEngineJournal } from "@/lib/flow/engine/store"
+import { rhythmDiscountCents } from "@/lib/flow/engine/rhythm"
+import { rhythmMessage } from "@/lib/flow/automation/messages"
+import { formatEuros, todayInTz } from "@/lib/flow/automation/rules"
 import { getConsoPack } from "@/lib/flow/pack"
 import { isConsoEnabled } from "@/lib/flow/conso-store"
 import { PRODUCTS_FEATURE } from "@/lib/flow/store"
@@ -74,8 +77,23 @@ export default async function FlowSettingsPage() {
   const tz = company?.timezone || "Europe/Paris"
   const journal = await loadEngineJournal(companyId, tz, new Date(), { rhythm: settings.rhythmAuto, weather: settings.modes.weather === "auto" })
   const hours = "9 h - 19 h"
+  // La réduction et le message de la relance au rythme sont montrés AVANT l'accord d'envoi.
+  const price = services[0]?.priceCents ?? 0
+  const discount = await rhythmDiscountCents(companyId, new Date(), todayInTz(new Date(), tz)).catch(() => 0)
+  const rhythmExample = rhythmMessage({
+    name: "Julie",
+    companyName: company?.name ?? "",
+    serviceName: services[0]?.name ?? "prestation",
+    vehicleLabel: "",
+    dayLabel: "jeudi",
+    times: ["10:00", "14:00"],
+    price: discount > 0 && discount < price ? { priceCents: price, finalCents: price - discount } : null,
+    bookingUrl: "votre lien de réservation",
+    unsubscribeUrl: "lien de désinscription",
+  }).text
+  const off = discount > 0 ? ` · avec votre réduction de jours creux de ${formatEuros(discount)}` : ""
   const limits: Partial<Record<AutomationKey, string>> = {
-    followups: `Au rythme du client : ${settings.knobs.rhythmPerWeek} par semaine au plus · 1 par client par mois · ${hours}`,
+    followups: `Au rythme du client : ${settings.knobs.rhythmPerWeek} par semaine au plus · 1 par client par mois · ${hours}${off}`,
     weather: `1 message par rendez-vous · ${hours}`,
     reviews: `Demande d'avis · 1 par client tous les 90 jours · ${hours}`,
   }
@@ -129,7 +147,7 @@ export default async function FlowSettingsPage() {
             knobLabel: row.knobLabel,
             knob: knob ? settings.knobs[knob] : lotD.reviewRequestOffsetHours,
             options: values.map((value) => ({ value, label: row.knobOption(value) })),
-            example: examples[key],
+            example: key === "followups" ? { ...examples[key], text: `${examples[key].text}\n\nRelance au rythme du client :\n${rhythmExample}` } : examples[key],
             soon: key === "prospecting" && !outreachDomain(),
             note:
               key === "prospecting" && outreachDomain() && noPlan

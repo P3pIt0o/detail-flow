@@ -4,6 +4,7 @@
  * catalogue du pro).
  */
 import type { AgentPack } from "@/lib/flow/agent/pack"
+import { formatEuros } from "@/lib/flow/automation/rules"
 
 const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`
 
@@ -187,7 +188,7 @@ export const detailingAgentPack: AgentPack = {
       }
       const euros = (cents: number) => `${(cents / 100).toLocaleString("fr-FR", { maximumFractionDigits: 2 })} €`
       if (c.gapBookings) out.push(`${plural(c.gapBookings, "rendez-vous pris", "rendez-vous pris")} après une offre de jour creux (${euros(c.gapCents ?? 0)} de prestations)`)
-      if (c.productSavingCents) out.push(`${euros(c.productSavingCents)} de produit économisés depuis les alertes`)
+      if (c.productSavingCents) out.push(`${formatEuros(c.productSavingCents)} de produit économisés`)
       if (c.savedFromRain > 0) out.push(`${plural(c.savedFromRain, "rendez-vous sauvé", "rendez-vous sauvés")} de la pluie, décalés au lieu d'être annulés`)
       if (c.partners > 0) out.push(plural(c.partners, "partenaire pro gagné", "partenaires pros gagnés"))
       if (c.partnerMeetings > 0) out.push(plural(c.partnerMeetings, "rendez-vous avec un prospect pro", "rendez-vous avec des prospects pros"))

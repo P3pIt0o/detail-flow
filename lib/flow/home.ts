@@ -135,7 +135,11 @@ export function buildFlowHome(
     .filter((i, index, all) => !isSearchItem(i) || all.findIndex(isSearchItem) === index)
   // L151 : un type déjà passé en tête cette semaine suit les autres (il reste visible dans « Ensuite »).
   const ranked = rankByYield(items, yieldOf)
-  const ordered = [...ranked.filter((i) => !blocked(i)), ...ranked.filter(blocked)].slice(0, FLOW_HOME_MAX)
+  const all = [...ranked.filter((i) => !blocked(i)), ...ranked.filter(blocked)]
+  const ordered = all.slice(0, FLOW_HOME_MAX)
+  // L153 : une relance qui attend l'accord du pro n'est jamais coupée de la liste.
+  const waiting = all.find((i) => i.kind === "proposal")
+  if (waiting && !ordered.includes(waiting)) ordered[ordered.length - 1] = waiting
   const front = ordered.find((i) => !blocked(i)) ?? null
   const say = front ? t.sayActions : ordered.length > 0 ? t.nothingNew : (input.locked ?? t.sayNothing)
   return { say, items: ordered, front, later: ordered.filter((i) => i !== front) }

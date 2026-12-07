@@ -43,7 +43,7 @@ import { fetchCityForecast, type FetchLike } from "./weather"
 import { deliverErrorLabel, deliverFlowMessage } from "./send"
 import { runGapPass } from "@/lib/flow/gaps/run"
 import { SLOT_START, learnSlot, slotOpen } from "@/lib/flow/engine/learning"
-import { prepareRhythmFollowups, rhythmDiscountCents } from "@/lib/flow/engine/rhythm"
+import { nextSlots, prepareRhythmFollowups, rhythmDiscountCents } from "@/lib/flow/engine/rhythm"
 import { hasFollowupSince, listRhythmOutcomes, listWeatherOutcomes } from "@/lib/flow/engine/store"
 import {
   acceptSeasonProposal,
@@ -69,6 +69,7 @@ import {
   listQueued,
   listServiceFollowups,
   locationTypeColumnExists,
+  replaceRhythmProposals,
   type FlowCompany,
   type FlowMessageRow,
   type FlowSettings,
@@ -90,8 +91,6 @@ export async function runFlowAutomations(now: Date, deps: Deps = {}): Promise<Fl
       if (c.weatherEnabled && hasLocation) proposed += await proposeWeather(c, now, deps)
       if (c.followupsEnabled) {
         proposed += await prepareFollowups(c, now)
-        // L153 — après L130 (inchangé) ; remplacée elle aussi par l'automatisation avancée L91.
-        if (!(await replacedByAdvanced(c.id, "maintenance"))) proposed += await prepareRhythmFollowups(c, now)
         proposed += await proposeSeasonOffer(c, now)
       }
       // Relances en file : seulement si l'envoi automatique est TOUJOURS autorisé (relu à chaque passe).
@@ -128,6 +127,14 @@ export async function runFlowGapPasses(now: Date, deadline: number): Promise<Flo
       sent += g.sent
     } catch {
       console.error("[flow] gap_pass_error", { companyId: c.id })
+    }
+    // L153 — relance au rythme : ici (après les envois et L130, avec échéance) ; remplacée aussi par L91.
+    try {
+      if (c.followupsEnabled && Date.now() < deadline && !(await replacedByAdvanced(c.id, "maintenance"))) {
+        proposed += await prepareRhythmFollowups(c, now, deadline)
+      }
+    } catch {
+      console.error("[flow] rhythm_pass_error", { companyId: c.id })
     }
   }
   return { ran: true, companies: companies.length, proposed, sent }
@@ -193,12 +200,14 @@ async function prepareFollowups(c: FlowCompany & FlowSettings, now: Date): Promi
     if (!months || followupState(d.date, months, today) !== "due") continue
     const contact = contactKey(d.email, d.phone)
     if (!contact || optedOut.has(contact)) continue
+    const auto = c.followupsAutoSend && !needsApproval(d)
+    if (auto) await replaceRhythmProposals(c.id, contact)
     if (await hasRecentFollowup(c.id, contact, now, MIN_DAYS_BETWEEN_FOLLOWUPS)) continue
-    if (await hasFollowupSince(c.id, contact, d.date, true)) continue
+    if (await hasFollowupSince(c.id, contact, d.date, today)) continue
     const id = await insertFlowMessage(c.id, {
       eventKey: `followup:${d.bookingId}:${d.serviceId}`,
       kind: "followup",
-      status: c.followupsAutoSend && !needsApproval(d) ? "queued" : "proposed",
+      status: auto ? "queued" : "proposed",
       bookingId: d.bookingId,
       serviceId: d.serviceId,
       contact,
@@ -230,7 +239,7 @@ async function prepareIdleFollowups(c: FlowCompany & FlowSettings, now: Date, op
     const contact = contactKey(cl.email, cl.phone)
     if (cl.lastVisit < oldest || !contact || optedOut.has(contact)) continue
     if (await hasRecentFollowup(c.id, contact, now, MIN_DAYS_BETWEEN_FOLLOWUPS)) continue
-    if (await hasFollowupSince(c.id, contact, cl.lastVisit, true)) continue
+    if (await hasFollowupSince(c.id, contact, cl.lastVisit, today)) continue
     const id = await insertFlowMessage(c.id, {
       eventKey: `idle:${contact}:${cl.lastVisit}`,
       kind: "followup",
@@ -437,7 +446,10 @@ export async function getFlowBrief(companyId: number, now: Date = new Date()): P
         : `${String(first.payload.serviceName ?? "Prestation")} faite il y a ${months} mois. Message avec votre lien de réservation.`
       if (first.payload.rhythm === true) {
         // Le pro voit la réduction AVANT d'envoyer.
-        const cents = await rhythmDiscountCents(companyId, now, todayInTz(now, tz))
+        // Même jour que l'envoi (celui du créneau) et même garde : jamais d'offre à 0 €.
+        const slot = await nextSlots(companyId, tz, now, Number(first.serviceId), Number(first.payload.vehicleTypeId)).catch(() => null)
+        const discount = await rhythmDiscountCents(companyId, now, slot?.date ?? todayInTz(now, tz))
+        const cents = slot && discount >= slot.priceCents ? 0 : discount
         const off = cents > 0 ? `, avec votre réduction de jours creux de ${formatEuros(cents)}` : ""
         detail = `Vient d'habitude tous les ${Number(first.payload.rhythmDays)} jours. Message avec « ${String(first.payload.serviceName)} » et 2 créneaux libres${off}.`
       }

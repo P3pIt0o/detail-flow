@@ -167,7 +167,7 @@ export async function getRealConso(companyId: number, now = new Date(), exec = d
   return out
 }
 
-/** L153 — économies réellement mesurées depuis la première alerte de chaque produit (achats récents seulement). */
+/** L153 — économies réellement mesurées (référence : la première alerte) sur les prestations faites depuis `since`. */
 export async function loadMeasuredSavingCents(companyId: number, since: Date, exec = db): Promise<number> {
   try {
     const alerts = await exec
@@ -187,14 +187,14 @@ export async function loadMeasuredSavingCents(companyId: number, since: Date, ex
     let total = 0
     for (const [key, at] of first) {
       const lines = purchases.filter((r) => productKey(r.name) === key)
-      if (!lines.some((r) => r.purchaseDate >= recent)) continue
       const ids = new Set(lines.map((r) => r.id))
       const container = lines.find((r) => r.containerMl)?.containerMl ?? 0
       total +=
         measuredSavingCents(
-          lines.map((r) => ({ date: r.purchaseDate, ml: r.quantity * (r.containerMl ?? container), priceCents: r.priceCents })),
+          lines.map((r) => ({ date: r.purchaseDate, ml: r.quantity * (r.containerMl ?? container), priceCents: r.priceCents, containerMl: r.containerMl ?? container })),
           usages.filter((u) => ids.has(u.productId)).map((u) => ({ date: u.createdAt.toISOString().slice(0, 10), jobs: u.jobs })),
           at.toISOString().slice(0, 10),
+          recent,
         ) ?? 0
     }
     return total
