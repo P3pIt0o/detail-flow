@@ -3395,3 +3395,21 @@ export const coachHistory = pgTable(
     byCompanyUser: index("coach_history_company_user_idx").on(t.companyId, t.userId),
   }),
 )
+
+/** L158 — fermeture de la fenêtre « offre de lancement » : une ligne par (entreprise, utilisateur). */
+export const launchOfferDismissals = pgTable(
+  "launch_offer_dismissals",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    userId: text("userId")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    dismissedAt: timestamp("dismissedAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    uniq: uniqueIndex("launch_offer_dismissals_company_user_idx").on(t.companyId, t.userId),
+  }),
+)
