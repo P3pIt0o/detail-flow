@@ -201,6 +201,60 @@ export function parsePublicPagePath(pathname: string): { slug: string; rest: str
 }
 
 /**
+ * L108 — Lien de réservation (tunnel fermé) `/r/<slug>[/paiement/…]`.
+ * Analyse PURE du chemin (edge) : même validation de slug que `/p/<slug>`.
+ * Aucune réécriture : la route vit dans `app/r/[slug]`.
+ */
+export function parseBookingLinkPath(pathname: string): { slug: string } | null {
+  if (!pathname.startsWith("/r/")) return null
+  const slug = pathname.slice("/r/".length).split("/")[0]
+  if (!slug) return null
+  if (slug !== DEFAULT_TENANT_SLUG && !isValidSlug(slug)) return null
+  return { slug }
+}
+
+/**
+ * Tenant posé dans `x-tenant-slug` pour `/r/<slug>`. Sur le domaine d'un detailer
+ * (sous-domaine ou domaine personnalisé), l'hôte fait foi : la page compare ensuite
+ * ce tenant au slug du chemin et répond 404 s'ils diffèrent. Ailleurs, le chemin
+ * fait foi (`?tenant=` est ignoré).
+ */
+export function bookingLinkRequestSlug(pathSlug: string, host: HostResolution): string {
+  return host.kind === "tenant" ? host.slug : pathSlug
+}
+
+/**
+ * Slug du lien `/r/<slug>` d'où vient un appel (suivi des visites sur le domaine
+ * racine, où `/api/track` n'a ni hôte ni `?tenant=`). Même hôte exigé.
+ */
+export function bookingLinkRefererSlug(referer: string | null, host: string | null): string | null {
+  if (!referer || !host) return null
+  try {
+    const url = new URL(referer)
+    return url.host === host ? (parseBookingLinkPath(url.pathname)?.slug ?? null) : null
+  } catch {
+    return null
+  }
+}
+
+/** Chemin du lien de réservation d'une entreprise. */
+export function bookingLinkPath(slug: string): string {
+  return `/r/${encodeURIComponent(slug)}`
+}
+
+/**
+ * URL ABSOLUE du lien de réservation : domaine personnalisé connecté prioritaire,
+ * sinon `https://www.<racine>/r/<slug>` (jamais `?tenant=`). Chemin relatif sans racine.
+ */
+export function bookingLinkUrl(slug: string, rootDomain?: string): string {
+  const path = bookingLinkPath(slug)
+  const origin = tenantCanonicalOrigin(slug)
+  if (origin) return `${origin}${path}`
+  const root = normalizeRootHost(rootDomain)
+  return root ? `https://${root}${path}` : path
+}
+
+/**
  * Domaines personnalisés VÉRIFIÉS, mappés explicitement vers le slug du tenant.
  *
  * Table FERMÉE et exhaustive : seuls les domaines listés ici sont reconnus

@@ -218,14 +218,19 @@ const SINGLE_OFFER_CATEGORIES: CompareCategory[] = [
         },
       },
       {
+        label: "Campagnes et relances clients",
+        values: paid,
+        description: "Créez des campagnes et des relances clients par e-mail ou SMS.",
+      },
+      {
         label: "Cartes cadeaux",
         values: soon,
         description: "Vendez des cartes cadeaux utilisables sur vos prestations.",
       },
       {
-        label: "Campagnes pub et automatisations",
+        label: "Campagnes pub",
         values: soon,
-        description: "Automatisez vos relances et vos actions de fidélisation.",
+        description: "Lancez des campagnes publicitaires pour attirer de nouveaux clients.",
       },
     ],
   },
@@ -359,7 +364,7 @@ const LEGACY_CATEGORIES: CompareCategory[] = [
           pro: `${SMS_MONTHLY_INCLUDED_BY_PLAN.PRO} crédités / mois · packs disponibles`,
         },
       }),
-      row("Campagnes et relances clients", ultimeSoon, "Automatisez certaines relances et actions de fidélisation."),
+      row("Campagnes et relances clients", ultimeUp, "Créez des campagnes et des relances clients par e-mail ou SMS."),
     ],
   },
   {

@@ -10,6 +10,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
+import { useConfirm } from "@/components/ui/confirm-dialog"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { Switch } from "@/components/ui/switch"
@@ -96,20 +97,30 @@ export function VehicleTypesManager({ vehicleTypes }: { vehicleTypes: VehicleTyp
 
 function DeleteBtn({ id, name }: { id: number; name: string }) {
   const [pending, startTransition] = useTransition()
+  const [ask, confirmDialog] = useConfirm()
   return (
-    <Button
-      variant="ghost"
-      size="icon"
-      className="size-11"
-      aria-label={`Supprimer ${name}`}
-      disabled={pending}
-      onClick={() => {
-        if (!confirm(`Supprimer le type « ${name} » ? Les tarifs associés seront supprimés.`)) return
-        startTransition(() => deleteVehicleType(id))
-      }}
-    >
-      <Trash2 className="h-4 w-4 text-destructive" />
-    </Button>
+    <>
+      <Button
+        variant="ghost"
+        size="icon"
+        className="size-11"
+        aria-label={`Supprimer ${name}`}
+        disabled={pending}
+        onClick={async () => {
+          const ok = await ask({
+            title: `Supprimer le type « ${name} » ?`,
+            description: "Les tarifs associés seront supprimés.",
+          })
+          if (!ok) return
+          startTransition(async () => {
+            await deleteVehicleType(id)
+          })
+        }}
+      >
+        <Trash2 className="h-4 w-4 text-destructive" />
+      </Button>
+      {confirmDialog}
+    </>
   )
 }
 

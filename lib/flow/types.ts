@@ -36,14 +36,24 @@ export type FlowPermissions = Record<FlowPermission, boolean>
 export const FLOW_ACTION_STATES = ["done", "later", "dismissed"] as const
 export type FlowActionState = (typeof FLOW_ACTION_STATES)[number]
 
-/** Délai avant qu'une action revienne dans le plan (fiche, décision du 29/11) : « faite » 7 jours, « plus tard » 1 jour, « pas pour moi » 14 jours. */
+/**
+ * Délai avant qu'une action revienne (L151) : « faite » 7 jours, « pas pour moi » 14 jours,
+ * « pas maintenant » 3 jours puis 7 puis 14 (voir `laterDays`).
+ */
 export const FLOW_ACTION_COOLDOWN_DAYS: Record<FlowActionState, number> = {
   done: 7,
-  later: 1,
+  later: 3,
   dismissed: 14,
 }
 
-export type FlowActionMemory = Record<string, { state: FlowActionState; at: string }>
+/** L151 — délai du n-ième report d'affilée : 3 jours, puis 7, puis 14 (sans `n` : 1er report). */
+export function laterDays(n: number | undefined): number {
+  const k = Math.max(1, Math.floor(n ?? 0))
+  return k === 1 ? 3 : k === 2 ? 7 : 14
+}
+
+/** `n` : reports d'affilée (L151, facultatif). `ev` : identifiant de l'événement vu en tête (`front:<type>`). */
+export type FlowActionMemory = Record<string, { state: FlowActionState; at: string; n?: number; ev?: string }>
 
 export type FlowProfile = {
   stage: FlowStage
@@ -171,9 +181,11 @@ export function normalizeStoredProfile(row: {
   const actions: FlowActionMemory = {}
   if (row.actions && typeof row.actions === "object" && !Array.isArray(row.actions)) {
     for (const [k, v] of Object.entries(row.actions as Record<string, unknown>)) {
-      const entry = v as { state?: unknown; at?: unknown } | null
+      const entry = v as { state?: unknown; at?: unknown; n?: unknown; ev?: unknown } | null
       if (entry && isFlowActionState(entry.state) && typeof entry.at === "string" && !Number.isNaN(Date.parse(entry.at))) {
         actions[k] = { state: entry.state, at: entry.at }
+        if (typeof entry.n === "number" && Number.isInteger(entry.n) && entry.n > 0 && entry.n < 1000) actions[k].n = entry.n
+        if (typeof entry.ev === "string" && entry.ev.length <= 80) actions[k].ev = entry.ev
       }
     }
   }
@@ -196,20 +208,27 @@ export function normalizeStoredProfile(row: {
   }
 }
 
-/** Mémorise la réponse à une action (faite / plus tard / pas pour moi). */
+/**
+ * Mémorise la réponse à une action (faite / pas maintenant / pas pour moi).
+ * « Pas maintenant » répété d'affilée allonge le délai (`n`) ; « faite » remet à zéro.
+ */
 export function rememberAction(
   actions: FlowActionMemory,
   key: string,
   state: FlowActionState,
   now: Date,
 ): FlowActionMemory {
-  return { ...actions, [key]: { state, at: now.toISOString() } }
+  const prev = actions[key]
+  const entry: FlowActionMemory[string] = { state, at: now.toISOString() }
+  if (state === "later") entry.n = (prev?.state === "later" ? Math.max(prev.n ?? 1, 1) : 0) + 1
+  return { ...actions, [key]: entry }
 }
 
 /** Vrai si l'action est encore « en pause » à `now`. */
 export function isActionSnoozed(actions: FlowActionMemory, key: string, now: Date): boolean {
   const m = actions[key]
   if (!m) return false
-  const until = Date.parse(m.at) + FLOW_ACTION_COOLDOWN_DAYS[m.state] * 86_400_000
+  const days = m.state === "later" ? laterDays(m.n) : FLOW_ACTION_COOLDOWN_DAYS[m.state]
+  const until = Date.parse(m.at) + days * 86_400_000
   return now.getTime() < until
 }

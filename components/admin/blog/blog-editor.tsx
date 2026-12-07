@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { upload } from "@vercel/blob/client"
 import { Bold, Heading2, ImagePlus, Link2, List, ListOrdered } from "lucide-react"
 import { BlogBody } from "@/lib/blog/render"
+import { useConfirm } from "@/components/ui/confirm-dialog"
 import {
   BLOG_BODY_MAX,
   BLOG_CITIES_MAX,
@@ -54,6 +55,7 @@ export function BlogEditor({ companyId, companySlug, canManage, services, post }
   const [tab, setTab] = useState<"edit" | "preview">("edit")
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const area = useRef<HTMLTextAreaElement>(null)
+  const [ask, confirmDialog] = useConfirm()
   const published = post?.status === "published"
   const slugLocked = isSlugLocked(post?.publishedAt)
   // EMPLOYEE face à un article publié : lecture seule (le serveur refuse aussi).
@@ -309,8 +311,8 @@ export function BlogEditor({ companyId, companySlug, canManage, services, post }
             type="button"
             className={`${btn} text-destructive`}
             disabled={pending}
-            onClick={() => {
-              if (!window.confirm("Supprimer définitivement cet article ?")) return
+            onClick={async () => {
+              if (!(await ask({ title: "Supprimer définitivement cet article ?" }))) return
               start(async () => {
                 const r = await deleteBlogPost(post.id)
                 if (!r.ok) return setMsg({ ok: false, text: r.error })
@@ -330,6 +332,7 @@ export function BlogEditor({ companyId, companySlug, canManage, services, post }
           </p>
         )}
       </div>
+      {confirmDialog}
     </div>
   )
 }

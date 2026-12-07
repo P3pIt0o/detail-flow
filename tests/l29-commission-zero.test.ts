@@ -162,6 +162,7 @@ describe("L29 — A13 : textes (L112 : offre unique ; l'ancienne grille reste v�
       "0 % de commission sur vos paiements en ligne",
       "Gestion des prospects (CRM)",
       "Statistiques avancées et répartition du chiffre d'affaires",
+      "Campagnes et relances clients",
     ])
   })
 

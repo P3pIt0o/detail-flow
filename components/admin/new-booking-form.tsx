@@ -33,12 +33,19 @@ export function NewBookingForm(props: {
   location: { mobile: boolean; workshop: boolean; workshopAddress: string | null }
   defaultDate: string
   defaultTime: string
+  /** L106 : fiche présélectionnée (déjà vérifiée côté serveur). */
+  defaultClientId?: number | null
+  /** L106 : client sans fiche, coordonnées reprises de sa dernière réservation. */
+  defaultNewClient?: { name: string; phone: string; email: string; address: string } | null
 }) {
   const router = useRouter()
   const [search, setSearch] = useState("")
-  const [clientId, setClientId] = useState<number | null>(null)
-  const [isNew, setIsNew] = useState(false)
-  const [newClient, setNewClient] = useState({ name: "", phone: "", email: "" })
+  const [clientId, setClientId] = useState<number | null>(props.defaultClientId ?? null)
+  const [isNew, setIsNew] = useState(Boolean(props.defaultNewClient))
+  const [newClient, setNewClient] = useState(() => {
+    const d = props.defaultNewClient
+    return { name: d?.name ?? "", phone: d?.phone ?? "", email: d?.email ?? "" }
+  })
   const [vehicleTypeId, setVehicleTypeId] = useState<number | null>(props.gabarits.length === 1 ? props.gabarits[0].id : null)
   const [brand, setBrand] = useState("")
   const [model, setModel] = useState("")
@@ -61,7 +68,7 @@ export function NewBookingForm(props: {
   }, [date])
   const workshopOnly = props.location.workshop && !props.location.mobile
   const [atWorkshop, setAtWorkshop] = useState(workshopOnly)
-  const [address, setAddress] = useState("")
+  const [address, setAddress] = useState(() => props.clients.find((c) => c.id === props.defaultClientId)?.address ?? props.defaultNewClient?.address ?? "")
   const [notes, setNotes] = useState("")
   const [sendEmail, setSendEmail] = useState(false)
 
@@ -190,7 +197,11 @@ export function NewBookingForm(props: {
             <Input className={fieldClass} placeholder="Nom et prénom" value={newClient.name} onChange={(e) => setNewClient({ ...newClient, name: e.target.value })} />
             <Input className={fieldClass} placeholder="Téléphone" inputMode="tel" value={newClient.phone} onChange={(e) => setNewClient({ ...newClient, phone: e.target.value })} />
             <Input className={fieldClass} placeholder="E-mail (facultatif)" type="email" value={newClient.email} onChange={(e) => setNewClient({ ...newClient, email: e.target.value })} />
-            <Button variant="ghost" size="sm" className="self-start" onClick={() => setIsNew(false)}>
+            <Button variant="ghost" size="sm" className="self-start" onClick={() => {
+              setIsNew(false)
+              // L'adresse reprise appartient à cette personne : elle ne suit pas une autre fiche.
+              if (address === props.defaultNewClient?.address) setAddress("")
+            }}>
               Choisir une fiche existante
             </Button>
           </div>

@@ -318,7 +318,7 @@ function WeekView({
                 <div className="flex items-baseline gap-2">
                   <span className="text-sm font-semibold capitalize text-foreground">{longDate(iso)}</span>
                   {iso === today && (
-                    <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-medium text-primary-foreground">Aujourd&apos;hui</span>
+                    <span className="rounded-full bg-primary px-2 py-0.5 text-sm font-medium text-primary-foreground">Aujourd&apos;hui</span>
                   )}
                 </div>
                 {revenue > 0 && <span className="text-xs font-medium text-muted-foreground">Total du jour : {formatPrice(revenue)}</span>}
@@ -350,7 +350,7 @@ function WeekView({
                 <span className="text-sm font-semibold text-foreground">
                   {WEEKDAYS[i]} {dayNum(iso)}
                 </span>
-                {revenue > 0 && <span className="text-[11px] text-muted-foreground">{formatPrice(revenue)}</span>}
+                {revenue > 0 && <span className="text-sm text-muted-foreground">{formatPrice(revenue)}</span>}
               </div>
               {dayBookings.map((b) => (
                 <EventChip key={b.id} booking={b} onSelect={onSelect} compact />
@@ -419,7 +419,7 @@ function MonthView({
               >
                 {dayNum(iso)}
               </span>
-              {n > 0 && <span className="rounded-full bg-primary px-1.5 text-[11px] font-semibold text-primary-foreground">{n}</span>}
+              {n > 0 && <span className="rounded-full bg-primary px-1.5 text-sm font-semibold text-primary-foreground">{n}</span>}
             </button>
           )
         })}
@@ -445,7 +445,7 @@ function EventChip({
       <button
         type="button"
         onClick={() => onSelect(booking)}
-        className="flex w-full items-center gap-1 rounded px-1 py-0.5 text-left text-[11px] hover:bg-muted"
+        className="flex w-full items-center gap-1 rounded px-1 py-0.5 text-left text-sm hover:bg-muted"
         title={`${booking.startTime} ${booking.customerName}`}
       >
         <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", meta.dot)} />

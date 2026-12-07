@@ -1,5 +1,6 @@
 import "server-only"
 import { Resend } from "resend"
+import { htmlToPlainText } from "./plain-text"
 
 /**
  * Client Resend + helper d'envoi centralisé.
@@ -28,12 +29,16 @@ type SendArgs = {
   to: string | string[]
   subject: string
   html: string
+  /** Version texte ; par défaut dérivée du HTML (L119, liens conservés). */
+  text?: string
   /** Nom d'expéditeur affiché (ex. nom de l'entreprise). */
   fromName?: string
   replyTo?: string
   /** Adresse d'expédition d'un domaine dédié (prospection) à la place d'`EMAIL_FROM`. */
   fromAddress?: string
   attachments?: EmailAttachment[]
+  /** En-têtes supplémentaires (ex. `List-Unsubscribe`, L110). */
+  headers?: Record<string, string>
 }
 
 /** Nettoie un nom d'expéditeur (retire caractères interdits dans un en-tête). */
@@ -90,7 +95,9 @@ export async function sendEmail(args: SendArgs): Promise<SendResult> {
       to: args.to,
       subject: args.subject,
       html: args.html,
+      text: args.text ?? htmlToPlainText(args.html),
       ...(args.replyTo ? { replyTo: args.replyTo } : {}),
+      ...(args.headers && Object.keys(args.headers).length ? { headers: args.headers } : {}),
       ...(args.attachments?.length
         ? { attachments: args.attachments.map((a) => ({ filename: a.filename, content: a.content })) }
         : {}),

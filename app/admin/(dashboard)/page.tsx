@@ -9,7 +9,12 @@ import { canUseFeature } from "@/lib/licensing/enforce"
 import { resolveDashboardIntent } from "@/lib/onboarding/intent"
 import type React from "react"
 import { FlowToday } from "@/components/flow/flow-today"
-import { buildWeekPlan } from "@/lib/flow/plan"
+import { outreachDomain } from "@/lib/brand"
+import { buildWeekPlan, frontBlocked, frontEvent, frontKey, pickFront, proposalType, usableModes, withoutAutomated, withoutReviewed } from "@/lib/flow/plan"
+import { loadAutomationModes } from "@/lib/flow/agent/view"
+import { loadMission } from "@/lib/flow/agent/results"
+import { loadReviewedNames, loadWeekDoneCounts } from "@/lib/flow/home-store"
+import { buildWeekDone } from "@/lib/flow/week-done"
 import { contextFromRaw, profileFromRaw } from "@/lib/flow/query"
 import { getFlowPack } from "@/lib/flow/packs"
 import { defaultProfile } from "@/lib/flow/types"
@@ -21,13 +26,17 @@ import { loadDayBrief, PRODUCTS_FEATURE } from "@/lib/flow/store"
 import { DayBrief } from "@/components/admin/flow/day-brief"
 import { getFlowBrief } from "@/lib/flow/automation/run"
 import { AutomationBrief } from "@/components/flow/automation-brief"
+import { getCoachCard } from "@/lib/coach/send"
+import { CoachCard } from "@/components/admin/today/coach-card"
 import { briefHasContent, FLOW_INTRO_KEY } from "@/lib/flow/home"
 import { TourMap, TravelFees } from "@/components/admin/today/tour-map"
 import { ShareTour } from "@/components/admin/today/share-tour"
 import { planTour, shareText, shouldShowTour, tourStops, travelFeesLabel } from "@/lib/admin/day-tour"
 import { beforePhotosFor } from "@/lib/visits/store"
 import { loadDailyView } from "@/lib/flow/daily/service"
-import { getFlowDailyPack } from "@/lib/flow/packs"
+import { getFlowDailyPack, getFlowTipsPack } from "@/lib/flow/packs"
+import { loadWeekTip } from "@/lib/flow/tips/service"
+import { TipOfWeek } from "@/components/flow/tip-of-week"
 import { DailyBrief } from "@/components/flow/daily-brief"
 import { DailyActivate } from "@/components/flow/daily-activate"
 
@@ -117,12 +126,30 @@ export default async function DashboardPage({
     }
   })().catch(() => null)
 
+  // L110 — conseil du jour (masqué sans migration ; Spirit est déjà sorti plus haut).
+  // Un super-admin en consultation le voit sans rien enregistrer.
+  const coach = await getCoachCard({
+    companyId,
+    userId: user.id,
+    role,
+    timezone: company.timezone,
+    customSiteKey: company.customSiteKey,
+    href,
+  })
+
   // L129 : point du jour (OWNER / ADMIN, droit `flow`, migration appliquée ; sinon rien).
   // Jamais pour un super-admin en assistance : afficher le point le créerait (envois autorisés compris).
   const dailyView =
     canFlow && !isSuperAdmin && (role === "OWNER" || role === "ADMIN")
       ? await loadDailyView(companyId, { timezone: company.timezone, fallbackName: company.name ?? "", phone: company.phone })
       : null
+  // L155 : « Astuce de la semaine » (OWNER / ADMIN, droit `flow`, jamais pour un super-admin en assistance).
+  const tipCard = await (async () => {
+    const tp = getFlowTipsPack()
+    if (!tp || !canFlow || isSpirit || isSuperAdmin || (role !== "OWNER" && role !== "ADMIN")) return null
+    const tip = await loadWeekTip(companyId, tp, company.timezone)
+    return tip ? <TipOfWeek title={tip.titre} text={tip.texte} texts={tp.texts} href={href("/admin/flow/bonnes-pratiques")} /> : null
+  })().catch(() => null)
   const dpack = getFlowDailyPack()
   const daily = dailyView ? (
     dailyView.memory.enabled ? (
@@ -155,15 +182,35 @@ export default async function DashboardPage({
       data.today,
       company.name ?? "",
     )
-    const plan = buildWeekPlan(profile ?? defaultProfile(), context, getFlowPack(), new Date())
+    // L151 : modes (« Automatique » / « Arrêté » jamais proposés), avis seulement aux clients sans demande,
+    // une seule proposition en tête, un type au plus une fois par semaine.
+    const now = new Date()
+    const manager = !isSuperAdmin && (role === "OWNER" || role === "ADMIN")
+    const [rawModes, reviewed, weekCounts] = await Promise.all([
+      loadAutomationModes(companyId),
+      loadReviewedNames(companyId),
+      manager ? loadWeekDoneCounts(companyId, now) : null,
+    ])
+    const modes = usableModes(rawModes, Boolean(outreachDomain()))
+    const ruled = withoutReviewed(context, reviewed)
+    const plan = withoutAutomated(buildWeekPlan(profile ?? defaultProfile(), ruled, getFlowPack(), now), modes)
+    const memory = profile?.actions ?? {}
+    const { front, rest } = pickFront(plan, memory, now, (k) => frontEvent(k, ruled), company.timezone ?? undefined)
+    const hp = getFlowPack().home
+    const mission = front || !manager ? null : await loadMission(companyId, modes?.prospecting ?? "ask", null)
     flowPlan = (
       <>
         {daily}
         <FlowToday
           profile={profile}
-          next={plan[0] ?? null}
+          next={front}
           count={plan.length}
-          then={plan.slice(1, 4)}
+          // « Pas maintenant » promeut la suivante : seulement une proposition non bloquée cette semaine.
+          then={rest.filter((a) => !frontBlocked(memory, a.key, frontEvent(a.key, ruled), now, company.timezone ?? undefined)).slice(0, 3)}
+          weekDone={buildWeekDone(weekCounts, hp.weekDone)}
+          whyToday={front && !memory[frontKey(proposalType(front.key))] ? hp.whyNew : null}
+          mark={front && manager ? { type: proposalType(front.key), event: frontEvent(front.key, ruled) } : null}
+          nothingNew={front ? null : { line: hp.nothingNew, mission: mission?.next ?? null }}
           tenant={tenant ?? null}
           // Jamais d'ouverture automatique pour un super-admin en assistance, ni avant la
           // présentation de Flow (L136).
@@ -249,7 +296,9 @@ export default async function DashboardPage({
       flow={flow}
       dayBrief={<DayBrief brief={brief} productsHref={href("/admin/produits")} />}
       automationBrief={automationBrief}
+      coachCard={coach ? <CoachCard view={coach} /> : null}
       flowPlan={flowPlan}
+      tipCard={tipCard}
       route={dayTour?.route ?? null}
       tourMap={dayTour?.map ?? null}
       tourShare={dayTour?.share ?? null}

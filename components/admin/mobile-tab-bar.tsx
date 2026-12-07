@@ -61,7 +61,7 @@ export function MobileTabBar({ items }: { items: readonly MainNavItem[] }) {
         aria-current={active ? "page" : undefined}
         className={cn(
           // basis-auto : « Aujourd'hui » ne tient pas en parts égales à 360 px.
-          "flex min-h-14 min-w-0 flex-1 basis-auto flex-col items-center justify-center gap-0.5 py-1.5 text-[11px] font-medium transition-colors",
+          "flex min-h-14 min-w-0 flex-1 basis-auto flex-col items-center justify-center gap-0.5 py-1.5 text-sm font-medium transition-colors",
           active ? "text-primary" : "text-muted-foreground",
         )}
       >

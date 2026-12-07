@@ -1,10 +1,10 @@
-import { marketingOrigin, publicReservationPath } from "@/lib/tenant-shared"
+import { bookingLinkPath, marketingOrigin } from "@/lib/tenant-shared"
 
 /**
  * Génération du code d'INTÉGRATION du moteur de réservation — SOURCE DE VÉRITÉ
  * pure (aucune I/O). Un SEUL moteur de réservation existe ; il est ici exposé
- * pour un site externe via une iframe pointant vers la route canonique
- * `/p/<slug>/reservation` (mode `embed`). Aucun deuxième tunnel n'est créé.
+ * pour un site externe via une iframe pointant vers le lien de réservation
+ * `/r/<slug>` (mode `embed`, L108), même rendu que le lien plein écran.
  *
  * ISOLATION MULTI-TENANT : le slug du tenant est INJECTÉ CÔTÉ SERVEUR dans le
  * snippet. Le client copie-colle tel quel ; il ne saisit JAMAIS d'identifiant de
@@ -22,7 +22,8 @@ export function embedOrigin(rootDomain?: string): string {
  * `?embed=1` déclenche le mode iframe côté page réservation.
  */
 export function embedIframeSrc(slug: string, rootDomain?: string): string {
-  return `${embedOrigin(rootDomain)}${publicReservationPath(slug)}?embed=1`
+  // L108 : le widget affiche le tunnel fermé du lien de réservation.
+  return `${embedOrigin(rootDomain)}${bookingLinkPath(slug)}?embed=1`
 }
 
 /** URL absolue du loader statique `embed.js`. */

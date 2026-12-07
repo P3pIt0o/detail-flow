@@ -65,7 +65,7 @@ function Option({
   )
 }
 
-const pill = "ml-2 rounded-full bg-muted px-2 py-0.5 text-[11px] font-bold text-muted-foreground"
+const pill = "ml-2 rounded-full bg-muted px-2 py-0.5 text-sm font-bold text-muted-foreground"
 
 export function FlowQuestionnaire({
   initial,
@@ -177,7 +177,7 @@ export function FlowQuestionnaire({
                       {always ? <span className={pill}>toujours actif</span> : null}
                       {soon ? <span className={pill}>bientôt</span> : null}
                     </span>
-                    <span className="block text-[13px] text-muted-foreground">{pack.permissions[p].does}</span>
+                    <span className="block text-sm text-muted-foreground">{pack.permissions[p].does}</span>
                   </Option>
                 )
               })

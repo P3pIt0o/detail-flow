@@ -44,6 +44,16 @@ import { StepDateTime } from "./step-datetime"
 import { StepContact, type AppliedPromoV2, type ContactV2 } from "./step-contact"
 import { StickyBar } from "./sticky-bar"
 import { SuccessScreen } from "./success-screen"
+import {
+  TUNNEL_STEP_LABELS,
+  tunnelDraftScope,
+  tunnelOffersResume,
+  tunnelPayPath,
+  tunnelResumeStep,
+  tunnelRetryStep,
+  tunnelStepHint,
+  tunnelStepValid,
+} from "@/lib/booking-link/tunnel"
 
 export type BookingV2Props = {
   services: ServiceRow[]
@@ -58,6 +68,11 @@ export type BookingV2Props = {
   maxVehicles: number
   location: PublicLocation
   embed?: boolean
+  /**
+   * L108 : lien de réservation `/r/<slug>` (tunnel fermé). Prestation déjà choisie,
+   * 3 étapes (Véhicule · Coordonnées + lieu · Date + récapitulatif), aucun lien vers le site.
+   */
+  tunnel?: { slug: string; confirmationText: string; legal?: React.ReactNode; hasCgv?: boolean }
 }
 
 const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -70,7 +85,7 @@ const STEP_COPY = [
 ]
 
 export function BookingV2(props: BookingV2Props) {
-  const { services, vehicleTypes, options, priceMap, paymentPlan, location, embed } = props
+  const { services, vehicleTypes, options, priceMap, paymentPlan, location, embed, tunnel } = props
   // Un seul lieu proposé : il est imposé, aucune question posée au client.
   const forcedLocation: LocationType | null =
     location.workshop && !location.mobile ? "workshop" : location.mobile && !location.workshop ? "client" : null
@@ -124,12 +139,22 @@ export function BookingV2(props: BookingV2Props) {
   const quoteRequest = useRef(0)
 
   // Brouillon : même mécanisme (clé tenant, session/24 h sur consentement) que le tunnel historique.
-  const { restored, hydrated, remember, setRemember, save, markPendingPayment, clear } = useBookingDraft(tenant)
+  // L108 : sur /r, brouillon séparé par slug (le domaine racine porte tous les tenants).
+  const { restored, hydrated, remember, setRemember, save, markPendingPayment, clear } = useBookingDraft(
+    tunnel ? tunnelDraftScope(tunnel.slug) : tenant,
+  )
   const [restoreResolved, setRestoreResolved] = useState(false)
+  // L108 : en tunnel, un brouillon d'une autre prestation n'est pas proposé.
+  const offeredDraft = restored && (!tunnel || tunnelOffersResume(restored, initialServiceId)) ? restored : null
+  // L108 : incrémenté après un « créneau pris » pour recharger les disponibilités du tunnel.
+  const [slotsReload, setSlotsReload] = useState(0)
 
   useEffect(() => {
-    if (hydrated && !restored) setRestoreResolved(true)
-  }, [hydrated, restored])
+    // L108 : un brouillon à paiement en attente/payé n'est jamais repris sur /r : effacé à l'ouverture.
+    if (hydrated && tunnel && restored?.pendingPayment) clear()
+    if (hydrated && !offeredDraft) setRestoreResolved(true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrated, offeredDraft])
 
   function draftState() {
     return {
@@ -163,7 +188,12 @@ export function BookingV2(props: BookingV2Props) {
     setContact({ firstName, lastName, email: restored.contact.email, phone: restored.contact.phone, notes: restored.contact.notes })
     setAddress(restored.contact.address)
     setPromoInput(restored.promoInput)
-    setStep(Math.min(restored.step, BOOKING_V2_STEP_COUNT - 1))
+    if (tunnel) {
+      setTravel(null) // L'adresse restaurée est à revérifier.
+      setStep(tunnelResumeStep(restored.step, atWorkshop))
+    } else {
+      setStep(Math.min(Math.max(restored.step, 0), BOOKING_V2_STEP_COUNT - 1))
+    }
     setRestoreResolved(true)
   }
 
@@ -194,13 +224,35 @@ export function BookingV2(props: BookingV2Props) {
   const contactValid = Boolean(
     contact.firstName.trim() && contact.lastName.trim() && emailRe.test(contact.email.trim()) && contact.phone.trim(),
   )
-  const stepValid = [
+  const hasSlot = Boolean(date && startTime)
+  const tunnelValid = tunnel
+    ? tunnelStepValid({
+        vehiclesComplete: vehicles.length > 0 && vehicles.every((v) => isV2VehicleComplete(v, serviceId)),
+        contactValid,
+        locationReady,
+        hasSlot,
+        canConfirm: canConfirmBooking(contactValid, pricing),
+      })
+    : null
+  const stepValid = tunnelValid ?? [
     serviceId != null,
     vehicles.length > 0 && vehicles.every((v) => isV2VehicleComplete(v, serviceId)),
     Boolean(date && startTime && locationReady),
     canConfirmBooking(contactValid, pricing),
   ]
-  const stepHint = [
+  const tunnelHint = tunnel
+    ? tunnelStepHint({
+        contactValid,
+        locationType,
+        locationReady,
+        hasSlot,
+        pricingIssue: pricing.status === "error" || isPromoUnverified(pricing),
+      })
+    : null
+  if (tunnelHint && vehicles.some((v) => needsPlate(v, serviceId) && !isPlateValid(v.plate))) {
+    tunnelHint[1] = "Indiquez l'immatriculation des véhicules à plusieurs prestations."
+  }
+  const stepHint = tunnelHint ?? [
     null,
     vehicles.some((v) => needsPlate(v, serviceId) && !isPlateValid(v.plate))
       ? "Indiquez l'immatriculation des véhicules à plusieurs prestations."
@@ -265,7 +317,11 @@ export function BookingV2(props: BookingV2Props) {
         .then((r) => {
           if (id !== quoteRequest.current) return
           if (step === 3) setPricingState({ key, status: "ok", pricing: r.pricing })
-          setSuggestions(step === 1 ? r.suggestions : [])
+          // L108 : une prestation masquée du lien n'y est jamais suggérée.
+          const sgs = tunnel
+            ? r.suggestions.filter((sg) => sg.add?.type !== "service" || services.some((s) => s.id === sg.add?.id))
+            : r.suggestions
+          setSuggestions(step === 1 ? sgs : [])
         })
         .catch(() => {
           if (id === quoteRequest.current) {
@@ -343,7 +399,18 @@ export function BookingV2(props: BookingV2Props) {
       })
       if (!res.ok) {
         setError(res.error)
-        if (res.code === "slot_taken") {
+        if (tunnel) {
+          // L108 : créneau pris → étape 3 ; adresse hors zone → étape 2 ; sinon on reste.
+          const retry = tunnelRetryStep(res.code)
+          if (res.code === "slot_taken") {
+            setStartTime(null)
+            setSlotsReload((n) => n + 1)
+          }
+          if (res.code === "out_of_range") setTravel(null)
+          if (retry != null) goTo(retry)
+          // goTo efface l'erreur : on la repose pour que le client sache pourquoi.
+          setError(res.error)
+        } else if (res.code === "slot_taken") {
           setStartTime(null)
           goTo(2)
         } else if (res.code === "out_of_range") {
@@ -354,7 +421,10 @@ export function BookingV2(props: BookingV2Props) {
       }
       if (res.payUrl) {
         // La réservation existe : on garde un brouillon « paiement en attente » (reprise sans doublon).
-        const payPath = `${res.payUrl}?ref=${encodeURIComponent(res.reference)}`
+        // L108 : en tunnel, le paiement reste sous /r/<slug>/paiement/….
+        const payPath =
+          (tunnel && tunnelPayPath(tunnel.slug, res.payUrl, res.reference)) ||
+          `${res.payUrl}?ref=${encodeURIComponent(res.reference)}`
         markPendingPayment(draftState(), { reference: res.reference, payPath })
         router.push(withTenant(payPath, tenant))
         return
@@ -372,9 +442,72 @@ export function BookingV2(props: BookingV2Props) {
   if (successRef) {
     return (
       <div ref={rootRef} className="mx-auto w-full max-w-lg scroll-mt-24 px-4 pb-12">
-        <SuccessScreen reference={successRef} tenant={tenant} />
+        <SuccessScreen
+          reference={successRef}
+          tenant={tenant}
+          tunnel={tunnel ? { confirmationText: tunnel.confirmationText } : undefined}
+        />
       </div>
     )
+  }
+
+  // L108 : mêmes composants, découpés autrement pour les 3 étapes du tunnel.
+  const tunnelDateTimeProps = {
+    date,
+    startTime,
+    durationMin: estimate.durationMin,
+    vehicleCount: selectionsPayload().length,
+    onSelectSlot: (d: string, t: string) => {
+      setDate(d)
+      setStartTime(t)
+    },
+    location,
+    locationType,
+    onLocationType: setLocationType,
+    address,
+    onAddress: setAddress,
+    travel,
+    onTravel: setTravel,
+    roundTrip: props.roundTrip,
+    freeDistanceKm: props.freeDistanceKm,
+  }
+  const tunnelContactProps = {
+    contact,
+    onContact: setContact,
+    serviceId,
+    vehicles,
+    services,
+    vehicleTypes,
+    options,
+    priceMap,
+    date,
+    startTime,
+    address: atWorkshop ? `À l'atelier — ${location.workshopAddress ?? ""}` : travel?.ok ? travel.address : address,
+    atWorkshop,
+    travelFeeCents,
+    durationMin: displayedDurationMin(serverPricing?.totalDurationMin, estimate.durationMin),
+    subtotalCents: estimate.priceCents,
+    totalCents,
+    serverPricing,
+    paymentPlan,
+    depositType: props.depositType,
+    depositValue: props.depositValue,
+    promo: {
+      input: promoInput,
+      onInput: setPromoInput,
+      applied: appliedPromo,
+      error: promoError,
+      loading: promoLoading,
+      onApply: applyPromo,
+      onClear: () => {
+        setAppliedPromo(null)
+        setPromoInput("")
+        setPromoError(null)
+      },
+    },
+    remember,
+    onRemember: setRemember,
+    error,
   }
 
   const online = paymentPlan === "online_full" || paymentPlan === "online_deposit" || paymentPlan === "choice"
@@ -383,13 +516,13 @@ export function BookingV2(props: BookingV2Props) {
   return (
     <div ref={rootRef} className={embed ? "w-full scroll-mt-4" : "w-full scroll-mt-24 pb-36"}>
       <div className="mx-auto w-full max-w-lg px-4">
-        {hydrated && restored && !restoreResolved && (
+        {hydrated && offeredDraft && !restoreResolved && (
           <div role="region" aria-label="Réservation en cours" className="mb-5 rounded-2xl border border-primary/40 bg-primary/10 p-4">
             <p className="text-sm font-semibold text-foreground">
-              {restored.pendingPayment ? "Finaliser le paiement de votre réservation ?" : "Reprendre votre réservation ?"}
+              {offeredDraft.pendingPayment ? "Finaliser le paiement de votre réservation ?" : "Reprendre votre réservation ?"}
             </p>
             <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-              {restored.pendingPayment
+              {offeredDraft.pendingPayment
                 ? "Votre réservation est créée mais le paiement n'a pas été finalisé. Aucun doublon ne sera créé."
                 : "Nous avons retrouvé une réservation commencée. Prix, code promo et créneau seront revérifiés."}
             </p>
@@ -400,7 +533,7 @@ export function BookingV2(props: BookingV2Props) {
                 className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-primary px-3.5 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90"
               >
                 <History className="size-4" aria-hidden="true" />
-                {restored.pendingPayment ? "Reprendre le paiement" : "Reprendre"}
+                {offeredDraft.pendingPayment ? "Reprendre le paiement" : "Reprendre"}
               </button>
               <button
                 type="button"
@@ -414,6 +547,14 @@ export function BookingV2(props: BookingV2Props) {
           </div>
         )}
 
+        {tunnel ? (
+          <StepHeader
+            step={step - 1}
+            title={step === 2 ? "Vos coordonnées" : undefined}
+            onBack={step > 1 ? () => goTo(step - 1) : undefined}
+            labels={TUNNEL_STEP_LABELS}
+          />
+        ) : (
         <StepHeader
           step={step}
           badge={`ÉTAPE ${step + 1} SUR ${BOOKING_V2_STEP_COUNT}`}
@@ -421,6 +562,23 @@ export function BookingV2(props: BookingV2Props) {
           subtitle={STEP_COPY[step].subtitle}
           onBack={step > 0 ? () => goTo(step - 1) : undefined}
         />
+        )}
+
+        {tunnel && step === 2 && (
+          <>
+            <StepContact {...tunnelContactProps} part="contact" />
+            <div className="mt-6">
+              <StepDateTime {...tunnelDateTimeProps} part="place" />
+            </div>
+          </>
+        )}
+
+        {tunnel && step === 3 && (
+          <>
+            <StepDateTime {...tunnelDateTimeProps} part="slots" reloadKey={slotsReload} />
+            <StepContact {...tunnelContactProps} part="recap" legal={tunnel.legal} cgvAvailable={tunnel.hasCgv} />
+          </>
+        )}
 
         {step === 0 && (
           <StepService
@@ -471,7 +629,7 @@ export function BookingV2(props: BookingV2Props) {
           />
         )}
 
-        {step === 2 && (
+        {!tunnel && step === 2 && (
           <StepDateTime
             date={date}
             startTime={startTime}
@@ -494,7 +652,7 @@ export function BookingV2(props: BookingV2Props) {
           />
         )}
 
-        {step === 3 && (
+        {!tunnel && step === 3 && (
           <StepContact
             contact={contact}
             onContact={setContact}

@@ -7,6 +7,7 @@ import type { ResultsView } from "./missions"
 import { loadMission, loadResults, type MissionView } from "./results"
 import { getWeekPlan, listPlans, type WeekPlan } from "./plan-store"
 import { currentPlan, loadDigest, loadSettings, localNow, weekReview, type Digest } from "./service"
+import type { AutomationModes } from "./settings"
 import { agentSchemaReady } from "./settings-store"
 
 export type AgentView = {
@@ -21,6 +22,20 @@ export type AgentView = {
   paused: boolean
   mission: MissionView | null
   results: ResultsView | null
+  /** L151 — modes des automatisations (retirent les actions « Automatique » / « Arrêté » du plan). */
+  modes: AutomationModes
+}
+
+/**
+ * L151 — modes des automatisations du tenant ; null si illisibles (table absente, erreur) :
+ * dans ce cas aucune action n'est retirée du plan (comportement d'avant). Lecture seule.
+ */
+export async function loadAutomationModes(companyId: number): Promise<AutomationModes | null> {
+  try {
+    return (await agentSchemaReady()) ? (await loadSettings(companyId)).modes : null
+  } catch {
+    return null
+  }
 }
 
 /** `readOnly` (super-admin en assistance) : l'affichage ne crée jamais de plan. */
@@ -58,7 +73,7 @@ export async function loadAgentView(
     const planAngle = plan && plan.status !== "skipped" ? (plan.data.actions.find((x) => !x.removed && x.kind === "prospect")?.angle ?? null) : null
     const mission = await loadMission(companyId, settings.modes.prospecting, planAngle)
     const results = await loadResults(companyId, now, mission?.next ?? plan?.data.actions.find((x) => !x.removed && !x.executedAt)?.title ?? null)
-    return { plan, digest, review, waitingEmails: waiting, needsSearch, followUpsDue, offerAuto, paused: settings.paused, mission, results }
+    return { plan, digest, review, waitingEmails: waiting, needsSearch, followUpsDue, offerAuto, paused: settings.paused, mission, results, modes: settings.modes }
   } catch {
     console.error("[flow-agent] view_error", { companyId })
     return null

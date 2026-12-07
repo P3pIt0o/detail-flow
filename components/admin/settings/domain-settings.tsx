@@ -4,6 +4,7 @@ import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { useConfirm } from "@/components/ui/confirm-dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import type { DnsRecord } from "@/lib/custom-domains/shared"
@@ -90,6 +91,7 @@ export function DomainSettings({ view, canVerify }: { view: DomainView; canVerif
   const [msg, setMsg] = useState<{ type: "ok" | "err"; text: string } | null>(null)
   const [busy, setBusy] = useState<"save" | "verify" | "remove" | null>(null)
   const [, startTransition] = useTransition()
+  const [ask, confirmDialog] = useConfirm()
 
   function run(kind: "save" | "verify" | "remove", fn: () => Promise<{ ok: boolean; error?: string; message?: string }>) {
     setMsg(null)
@@ -103,8 +105,13 @@ export function DomainSettings({ view, canVerify }: { view: DomainView; canVerif
     })
   }
 
-  function remove() {
-    if (!window.confirm("Retirer ce domaine ? Votre page restera disponible à son adresse DetailFlow.")) return
+  async function remove() {
+    const ok = await ask({
+      title: "Retirer ce domaine ?",
+      description: "Votre page restera disponible à son adresse DetailFlow.",
+      confirmLabel: "Retirer le domaine",
+    })
+    if (!ok) return
     run("remove", removeCustomDomainAction)
   }
 
@@ -239,6 +246,7 @@ export function DomainSettings({ view, canVerify }: { view: DomainView; canVerif
         </div>
         {feedback}
       </Card>
+      {confirmDialog}
     </div>
   )
 }

@@ -1,4 +1,6 @@
 import type { Metadata } from "next"
+import Link from "next/link"
+import { AUTOMATIONS_FEATURE } from "@/lib/automations/store"
 import { notFound } from "next/navigation"
 import { requireCompanyMember, type Role } from "@/lib/admin"
 import { showFlow } from "@/lib/admin/nav"
@@ -18,6 +20,12 @@ import { GapCard } from "@/components/flow/daily-brief"
 import { getGapView } from "@/lib/flow/gaps/run"
 import { GAP_MAX_CHOICES, GAP_PER_WEEK_CHOICES } from "@/lib/flow/gaps/rules"
 import { canUseFeature } from "@/lib/licensing/enforce"
+import { ProductTrackingSetting } from "@/components/flow/product-tracking-setting"
+import { isConsoEnabled } from "@/lib/flow/conso-store"
+import { PRODUCTS_FEATURE } from "@/lib/flow/store"
+import { getFlowTipsPack } from "@/lib/flow/packs"
+import { tipsSetting as tipsSettingOf } from "@/lib/flow/tips/service"
+import { TipsSetting } from "@/components/flow/tips-setting"
 
 export const metadata: Metadata = { title: "Ce que Flow fait pour moi" }
 export const dynamic = "force-dynamic"
@@ -51,6 +59,10 @@ export default async function FlowSettingsPage() {
   ])
   const plan = await currentPlan(companyId, new Date(), company?.timezone).catch(() => null)
   const noPlan = settings.modes.prospecting !== "off" && plan?.status !== "validated"
+  const canProducts = await canUseFeature(companyId, PRODUCTS_FEATURE)
+  const productsOn = canProducts ? await isConsoEnabled(companyId) : true
+  const tipsPack = getFlowTipsPack()
+  const tipsSetting = await tipsSettingOf(companyId)
   // L152 : droit `flow` vérifié côté serveur ; la carte « jours creux » vit aussi sur cet écran.
   const gapView = !isSuperAdmin && (await canUseFeature(companyId, "flow")) ?await getGapView(companyId) : null
   const pack = getAgentPack()
@@ -77,10 +89,9 @@ export default async function FlowSettingsPage() {
             knob: knob ? settings.knobs[knob] : lotD.reviewRequestOffsetHours,
             options: values.map((value) => ({ value, label: row.knobOption(value) })),
             example: examples[key],
+            soon: key === "prospecting" && !outreachDomain(),
             note:
-              key === "prospecting" && !outreachDomain()
-                ? "L'envoi des e-mails de prospection n'est pas encore disponible : rien ne part."
-                : key === "prospecting" && noPlan
+              key === "prospecting" && outreachDomain() && noPlan
                   ? "Aucun plan de la semaine validé : Flow ne prépare pas de nouveaux e-mails tant que vous n'avez pas validé le plan."
                   : null,
           }
@@ -98,6 +109,13 @@ export default async function FlowSettingsPage() {
           replied: o.repliedAt !== null,
         }))}
       />
+      {canProducts ? <ProductTrackingSetting enabled={productsOn} /> : null}
+      {tipsPack && tipsSetting.ready ? <TipsSetting enabled={tipsSetting.enabled} label={tipsPack.texts.settingLabel} sentence={tipsPack.texts.settingSentence} /> : null}
+      {(await canUseFeature(companyId, AUTOMATIONS_FEATURE).catch(() => false)) ? (
+        <Link href="/admin/flow/relances" className="rounded-2xl border border-border bg-card p-4 text-base font-semibold text-foreground">
+          Relances automatiques : entretien, devis, clients inactifs, remerciement
+        </Link>
+      ) : null}
     </div>
   )
 }

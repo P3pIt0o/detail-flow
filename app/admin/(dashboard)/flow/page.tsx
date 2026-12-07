@@ -2,8 +2,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
 import { ChevronRight } from "lucide-react"
-import { getCompanyOwnerName, requireCompanyMember } from "@/lib/admin"
-import { firstNameOf } from "@/lib/admin/person-name"
+import { requireCompanyMember } from "@/lib/admin"
 import { FlowCallSettings } from "@/components/flow/call-settings"
 import { FlowCheckin } from "@/components/flow/checkin"
 import { eachModeAvailable, flowSchemaReady, getFlowSettings, listPendingCheckins, ownerSmsReady } from "@/lib/flow/calls-store"
@@ -20,7 +19,7 @@ import { getFlowBrief } from "@/lib/flow/automation/run"
 import { buildFlowHome, buildJournal, shouldShowIntro, singleSearchEntry } from "@/lib/flow/home"
 import { buildCheckinPreview } from "@/lib/flow/automation/previews"
 import { FlowOffer } from "@/components/flow/flow-intro"
-import { lastSocialPostAt, loadFlowJournal } from "@/lib/flow/home-store"
+import { lastSocialPostAt, loadFlowJournal, loadReviewedNames, loadWeekDoneCounts } from "@/lib/flow/home-store"
 import { withTenant } from "@/lib/tenant-link"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { getFlowProfile, loadFlowPage } from "@/lib/flow/server"
@@ -35,9 +34,11 @@ import { getGapView } from "@/lib/flow/gaps/run"
 import { GAP_MAX_CHOICES, GAP_PER_WEEK_CHOICES } from "@/lib/flow/gaps/rules"
 import { DailyActivate } from "@/components/flow/daily-activate"
 import { loadAgentView } from "@/lib/flow/agent/view"
-import { AgentDigest } from "@/components/flow/agent-digest"
 import { WeekPlanCard } from "@/components/flow/week-plan"
-import { FlowResults } from "@/components/flow/flow-results"
+import { FlowWeekTiles } from "@/components/flow/flow-week-tiles"
+import { frontEvent, proposalType, usableModes } from "@/lib/flow/plan"
+import { outreachDomain } from "@/lib/brand"
+import { buildWeekDone } from "@/lib/flow/week-done"
 import { FlowBilans } from "@/components/flow/bilan-sheet"
 import { loadBilans } from "@/lib/flow/bilans/facts"
 import { listPriceChanges } from "@/lib/flow/bilans/store"
@@ -45,6 +46,8 @@ import { localToday } from "@/lib/flow/daily/service"
 
 export const metadata: Metadata = { title: "Flow" }
 export const dynamic = "force-dynamic"
+
+const FLOW_TITLE = "Flow"
 
 /**
  * Page Flow (L132) : Flow parle en premier — « Bonjour <prénom> », sa phrase, 3 actions du jour
@@ -60,13 +63,12 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
   const canAct = isOwner || ctx.role === "ADMIN"
   if (!showFlow({ customSiteKey: company.customSiteKey ?? null })) notFound()
   const home = getFlowPlanPack().home
-  // Super-admin en assistance : prénom du propriétaire, jamais le sien.
-  const firstName = firstNameOf(ctx.isSuperAdmin ? await getCompanyOwnerName(company.id) : ctx.user.name)
 
   // L125 — plan de la semaine (questionnaire, actions)
   const flowAllowed = await canUseFeature(company.id, "flow")
+  const reviewed = flowAllowed ? await loadReviewedNames(company.id) : new Set<string>()
   const flowData = flowAllowed
-    ? await loadFlowPage(company.id, { timezone: company.timezone, fallbackName: company.name ?? "" })
+    ? await loadFlowPage(company.id, { timezone: company.timezone, fallbackName: company.name ?? "", reviewed })
     : null
   // L129 — point du jour : OWNER / ADMIN (D11), droit `flow`, migration appliquée (sinon rien).
   // Jamais pour un super-admin en assistance : afficher le point le créerait (envois autorisés compris).
@@ -149,6 +151,8 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
           return null
         })
       : null
+  const agent = canAct && flowData ? await loadAgentView(company.id, company.timezone, now, ctx.isSuperAdmin) : null
+  // L151 : « Automatique » et « Arrêté » ne sont jamais proposés ; un type de proposition en tête au plus une fois par semaine.
   const day = buildFlowHome(
     {
       canAct,
@@ -160,10 +164,18 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
       now,
       // Sans le droit `flow`, les reports des lignes affichées sont quand même relus.
       memory: flowData ? flowData.profile?.actions : (await getFlowProfile(company.id))?.actions,
+      modes: usableModes(agent?.modes ?? null, Boolean(outreachDomain())),
+      eventOf: (k) => (flowData ? frontEvent(k, flowData.context) : ""),
+      timezone: company.timezone,
     },
     getFlowPlanPack(),
   )
-  const agent = canAct && flowData ? await loadAgentView(company.id, company.timezone, now, ctx.isSuperAdmin) : null
+  const weekDone = canAct && flowData ? buildWeekDone(await loadWeekDoneCounts(company.id, now), home.weekDone) : null
+  const frontKeyOfDay = day.front?.kind === "plan" ? day.front.action.key : null
+  const mark =
+    frontKeyOfDay && flowData && !ctx.isSuperAdmin
+      ? { type: proposalType(frontKeyOfDay), event: frontEvent(frontKeyOfDay, flowData.context) }
+      : null
   // L126 : compteurs de prospects (filtrés par companyId).
   const prospects = flowData ? await prospectCounts(company.id, now) : null
   const onHome = new Set(day.items.flatMap((i) => (i.kind === "plan" ? [i.action.key] : [])))
@@ -248,24 +260,23 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
+      {/* L151 — « Flow » + une phrase, « Cette semaine » en tuiles, UNE action « À faire maintenant ». */}
       <header className="flex flex-col gap-2">
-        <h1 className="text-2xl font-bold tracking-tight text-foreground text-balance">{home.hello(firstName)}</h1>
+        <h1 className="text-2xl font-bold tracking-tight text-foreground text-balance">{FLOW_TITLE}</h1>
         <p className="text-sm text-muted-foreground">{home.tagline}</p>
-        {flowAllowed || day.items.length > 0 ? <p className="text-lg text-foreground">{day.say}</p> : null}
       </header>
 
-      {/* L137 — ce que Flow a fait, puis le plan de la semaine (gérant, droit Flow, migration appliquée). */}
-      {agent ? (
-        <>
-          {agent.results ? <FlowResults results={agent.results} /> : null}
-          <AgentDigest digest={agent.digest} tenant={tenant ?? null} />
-          <WeekPlanCard view={agent} tenant={tenant ?? null} />
-        </>
-      ) : null}
+      <FlowWeekTiles view={weekDone} title={home.page.thisWeek} />
 
       <FlowPageView
         profile={flowData?.profile ?? null}
         plan={search.week}
+        ideas={day.later}
+        todoTitle={home.page.todo}
+        nothingNew={flowAllowed && canAct && flowData && !day.front ? { line: home.nothingNew, mission: agent?.mission?.next ?? null } : null}
+        mark={mark}
+        settingsHref={canAct && agent ? withTenant("/admin/flow/reglages", tenant ?? null) : null}
+        planCard={agent ? <WeekPlanCard view={agent} tenant={tenant ?? null} /> : null}
         intro={showIntro ? { storageKey: `flow_intro_seen:${company.id}`, note: instagramNote } : null}
         offer={
           flowAllowed ? null : (
@@ -274,7 +285,7 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
         }
         canSnooze={!ctx.isSuperAdmin}
         tenant={tenant ?? null}
-        items={day.items}
+        items={day.front ? [day.front] : []}
         locked={locked}
         settings={settings}
         daily={

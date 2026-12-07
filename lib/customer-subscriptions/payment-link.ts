@@ -11,6 +11,7 @@
  */
 import { and, eq } from "drizzle-orm"
 import { companies, maintenanceSubscriptions, settings } from "@/lib/db/schema"
+import { companyLogoEmailUrl } from "@/lib/email/client-layout"
 import { tenantPublicPathUrl } from "@/lib/tenant-shared"
 import { buildSubscriptionContractSummary, formatDateFr, formatIntervalFr, formatMoney } from "./contract-summary"
 import { addMonthsUTC } from "./dates"
@@ -19,6 +20,7 @@ import type { CustomerSessionProof, Executor } from "./engine"
 import { CustomerSubscriptionError } from "./errors"
 import { previewDeploymentHost } from "./return-url"
 import { escapeHtml, safeHref } from "./html"
+import { clientEmailLayout, detailRows } from "@/lib/email/client-layout"
 import { hashManageToken, verifyManageToken } from "./manage-token"
 import { customerEmailsAllowed, isValidEmail, type EmailSender } from "./notifications"
 import { startSubscriptionCheckoutAsCustomer, type CustomerSubscriptionStripePort, type StartCheckoutResult } from "./payments"
@@ -156,19 +158,28 @@ export async function startCheckoutForManageToken(
 
 /* --------------------------------- Email ---------------------------------- */
 
-export function renderPaymentLinkEmail(i: { customerName: string; businessName: string; planName: string; priceLabel: string; intervalLabel: string; url: string }) {
-  const href = safeHref(i.url)
-  const row = (label: string, value: string) =>
-    `<tr><td style="padding:6px 0;color:#6b7280;font-size:14px">${escapeHtml(label)}</td><td style="padding:6px 0;text-align:right;font-size:14px;font-weight:600;color:#111827">${escapeHtml(value)}</td></tr>`
-  const html = `<!doctype html><html lang="fr"><body style="margin:0;background:#f5f5f4;font-family:Arial,Helvetica,sans-serif;color:#111827">
-<div style="max-width:560px;margin:0 auto;padding:24px 16px">
-<div style="background:#ffffff;border-radius:12px;padding:24px">
-<p style="margin:0 0 16px;font-size:15px;line-height:1.5">Bonjour ${escapeHtml(i.customerName)},</p>
-<p style="margin:0 0 16px;font-size:15px;line-height:1.5">Votre demande d’abonnement auprès de <strong>${escapeHtml(i.businessName)}</strong> a été acceptée.</p>
-<table role="presentation" style="width:100%;border-collapse:collapse;margin:0 0 20px">${row("Formule", i.planName)}${row("Tarif", i.priceLabel)}${row("Fréquence", i.intervalLabel)}</table>
-<p style="margin:0 0 20px;text-align:center"><a href="${escapeHtml(href)}" style="display:inline-block;background:#111827;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:12px 22px;border-radius:8px">Finaliser mon abonnement</a></p>
-<p style="margin:0;font-size:13px;line-height:1.5;color:#6b7280">Ce lien est personnel : ne le transférez pas. Le paiement est sécurisé par Stripe.</p>
-</div></div></body></html>`
+export function renderPaymentLinkEmail(i: {
+  customerName: string
+  businessName: string
+  planName: string
+  priceLabel: string
+  intervalLabel: string
+  url: string
+  replyEmail?: string | null
+  logoUrl?: string | null
+  businessPhone?: string | null
+}) {
+  // L119 : gabarit commun des e-mails client ; l'URL reste filtrée par safeHref.
+  const url = safeHref(i.url) === "#" ? null : i.url
+  const html = clientEmailLayout({
+    identity: { businessName: i.businessName, replyEmail: i.replyEmail, logoUrl: i.logoUrl, businessPhone: i.businessPhone },
+    customerName: i.customerName,
+    title: PAYMENT_LINK_EMAIL_SUBJECT,
+    introHtml: [`Votre demande d’abonnement auprès de <strong>${escapeHtml(i.businessName)}</strong> a été acceptée.`],
+    blocks: [detailRows([["Formule", i.planName], ["Tarif", i.priceLabel], ["Fréquence", i.intervalLabel]])],
+    primary: url ? { label: "Finaliser mon abonnement", url } : null,
+    afterHtml: ["Ce lien est personnel : ne le transférez pas. Le paiement est sécurisé par Stripe."],
+  })
   return { subject: PAYMENT_LINK_EMAIL_SUBJECT, html }
 }
 
@@ -190,14 +201,15 @@ export async function sendPaymentLinkEmail(
     if (!resolveCheckoutKind(sub)) return "not_payable"
     if (!isValidEmail(sub.customerEmail)) return "failed"
     if (!(opts.emailsAllowed ?? customerEmailsAllowed())) return "disabled"
-    const [company] = await db.select({ slug: companies.slug }).from(companies).where(eq(companies.id, input.companyId))
+    const [company] = await db.select({ slug: companies.slug, logoUrl: companies.logoUrl }).from(companies).where(eq(companies.id, input.companyId))
     if (!company?.slug) return "failed"
     const [set] = await db
-      .select({ businessName: settings.businessName, businessEmail: settings.businessEmail })
+      .select({ businessName: settings.businessName, businessEmail: settings.businessEmail, businessPhone: settings.businessPhone })
       .from(settings)
       .where(eq(settings.companyId, input.companyId))
     const businessName = set?.businessName?.trim() || "Votre professionnel"
     const url = buildPaymentLinkUrl(company.slug, input.manageToken, opts.rootDomain)
+    const replyTo = isValidEmail(set?.businessEmail) ? set!.businessEmail! : undefined
     const rendered = renderPaymentLinkEmail({
       customerName: sub.customerName,
       businessName,
@@ -205,8 +217,11 @@ export async function sendPaymentLinkEmail(
       priceLabel: formatMoney(sub.priceCentsSnapshot, sub.currency),
       intervalLabel: formatIntervalFr({ unit: sub.billingIntervalUnitSnapshot as "month" | "week", count: sub.billingIntervalCountSnapshot }),
       url,
+      replyEmail: replyTo,
+      // L119 : logo et téléphone du tenant de l'abonnement (filtrés par input.companyId).
+      logoUrl: companyLogoEmailUrl(company.slug, Boolean(company.logoUrl), opts.rootDomain),
+      businessPhone: set?.businessPhone?.trim() || null,
     })
-    const replyTo = isValidEmail(set?.businessEmail) ? set!.businessEmail! : undefined
     const res = await send({ to: sub.customerEmail, subject: rendered.subject, html: rendered.html, fromName: businessName, replyTo })
     return res.ok && !res.skipped ? "sent" : "failed"
   } catch {
