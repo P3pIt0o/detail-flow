@@ -71,7 +71,6 @@ export function missingMandatoryBillingItems(input: BillingSetupInput): string[]
 
 export function issuanceBlockedMessage(missing: string[], document: "facture" | "avoir" = "facture"): string {
   const what = document === "avoir" ? "l'avoir" : "la facture"
-  // « paramètres de facturation » : reconnu par la fin de visite (visit-actions.ts) pour afficher le bouton.
   return `Impossible d'émettre ${what} : renseignez ${missing.join(", ")} dans vos paramètres de facturation (${BILLING_SETTINGS_PATH}).`
 }
 

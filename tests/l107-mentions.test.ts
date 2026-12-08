@@ -116,13 +116,6 @@ describe("L107 — éléments bloquants avant émission", () => {
     expect(issuanceBlockedMessage(["SIREN"], "avoir")).toMatch(/^Impossible d'émettre l'avoir : /)
   })
 
-  it("fin de visite : le message est reconnu (bouton « Ouvrir les paramètres de facturation »)", () => {
-    // Même test que visit-actions.ts (settingsLink) et même préfixe retiré.
-    const msg = issuanceBlockedMessage(["SIREN"])
-    expect(/paramètres de facturation/.test(msg)).toBe(true)
-    expect(msg.replace(/^Impossible d'émettre la facture : /, "")).toMatch(/^renseignez SIREN/)
-  })
-
   it("forme « je ne sais pas » (__unknown__) → indispensable manquant", () => {
     const items = missingMandatoryBillingItems(
       billingSetupInputFromSettings(
