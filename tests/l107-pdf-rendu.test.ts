@@ -1,6 +1,8 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import type { InvoiceRow, InvoiceItemRow } from "@/lib/invoice/queries"
 import { renderInvoicePdf } from "@/lib/invoice/pdf"
+
+vi.mock("@/lib/invoice/queries", () => ({ getIssuedCreditTotalCents: async () => 0 }))
 
 /** L107 — vrai rendu @react-pdf : la facture suisse avec QR-facture produit un PDF de 2 pages. */
 const suisse = {

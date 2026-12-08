@@ -537,7 +537,7 @@ export async function renderInvoicePdf(data: InvoicePdfData): Promise<Buffer> {
   if (data.embeddedFonts) registerFacturXFonts()
   const inv = data.invoice
   // Uniquement les factures émises après L107 (issuerLegalForm figé) : le rendu d'une facture plus ancienne ne change pas.
-  const qrBill = !inv.issuerLegalForm
+  let qrBill = !inv.issuerLegalForm
     ? null
     : buildSwissQrBill({
         documentType: inv.documentType,
@@ -550,6 +550,11 @@ export async function renderInvoicePdf(data: InvoicePdfData): Promise<Buffer> {
         currencyCode: inv.currencyCode,
         balanceCents: inv.status === "cancelled" ? 0 : inv.balanceCents,
       })
+  // Facture créditée, même en partie : aucun QR, il réclamerait une somme annulée.
+  if (qrBill) {
+    const { getIssuedCreditTotalCents } = await import("@/lib/invoice/queries")
+    if ((await getIssuedCreditTotalCents(inv.id, inv.companyId)) > 0) qrBill = null
+  }
   // Niveau de correction M exigé par la norme SIX ; marge gérée par la mise en page.
   const qrImage = qrBill ? await QRCode.toDataURL(qrBill.payload, { errorCorrectionLevel: "M", margin: 0, width: 600 }) : null
   return renderToBuffer(<InvoiceDocument {...data} qrBill={qrBill} qrImage={qrImage} />)

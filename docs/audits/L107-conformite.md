@@ -46,7 +46,7 @@ rendu d'une facture déjà émise ne change jamais.
 | Correction = avoir lié à la facture d'origine | Conforme : `originalInvoiceId`, numérotation AVO propre, plafond du cumul | `createCreditNote`, `issueCreditNote` |
 | Avoir émis avec les mêmes exigences | **Ajouté** : émission d'un avoir bloquée tant que le profil est incomplet | `issueCreditNote` |
 | Devis ≠ facture | Conforme : les demandes de devis sont une table distincte, jamais numérotées comme facture | `customRequests` (`lib/db/schema.ts`) |
-| Conservation 10 ans (C. com. art. L123-22 ; LPF art. L102 B) | Suppression d'un client : aucune (facture = snapshot) ; suppression d'une réservation : factures intactes ; **suppression complète d'une entreprise : effaçait les factures** | **Corrigé** : suppression refusée s'il existe une facture ou un avoir numéroté (« Cette entreprise a des factures émises, à conserver 10 ans : exportez-les avant toute suppression. ») — `lib/company/provision.ts` |
+| Conservation 10 ans (C. com. art. L123-22 ; LPF art. L102 B) | Suppression d'un client : aucune (facture = snapshot) ; suppression d'une réservation : factures intactes ; **suppression complète d'une entreprise : effaçait les factures** | **Corrigé** : suppression refusée s'il existe une facture ou un avoir numéroté (« Suppression impossible : cette entreprise a des factures émises, à conserver 10 ans. ») — `lib/company/provision.ts` |
 | Isolation entre entreprises | Conforme : toute lecture/écriture filtrée par `companyId` | `loadOwnedInvoice`, tests tenant A/B |
 
 ## 3. Suisse (detailers de Suisse romande)

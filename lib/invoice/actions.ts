@@ -26,6 +26,7 @@ import {
   bookingItemOptions,
   companies as companiesTable,
   settings as settingsTable,
+  clients,
 } from "@/lib/db/schema"
 import { requireCompanyMember } from "@/lib/admin"
 import { computeInvoice, type InvoiceLineKind } from "@/lib/invoice/calc"
@@ -39,11 +40,14 @@ import {
   canIssueCredit,
   clampCreditLineQuantity,
   clampCreditUnitPrice,
-  creditDiscountCents,
+  creditNoteDiscountCents,
   isCreditNote,
   remainingLineQuantity,
   validateCreditReason,
+  type CreditDiscountBasis,
 } from "@/lib/invoice/credit"
+import { getBookingLocationType, getLocationConfig } from "@/lib/booking/location"
+import { formatWorkshopAddress } from "@/lib/booking/location-shared"
 import {
   billingSetupInputFromSettings,
   draftBlockedMessage,
@@ -190,6 +194,31 @@ async function recalcInvoice(invoiceId: number, executor: Tx | typeof db = db) {
   return result
 }
 
+/**
+ * L107 : adresse du CLIENT pour la facture. Pour un rendez-vous à l'atelier,
+ * `booking.address` est celle de l'atelier : on reprend alors la fiche client du
+ * même tenant (même e-mail, une seule adresse connue), sinon rien.
+ */
+async function bookingCustomerAddress(
+  booking: typeof bookings.$inferSelect,
+  companyId: number,
+): Promise<string | null> {
+  let atWorkshop = (await getBookingLocationType(booking.id)) === "workshop"
+  if (!atWorkshop) {
+    // Lieu non enregistré (ancienne réservation) : comparaison avec l'adresse de l'atelier.
+    const config = await getLocationConfig(companyId)
+    atWorkshop = Boolean(config.workshopAddress.trim()) && booking.address === formatWorkshopAddress(config)
+  }
+  if (!atWorkshop) return booking.address
+  if (!booking.customerEmail?.trim()) return null
+  const rows = await db
+    .select({ address: clients.address })
+    .from(clients)
+    .where(and(eq(clients.companyId, companyId), eq(clients.email, booking.customerEmail)))
+  const addresses = [...new Set(rows.map((r) => r.address?.trim()).filter(Boolean))]
+  return addresses.length === 1 ? (addresses[0] as string) : null
+}
+
 /* -------------------------------------------------------------------------- */
 /*  Création d'une facture depuis une réservation terminée                    */
 /* -------------------------------------------------------------------------- */
@@ -327,6 +356,8 @@ export async function createInvoiceFromBooking(
     paidCents: 0,
   })
 
+  const customerAddress = await bookingCustomerAddress(booking, companyId)
+
   const invoiceId = await db.transaction(async (tx) => {
     const [inv] = await tx
       .insert(invoices)
@@ -337,7 +368,7 @@ export async function createInvoiceFromBooking(
         customerName: booking.customerName,
         customerEmail: booking.customerEmail,
         customerPhone: booking.customerPhone,
-        customerAddress: booking.address,
+        customerAddress,
         vehicleTypeName: firstItem?.vehicleTypeName ?? null,
         vehicleBrand: firstItem?.vehicleBrand ?? null,
         vehicleModel: firstItem?.vehicleModel ?? null,
@@ -409,37 +440,45 @@ export interface SaveDraftInput {
   }[]
 }
 
-const itemsAmountCents = (lines: { quantity: number; unitPriceCents: number }[]) =>
-  lines.reduce((sum, l) => sum + l.quantity * l.unitPriceCents, 0)
-
-type CreditHeader = { id: number; status: string; itemsTotalCents: number; discountCents: number }
-
-/** Lignes et remise déjà reprises par les avoirs ÉMIS (hors `excludeId`). */
-function sumIssuedCredits(rows: CreditHeader[], excludeId: number | null) {
-  const issued = rows.filter((r) => r.id !== excludeId && r.status !== "draft" && r.status !== "cancelled")
-  return {
-    itemsCents: issued.reduce((sum, r) => sum + (r.itemsTotalCents || 0), 0),
-    discountCents: issued.reduce((sum, r) => sum + (r.discountCents || 0), 0),
-  }
-}
-
-async function issuedCreditAmounts(executor: Tx | typeof db, companyId: number, originalId: number, excludeId: number | null) {
-  const rows = await executor
-    .select({
-      id: invoices.id,
-      status: invoices.status,
-      itemsTotalCents: invoices.itemsTotalCents,
-      discountCents: invoices.discountCents,
-    })
+/** Base du calcul de remise : facture d'origine + avoirs ÉMIS (hors `excludeId`). */
+async function creditDiscountBasis(
+  executor: Tx | typeof db,
+  companyId: number,
+  original: { id: number; discountCents: number },
+  excludeId: number | null,
+): Promise<CreditDiscountBasis> {
+  const originalLines = await executor.select().from(invoiceItems).where(eq(invoiceItems.invoiceId, original.id))
+  const creditsOfOriginal = and(
+    eq(invoices.companyId, companyId),
+    eq(invoices.documentType, CREDIT_NOTE_DOCUMENT_TYPE),
+    eq(invoices.originalInvoiceId, original.id),
+  )
+  const headers = await executor
+    .select({ id: invoices.id, status: invoices.status, discountCents: invoices.discountCents })
     .from(invoices)
-    .where(
-      and(
-        eq(invoices.companyId, companyId),
-        eq(invoices.documentType, CREDIT_NOTE_DOCUMENT_TYPE),
-        eq(invoices.originalInvoiceId, originalId),
-      ),
-    )
-  return sumIssuedCredits(rows, excludeId)
+    .where(creditsOfOriginal)
+  const items = await executor
+    .select({
+      cnId: invoices.id,
+      status: invoices.status,
+      kind: invoiceItems.kind,
+      quantity: invoiceItems.quantity,
+      unitPriceCents: invoiceItems.unitPriceCents,
+    })
+    .from(invoiceItems)
+    .innerJoin(invoices, eq(invoiceItems.invoiceId, invoices.id))
+    .where(creditsOfOriginal)
+  const issued = (id: number, status: string) => id !== excludeId && status !== "draft" && status !== "cancelled"
+  return {
+    originalDiscountCents: original.discountCents,
+    originalLines: originalLines.map((l) => ({ kind: l.kind, quantity: l.quantity, unitPriceCents: l.unitPriceCents })),
+    issuedLines: items
+      .filter((r) => issued(r.cnId, r.status))
+      .map((r) => ({ kind: r.kind, quantity: r.quantity, unitPriceCents: r.unitPriceCents })),
+    issuedDiscountCents: headers
+      .filter((r) => issued(r.id, r.status))
+      .reduce((sum, r) => sum + (r.discountCents || 0), 0),
+  }
 }
 
 /**
@@ -535,11 +574,7 @@ async function saveCreditNoteDraftLines(
     await tx.delete(invoiceItems).where(eq(invoiceItems.invoiceId, cn.id))
     if (cleaned.length) await tx.insert(invoiceItems).values(cleaned)
     // Entête figée (devise/TVA/client) : seule la remise suit les lignes créditées.
-    const discountCents = creditDiscountCents(
-      { originalDiscountCents: original.discountCents, originalItemsCents: original.itemsTotalCents },
-      itemsAmountCents(cleaned),
-      await issuedCreditAmounts(tx, companyId, original.id, cn.id),
-    )
+    const discountCents = creditNoteDiscountCents(await creditDiscountBasis(tx, companyId, original, cn.id), cleaned)
     await tx
       .update(invoices)
       .set({ discountCents, updatedAt: new Date() })
@@ -824,16 +859,21 @@ export async function issueInvoice(invoiceId: number): Promise<ActionResult<{ nu
  */
 export async function getInvoiceIssueReadiness(
   invoiceId: number,
-): Promise<{ blockedMessage: string | null; qrWarning: string | null }> {
+): Promise<{ blockedMessage: string | null; qrWarning: string | null; creditBasis?: CreditDiscountBasis }> {
   const { tenant } = await requireCompanyMember()
   const companyId = tenant.id
   const inv = await loadOwnedInvoice(invoiceId, companyId)
   if (!inv || inv.status !== "draft") return { blockedMessage: null, qrWarning: null }
   const credit = isCreditNote(inv.documentType)
+  // L'écran d'un avoir calcule la même remise que l'émission.
+  const original =
+    credit && inv.originalInvoiceId != null ? await loadOwnedInvoice(inv.originalInvoiceId, companyId) : null
+  const creditBasis = original ? await creditDiscountBasis(db, companyId, original, inv.id) : undefined
   const { s, country } = await loadIssuerContext(companyId)
   const missing = issuanceMissingItems(s, country)
   const missingDraft = credit ? [] : draftMissingItems(inv, s)
   return {
+    creditBasis,
     blockedMessage: missing.length
       ? issuanceBlockedMessage(missing, credit ? "avoir" : "facture")
       : missingDraft.length
@@ -1044,10 +1084,9 @@ export async function createCreditNote(
     return { ok: false, error: "Cette facture est déjà intégralement créditée." }
   }
 
-  const discountCents = creditDiscountCents(
-    { originalDiscountCents: original.discountCents, originalItemsCents: original.itemsTotalCents },
-    itemsAmountCents(creditLines.map((x) => ({ quantity: x.qty, unitPriceCents: x.src.unitPriceCents }))),
-    await issuedCreditAmounts(db, companyId, originalInvoiceId, null),
+  const discountCents = creditNoteDiscountCents(
+    await creditDiscountBasis(db, companyId, original, null),
+    creditLines.map((x) => ({ kind: x.src.kind, quantity: x.qty, unitPriceCents: x.src.unitPriceCents })),
   )
 
   const invoiceId = await db.transaction(async (tx) => {
@@ -1194,13 +1233,7 @@ export async function issueCreditNote(creditNoteId: number): Promise<ActionResul
     })
     // Avoirs frères (lus sous le verrou de la facture d'origine).
     const others = await tx
-      .select({
-        id: invoices.id,
-        status: invoices.status,
-        totalCents: invoices.totalCents,
-        itemsTotalCents: invoices.itemsTotalCents,
-        discountCents: invoices.discountCents,
-      })
+      .select({ id: invoices.id, status: invoices.status, totalCents: invoices.totalCents })
       .from(invoices)
       .where(
         and(
@@ -1210,11 +1243,7 @@ export async function issueCreditNote(creditNoteId: number): Promise<ActionResul
         ),
       )
     // L107 : remise au prorata, recalculée à l'émission (fait foi).
-    const discountCents = creditDiscountCents(
-      { originalDiscountCents: original.discountCents, originalItemsCents: original.itemsTotalCents },
-      itemsAmountCents(lines),
-      sumIssuedCredits(others, creditNoteId),
-    )
+    const discountCents = creditNoteDiscountCents(await creditDiscountBasis(tx, companyId, original, creditNoteId), lines)
     const totals = computeInvoice({
       lines: lines.map((l) => ({ kind: l.kind as InvoiceLineKind, quantity: l.quantity, unitPriceCents: l.unitPriceCents })),
       discountCents,
@@ -1263,6 +1292,10 @@ export async function issueCreditNote(creditNoteId: number): Promise<ActionResul
         totalCents: totals.totalCents,
         paidCents: 0,
         balanceCents: 0,
+        // Avoir sur une facture antérieure à L107 : forme juridique actuelle figée ici.
+        ...(cnLocked.issuerLegalForm
+          ? {}
+          : { issuerLegalForm: printedLegalForm(s?.legalForm, cnLocked.issuerCountry ?? issuerCtx.country) }),
         updatedAt: new Date(),
       })
       .where(eq(invoices.id, creditNoteId))

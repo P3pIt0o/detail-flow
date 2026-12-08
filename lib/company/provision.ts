@@ -704,7 +704,7 @@ export async function removeDemoData(companyId: number): Promise<number> {
 /* -------------------------------------------------------------------------- */
 
 export const ISSUED_INVOICES_DELETE_REFUSED =
-  "Cette entreprise a des factures émises, à conserver 10 ans : exportez-les avant toute suppression."
+  "Suppression impossible : cette entreprise a des factures émises, à conserver 10 ans."
 
 export type DeleteCompanyResult = {
   companyId: number

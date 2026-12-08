@@ -67,7 +67,7 @@ const issueCreditNote = (id: number) => actions.issueCreditNote(id)
 const getInvoiceIssueReadiness = (id: number) => actions.getInvoiceIssueReadiness(id)
 const deleteCompanyCompletely = (id: number) => provision.deleteCompanyCompletely(id)
 const ISSUED_INVOICES_DELETE_REFUSED =
-  "Cette entreprise a des factures émises, à conserver 10 ans : exportez-les avant toute suppression."
+  "Suppression impossible : cette entreprise a des factures émises, à conserver 10 ans."
 
 const completeSettings = {
   id: 1,
@@ -221,6 +221,18 @@ describe("L107 — issueCreditNote", () => {
     state.invoices = [draftCredit]
     const res = await issueCreditNote(11)
     expect(res.ok).toBe(true)
+  })
+
+  it("avoir sur une facture d'avant L107 : forme juridique actuelle figée à l'émission", async () => {
+    state.invoices = [{ ...draftCredit, issuerLegalForm: null }]
+    await issueCreditNote(11)
+    expect(invoiceUpdates()[0].values.issuerLegalForm).toBe("Entrepreneur individuel (EI)")
+  })
+
+  it("forme déjà figée par la facture d'origine : non réécrite", async () => {
+    state.invoices = [{ ...draftCredit, issuerLegalForm: "SASU" }]
+    await issueCreditNote(11)
+    expect(invoiceUpdates()[0].values).not.toHaveProperty("issuerLegalForm")
   })
 })
 

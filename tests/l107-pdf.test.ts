@@ -26,6 +26,9 @@ vi.mock("@react-pdf/renderer", () => ({
   renderToBuffer: async (el: ReactNode) => deplier(el),
 }))
 
+const avoirs = vi.hoisted(() => ({ totalCents: 0 }))
+vi.mock("@/lib/invoice/queries", () => ({ getIssuedCreditTotalCents: async () => avoirs.totalCents }))
+
 function tous(arbre: (Noeud | string)[], type: string): Noeud[] {
   const out: Noeud[] = []
   const visiter = (n: Noeud | string) => {
@@ -96,6 +99,12 @@ describe("L107 — PDF de facture", async () => {
     expect(tous(await rendu({ ...suisse, documentType: "credit_note" } as InvoiceRow), "Page").length).toBe(1)
     expect(tous(await rendu({ ...suisse, balanceCents: 0 } as InvoiceRow), "Page").length).toBe(1)
     expect(tous(await rendu({ ...suisse, status: "cancelled" } as InvoiceRow), "Page").length).toBe(1)
+  })
+
+  it("Suisse : plus de QR-facture dès qu'un avoir est émis, même partiel", async () => {
+    avoirs.totalCents = 1000
+    expect(tous(await rendu(suisse), "Page").length).toBe(1)
+    avoirs.totalCents = 0
   })
 
   it("Suisse, facture émise avant L107 : rendu inchangé, pas de 2ᵉ page", async () => {
