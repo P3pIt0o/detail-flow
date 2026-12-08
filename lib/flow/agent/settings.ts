@@ -49,11 +49,13 @@ export const KNOB_CHOICES = {
   postDay: [1, 2, 3, 4, 5, 6, 7],
   /** Heure du plan le lundi. */
   planHour: [6, 7, 8, 9, 10],
+  /** L153 — relances « au rythme du client » par semaine (défaut : la limite d'envoi existante, 20). */
+  rhythmPerWeek: [5, 10, 20],
 } as const
 export type KnobKey = keyof typeof KNOB_CHOICES
 export type Knobs = Record<KnobKey, number>
 
-export const DEFAULT_KNOBS: Knobs = { perDay: 10, idleMonths: 3, slots: 3, postDay: 3, planHour: 7 }
+export const DEFAULT_KNOBS: Knobs = { perDay: 10, idleMonths: 3, slots: 3, postDay: 3, planHour: 7, rhythmPerWeek: 20 }
 
 export const isKnobKey = (v: unknown): v is KnobKey => typeof v === "string" && Object.prototype.hasOwnProperty.call(KNOB_CHOICES, v)
 export const isKnobValue = (k: KnobKey, v: unknown): v is number => (KNOB_CHOICES[k] as readonly unknown[]).includes(v)

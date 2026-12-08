@@ -13,6 +13,8 @@ import { AUTOMATIONS_FEATURE, automationSchemaReady, getRules } from "@/lib/auto
 import { saveAutomationRule } from "@/lib/automations/service"
 import { applyMode } from "@/lib/flow/agent/apply-mode"
 import { PROSPECTING_SOON } from "@/lib/flow/agent/settings"
+import { saveExtraMode } from "@/lib/flow/agent/settings-store"
+import { configuredRhythmCents } from "@/lib/flow/engine/rhythm"
 import { saveGapSettings } from "@/lib/flow/gaps/store"
 import { isConsoEnabled, setConsoEnabled } from "@/lib/flow/conso-store"
 import { PRODUCTS_FEATURE } from "@/lib/flow/store"
@@ -169,7 +171,8 @@ async function writeLine(companyId: number, key: LineKey, state: LineState): Pro
       const rules = await switchFollowupRules(companyId, state === "auto")
       if (!rules.ok) return rules
       const r = await applyMode(companyId, "followups", state)
-      if (r.ok) await patchModes(companyId, { absents: state })
+      // L153 : quitter « Tout seul » retire aussi l'accord de la relance au rythme (il ne revient pas par un mode).
+      if (r.ok) await patchModes(companyId, state === "auto" ? { absents: state } : { absents: state, rhythm: state })
       return r
     }
     case "reviews":
@@ -201,7 +204,10 @@ async function writeLine(companyId: number, key: LineKey, state: LineState): Pro
     }
     case "stock": {
       if (!(await canUseFeature(companyId, PRODUCTS_FEATURE))) return { ok: false, error: FEATURE_LOCKED_MESSAGE }
-      return (await setConsoEnabled(companyId, state === "auto")) ? { ok: true } : { ok: false, error: "Bientôt disponible." }
+      if (!(await setConsoEnabled(companyId, state === "auto"))) return { ok: false, error: "Bientôt disponible." }
+      // L153 : le choix reste noté.
+      await patchModes(companyId, { products: state })
+      return { ok: true }
     }
   }
 }
@@ -211,6 +217,11 @@ export async function setLine(companyId: number, key: LineKey, state: LineState)
   if (key === "stock" && state === "ask") return { ok: false, error: "Choix invalide." }
   const r = await writeLine(companyId, key, state)
   if (!r.ok) return r
+  // L153 : seul le toucher du gérant sur CETTE ligne autorise la relance au rythme à partir seule, avec la
+  // réduction affichée à ce moment-là. Ni un mode ni la mise en route (qui passent par `writeLines`).
+  if (key === "followups" && state === "auto") {
+    await saveExtraMode(companyId, "rhythm", "auto", await configuredRhythmCents(companyId))
+  }
   const { modes } = await agentRow(companyId)
   const preset = isPreset(modes.preset) ? modes.preset : null
   await patchModes(companyId, { custom: nextCustom(customLines(modes.custom), preset, key, state) })

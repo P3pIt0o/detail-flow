@@ -3,6 +3,7 @@
  * Jour creux, plafonds, prix de l'offre, lien de réservation, code personnel.
  */
 import { addDaysYmd } from "@/lib/flow/automation/rules"
+import { LEARN_MIN_SENT } from "@/lib/flow/engine/learning"
 import { isPromotionLive } from "@/lib/booking/promotions/validate"
 import { timeToMinutes } from "@/lib/booking/slot-times"
 import type { Promotion } from "@/lib/booking/promotions/types"
@@ -26,8 +27,8 @@ export const GAP_CLIENT_COOLDOWN_DAYS = 30
 export const GAP_DUE_WINDOW_DAYS = 21
 /** Au plus 2 clients contactés par créneau libre. */
 export const GAP_CLIENTS_PER_FREE_SLOT = 2
-/** Apprentissage : rien n'est conclu avant ce nombre d'offres envoyées (seuil technique, pas un prix). */
-export const GAP_LEARN_MIN_SENT = 10
+/** Même seuil d'apprentissage que tout le moteur. */
+export const GAP_LEARN_MIN_SENT = LEARN_MIN_SENT
 
 export const isGapMode = (v: unknown): v is GapMode => (GAP_MODES as readonly unknown[]).includes(v)
 /** Euros entiers de 1 à 999 (borne technique de saisie, pas un tarif). */
@@ -120,7 +121,7 @@ export function buildGapLink(base: string, p: { serviceId: number; vehicleTypeId
   url.searchParams.set("service", String(p.serviceId))
   url.searchParams.set("vehicle", String(p.vehicleTypeId))
   url.searchParams.set("date", p.date)
-  url.searchParams.set("promo", p.code)
+  if (p.code) url.searchParams.set("promo", p.code)
   return url.toString()
 }
 

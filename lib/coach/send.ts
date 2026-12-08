@@ -164,6 +164,7 @@ export async function getCoachCard(input: {
       askLevel: canWrite && prefs.level === null,
       canWrite: canWrite && daily.entry !== null,
       settingsHref: input.href("/admin/parametres?tab=conseils"),
+      canConfigure: canWrite,
     }
   } catch (e) {
     void e

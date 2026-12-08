@@ -74,6 +74,35 @@ export function monthlySavingCents(o: { real: number; advised: number; jobsInWin
   return Math.round((ml * Math.max(0, o.priceCents)) / o.containerMl)
 }
 
+/**
+ * L153 — économie MESURÉE après une alerte : baisse réelle de consommation par prestation entre les achats
+ * d'avant et d'après (2 de chaque côté, 5 prestations), appliquée aux prestations d'après faites depuis `since`.
+ * Sinon null.
+ */
+export function measuredSavingCents(
+  purchases: Array<PurchaseLine & { priceCents: number; containerMl: number }>,
+  usages: Array<{ date: string; jobs: number }>,
+  alertDate: string,
+  since = "",
+): number | null {
+  const side = (list: typeof purchases) => {
+    const sorted = [...list].sort((a, b) => a.date.localeCompare(b.date))
+    if (sorted.length < MIN_PURCHASES) return null
+    const jobs = usages.filter((u) => u.date >= sorted[0].date && u.date < sorted[sorted.length - 1].date).reduce((n, u) => n + u.jobs, 0)
+    const real = realPureMlPerJob(sorted, jobs)
+    return real == null ? null : { real, first: sorted[0].date, last: sorted[sorted.length - 1] }
+  }
+  const before = side(purchases.filter((p) => p.date <= alertDate))
+  const after = side(purchases.filter((p) => p.date > alertDate))
+  if (!before || !after || !(before.real > after.real) || !(after.last.containerMl > 0)) return null
+  const counted = usages
+    .filter((u) => u.date >= after.first && u.date < after.last.date && u.date >= since)
+    .reduce((n, u) => n + u.jobs, 0)
+  // `priceCents` est le prix d'UN bidon (comme `monthlySavingCents`), quel que soit le nombre acheté.
+  const cents = Math.round(((before.real - after.real) * counted * Math.max(0, after.last.priceCents)) / after.last.containerMl)
+  return cents > 0 ? cents : null
+}
+
 /** Jours restants d'après le rythme des 21 derniers jours ; null sans rythme. */
 export function daysLeft(remainingJobs: number, jobsInWindow: number): number | null {
   if (!(jobsInWindow >= MIN_JOBS)) return null // pas de rythme sous 5 prestations

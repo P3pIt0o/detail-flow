@@ -22,6 +22,7 @@ import { DailyActivate } from "@/components/flow/daily-activate"
 import { loadAutomationModes } from "@/lib/flow/agent/view"
 import { agentSchemaReady, isPaused } from "@/lib/flow/agent/settings-store"
 import { flowSchemaReady } from "@/lib/flow/automation/store"
+import { loadResultCounts } from "@/lib/flow/agent/results"
 import { frontEvent, proposalType, usableModes } from "@/lib/flow/plan"
 import { outreachDomain } from "@/lib/brand"
 import { FlowBilans } from "@/components/flow/bilan-sheet"
@@ -120,6 +121,8 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
     const reviewed = await loadReviewedNames(company.id)
     const data = await loadFlowPage(company.id, { timezone: company.timezone, fallbackName: company.name ?? "", reviewed })
     const account = isSocialPublishingConfigured() ? await getAccount(company.id) : null
+    // L153 : ce qui a réellement rapporté à CE pro passe devant (les propositions sont classées de même).
+    const earned = await loadResultCounts(company.id, now).catch(() => null)
     idea = buildFlowHome(
       {
         canAct,
@@ -132,6 +135,7 @@ export default async function FlowPage({ searchParams }: { searchParams: Promise
         modes: usableModes(await loadAutomationModes(company.id), Boolean(outreachDomain())),
         eventOf: (k) => (data ? frontEvent(k, data.context) : ""),
         timezone: company.timezone,
+        yields: earned ? { followups: (earned.followupCents ?? 0) + (earned.gapCents ?? 0) } : undefined,
       },
       getFlowPlanPack(),
     ).front

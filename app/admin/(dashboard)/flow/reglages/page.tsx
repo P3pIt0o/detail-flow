@@ -15,6 +15,8 @@ import {
   getOfferedSmsLeft,
   listServiceFollowups,
 } from "@/lib/flow/automation/store"
+import { gapMessage, rhythmMessage } from "@/lib/flow/automation/messages"
+import { formatEuros } from "@/lib/flow/automation/rules"
 import { automationExamples } from "@/lib/flow/agent/examples"
 import { getAgentPack } from "@/lib/flow/agent/pack"
 import { KNOB_CHOICES, type KnobKey } from "@/lib/flow/agent/settings"
@@ -27,6 +29,8 @@ import { automationSchemaReady, getRules } from "@/lib/automations/store"
 import { AUTOMATION_TYPES, DEFAULT_BODIES, DELAY_CHOICES, effectiveDelay, type AutomationType } from "@/lib/automations/rules"
 import { getGapView } from "@/lib/flow/gaps/run"
 import { GAP_MAX_CHOICES, GAP_PER_WEEK_CHOICES } from "@/lib/flow/gaps/rules"
+import { configuredRhythmCents } from "@/lib/flow/engine/rhythm"
+import { PRODUCTS_FEATURE } from "@/lib/flow/store"
 import { LINE_KEYS } from "@/lib/flow/lines"
 import { loadLines } from "@/lib/flow/lines-store"
 import {
@@ -64,6 +68,7 @@ export const dynamic = "force-dynamic"
 
 const MANAGERS: Role[] = ["OWNER", "ADMIN"]
 const STATUS: Record<string, string> = { pending: "en attente", sending: "envoi en cours", sent: "envoyé", failed: "échec", dismissed: "annulé" }
+const HOURS = "9 h - 19 h"
 const shell = "mx-auto flex w-full max-w-2xl flex-col gap-6"
 
 /** L156 — Flow, onglet « Réglages » (gérant seulement). `companyId` : session uniquement. */
@@ -143,7 +148,7 @@ export default async function FlowSettingsPage({ searchParams }: { searchParams:
 
   const pack = getAgentPack()
   const knob = (row: keyof typeof pack.rows, key: KnobKey): Knob => ({
-    key,
+    key: key as Knob["key"],
     label: pack.rows[row].knobLabel,
     value: settings.knobs[key],
     options: KNOB_CHOICES[key].map((value) => ({ value, label: pack.rows[row].knobOption(value) })),
@@ -153,11 +158,46 @@ export default async function FlowSettingsPage({ searchParams }: { searchParams:
   const gapView = ctx.isSuperAdmin ? null : await getGapView(companyId)
   const plan = await currentPlan(companyId, new Date(), pro.timezone).catch(() => null)
   const noPlan = view.lines.prospecting.state !== "off" && plan?.status !== "validated"
+  const canProducts = await canUseFeature(companyId, PRODUCTS_FEATURE)
+
+  // L153 — la réduction et le message de la relance au rythme sont montrés AVANT l'accord d'envoi.
+  const price = services[0]?.priceCents ?? 0
+  const discount = await configuredRhythmCents(companyId).catch(() => 0)
+  const replaced = !view.lines.quote.locked && ruleViews.some((r) => r.type === "maintenance" && r.enabled)
+  // Pas d'accord, ou réduction apparue ou augmentée depuis : pas d'envoi automatique avant « Autoriser ».
+  const rhythmWaits = !replaced && settings.modes.followups === "auto" && (!settings.rhythmAuto || discount > (settings.rhythmCents ?? 0))
+  const off = discount > 0 ? ` · avec votre réduction de jours creux de ${formatEuros(discount)}` : ""
+  const sample = { name: "Julie", companyName: pro.name ?? "", vehicleLabel: "", dayLabel: "jeudi", times: ["10:00", "14:00"], bookingUrl: "votre lien de réservation", unsubscribeUrl: "lien de désinscription" }
+  const rhythmExample = rhythmMessage({
+    ...sample,
+    serviceName: services[0]?.name ?? "prestation",
+    price: discount > 0 && discount < price ? { priceCents: price, finalCents: price - discount } : null,
+  }).text
+  // Jours creux : message et réduction montrés même sans proposition (jamais d'offre à 0 €).
+  const gapMax = gapView?.settings.maxCents ?? 0
+  const gapService = services.find((s) => s.priceCents > gapMax)
+  const gapExample =
+    gapView?.proposal?.example ??
+    (gapView && gapService
+      ? gapMessage({ ...sample, serviceName: gapService.name, priceCents: gapService.priceCents, finalCents: gapService.priceCents - gapMax }).text
+      : null)
 
   const extras: Partial<Record<(typeof LINE_KEYS)[number], LineExtra>> = {
     followups: {
       knob: knob("followups", "idleMonths"),
-      example: examples.followups,
+      example: { ...examples.followups, text: `${examples.followups.text}\n\nRelance au rythme du client :\n${rhythmExample}` },
+      confirm: rhythmWaits ? `La relance au rythme du client attend votre accord.${discount > 0 ? ` Elle peut inclure votre réduction de jours creux de ${formatEuros(discount)}.` : ""}` : null,
+      below: {
+        knob: {
+          key: "rhythmPerWeek",
+          label: "Relances au rythme, par semaine",
+          value: settings.knobs.rhythmPerWeek,
+          options: KNOB_CHOICES.rhythmPerWeek.map((value) => ({ value, label: String(value) })),
+        },
+        limits: replaced
+          ? "Votre relance automatique d'entretien remplace la relance au rythme du client."
+          : `1 par client par mois · ${HOURS}${off}`,
+      },
       node: (
         <>
           <ServiceDelays services={services.map((s) => ({ id: s.id, name: s.name, months: s.months }))} choices={choices} />
@@ -172,9 +212,14 @@ export default async function FlowSettingsPage({ searchParams }: { searchParams:
       ),
     },
     gaps: {
+      limits: gapView
+        ? `${gapView.settings.perWeek} offre${gapView.settings.perWeek > 1 ? "s" : ""} par semaine · 1 par client par mois · ${HOURS} · réduction de ${formatEuros(gapMax)}`
+        : undefined,
+      example: gapExample ? { text: gapExample } : undefined,
       node: gapView ? <GapCard view={gapView} maxChoices={GAP_MAX_CHOICES} perWeekChoices={GAP_PER_WEEK_CHOICES} settingsOnly /> : null,
     },
     reviews: {
+      limits: `1 par client tous les 90 jours · ${HOURS}`,
       knob: {
         key: "review",
         label: pack.rows.reviews.knobLabel,
@@ -185,12 +230,13 @@ export default async function FlowSettingsPage({ searchParams }: { searchParams:
     },
     quote: { node: editor(["quote"]) },
     thanks: { node: editor(["thanks"]) },
-    weather: { knob: knob("weather", "slots"), example: examples.weather },
+    weather: { limits: `1 message par rendez-vous · ${HOURS}`, knob: knob("weather", "slots"), example: examples.weather },
     instagram: {
       knob: knob("instagram", "postDay"),
       example: examples.instagram,
       node: <SettingsLink href={withTenant("/admin/flow/instagram", tenant)}>Compte et publications Instagram</SettingsLink>,
     },
+    stock: canProducts ? { limits: "Surconsommation et stock bas · Flow vous prévient", note: "Flow vous prévient seulement : rien n'est commandé." } : {},
     prospecting: {
       knob: knob("prospecting", "perDay"),
       example: examples.prospecting,

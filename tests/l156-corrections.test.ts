@@ -64,7 +64,11 @@ vi.mock("@/lib/flow/agent/apply-mode", () => ({
   },
 }))
 vi.mock("@/lib/flow/social/config", () => ({ isSocialPublishingConfigured: () => m.social }))
-vi.mock("@/lib/flow/gaps/store", () => ({ saveGapSettings: async () => ({ ok: true }) }))
+vi.mock("@/lib/flow/gaps/store", () => ({
+  saveGapSettings: async () => ({ ok: true }),
+  getGapSettings: async () => ({ mode: "ask", maxSet: false, maxCents: 0 }),
+  listGapOutcomes: async () => [],
+}))
 vi.mock("@/lib/flow/conso-store", () => ({ isConsoEnabled: async () => true, setConsoEnabled: async () => true }))
 vi.mock("@/lib/flow/store", () => ({ PRODUCTS_FEATURE: "products" }))
 vi.mock("@/lib/flow/social/store", () => ({ cancelFlowPosts: async () => {} }))

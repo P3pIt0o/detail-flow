@@ -19,12 +19,15 @@ import { canUseFeature } from "@/lib/licensing/enforce"
 import { humanReservationUrl } from "@/lib/admin/public-link"
 import { tenantPublicPathUrl } from "@/lib/tenant-shared"
 import { formatInTenantTimeZone, tenantLocalToInstant } from "@/lib/notifications/schedule"
-import { customFlowMessage, followupMessage, gapMessage, idleMessage, seasonMessage,weatherMessage, type FlowMessage } from "./messages"
+import { customFlowMessage, followupMessage, gapMessage, idleMessage, rhythmMessage, seasonMessage,weatherMessage, type FlowMessage } from "./messages"
 import { smsSegments } from "@/lib/automations/rules"
-import { MIN_DAYS_BETWEEN_FOLLOWUPS, detectWeatherAlert, isProposalExpired, pickChannel, todayInTz } from "./rules"
-import { buildGapLink, gapBlockReason, isGapExpired } from "@/lib/flow/gaps/rules"
+import { nextSlots, rhythmDiscountCents } from "@/lib/flow/engine/rhythm"
+import { countRhythmWeek, hasRecentRuleSend } from "@/lib/flow/engine/store"
+import { AUTOMATIONS_FEATURE, isAutomationRuleEnabled } from "@/lib/automations/store"
+import { MIN_DAYS_BETWEEN_FOLLOWUPS, contactKey, detectWeatherAlert,isProposalExpired, pickChannel, todayInTz } from "./rules"
+import { buildGapLink, buildOffer, gapBlockReason, isGapExpired } from "@/lib/flow/gaps/rules"
 import { computeHabits } from "@/lib/flow/gaps/habits"
-import { freeSlotsFor, gapDayWord, getGapSettings, isGapLinkDead, listHabitRows } from "@/lib/flow/gaps/store"
+import { createPersonalPromo, deactivatePromo, freeSlotsFor, gapDayWord, getGapSettings, isGapLinkDead, listHabitRows, listRecentlyOffered } from "@/lib/flow/gaps/store"
 import { loadPromotionData } from "@/lib/booking/promotions-store"
 import { getAutomationPack } from "./pack"
 import { fetchCityForecast } from "./weather"
@@ -42,7 +45,7 @@ import {
   type FlowMessageRow,
 } from "./store"
 
-export type DeliverResult = { ok: boolean; status: "sent" | "failed" | "dismissed" | "not_found"; reason?: string }
+export type DeliverResult = { ok: boolean; status: "sent" | "failed" | "dismissed" | "proposed" | "queued" | "not_found"; reason?: string }
 
 const REASON_LABELS: Record<string, string> = {
   paused: "Flow est en pause : rien n'est envoyé.",
@@ -60,6 +63,10 @@ const REASON_LABELS: Record<string, string> = {
   auto_promo: "Une promotion automatique est active : message non envoyé.",
   no_slot: "Il ne reste plus de créneau libre ce jour-là : message non envoyé.",
   booking_closed: "La réservation en ligne est fermée : message non envoyé.",
+  week_cap: "Vous avez atteint votre nombre de relances pour cette semaine : message non envoyé.",
+  replaced: "Votre relance automatique d'entretien remplace ce message : non envoyé.",
+  new_discount: "La réduction a changé depuis votre accord : à valider avant l'envoi.",
+  unavailable: "Flow n'est pas disponible avec votre formule : message non envoyé.",
 }
 
 export function deliverErrorLabel(reason: string | undefined): string {
@@ -82,7 +89,7 @@ export async function deliverFlowMessage(
   const row = await claimFlowMessage(companyId, id, from, kinds)
   if (!row) return { ok: false, status: "not_found" }
   try {
-    return await deliverClaimed(row, now)
+    return await deliverClaimed(row, now, from[0])
   } catch (e) {
     void e
     console.error("[flow] deliver_error", { companyId, id })
@@ -91,12 +98,12 @@ export async function deliverFlowMessage(
   }
 }
 
-async function stop(row: FlowMessageRow, status: "failed" | "dismissed", reason: string): Promise<DeliverResult> {
+async function stop(row: FlowMessageRow, status: "failed" | "dismissed" | "proposed" | "queued", reason: string): Promise<DeliverResult> {
   await finishFlowMessage(row.companyId, row.id, { status, reason })
   return { ok: false, status, reason }
 }
 
-async function deliverClaimed(row: FlowMessageRow, now: Date): Promise<DeliverResult> {
+async function deliverClaimed(row: FlowMessageRow, now: Date, origin: "proposed" | "queued"): Promise<DeliverResult> {
   const companyId = row.companyId
   const company = await getFlowCompany(companyId)
   if (!company) return stop(row, "failed", "send_failed")
@@ -203,6 +210,60 @@ async function deliverClaimed(row: FlowMessageRow, now: Date): Promise<DeliverRe
       // L156 : par SMS, le mot du pro n'est gardé que s'il ne coûte aucun SMS de plus.
       noted = str(row.payload.note) ? gapMessage({ ...offer, note: str(row.payload.note) }) : null
       if (noted && smsSegments(noted.text) <= smsSegments(message.text)) message = noted
+    } else if (row.kind === "followup" && row.payload.rhythm === true) {
+      // L153 — créneaux, réduction et code décidés AU MOMENT de l'envoi (la proposition a pu attendre).
+      const vehicleTypeId = Number(row.payload.vehicleTypeId)
+      if (!row.serviceId || !Number.isInteger(vehicleTypeId)) return stop(row, "failed", "send_failed")
+      // Motifs temporaires (fermeture, plafond, agenda plein) : la ligne attend ; `dueBy` finira par la périmer.
+      if (await isGapLinkDead(companyId)) return stop(row, origin, "booking_closed")
+      if (!(await canUseFeature(companyId, "flow"))) return stop(row, origin, "unavailable")
+      const today = todayInTz(now, company.timezone)
+      // Revenu depuis la préparation (visite passée) ou rendez-vous à venir : plus rien à relancer.
+      const lastVisit = str(row.payload.lastVisit) || today
+      const visits = await listHabitRows(companyId, lastVisit)
+      const cameBack = visits.some((v) => v.date > lastVisit && (v.status === "completed" || v.status === "confirmed") && contactKey(v.email, v.phone) === contact)
+      if (cameBack || computeHabits(visits, today).upcoming.has(contact)) return stop(row, "dismissed", "already_booked")
+      if ((await listRecentlyOffered(companyId, row.id)).has(contact)) return stop(row, "dismissed", "recent_followup")
+      if (await hasRecentRuleSend(companyId, contact, now, MIN_DAYS_BETWEEN_FOLLOWUPS)) return stop(row, "dismissed", "recent_followup")
+      // La règle d'entretien L91, activée depuis la préparation, remplace ce message.
+      if ((await isAutomationRuleEnabled(companyId, "maintenance")) && (await canUseFeature(companyId, AUTOMATIONS_FEATURE))) {
+        return stop(row, "dismissed", "replaced")
+      }
+      const { knobs, rhythmCents = 0 } = await getAgentSettings(companyId, true)
+      if ((await countRhythmWeek(companyId, true)) >= knobs.rhythmPerWeek) return stop(row, origin, "week_cap")
+      const slot = await nextSlots(companyId, company.timezone, now, row.serviceId, vehicleTypeId)
+      if (!slot) return stop(row, origin, "no_slot")
+      const discount = await rhythmDiscountCents(companyId, now, slot.date)
+      // Envoi automatique : jamais une réduction apparue ou augmentée depuis l'accord.
+      if (origin === "queued" && discount > rhythmCents) return stop(row, "proposed", "new_discount")
+      const offer = discount > 0 && discount < slot.priceCents ?buildOffer({ priceCents: slot.priceCents, discountCents: discount, maxCents: discount }) : null
+      let code = ""
+      if (offer?.ok) {
+        const promo = await createPersonalPromo(companyId, {
+          discountCents: offer.discountCents,
+          serviceId: row.serviceId,
+          date: slot.date,
+          timezone: company.timezone,
+          email: row.recipientEmail,
+          phone: row.recipientPhone,
+        })
+        if (!promo) return stop(row, "failed", "send_failed")
+        code = promo.code
+        withdraw = () => deactivatePromo(companyId, promo.id)
+      }
+      message = rhythmMessage({
+        name,
+        companyName: company.name,
+        serviceName: str(row.payload.serviceName),
+        vehicleLabel: str(row.payload.vehicleLabel),
+        dayLabel: gapDayWord(slot.date, today, company.timezone),
+        times: slot.times,
+        price: offer?.ok ? { priceCents: slot.priceCents, finalCents: offer.finalCents } : null,
+        bookingUrl: buildGapLink(bookingUrl, { serviceId: row.serviceId, vehicleTypeId, date: slot.date, code }),
+        unsubscribeUrl,
+        // L156 : le pro ne réécrit que l'accroche ; créneaux, prix et lien avec le code sont toujours ajoutés.
+        intro: str(row.payload.customIntro),
+      })
     } else if (row.kind === "followup" && row.payload.idle === true) {
       message = idleMessage({ name, companyName: company.name, bookingUrl, unsubscribeUrl })
     } else if (row.kind === "followup") {
@@ -223,7 +284,8 @@ async function deliverClaimed(row: FlowMessageRow, now: Date): Promise<DeliverRe
       return stop(row, "failed", "send_failed")
     }
     // L156 : texte réécrit par le pro sur la proposition de relance (longueur contrôlée à la validation).
-    if (row.kind === "followup" && str(row.payload.customText)) message = customFlowMessage(message.subject, str(row.payload.customText), unsubscribeUrl)
+    // Jamais sur une relance au rythme : le lien qui applique le code disparaîtrait.
+    if (row.kind === "followup" && row.payload.rhythm !== true && str(row.payload.customText)) message = customFlowMessage(message.subject, str(row.payload.customText), unsubscribeUrl)
   }
 
   const smsAllowed = await canUseFeature(companyId, "sms")

@@ -85,6 +85,39 @@ export function followupMessage(input: {
   )
 }
 
+/** Première phrase de la relance au rythme : la seule que le pro peut réécrire (L156). */
+export function rhythmIntro(input: { name: string; serviceName: string; vehicleLabel: string }): string {
+  return `${hello(input.name)}, c'est le moment pour votre ${[input.serviceName, input.vehicleLabel].filter(Boolean).join(" ")}.`
+}
+
+/** L153 — client en retard sur son rythme : sa prestation habituelle et 2 vrais créneaux ; prix seulement s'il y a une réduction. */
+export function rhythmMessage(input: {
+  name: string
+  companyName: string
+  serviceName: string
+  vehicleLabel: string
+  dayLabel: string
+  times: string[]
+  price: { priceCents: number; finalCents: number } | null
+  bookingUrl: string
+  unsubscribeUrl: string
+  /** L156 — accroche réécrite par le pro (vide : celle de Flow). */
+  intro?: string
+}): FlowMessage {
+  const own = input.intro?.trim()
+  const intro = own ? (/[.!?…]$/.test(own) ? own : `${own}.`) : rhythmIntro(input)
+  const offer = input.price ? ` Ce jour-là, il est à ${formatEuros(input.price.finalCents)} au lieu de ${formatEuros(input.price.priceCents)}.` : ""
+  return build(
+    `Votre ${input.serviceName}`,
+    [
+      `${intro} Il me reste ${input.dayLabel} à ${input.times.slice(0, 2).join(" ou ")}.${offer}`,
+      { label: "Réservez ici", link: input.bookingUrl },
+    ],
+    input.companyName,
+    input.unsubscribeUrl,
+  )
+}
+
 /** L152 — offre personnelle d'un jour creux : la prestation habituelle du client, à prix réduit. */
 export function gapMessage(input: {
   name: string

@@ -12,7 +12,10 @@ import { humanReservationUrl } from "@/lib/admin/public-link"
 import { formatInTenantTimeZone, tenantLocalToInstant } from "@/lib/notifications/schedule"
 import { requestReviewNow } from "@/lib/notifications/outbox"
 import { resolveTenantReviewLink } from "@/lib/notifications/review-resolver"
-import { addDaysYmd, firstNameOf, isProposalExpired, todayInTz } from "@/lib/flow/automation/rules"
+import { addDaysYmd, firstNameOf, formatEuros, isProposalExpired, todayInTz } from "@/lib/flow/automation/rules"
+import { previewRhythm } from "@/lib/flow/engine/rhythm"
+import { rankByYield } from "@/lib/flow/engine/rules"
+import { loadResultCounts } from "@/lib/flow/agent/results"
 import { followupMessage, gapMessage, idleMessage, weatherMessage } from "@/lib/flow/automation/messages"
 import { buildFlowUnsubscribeUrl } from "@/lib/flow/automation/unsubscribe"
 import {
@@ -47,8 +50,12 @@ export type Proposal = {
   /** Raison réelle, affichée après « Pourquoi : ». */
   why: string
   example: string | null
-  /** `text` : message complet modifiable ; `note` : un mot ajouté (jours creux). */
-  editable: "text" | "note" | null
+  /** `text` : message complet modifiable ; `note` : un mot ajouté (jours creux) ; `intro` : première phrase seule. */
+  editable: "text" | "note" | "intro" | null
+  /** Avec `intro` : la suite ajoutée automatiquement (créneaux, prix, lien). */
+  tail?: string
+  /** À savoir avant d'envoyer (réduction, agenda plein). */
+  info?: string
   season: {
     services: Array<{ id: number; name: string; priceCents: number }>
     count: number
@@ -90,6 +97,32 @@ function followupDraft(c: FlowCompany, row: FlowMessageRow) {
   return { message, unsubscribeUrl }
 }
 
+const rhythmPreview = (c: FlowCompany, row: FlowMessageRow, now: Date) =>
+  previewRhythm(c, row, now, {
+    bookingUrl: bookingUrlOf(c),
+    unsubscribeUrl: row.contact ? (buildFlowUnsubscribeUrl(c.id, row.contact) ?? "") : "",
+  })
+
+/** L153 — relance au rythme du client : sa raison, son message et sa réduction, visibles avant l'envoi. */
+async function rhythmProposal(c: FlowCompany, row: FlowMessageRow, name: string, now: Date): Promise<Proposal> {
+  const common = {
+    key: `flow:${row.id}`,
+    kind: "followup" as const,
+    title: `Rappel pour ${name}`,
+    why: `vient d'habitude tous les ${Number(row.payload.rhythmDays)} jours`,
+  }
+  const draft = await rhythmPreview(c, row, now).catch(() => null)
+  if (!draft) return base({ ...common, info: "Aucun créneau libre trouvé : le message ne peut pas partir pour le moment." })
+  const full = withoutUnsubscribe(draft.message().text)
+  return base({
+    ...common,
+    example: draft.intro,
+    editable: "intro",
+    tail: full.slice(draft.intro.length).trim(),
+    info: draft.discountCents ? `Avec votre réduction de jours creux de ${formatEuros(draft.discountCents)}.` : undefined,
+  })
+}
+
 /* ---------------------------------- Lecture ---------------------------------- */
 
 async function flowProposals(c: FlowCompany, now: Date): Promise<Proposal[]> {
@@ -124,6 +157,10 @@ async function flowProposals(c: FlowCompany, now: Date): Promise<Proposal[]> {
           }).text,
         }),
       )
+      continue
+    }
+    if (row.payload.rhythm === true) {
+      out.push(await rhythmProposal(c, row, name, now))
       continue
     }
     const months = Number(row.payload.months)
@@ -283,7 +320,12 @@ export async function listProposals(companyId: number, now: Date = new Date()): 
     safe(() => automationProposals(company, now)),
     safe(async () => [await seasonProposal(company, now)].filter((p): p is Proposal => p !== null)),
   ])
-  return groups.flat()
+  const all = groups.flat()
+  if (all.length < 2) return all
+  // L153 : la pluie reste en tête, puis ce qui a réellement rapporté ; sans données, l'ordre ne change pas.
+  const earned = await loadResultCounts(companyId, now).catch(() => null)
+  const cents = (earned?.followupCents ?? 0) + (earned?.gapCents ?? 0)
+  return rankByYield(all, (p) => (p.kind === "weather" ? Infinity : p.kind === "followup" || p.kind === "gap" ? cents : 0))
 }
 
 /* ----------------------------------- Gestes ----------------------------------- */
@@ -304,7 +346,20 @@ async function sendFlow(companyId: number, row: FlowMessageRow, input: SendInput
     return sendSeasonOffer(companyId, row.id, Number(input.serviceId), typeof input.discount === "string" ? input.discount : "", now)
   }
   if (row.kind !== "weather" && row.kind !== "followup") return GONE
-  if (row.kind === "followup") {
+  if (row.kind === "followup" && row.payload.rhythm === true) {
+    let custom: string | null = null
+    if (text) {
+      // Mesuré sur la relance telle qu'elle part maintenant : l'accroche du pro ne coûte aucun SMS de plus.
+      const draft = await rhythmPreview(company, row, now)
+      if (draft && text !== draft.intro) {
+        if (text.length > MAX_BODY_LENGTH || smsSegments(draft.message(text).text) > smsSegments(draft.message().text)) return TOO_LONG
+        custom = text
+      }
+    }
+    await db.execute(sql`
+      UPDATE flow_messages SET payload = payload || ${JSON.stringify({ customIntro: custom })}::jsonb, updated_at = now()
+      WHERE id = ${row.id} AND "companyId" = ${companyId} AND status = 'proposed' AND kind = 'followup'`)
+  } else if (row.kind === "followup") {
     const { message, unsubscribeUrl } = followupDraft(company, row)
     const original = withoutUnsubscribe(message.text)
     const custom = text && text !== original ? text : null

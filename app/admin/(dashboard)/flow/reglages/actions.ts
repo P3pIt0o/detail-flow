@@ -13,7 +13,8 @@ import { saveReviewRequestAction } from "@/app/admin/(dashboard)/parametres/noti
 import { outreachDomain } from "@/lib/brand"
 import { isAutomationKey, isAutomationMode, isKnobKey, isKnobValue, PROSPECTING_SOON } from "@/lib/flow/agent/settings"
 import { applyMode } from "@/lib/flow/agent/apply-mode"
-import { agentSchemaReady, saveKnob, setPaused } from "@/lib/flow/agent/settings-store"
+import { agentSchemaReady, saveExtraMode, saveKnob, setPaused } from "@/lib/flow/agent/settings-store"
+import { configuredRhythmCents } from "@/lib/flow/engine/rhythm"
 import { isLineKey, isLineState, isPreset } from "@/lib/flow/lines"
 import { applyPreset, setLine } from "@/lib/flow/lines-store"
 
@@ -38,7 +39,10 @@ export async function saveAutomationModeAction(key: unknown, mode: unknown): Pro
     if (!isAutomationKey(key) || !isAutomationMode(mode)) return INVALID
     // L151 : tant que l'adresse d'envoi n'est pas prête, le mode de la prospection ne change pas.
     if (key === "prospecting" && mode === "auto" && !outreachDomain()) return { ok: false, error: PROSPECTING_SOON }
-    return applyMode(companyId, key, mode)
+    const r = await applyMode(companyId, key, mode)
+    // L153 : choisir ici « Automatique » pour les relances vaut aussi pour la relance au rythme du client.
+    if (r.ok && key === "followups") await saveExtraMode(companyId, "rhythm", mode, await configuredRhythmCents(companyId))
+    return r
   })
 }
 

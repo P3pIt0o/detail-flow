@@ -12,6 +12,7 @@ import {
   daysLeft,
   gapPct,
   isOverThreshold,
+  measuredSavingCents,
   monthlySavingCents,
   parseDilutionParts,
   productKey,
@@ -164,6 +165,42 @@ export async function getRealConso(companyId: number, now = new Date(), exec = d
     // migration absente : pas de valeur
   }
   return out
+}
+
+/** L153 — économies réellement mesurées (référence : la première alerte) sur les prestations faites depuis `since`. */
+export async function loadMeasuredSavingCents(companyId: number, since: Date, exec = db): Promise<number> {
+  try {
+    const alerts = await exec
+      .select({ productKey: flowProductAlerts.productKey, createdAt: flowProductAlerts.createdAt })
+      .from(flowProductAlerts)
+      .where(and(eq(flowProductAlerts.companyId, companyId), eq(flowProductAlerts.kind, "saving")))
+      .orderBy(flowProductAlerts.createdAt)
+    if (!alerts.length) return 0
+    const purchases = await exec.select().from(flowProducts).where(eq(flowProducts.companyId, companyId))
+    const usages = await exec
+      .select({ productId: flowProductUsages.productId, jobs: flowProductUsages.jobs, createdAt: flowProductUsages.createdAt })
+      .from(flowProductUsages)
+      .where(and(eq(flowProductUsages.companyId, companyId), inArray(flowProductUsages.productId, purchases.map((r) => r.id))))
+    const first = new Map<string, Date>()
+    for (const a of alerts) if (!first.has(a.productKey)) first.set(a.productKey, a.createdAt)
+    const recent = since.toISOString().slice(0, 10)
+    let total = 0
+    for (const [key, at] of first) {
+      const lines = purchases.filter((r) => productKey(r.name) === key)
+      const ids = new Set(lines.map((r) => r.id))
+      const container = lines.find((r) => r.containerMl)?.containerMl ?? 0
+      total +=
+        measuredSavingCents(
+          lines.map((r) => ({ date: r.purchaseDate, ml: r.quantity * (r.containerMl ?? container), priceCents: r.priceCents, containerMl: r.containerMl ?? container })),
+          usages.filter((u) => ids.has(u.productId)).map((u) => ({ date: u.createdAt.toISOString().slice(0, 10), jobs: u.jobs })),
+          at.toISOString().slice(0, 10),
+          recent,
+        ) ?? 0
+    }
+    return total
+  } catch {
+    return 0
+  }
 }
 
 /**

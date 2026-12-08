@@ -215,12 +215,13 @@ export async function listProposed(companyId: number, kinds: FlowKind[]): Promis
   return rowsOf<RawRow>(res).map(toRow)
 }
 
+/** L153 — les lignes bloquées (motif temporaire) passent après les autres : elles n'occupent pas la file. */
 export async function listQueued(companyId: number, kinds: FlowKind[], limit: number): Promise<FlowMessageRow[]> {
   if (kinds.length === 0) return []
   const res = await db.execute(sql`
     SELECT ${COLUMNS} FROM flow_messages
     WHERE "companyId" = ${companyId} AND status = 'queued' AND kind IN (${sql.join(kinds.map((k) => sql`${k}`), sql`, `)})
-    ORDER BY id LIMIT ${limit}`)
+    ORDER BY (reason IS NOT NULL), updated_at, id LIMIT ${limit}`)
   return rowsOf<RawRow>(res).map(toRow)
 }
 
@@ -248,7 +249,8 @@ export async function claimFlowMessage(companyId: number, id: number, from: Arra
 export async function finishFlowMessage(
   companyId: number,
   id: number,
-  outcome: { status: "sent" | "failed" | "dismissed"; channel?: string | null; reason?: string | null; providerMessageId?: string | null },
+  /** « proposed » / « queued » : motif temporaire, la ligne reprend sa place. */
+  outcome: { status: "sent" | "failed" | "dismissed" | "proposed" | "queued"; channel?: string | null; reason?: string | null; providerMessageId?: string | null },
 ): Promise<void> {
   await db.execute(sql`
     UPDATE flow_messages SET status = ${outcome.status}, channel = ${outcome.channel ?? null}, reason = ${outcome.reason ?? null},
@@ -275,19 +277,50 @@ export async function acceptSeasonProposal(companyId: number, id: number, payloa
 }
 
 /**
- * L156 — rappel L91 (entretien ou client absent) parti, en cours ou, à la préparation, en file : sans ce
- * contrôle, couper la règle avancée ferait écrire deux fois au même client. Table absente = aucun rappel L91.
+ * Message d'une relance automatique L91 parti, en cours ou (`includeQueued`) en file depuis `days` jours.
+ * Sans `remindersOnly` (relance au rythme, L153) : tous les types sauf le remerciement. Avec (relances L130,
+ * L156) : entretien et clients absents seulement. Table absente = aucun message L91.
  */
-async function hasRecentRuleReminder(companyId: number, contact: string, since: string, includeQueued: boolean): Promise<boolean> {
+export async function hasRecentRuleSend(
+  companyId: number,
+  contact: string,
+  now: Date,
+  days: number,
+  { remindersOnly = false, includeQueued = true }: { remindersOnly?: boolean; includeQueued?: boolean } = {},
+): Promise<boolean> {
   const ready = await db.execute(sql`SELECT to_regclass('automation_sends') IS NOT NULL AS ok`)
   if (rowsOf<{ ok: boolean }>(ready)[0]?.ok !== true) return false
+  const since = new Date(now.getTime() - days * 86400000).toISOString()
   const res = await db.execute(sql`
     SELECT 1 FROM automation_sends
-    WHERE "companyId" = ${companyId} AND contact = ${contact} AND type IN ('maintenance', 'inactive')
+    WHERE "companyId" = ${companyId} AND contact = ${contact}
+      AND ${remindersOnly ? sql`type IN ('maintenance', 'inactive')` : sql`type <> 'thanks'`}
       AND ((status = 'sent' AND sent_at >= ${since}) OR status = 'sending'
         ${includeQueued ? sql`OR (status = 'queued' AND created_at >= ${since})` : sql``})
     LIMIT 1`)
   return rowsOf(res).length > 0
+}
+
+/**
+ * L153 — relance au rythme qui n'est jamais partie et ne partira pas (échec, écartée sans refus du pro,
+ * proposition périmée) : elle ne bloque aucune autre relance.
+ */
+export const deadRhythm = (today: string) => sql`(coalesce(payload->>'rhythm', '') = 'true' AND (status = 'failed'
+  OR (status = 'dismissed' AND coalesce(reason, '') <> 'declined')
+  OR (status IN ('proposed', 'queued') AND coalesce(payload->>'dueBy', '9999') < ${today})))`
+
+/** L153 — l'envoi automatique n'est plus autorisé : les relances au rythme en file redeviennent des propositions. */
+export async function requeueRhythm(companyId: number): Promise<void> {
+  await db.execute(sql`
+    UPDATE flow_messages SET status = 'proposed', reason = NULL, updated_at = now()
+    WHERE "companyId" = ${companyId} AND kind = 'followup' AND status = 'queued' AND payload->>'rhythm' = 'true'`)
+}
+
+/** L153 — l'envoi automatique d'entretien prime : la proposition au rythme en attente est retirée. */
+export async function replaceRhythmProposals(companyId: number, contact: string): Promise<void> {
+  await db.execute(sql`
+    UPDATE flow_messages SET status = 'dismissed', reason = 'replaced', updated_at = now()
+    WHERE "companyId" = ${companyId} AND contact = ${contact} AND kind = 'followup' AND status = 'proposed' AND payload->>'rhythm' = 'true'`)
 }
 
 /**
@@ -300,12 +333,13 @@ export async function hasRecentFollowup(companyId: number, contact: string, now:
     SELECT 1 FROM flow_messages
     WHERE "companyId" = ${companyId} AND kind = 'followup' AND contact = ${contact}
       AND id <> ${exceptId ?? 0}
+      AND NOT ${deadRhythm(now.toISOString().slice(0, 10))}
       AND (
         (status = 'sent' AND sent_at >= ${since})
         OR (status IN ('proposed', 'queued', 'sending', 'dismissed') AND created_at >= ${since})
       )
     LIMIT 1`)
-  return rowsOf(res).length > 0 || hasRecentRuleReminder(companyId, contact, since, true)
+  return rowsOf(res).length > 0 || hasRecentRuleSend(companyId, contact, now, days, { remindersOnly: true })
 }
 
 /** Une relance a-t-elle été ENVOYÉE (ou est en cours) à ce client dans les 30 jours ? */
@@ -316,7 +350,7 @@ export async function hasRecentFollowupSent(companyId: number, contact: string, 
     WHERE "companyId" = ${companyId} AND kind = 'followup' AND contact = ${contact} AND id <> ${exceptId}
       AND ((status = 'sent' AND sent_at >= ${since}) OR status = 'sending')
     LIMIT 1`)
-  return rowsOf(res).length > 0 || hasRecentRuleReminder(companyId, contact, since, false)
+  return rowsOf(res).length > 0 || hasRecentRuleSend(companyId, contact, now, days, { remindersOnly: true, includeQueued: false })
 }
 
 /* -------------------------------- Désinscription ------------------------------- */

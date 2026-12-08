@@ -259,7 +259,10 @@ export function GapCard({
   maxChoices,
   perWeekChoices,
   settingsOnly = false,
+  hideJournal = false,
 }: {
+  /** L153 — sur l'écran des réglages, le journal unique remplace celui de la carte. */
+  hideJournal?: boolean
   view: GapView
   maxChoices: readonly number[]
   perWeekChoices: readonly number[]
@@ -295,8 +298,8 @@ export function GapCard({
       ) : (
         <p className="font-bold text-foreground">Aucune réservation cette semaine via les offres de jours creux</p>
       )}
-      <h3 className="mt-2 text-sm font-bold text-muted-foreground">Ce que Flow a fait</h3>
-      {journal.map((j) => (
+      {hideJournal ? null : <h3 className="mt-2 text-sm font-bold text-muted-foreground">Ce que Flow a fait</h3>}
+      {(hideJournal ? [] : journal).map((j) => (
         <p key={`${j.date}-${j.text}`} className="text-muted-foreground">
           {j.text}
           {j.detail ? <small className="block">{j.detail}</small> : null}

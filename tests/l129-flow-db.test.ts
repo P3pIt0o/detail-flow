@@ -65,7 +65,8 @@ const BASE = `
     "customerEmail" text, "customerPhone" text, date date, status text, "createdAt" timestamp NOT NULL DEFAULT now());
   CREATE TABLE booking_items (id serial PRIMARY KEY, "bookingId" int, "serviceName" text);
   CREATE TABLE payments (id serial PRIMARY KEY, "companyId" int, "bookingId" int, status text, "createdAt" timestamp NOT NULL DEFAULT now());
-  CREATE TABLE notification_outbox (id serial PRIMARY KEY, "companyId" int, "bookingId" int, type text);
+  CREATE TABLE notification_outbox (id serial PRIMARY KEY, "companyId" int, "bookingId" int, type text,
+    recipient text, status text, updated_at timestamptz NOT NULL DEFAULT now());
 `
 
 async function setFlowPermissions(companyId: number, permissions: Record<string, boolean>) {

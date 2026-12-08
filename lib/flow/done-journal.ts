@@ -5,6 +5,9 @@ import { db } from "@/lib/db"
 import { sql } from "drizzle-orm"
 import { rowsOf } from "@/lib/flow/automation/store"
 import { todayInTz, addDaysYmd } from "@/lib/flow/automation/rules"
+import { getAgentSettings } from "@/lib/flow/agent/settings-store"
+import { getGapSettings } from "@/lib/flow/gaps/store"
+import { loadEngineExtras } from "@/lib/flow/engine/store"
 import { journalTime } from "./home"
 import { ATTRIBUTION_DAYS, SEND_LABELS, attribute, loadBookings, loadSends, type FlowBooking, type FlowSend } from "./earnings"
 
@@ -87,7 +90,14 @@ export async function loadDone(companyId: number, timezone: string, now: Date = 
       WHERE "companyId" = ${companyId} AND status = 'chosen' AND chosen_at >= ${s}
       ORDER BY chosen_at DESC LIMIT ${DONE_MAX}`),
   ])
+  // L153 : alertes produits et apprentissages du moteur. Un réglage illisible ne vide pas le journal.
+  const [agent, gap] = await Promise.all([
+    getAgentSettings(companyId, true).catch(() => null),
+    getGapSettings(companyId).catch(() => null),
+  ])
+  const engine = await loadEngineExtras(companyId, timezone, now, { rhythm: agent?.rhythmAuto, gaps: gap?.mode === "auto" }).catch(() => [])
   const extras: DoneExtra[] = [
+    ...engine,
     ...reviews.map((r) => ({ at: new Date(r.at), text: `Avis demandé à ${r.name?.trim() || "un client"}` })),
     ...posts.map((r) => ({ at: new Date(r.at), text: "Publication Instagram mise en ligne" })),
     ...moved.map((r) => ({ at: new Date(r.at), text: "Rendez-vous décalé à cause de la météo" })),

@@ -22,7 +22,7 @@ import { LINE_LABELS, LINE_SENTENCES, PRESETS, PRESET_TEXTS, STATE_LABELS, prese
 
 export type Knob = {
   /** Clé du réglage Flow ; « review » = délai de la demande d'avis. */
-  key: "perDay" | "idleMonths" | "slots" | "postDay" | "planHour" | "review"
+  key: "perDay" | "idleMonths" | "slots" | "postDay" | "planHour" | "review" | "rhythmPerWeek"
   label: string
   value: number
   options: Array<{ value: number; label: string }>
@@ -34,6 +34,12 @@ export type LineExtra = {
   note?: string | null
   /** Réglages propres à la ligne (jours creux, textes des messages, lien Instagram). */
   node?: ReactNode
+  /** L153 — limites d'envoi, visibles sans ouvrir la ligne. */
+  limits?: string
+  /** L153 — la relance au rythme attend un accord : phrase et bouton « Autoriser ». */
+  confirm?: string | null
+  /** L153 — réglage affiché sur sa propre ligne, juste en dessous. */
+  below?: { knob: Knob; limits: string }
 }
 
 export type SentView = { id: number; name: string; email: string; status: string; replied: boolean }
@@ -174,6 +180,22 @@ function LineRow({ line, extra }: { line: Line; extra: LineExtra }) {
           ) : null}
         </div>
       </details>
+      {extra.limits && !soon && !line.locked ? <p className="pb-3 text-sm text-muted-foreground">{extra.limits}</p> : null}
+      {extra.confirm ? (
+        <div className="flex flex-col items-start gap-2 pb-3">
+          <p className="text-sm font-semibold text-foreground">{extra.confirm}</p>
+          <button type="button" disabled={pending} className={btnOutline} onClick={() => run(() => setLineAction(line.key, "auto"))}>
+            Autoriser
+          </button>
+          <Alert text={error} />
+        </div>
+      ) : null}
+      {extra.below ? (
+        <div className="border-t border-border py-2">
+          <KnobSelect knob={extra.below.knob} disabled={pending} onChange={(v) => run(() => saveKnob(extra.below!.knob.key, v))} />
+          <p className="text-sm text-muted-foreground">{extra.below.limits}</p>
+        </div>
+      ) : null}
     </li>
   )
 }

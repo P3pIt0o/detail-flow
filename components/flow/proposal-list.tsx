@@ -63,11 +63,11 @@ export function seasonPreview(season: NonNullable<Proposal["season"]>, serviceId
 }
 
 /** Message entièrement effacé : rien ne part (sinon le texte d'origine partirait à sa place). */
-export const canSend = (editable: Proposal["editable"], text: string) => editable !== "text" || text.trim().length > 0
+export const canSend = (editable: Proposal["editable"], text: string) => (editable !== "text" && editable !== "intro") || text.trim().length > 0
 
 /** Contenu d'une carte : ce qui avait été saisi revient après « Annuler » (le texte affiché est le texte envoyé). */
 export function initialDraft(p: Proposal, saved: SendInput | undefined) {
-  const original = p.editable === "text" ? (p.example ?? "") : ""
+  const original = p.editable === "text" || p.editable === "intro" ? (p.example ?? "") : ""
   const text = typeof saved?.text === "string" ? saved.text : original
   return {
     text,
@@ -206,10 +206,20 @@ function ProposalCard({
       <p className="mt-1 inline-block rounded-lg bg-primary/10 px-2 py-1 text-sm font-semibold text-primary">Pourquoi : {p.why}</p>
       {p.example || p.editable ? (
         <div className="mt-2 rounded-xl bg-background/60 p-3">
-          {p.example ? <p className="whitespace-pre-line text-sm text-foreground">{p.editable === "text" ? text : p.example}</p> : null}
+          {p.example ? <p className="whitespace-pre-line text-sm text-foreground">{p.editable === "text" || p.editable === "intro" ? text : p.example}</p> : null}
+          {p.tail ? (
+            <p className="mt-2 break-words text-sm text-muted-foreground">
+              <span className="block font-semibold">Ajouté automatiquement :</span>
+              {p.tail}
+            </p>
+          ) : null}
           {editing ? (
             <label className="mt-2 block text-sm text-muted-foreground">
-              {p.editable === "note" ? "Votre mot, ajouté au message (prix, créneaux et code restent calculés)" : "Votre message"}
+              {p.editable === "note"
+                ? "Votre mot, ajouté au message (prix, créneaux et code restent calculés)"
+                : p.editable === "intro"
+                  ? "Votre première phrase (créneaux, prix et lien de réservation sont ajoutés après)"
+                  : "Votre message"}
               <textarea
                 className={`${field} min-h-24 py-2`}
                 value={text}
@@ -228,6 +238,7 @@ function ProposalCard({
           ) : null}
         </div>
       ) : null}
+      {p.info ? <p className="mt-2 text-sm font-semibold text-foreground">{p.info}</p> : null}
       {p.season ? (
         <div className="mt-2 flex flex-col gap-2">
           <label className="text-sm text-muted-foreground">
