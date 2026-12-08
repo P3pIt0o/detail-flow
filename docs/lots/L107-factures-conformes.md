@@ -71,3 +71,6 @@ Le même travail vient d'être terminé et fusionné sur GroomFlow (lot L326, m�
 ## Précision (28/11, 15 h 35)
 La recherche web n'est pas disponible pour l'agent : ne pas bloquer dessus. S'appuyer sur les règles déjà vérifiées et citées par L87 (Factur-X, mentions) et
 sur les articles de loi cités dans cette fiche ; lister dans `docs/audits/L107-conformite.md` les points restant « à vérifier par Clément » avec la source à consulter.
+
+## Délégation de Clément (26/11)
+Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
