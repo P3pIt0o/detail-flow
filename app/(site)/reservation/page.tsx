@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
-import { notFound } from "next/navigation"
+import { notFound, redirect } from "next/navigation"
+import { legacyReservationRedirect } from "@/lib/booking-link/tunnel"
 import { getPublicationFlags } from "@/lib/company/publication"
 import { isEmbedBlocked, usesLegacyBookingWizard } from "@/lib/company/publication-shared"
 import { PageHeader } from "@/components/layout/page-header"
@@ -57,12 +58,13 @@ export const dynamic = "force-dynamic"
 export default async function ReservationPage({
   searchParams,
 }: {
-  searchParams: Promise<{ embed?: string; view?: string }>
+  searchParams: Promise<{ embed?: string; view?: string; [key: string]: string | string[] | undefined }>
 }) {
   // Mode embarqué (widget sur site externe) : on masque le chrome du site et
   // l'en-tête de page pour n'afficher que le moteur, et on synchronise la
   // hauteur avec le site hôte. Le moteur lui-même est STRICTEMENT le même.
-  const { embed, view } = await searchParams
+  const params = await searchParams
+  const { embed, view } = params
   const isEmbed = embed === "1"
 
   const requestTenant = await resolvePublicRequestTenant()
@@ -86,6 +88,17 @@ export default async function ReservationPage({
   ) {
     notFound()
   }
+
+  // L108 : « réservation seule » (sans site) → l'ancien lien partagé mène au tunnel /r/<slug> (307).
+  const linkTarget = requestTenant
+    ? legacyReservationRedirect({
+        slug: requestTenant.slug,
+        onboardingIntent: requestTenant.onboardingIntent,
+        customSiteKey: requestTenant.customSiteKey,
+        searchParams: params,
+      })
+    : null
+  if (linkTarget) redirect(linkTarget)
 
   const [services, categories, vehicleTypes, options, prices, settings] = await Promise.all([
     getServices(),

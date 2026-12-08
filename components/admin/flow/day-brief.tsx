@@ -18,7 +18,8 @@ function duration(min: number): string {
 /** L131 — point du jour Flow : tournée, produits à commander, invitation à saisir ses produits. */
 export function DayBrief({ brief, productsHref }: { brief: Brief; productsHref: string }) {
   const { tour, lowProducts, invite } = brief
-  if (!tour && !lowProducts.length && !invite) return null
+  const alerts = brief.alerts ?? []
+  if (!tour && !lowProducts.length && !alerts.length && !invite) return null
   return (
     <section aria-labelledby="flow-brief-title" className="flex flex-col gap-3">
       <h2 id="flow-brief-title" className="sr-only">
@@ -46,6 +47,16 @@ export function DayBrief({ brief, productsHref }: { brief: Brief; productsHref: 
           </a>
         </div>
       ) : null}
+      {alerts.map((a) => (
+        <div key={a.id} className={card}>
+          <p className="text-base text-foreground">{a.message}</p>
+          {a.kind === "saving" ? (
+            <Link href={productsHref} className={cn(btnOutline, "mt-3 w-full sm:w-auto")}>
+              Voir mes produits
+            </Link>
+          ) : null}
+        </div>
+      ))}
       {lowProducts.map((p) => (
         <div key={p.name} className={card}>
           <p className="text-base text-foreground">

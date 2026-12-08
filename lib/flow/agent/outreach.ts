@@ -24,7 +24,8 @@ import { outreachUnsubscribeUrl } from "./outreach-unsubscribe"
 import { findBusinessEmail } from "./site-reader"
 import { getAgentSettings } from "./settings-store"
 import { markExecuted, markOutcome } from "./plan-store"
-import { getAgentPack } from "./pack"
+import { getAgentPack, type MissionAnswer } from "./pack"
+import { isAnswer } from "./missions"
 
 /** Plafond mensuel par entreprise, relances comprises : 10 par jour (fiche) × 30 jours ; aucun coût de rédaction (textes du pack). */
 export const OUTREACH_MONTHLY_CAP = 300
@@ -190,6 +191,35 @@ export async function markReplied(companyId: number, outreachId: number, now: Da
     WHERE "companyId" = ${companyId} AND "leadId" = ${row.lead_id}`)
   if (row.plan_id != null) await markOutcome(companyId, Number(row.plan_id), row.angle, "reply")
   return true
+}
+
+/**
+ * L147 — réponse du prospect notée par le pro en une touche. Toute réponse stoppe la relance
+ * (`markReplied`) ; « pas intéressé » passe le prospect à « Perdu » seulement s'il est encore « Contacté ».
+ */
+export async function markAnswer(companyId: number, outreachId: number, answer: MissionAnswer, now: Date): Promise<boolean> {
+  if (!isAnswer(answer)) return false
+  const row = rowsOf<{ lead_id: number }>(
+    await db.execute(sql`SELECT "leadId" AS lead_id FROM flow_outreach WHERE id = ${outreachId} AND "companyId" = ${companyId} AND status = 'sent'`),
+  )[0]
+  if (!row) return false
+  // Colonne d'abord : si la migration manque, rien d'autre n'est modifié.
+  await db.execute(sql`UPDATE flow_outreach SET answer = ${answer} WHERE "companyId" = ${companyId} AND "leadId" = ${row.lead_id}`)
+  if (!(await markReplied(companyId, outreachId, now))) return false
+  if (answer === "not_interested") {
+    await db.execute(sql`
+      UPDATE leads SET status = 'LOST', "lostAt" = ${now.toISOString()}, "updatedAt" = ${now.toISOString()}
+      WHERE id = ${row.lead_id} AND "companyId" = ${companyId} AND status = 'CONTACTED'`)
+  }
+  return true
+}
+
+/** « Passer » : un prospect sans e-mail écarté par le pro passe à « Perdu » (seulement s'il est encore « Nouveau »). */
+export async function passProspect(companyId: number, leadId: number, now: Date): Promise<boolean> {
+  const r = await db.execute(sql`
+    UPDATE leads SET status = 'LOST', "lostAt" = ${now.toISOString()}, "updatedAt" = ${now.toISOString()}
+    WHERE id = ${leadId} AND "companyId" = ${companyId} AND source = 'FLOW' AND status = 'NEW' RETURNING id`)
+  return rowsOf<{ id: number }>(r).length > 0
 }
 
 /** Rendez-vous et clients notés au CRM → résultats des actions du plan. */

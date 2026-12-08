@@ -3,6 +3,7 @@ import { notFound } from "next/navigation"
 import { requireCompanyMember } from "@/lib/admin"
 import { getClientProfileByClientId } from "@/lib/admin/client-profile"
 import { ClientProfileView } from "@/components/admin/client-profile-view"
+import { ClientAutomationJournal } from "@/components/admin/automations/client-journal"
 
 export const metadata: Metadata = { title: "Fiche client" }
 export const dynamic = "force-dynamic"
@@ -26,5 +27,10 @@ export default async function ClientDetailPage({
   const profile = await getClientProfileByClientId(clientId, tenant.id)
   if (!profile) notFound()
 
-  return <ClientProfileView profile={profile} tenantParam={tenantParam ?? null} tenantSlug={tenant.slug} />
+  return (
+    <>
+      <ClientProfileView profile={profile} tenantParam={tenantParam ?? null} tenantSlug={tenant.slug} />
+      <ClientAutomationJournal companyId={tenant.id} timeZone={tenant.timezone || "Europe/Paris"} email={profile.email} phone={profile.phone} />
+    </>
+  )
 }

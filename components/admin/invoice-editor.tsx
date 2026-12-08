@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState, useTransition } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Plus, Trash2, Save, FileCheck2, CircleCheck, Loader2, AlertCircle, Car, User } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { useConfirm } from "@/components/ui/confirm-dialog"
 import { withTenant } from "@/lib/tenant-link"
 import { formatMoney, getDisplayCurrencyCode } from "@/lib/format"
 import {
@@ -74,6 +75,7 @@ export function InvoiceEditor({
   const [pending, startTransition] = useTransition()
   const [issuing, startIssue] = useTransition()
   const [error, setError] = useState<string | null>(null)
+  const [ask, confirmDialog] = useConfirm()
   const [notice, setNotice] = useState<string | null>(null)
   // L107 : profil de facturation incomplet (bloquant) / QR-facture impossible (avertissement).
   const [readiness, setReadiness] = useState<{ blockedMessage: string | null; qrWarning: string | null }>({
@@ -289,8 +291,8 @@ export function InvoiceEditor({
     })
   }
 
-  function remove() {
-    if (!confirm(`Supprimer définitivement ce brouillon${isCredit ? " d'avoir" : ""} ?`)) return
+  async function remove() {
+    if (!(await ask({ title: `Supprimer définitivement ce brouillon${isCredit ? " d'avoir" : ""} ?`, description: "Cette action est irréversible." }))) return
     startTransition(async () => {
       const res = await deleteDraftInvoice(invoice.id)
       if (!res.ok) setError(res.error)
@@ -300,6 +302,7 @@ export function InvoiceEditor({
 
   return (
     <div className="space-y-6">
+      {confirmDialog}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
@@ -596,7 +599,7 @@ export function InvoiceEditor({
                   <option value="REVERSE_CHARGE">Autoliquidation</option>
                   <option value="OUT_OF_SCOPE">Hors champ</option>
                 </select>
-                <p className="text-[11px] leading-snug text-muted-foreground">
+                <p className="text-sm leading-snug text-muted-foreground">
                   Le traitement fiscal est un choix explicite. DetailFlow ne le détermine pas automatiquement.
                 </p>
               </div>
@@ -660,7 +663,7 @@ export function InvoiceEditor({
                     placeholder="Indiquez la mention applicable à cette facture"
                     className="w-full rounded-lg border border-border bg-background px-2 py-1.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
                   />
-                  <p className="text-[11px] leading-snug text-muted-foreground">
+                  <p className="text-sm leading-snug text-muted-foreground">
                     Vérifiez cette mention selon votre situation fiscale.
                   </p>
                 </div>

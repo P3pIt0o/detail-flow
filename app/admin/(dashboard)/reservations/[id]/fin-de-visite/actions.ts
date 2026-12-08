@@ -20,9 +20,10 @@ import { addInvoicePayment, createInvoiceFromBooking, issueInvoice } from "@/lib
 import { capToBalance, cleanNote, isPaymentMethod, isVisitPhotoKind, parseVisitPhotoPath } from "@/lib/visits/rules"
 import { addVisitPhoto, claimPayment, ownedBooking, releasePayment, removeVisitPhoto, saveVisitNote } from "@/lib/visits/store"
 import { todayInTimezone } from "@/lib/admin/queries"
-import { debriefFollowUp, parseDebrief, parseRealMinutes, type DebriefFollowUp } from "@/lib/flow/debrief/model"
+import { debriefFollowUp, debriefKeys, parseDebrief, parseRealMinutes, type DebriefFollowUp } from "@/lib/flow/debrief/model"
 import { saveDebrief, saveVisitMinutes } from "@/lib/flow/debrief/store"
-import { getFlowDebriefPack } from "@/lib/flow/packs"
+import { getFlowDebriefPack, getFlowTipsPack } from "@/lib/flow/packs"
+import { surchargeAlreadyListed, takeMomentTip } from "@/lib/flow/tips/service"
 import { canUseFeature } from "@/lib/licensing/enforce"
 
 type Result = { ok: true } | { ok: false; error: string }
@@ -38,9 +39,9 @@ function refresh(bookingId: number) {
 
 /** Réservation de l'entreprise courante, hors démonstration. */
 async function visitOf(bookingId: number) {
-  const { tenant } = await requireCompanyMember()
+  const { tenant, isSuperAdmin, role } = await requireCompanyMember()
   const booking = await ownedBooking(tenant.id, bookingId)
-  return { companyId: tenant.id, timezone: tenant.timezone, booking: booking && !booking.isDemo ? booking : null }
+  return { companyId: tenant.id, timezone: tenant.timezone, isSuperAdmin, role, booking: booking && !booking.isDemo ? booking : null }
 }
 
 export async function saveVisitNoteAction(bookingId: number, note: string): Promise<Result> {
@@ -80,7 +81,7 @@ export async function deleteVisitPhotoAction(bookingId: number, pathname: string
 }
 
 export type DebriefResult =
-  | { ok: true; title: string; tip: { title: string; text: string } | null; manufacturer: string; suggestions: DebriefFollowUp["suggestions"] }
+  | { ok: true; title: string; tip: { title: string; text: string } | null; tipPrefix: string; later: string; manufacturer: string; suggestions: DebriefFollowUp["suggestions"] }
   | { ok: false; error: string }
 
 /**
@@ -91,7 +92,7 @@ export async function saveDebriefAction(
   bookingId: number,
   input: { duration?: unknown; issues?: unknown; note?: unknown; minutes?: unknown },
 ): Promise<DebriefResult> {
-  const { companyId, booking } = await visitOf(Number(bookingId))
+  const { companyId, booking, isSuperAdmin, role } = await visitOf(Number(bookingId))
   if (!booking) return { ok: false, error: NOT_FOUND }
   if (booking.status !== "confirmed" && booking.status !== "completed") return { ok: false, error: NOT_FOUND }
   if (!(await canUseFeature(companyId, "flow"))) return { ok: false, error: "Flow n'est pas disponible avec votre formule." }
@@ -104,9 +105,24 @@ export async function saveDebriefAction(
   // L141 — champ absent : la valeur enregistrée reste ; champ vidé : elle est retirée.
   const timeLost = input.minutes !== undefined && !(await saveVisitMinutes(companyId, booking.id, real.value)) && real.value != null
   revalidatePath("/admin/flow")
-  const follow = debriefFollowUp(parsed.value, pack)
+  // L155 : astuce « au bon moment » avec mémoire (jamais deux fois la même, interrupteur respecté).
+  // Employé et super-admin en assistance : conseil L129 d'avant (D11), sans aucune écriture de la mémoire en leur nom.
+  const tips = getFlowTipsPack()
+  let follow = debriefFollowUp(parsed.value, pack)
+  let tipPrefix = ""
+  if (tips && !isSuperAdmin && role !== "EMPLOYEE") {
+    const moment = await takeMomentTip(companyId, tips, debriefKeys(parsed.value))
+    if (moment.ready) {
+      const listed = await surchargeAlreadyListed(companyId, tips, parsed.value.issues)
+      follow = debriefFollowUp(parsed.value, pack, { tip: false, surchargeListed: listed })
+      if (moment.tip) {
+        follow = { ...follow, tip: { title: moment.tip.titre, text: moment.tip.texte } }
+        tipPrefix = tips.texts.prefix
+      }
+    }
+  }
   const title = timeLost ? `${pack.saved} Le temps passé n'a pas encore pu être enregistré.` : pack.saved
-  return { ok: true, title, tip: follow.tip, manufacturer: pack.manufacturer, suggestions: follow.suggestions }
+  return { ok: true, title, tip: follow.tip, tipPrefix, later: tips?.texts.later ?? pack.noThanks, manufacturer: pack.manufacturer, suggestions: follow.suggestions }
 }
 
 export type FinishVisitInput = {

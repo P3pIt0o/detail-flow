@@ -516,12 +516,18 @@ export async function createBookingAction(input: CreateBookingInput): Promise<Cr
       companyId,
       code: promoCode,
       quote: { ...quote, ...billedQuote(base) },
+      date,
+      contact: customer,
     })
     if (!promoRes.valid) {
       const msg =
         promoRes.reason === "not_applicable_services"
           ? "Ce code ne s'applique pas à la prestation sélectionnée."
-          : "Code promo invalide ou indisponible."
+          : promoRes.reason === "wrong_customer"
+            ? "Cette offre est personnelle : réservez avec l'e-mail ou le mobile auquel vous l'avez reçue, ou retirez le code."
+            : promoRes.reason === "wrong_date"
+              ? "Cette offre est valable uniquement le jour indiqué dans votre message."
+              : "Code promo invalide ou indisponible."
       return { ok: false, error: msg, code: "invalid" }
     }
     codeInput = {

@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { useConfirm } from "@/components/ui/confirm-dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Trash2 } from "lucide-react"
@@ -32,6 +33,7 @@ export function TimeOffSettings({ periods }: { periods: TimeOff[] }) {
   const [reason, setReason] = useState("")
   const [msg, setMsg] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
+  const [ask, confirmDialog] = useConfirm()
 
   function add() {
     setMsg(null)
@@ -55,7 +57,12 @@ export function TimeOffSettings({ periods }: { periods: TimeOff[] }) {
     })
   }
 
-  function remove(id: number) {
+  async function remove(id: number) {
+    const ok = await ask({
+      title: "Supprimer cette période ?",
+      description: "Les créneaux de ces dates redeviennent réservables.",
+    })
+    if (!ok) return
     startTransition(async () => {
       await deleteTimeOff(id)
     })
@@ -65,6 +72,7 @@ export function TimeOffSettings({ periods }: { periods: TimeOff[] }) {
 
   return (
     <Card className="p-6 space-y-5">
+      {confirmDialog}
       <div>
         <h2 className="text-lg font-semibold">Congés &amp; indisponibilités</h2>
         <p className="text-sm text-muted-foreground text-pretty">

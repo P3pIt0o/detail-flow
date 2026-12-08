@@ -7,6 +7,7 @@ import { formatWorkshopAddress, isWorkshopAddressComplete } from "@/lib/booking/
 import { resolveTenantReviewLink } from "@/lib/notifications/review-resolver"
 import { humanReservationUrl, humanSiteUrl } from "@/lib/admin/public-link"
 import { tenantPublicPathUrl } from "@/lib/tenant-shared"
+import { getCustomSiteAdminProfile } from "@/lib/admin/custom-site-admin-profile"
 import { resolveDashboardIntent } from "@/lib/onboarding/intent"
 import { resolveSiteContent } from "@/lib/site-content"
 import { canUseFeature } from "@/lib/licensing/enforce"
@@ -61,6 +62,10 @@ export async function loadPublicDigitalCard(): Promise<PublicDigitalCard | null>
   const name = contact.name ?? tenant.name
   const line = cardLine(resolveSiteContent(tenant.siteContent).footer.tagline, contact.city)
   const website = contact.website ?? (intent === "booking_only" ? null : humanSiteUrl(tenant.slug, root))
+  // L108 : partage masqué (réservation intégrée au site) → page du site, pas le lien `/r`.
+  const reservationUrl = getCustomSiteAdminProfile(tenant.customSiteKey).hideShareActions
+    ? tenantPublicPathUrl("/reservation", tenant.slug, root)
+    : humanReservationUrl(tenant.slug, root)
 
   return {
     slug: tenant.slug,
@@ -69,7 +74,7 @@ export async function loadPublicDigitalCard(): Promise<PublicDigitalCard | null>
     logoSrc: tenant.logoUrl ? `/api/company-logo?company=${encodeURIComponent(tenant.slug)}` : null,
     card,
     actions: buildCardActions({
-      reservationUrl: canBook ? humanReservationUrl(tenant.slug, root) : null,
+      reservationUrl: canBook ? reservationUrl : null,
       phone: contact.phone,
       address: workshop ? formatWorkshopAddress(workshop) : null,
       reviewLink,

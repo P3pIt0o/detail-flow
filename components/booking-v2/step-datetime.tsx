@@ -83,6 +83,10 @@ type Props = {
   onTravel: (travel: TravelResult | null) => void
   roundTrip: boolean
   freeDistanceKm: number
+  /** L108 : « place » = lieu et adresse seuls ; « slots » = date et créneau seuls ; « all » par défaut. */
+  part?: "all" | "place" | "slots"
+  /** L108 : incrémenté par le tunnel après un créneau pris, pour recharger les disponibilités. */
+  reloadKey?: number
 }
 
 export function StepDateTime({
@@ -100,11 +104,15 @@ export function StepDateTime({
   onTravel,
   roundTrip,
   freeDistanceKm,
+  part = "all",
+  reloadKey = 0,
 }: Props) {
+  const showPlace = part !== "slots"
+  const showSlots = part !== "place"
   const [offset, setOffset] = useState(0)
   const [pickedDate, setPickedDate] = useState<string | null>(date)
   const [calculating, setCalculating] = useState(false)
-  const paramsKey = `${durationMin}|${vehicleCount}`
+  const paramsKey = `${durationMin}|${vehicleCount}|${reloadKey}`
   const [searchedKey, setSearchedKey] = useState<string | null>(null)
   const [searchFailed, setSearchFailed] = useState(false)
   const [nextDate, setNextDate] = useState<string | null>(null)
@@ -116,7 +124,7 @@ export function StepDateTime({
 
   const dates = dateWindow(new Date(), offset, WINDOW_DAYS)
   const { data, error, isLoading } = useSWR(
-    durationMin > 0 ? ["bv2-availability", dates[0], durationMin, vehicleCount] : null,
+    showSlots && durationMin > 0 ? ["bv2-availability", dates[0], durationMin, vehicleCount, reloadKey] : null,
     () => getAvailabilityRangeAction(dates, durationMin, vehicleCount),
     { revalidateOnFocus: false, keepPreviousData: false },
   )
@@ -125,10 +133,10 @@ export function StepDateTime({
   const firstAvailable = data?.find((d) => d.available && d.slots.length > 0)?.date ?? null
 
   // L73 : fenêtre initiale vide → une seule recherche serveur (plafond 180 j) par ouverture.
-  const needsSearch = !searchDone && offset === 0 && durationMin > 0 && !isLoading && !error && data !== undefined && !firstAvailable
+  const needsSearch = showSlots && !searchDone && offset === 0 && durationMin > 0 && !isLoading && !error && data !== undefined && !firstAvailable
   const { data: found, error: searchError } = useSWR(
     // Sans `openId`, SWR ne relance pas une recherche encore en vol et peut resservir un ancien refus.
-    needsSearch ? ["bv2-first-available", openId, durationMin, vehicleCount] : null,
+    needsSearch ? ["bv2-first-available", openId, durationMin, vehicleCount, reloadKey] : null,
     () => findFirstAvailableDateAction(durationMin, vehicleCount),
     { revalidateOnFocus: false },
   )
@@ -157,14 +165,16 @@ export function StepDateTime({
   const searching = needsSearch && found === undefined && !searchError
   const nothingFound = searchDone && !searchFailed && !nextDate && !firstAvailable && !isLoading && !error && !refused
   // Date affichée : choix explicite si visible dans la fenêtre, sinon 1re date disponible (clic évité).
-  const activeDate = pickedDate && byDate.has(pickedDate) ? pickedDate : firstAvailable
+  // L108 : après un rechargement, une date vidée de ses créneaux laisse place à la suivante.
+  const activeDate =
+    pickedDate && byDate.has(pickedDate) && (reloadKey === 0 || byDate.get(pickedDate)?.slots.length) ? pickedDate : firstAvailable
   const activeDay = activeDate ? byDate.get(activeDate) : undefined
   const { morning, afternoon } = groupSlots(activeDay?.slots ?? [])
 
   // L131 : créneaux conseillés (rendez-vous déjà prévu dans le secteur), chez le client avec adresse validée.
-  const adviceOn = locationType === "client" && Boolean(travel?.ok) && Boolean(activeDate) && Boolean(activeDay?.slots.length)
+  const adviceOn = showSlots && locationType === "client" && Boolean(travel?.ok) && Boolean(activeDate) && Boolean(activeDay?.slots.length)
   const { data: advisedRaw } = useSWR(
-    adviceOn ? ["bv2-advised", travel?.address ?? address, activeDate, durationMin, vehicleCount] : null,
+    adviceOn ? ["bv2-advised", travel?.address ?? address, activeDate, durationMin, vehicleCount, reloadKey] : null,
     () => getAdvisedSlotsAction(travel?.address ?? address, activeDate as string, durationMin, vehicleCount),
     { revalidateOnFocus: false },
   )
@@ -227,7 +237,7 @@ export function StepDateTime({
   return (
     <div>
       {/* Choix du lieu : uniquement si le professionnel propose les deux. */}
-      {offersChoice && (
+      {showPlace && offersChoice && (
         <>
           <SectionLabel className="mt-0">OÙ SOUHAITEZ-VOUS RÉALISER LA PRESTATION ?</SectionLabel>
           <div role="radiogroup" aria-label="Lieu de la prestation" className="grid grid-cols-2 gap-2">
@@ -249,7 +259,7 @@ export function StepDateTime({
         </>
       )}
 
-      {locationType === "workshop" && location.workshopAddress && (
+      {showPlace && locationType === "workshop" && location.workshopAddress && (
         <>
           <SectionLabel className={offersChoice ? undefined : "mt-0"}>ADRESSE DE L&apos;ATELIER</SectionLabel>
           <div className="flex items-start gap-3 rounded-2xl border border-border bg-card p-4">
@@ -262,7 +272,7 @@ export function StepDateTime({
         </>
       )}
 
-      {locationType === "client" && (
+      {showPlace && locationType === "client" && (
         <>
       {/* Lieu : le moteur facture le déplacement depuis l'adresse d'intervention (obligatoire). */}
       <SectionLabel className={offersChoice ? undefined : "mt-0"}>
@@ -338,7 +348,9 @@ export function StepDateTime({
         </>
       )}
 
-      <div className="mt-5 flex items-center justify-between">
+      {showSlots && (
+        <>
+      <div className={cn("flex items-center justify-between", part === "slots" ? "mt-0" : "mt-5")}>
         <SectionLabel className="my-0">DATE</SectionLabel>
         <div className="flex gap-1">
           <button
@@ -423,6 +435,8 @@ export function StepDateTime({
           </>
         )}
       </div>
+        </>
+      )}
     </div>
   )
 }

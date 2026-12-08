@@ -65,7 +65,7 @@ function Option({
   )
 }
 
-const pill = "ml-2 rounded-full bg-muted px-2 py-0.5 text-[11px] font-bold text-muted-foreground"
+const pill = "ml-2 rounded-full bg-muted px-2 py-0.5 text-sm font-bold text-muted-foreground"
 
 export function FlowQuestionnaire({
   initial,
@@ -109,7 +109,7 @@ export function FlowQuestionnaire({
   }
 
   const last = step === 3
-  const primaryLabel = last ? (mode === "welcome" ? "Voir mon plan de la semaine" : "Enregistrer") : "Continuer"
+  const primaryLabel = last ? (mode === "welcome" ? "Voir mes propositions" : "Enregistrer") : "Continuer"
   const secondaryLabel = step === 0 ? (mode === "welcome" ? "Plus tard" : "Annuler") : "Retour"
 
   // Rendu dans <body> : la carte Flow est animée (`flow-in`, transform), ce qui transformait le
@@ -177,7 +177,7 @@ export function FlowQuestionnaire({
                       {always ? <span className={pill}>toujours actif</span> : null}
                       {soon ? <span className={pill}>bientôt</span> : null}
                     </span>
-                    <span className="block text-[13px] text-muted-foreground">{pack.permissions[p].does}</span>
+                    <span className="block text-sm text-muted-foreground">{pack.permissions[p].does}</span>
                   </Option>
                 )
               })

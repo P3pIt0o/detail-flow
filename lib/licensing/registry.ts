@@ -81,6 +81,8 @@ export const FEATURE_REGISTRY: Record<FeatureKey, FeatureDefinition> = {
     label: "Abonnements clients",
     generation: "LIFETIME_V1",
   },
+  // L90 — campagnes et relances clients (Performance / Équipe).
+  client_campaigns: { key: "client_campaigns", label: "Campagnes et relances clients", generation: "LIFETIME_V1" },
   // L125 — assistant Flow (ouvert à tous les plans, voir PLAN_MATRIX).
   flow: { key: "flow", label: "Assistant Flow", generation: "LIFETIME_V1" },
   // L92 — domaine personnalisé (BUSINESS, ENTERPRISE ; voir PLAN_MATRIX).
@@ -186,6 +188,8 @@ export const BUSINESS_FEATURES: readonly FeatureKey[] = [
   "leads_crm",
   // Fonctionnalité de base (tous plans) — capacité illimitée pour BUSINESS.
   "customer_subscriptions",
+  // L90 — campagnes et relances clients (offre Performance).
+  "client_campaigns",
   // L125 — assistant Flow : ouvert à tous les plans.
   "flow",
   // L92 — domaine personnalisé : Performance (BUSINESS) et Équipe (ENTERPRISE, par héritage).

@@ -12,6 +12,7 @@ import { sql, type SQL } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { seenRecently } from "../bilans/model"
 import { getBilanState } from "../bilans/store"
+import { REVIEW_CLIENT_DAYS } from "../engine/rules"
 import { findEmptyDay } from "../plan"
 import type { FlowProfile } from "../types"
 import type { DailyFacts, FlowDailyPack } from "./types"
@@ -33,6 +34,12 @@ export function addDays(ymd: string, days: number): string {
   d.setUTCDate(d.getUTCDate() + days)
   return d.toISOString().slice(0, 10)
 }
+
+/** L153 — visite `b` déjà sollicitée, ou client sollicité depuis 90 jours : elle n'est plus candidate aux avis. */
+export const reviewAsked = (cid: number, today: string): SQL => sql`EXISTS (SELECT 1 FROM notification_outbox n
+  WHERE n."companyId" = ${cid} AND n.type = 'review_request' AND (n."bookingId" = b.id
+    OR (lower(n.recipient) = lower(trim(b."customerEmail")) AND n.status IN ('sent', 'sending', 'simulated')
+      AND n.updated_at >= ${addDays(today, -REVIEW_CLIENT_DAYS)}::date)))`
 
 /** Département (2 premiers chiffres) pour la France ; autre pays → pas de comparaison. */
 export function regionKey(country: string | null | undefined, postalCode: string | null | undefined): { country: string; dep: string } | null {
@@ -178,11 +185,11 @@ export async function loadFacts(
 
   const reviewCandidates = await tolerant(0, async () => {
     const r = rowsOf<{ n: number }>(
-      await db.execute(sql`SELECT count(*)::int AS n FROM bookings b
+      await db.execute(sql`SELECT count(DISTINCT lower(trim(b."customerEmail")))::int AS n FROM bookings b
         WHERE b."companyId" = ${cid} AND b."isDemoData" = false AND b.status = 'completed'
           AND b.date >= ${addDays(today, -3)}::date AND b.date <= ${today}::date
           AND coalesce(b."customerEmail", '') <> ''
-          AND NOT EXISTS (SELECT 1 FROM notification_outbox n WHERE n."companyId" = ${cid} AND n."bookingId" = b.id AND n.type = 'review_request')`),
+          AND NOT ${reviewAsked(cid, today)}`),
     )[0]
     return Number(r?.n ?? 0)
   })
@@ -271,7 +278,7 @@ export async function recentReviewBookings(cid: number, today: string): Promise<
     const res = await db.execute(sql`SELECT b.id FROM bookings b
       WHERE b."companyId" = ${cid} AND b."isDemoData" = false AND b.status = 'completed'
         AND b.date >= ${addDays(today, -3)}::date AND b.date <= ${today}::date AND coalesce(b."customerEmail", '') <> ''
-        AND NOT EXISTS (SELECT 1 FROM notification_outbox n WHERE n."companyId" = ${cid} AND n."bookingId" = b.id AND n.type = 'review_request')
+        AND NOT ${reviewAsked(cid, today)}
       ORDER BY b.date DESC, b.id DESC LIMIT 10`)
     return rowsOf<{ id: number }>(res).map((r) => Number(r.id))
   })

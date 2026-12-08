@@ -1329,9 +1329,22 @@ export async function sendInvoiceEmail(invoiceId: number): Promise<ActionResult>
   const { getLogoDataUrl } = await import("@/lib/invoice/logo")
   const { invoiceEmail } = await import("@/lib/email/templates")
   const { sendEmail } = await import("@/lib/email/send")
+  const { companyLogoEmailUrl, vehicleModelLabel } = await import("@/lib/email/client-layout")
+  const { tenantPublicPathUrl } = await import("@/lib/tenant-shared")
 
   const logoDataUrl = await getLogoDataUrl(inv.issuerLogoPathname)
   const pdf = await renderInvoicePdfSafe({ companyId, invoice: inv, items, logoDataUrl, originalRef })
+
+  // L119 : données d'AFFICHAGE de l'e-mail, toutes issues de la facture (déjà
+  // scopée tenant) et du tenant de requireCompanyMember. Aucun montant recalculé.
+  const firstService = items.find((it) => it.kind === "service") ?? items[0]
+  const bookingUrl = tenantPublicPathUrl("/reservation", tenant.slug, process.env.NEXT_PUBLIC_ROOT_DOMAIN)
+  const legalLine = [
+    inv.issuerAddress?.replace(/\s*\r?\n\s*/g, ", ").trim(),
+    inv.issuerSiret?.trim() ? `SIRET ${inv.issuerSiret.trim()}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ")
 
   const { subject, html } = invoiceEmail({
     customerName: inv.customerName,
@@ -1347,6 +1360,11 @@ export async function sendInvoiceEmail(invoiceId: number): Promise<ActionResult>
     customBody: isCredit ? null : s?.invoiceEmailBody,
     isCreditNote: isCredit,
     originalRef,
+    logoUrl: companyLogoEmailUrl(tenant.slug, Boolean(tenant.logoUrl)),
+    vehicleLabel: vehicleModelLabel(inv.vehicleBrand, inv.vehicleModel) ?? inv.vehicleTypeName,
+    serviceLine: firstService?.label ?? null,
+    newBookingUrl: bookingUrl,
+    legalLine: legalLine || null,
   })
 
   // Pour un avoir, le nom du fichier reste le numéro AVO-... (jamais FAC-...).

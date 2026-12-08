@@ -17,6 +17,10 @@ import {
   buildTenantLocalBusiness,
   resolvePublicPageRobots,
 } from "@/lib/seo/tenant-seo.server"
+import { serializeJsonLd } from "@/lib/seo/structured-data"
+import { getSeoSettings } from "@/lib/seo/settings.server"
+import { defaultHomeTitle } from "@/lib/seo/settings"
+import { tenantHasPublishedBlog } from "@/lib/blog/server"
 import { SPIRIT_PAGE_META, SPIRIT_TENANT_SLUG } from "@/components/custom-sites/spirit-acs/seo-content"
 import { SPIRIT_LOCAL_BUSINESS_OPTIONS } from "@/components/custom-sites/spirit-acs/service-offers"
 import {
@@ -68,9 +72,15 @@ export async function generateMetadata(): Promise<Metadata> {
   // validés), comme la description Spirit — le hero DB n'est pas affiché par
   // ce site personnalisé et ne doit donc pas piloter son référencement.
   const isCleanyzer = seo.customSiteKey === "cleanyzer"
-  const title = isCleanyzer
-    ? CLZ_HOME_META.title
-    : (clean(tenant.heroTitle) ?? (seo.isSpirit ? SPIRIT_PAGE_META.home.title : genericTitle))
+  // L78 (D5) : réglages « Référencement ». Titre et description saisis → sites STANDARD seulement ;
+  // sans saisie, titre standard = « Detailing à {ville} — {entreprise} ». Code Search Console : tous.
+  const seoSettings = await getSeoSettings(tenant.id)
+  const isStandardSite = !seo.customSiteKey && !seo.isSpirit
+  const title = isStandardSite
+    ? (clean(seoSettings.homeTitle) ?? defaultHomeTitle(name, city))
+    : isCleanyzer
+      ? CLZ_HOME_META.title
+      : (clean(tenant.heroTitle) ?? (seo.isSpirit ? SPIRIT_PAGE_META.home.title : genericTitle))
 
   // Description :
   //  - Spirit ACS → description SEO éditoriale PRIORITAIRE. Aucune valeur Neon
@@ -85,7 +95,10 @@ export async function generateMetadata(): Promise<Metadata> {
     ? CLZ_HOME_META.description
     : seo.isSpirit
     ? SPIRIT_PAGE_META.home.description
-    : (clean(tenant.heroSubtitle) ?? clean(rawContent?.about?.text) ?? genericDesc)
+    : ((isStandardSite ? clean(seoSettings.homeDescription) : null) ??
+      clean(tenant.heroSubtitle) ??
+      clean(rawContent?.about?.text) ??
+      genericDesc)
 
   // Directive d'indexation : une page publique standard n'est indexable que si
   // elle est PUBLIÉE et que l'indexation a été autorisée dans le configurateur.
@@ -96,7 +109,10 @@ export async function generateMetadata(): Promise<Metadata> {
 
   // Métadonnées centralisées : canonique tenant-aware (conserve ?tenant=),
   // Open Graph + Twitter, image OG et favicon Spirit le cas échéant.
-  return buildTenantMetadata({ path: "/", title, description, robots })
+  const metadata = await buildTenantMetadata({ path: "/", title, description, robots })
+  return seoSettings.googleSiteVerification
+    ? { ...metadata, verification: { google: seoSettings.googleSiteVerification } }
+    : metadata
 }
 
 // Données structurées Schema.org (LocalBusiness/AutoWash) pour un SEO local
@@ -108,7 +124,7 @@ function StructuredData({ jsonLd }: { jsonLd: Record<string, unknown> }) {
     <script
       type="application/ld+json"
       // eslint-disable-next-line react/no-danger
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+      dangerouslySetInnerHTML={{ __html: serializeJsonLd(jsonLd) }}
     />
   )
 }
@@ -124,6 +140,8 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
 
   // Coordonnées publiques réelles du tenant (jamais de données statiques).
   const contact = await getPublicContact()
+  // L78 : lien « Blog » seulement si le tenant a le droit ET au moins un article publié.
+  const showBlog = await tenantHasPublishedBlog()
 
   // DISPATCH DE SHELL : un site personnalisé enregistré avec `ownShell` fournit
   // sa PROPRE navigation/pied de page. Résolu ici (avant le calcul des couleurs)
@@ -179,7 +197,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
   if (useOwnShell) {
     return (
       <div style={hasBrandColors ? brandStyle : undefined}>
-        {tenant && <SiteTracker />}
+        {tenant && <SiteTracker tenant={tenant.slug} />}
         {localBusinessJsonLd && <StructuredData jsonLd={localBusinessJsonLd} />}
         {/* Le bouton WhatsApp des sites à shell propre est monté PAR leur shell
             (ex. SpiritSiteShell), afin de porter un message pré-rempli adapté à
@@ -193,7 +211,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
     <div style={hasBrandColors ? brandStyle : undefined}>
       {/* Tracking analytics des pages publiques tenant uniquement (jamais admin,
           jamais la vitrine racine sans tenant). companyId résolu côté serveur. */}
-      {tenant && <SiteTracker />}
+      {tenant && <SiteTracker tenant={tenant.slug} />}
       {localBusinessJsonLd && <StructuredData jsonLd={localBusinessJsonLd} />}
       {/* `data-df-chrome` : chrome du site standard, masqué en mode embarqué
           (widget de réservation `?embed=1`). `contents` = le wrapper ne crée
@@ -206,7 +224,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
         Aller au contenu
       </a>
       <div data-df-chrome className="contents">
-        <Navbar brandName={brandName} logoSrc={logoSrc} phone={contact.phone} phoneRaw={contact.phoneRaw} />
+        <Navbar brandName={brandName} logoSrc={logoSrc} phone={contact.phone} phoneRaw={contact.phoneRaw} showBlog={showBlog} />
       </div>
       <main id="contenu">{children}</main>
       <div data-df-chrome className="contents">
@@ -222,6 +240,7 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
             (tenant?.customSiteKey?.trim() === "cleanyzer" ? "Nettoyage et detailing automobile" : undefined)
           }
           showPoweredBy={tenant?.customSiteKey?.trim() === "cleanyzer"}
+          showBlog={showBlog}
         />
       </div>
       <div data-df-chrome data-df-whatsapp className="contents">

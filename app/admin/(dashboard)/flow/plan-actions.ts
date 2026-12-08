@@ -13,7 +13,8 @@ import { isOutcome, type ActionKind } from "@/lib/flow/agent/plan"
 import { listPlans, markOutcome, skipPlan } from "@/lib/flow/agent/plan-store"
 import { agentSchemaReady, answerAutoOffer } from "@/lib/flow/agent/settings-store"
 import { applyMode } from "@/lib/flow/agent/apply-mode"
-import { approveOutreach, canSendOutreach, markReplied } from "@/lib/flow/agent/outreach"
+import { approveOutreach, canSendOutreach, markAnswer, markReplied, passProspect } from "@/lib/flow/agent/outreach"
+import { isAnswer } from "@/lib/flow/agent/missions"
 import { acceptPlan, loadSettings } from "@/lib/flow/agent/service"
 import type { AutomationKey } from "@/lib/flow/agent/settings"
 
@@ -32,6 +33,7 @@ async function managed(fn: (companyId: number) => Promise<PlanActionResult>): Pr
   if (!(await agentSchemaReady())) return { ok: false, error: "Bientôt disponible." }
   const r = await fn(tenant.id)
   revalidatePath("/admin/flow")
+  revalidatePath("/admin/flow/clients-pros")
   revalidatePath("/admin/flow/reglages")
   return r
 }
@@ -39,7 +41,7 @@ async function managed(fn: (companyId: number) => Promise<PlanActionResult>): Pr
 export async function validatePlanAction(planId: number, removed: string[]): Promise<PlanActionResult> {
   return managed(async (companyId) => {
     if (!isId(planId) || !Array.isArray(removed) || removed.length > 10 || !removed.every((a) => typeof a === "string")) return INVALID
-    return (await acceptPlan(companyId, planId, removed, new Date())) ? { ok: true, message: "Plan validé." } : GONE
+    return (await acceptPlan(companyId, planId, removed, new Date())) ? { ok: true, message: "Objectif validé." } : GONE
   })
 }
 
@@ -93,6 +95,25 @@ export async function approveOutreachAction(planId: number): Promise<PlanActionR
 export async function markRepliedAction(outreachId: number): Promise<PlanActionResult> {
   return managed(async (companyId) =>
     isId(outreachId) && (await markReplied(companyId, outreachId, new Date())) ? { ok: true, message: "Aucune relance ne partira." } : GONE,
+  )
+}
+
+/** L147 — réponse d'un prospect notée en une touche (intéressé, pas intéressé, à rappeler). */
+export async function answerOutreachAction(outreachId: number, answer: string): Promise<PlanActionResult> {
+  return managed(async (companyId) => {
+    if (!isId(outreachId) || !isAnswer(answer)) return INVALID
+    try {
+      return (await markAnswer(companyId, outreachId, answer, new Date())) ? { ok: true, message: "C'est noté : aucune relance ne partira." } : GONE
+    } catch {
+      return { ok: false, error: "Bientôt disponible." }
+    }
+  })
+}
+
+/** L147 — « Passer » un prospect sans e-mail. */
+export async function passProspectAction(leadId: number): Promise<PlanActionResult> {
+  return managed(async (companyId) =>
+    isId(leadId) && (await passProspect(companyId, leadId, new Date())) ? { ok: true, message: "C'est noté : ce prospect est écarté." } : GONE,
   )
 }
 

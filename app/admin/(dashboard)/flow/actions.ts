@@ -13,13 +13,16 @@ import {
   type AnswerResult,
 } from "@/lib/flow/calls"
 import { getFlowPack } from "@/lib/flow/pack"
+import { agentGate } from "@/lib/flow/agent/settings-store"
+import { gatedCallSettings } from "@/lib/flow/lines"
 import { and, eq, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { businessHours, services } from "@/lib/db/schema"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { showFlow } from "@/lib/admin/nav"
 import { parseFlowAnswers, isFlowActionState, type FlowAnswersInput } from "@/lib/flow/types"
-import { isFlowActionKey, rememberFlowEntry, saveFlowAction, saveFlowAnswers, saveFlowHelpEnabled } from "@/lib/flow/server"
+import { getFlowProfile, isFlowActionKey, rememberFlowEntry, rememberFlowFront, saveFlowAction, saveFlowAnswers, saveFlowHelpEnabled } from "@/lib/flow/server"
+import { frontKey, isFrontEvent, isProposalType } from "@/lib/flow/plan"
 import { FLOW_INTRO_KEY, homeSnoozeKey, isHomeSnoozeTarget } from "@/lib/flow/home"
 import { saveBusinessHours } from "@/app/admin/(dashboard)/parametres/actions"
 import { saveService } from "@/app/admin/(dashboard)/prestations/actions"
@@ -77,6 +80,12 @@ export async function answerFlowInviteAction(accept: boolean): Promise<FlowActio
   })
 }
 
+/** L156 — choix des lignes Flow ; illisible : prudence, comme l'écran (« Me demande »). */
+const chosenLines = (companyId: number) =>
+  agentGate(companyId)
+    .then((g) => g.chosen)
+    .catch(() => ({ reviews: "ask" as const, followups: "ask" as const }))
+
 export async function answerFlowQuestionAction(input: {
   bookingId: number
   question: string
@@ -85,6 +94,10 @@ export async function answerFlowQuestionAction(input: {
 }): Promise<FlowActionResult> {
   return guarded(async (companyId) => {
     if (!isFlowQuestion(input?.question)) return { ok: false, error: t().checkin.invalid }
+    // L156 — écran resté ouvert ou ancien lien : avis « Arrêté », aucune demande ne part.
+    if (input.question === "review" && input.answer === "yes" && (await chosenLines(companyId)).reviews === "off") {
+      return { ok: false, error: "Les demandes d'avis sont arrêtées dans vos réglages Flow." }
+    }
     return fromAnswer(
       await answerQuestion(flowAnswerDeps, companyId, {
         bookingId: Number(input.bookingId),
@@ -98,7 +111,10 @@ export async function answerFlowQuestionAction(input: {
 
 export async function answerFlowAllYesAction(bookingId: number): Promise<FlowActionResult> {
   return guarded(async (companyId) => {
-    const res = await answerAllYes(flowAnswerDeps, companyId, Number(bookingId))
+    const res = await answerAllYes(flowAnswerDeps, companyId, Number(bookingId), async (s) => {
+      const chosen = await chosenLines(companyId)
+      return gatedCallSettings(s, chosen.reviews, chosen.followups)
+    })
     const failed = res.find((r) => !r.ok)
     if (failed && !failed.ok) return { ok: false, error: failed.error }
     const ok = res.filter((r): r is Extract<AnswerResult, { ok: true }> => r.ok)
@@ -204,6 +220,22 @@ export async function snoozeFlowHomeAction(itemKey: unknown): Promise<FlowPlanRe
   const res = await rememberForManager(homeSnoozeKey(itemKey), "later", false)
   if (res.ok) refresh()
   return res
+}
+
+/**
+ * L151 — un type de proposition vient de passer en tête (une fois par jour et par type).
+ * `companyId` : session seulement ; jamais en assistance ; type et événement validés.
+ */
+export async function markFlowShownAction(type: unknown, event: unknown): Promise<FlowPlanResult> {
+  if (!isProposalType(type) || !isFrontEvent(event)) return { ok: false, error: "Action inconnue." }
+  const ctx = await requireCompanyMember()
+  if (ctx.isSuperAdmin || (ctx.role !== "OWNER" && ctx.role !== "ADMIN")) return { ok: false, error: "Réservé au responsable de l'entreprise." }
+  if (!showFlow({ customSiteKey: ctx.tenant.customSiteKey ?? null }) || !(await canUseFeature(ctx.tenant.id, "flow"))) return DENIED
+  const companyId = ctx.tenant.id
+  const now = new Date()
+  const last = (await getFlowProfile(companyId))?.actions[frontKey(type)]
+  if (last && last.ev === event && Date.parse(last.at) > now.getTime() - 12 * 3_600_000) return { ok: true }
+  return (await rememberFlowFront(companyId, type, event, now)) ? { ok: true } : TABLE_MISSING
 }
 
 /** Horaires proposés par « Faites-le pour moi » : lundi → vendredi, 9 h – 18 h. */

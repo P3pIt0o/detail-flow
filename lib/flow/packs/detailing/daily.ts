@@ -153,13 +153,13 @@ export const detailingDaily: FlowDailyPack = {
       }),
     },
     week_plan: {
-      label: "Plan de la semaine",
+      label: "Objectif de la semaine",
       texts: (f) => {
         const todo = f.planTodo ?? []
         return {
-          title: `Votre plan : ${todo.length} ${s(todo.length, "action vous attend", "actions vous attendent")}.`,
+          title: `Cette semaine : ${todo.length} ${s(todo.length, "action vous attend", "actions vous attendent")}.`,
           detail: `${todo.join(". ")}.`,
-          cta: "Voir mon plan",
+          cta: "Voir mes actions",
         }
       },
     },

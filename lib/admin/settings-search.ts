@@ -46,6 +46,7 @@ export const SETTINGS_SEARCH: SettingsSearchEntry[] = [
   { label: "Codes promo", tab: "promo", words: "promo promotion remise reduction code bon" },
   { label: "Rappels par SMS", tab: "sms", words: "sms rappel message texto credits recharge" },
   { label: "Rappels par e-mail et demande d'avis", tab: "notifications", words: "rappel email e-mail mail demande avis notification" },
+  { label: "Mon coach", tab: "conseils", words: "conseil jour coach astuce suggestion niveau theme themes matin arreter" },
   { label: "Mot de passe et sécurité", tab: "security", words: "mot de passe securite connexion compte" },
   { label: "Télécharger mes données", tab: "data", words: "donnees export exporter telecharger sauvegarde zip csv" },
   { label: "Aide et support", tab: "support", words: "aide support probleme question contacter assistance" },
