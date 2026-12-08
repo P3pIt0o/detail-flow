@@ -21,7 +21,7 @@ BOI-TVA-DECLA-30-20-20 (bofip.impots.gouv.fr). *À revérifier en ligne.*
 | Date de la prestation | Conforme (« Prestation réalisée le … ») | Inchangé | `pdf.tsx` |
 | Identité, adresse du vendeur | Imprimées si renseignées, adresse déjà bloquante | **Bloquant** si absente (liste « indispensable » de la checklist Facturation) | `lib/invoice/legal-mentions.ts` |
 | SIREN / SIRET | Imprimé si renseigné, **non bloquant** | **Bloquant** | idem |
-| Mention « EI » ou forme juridique | **Absente** | Imprimée sous le nom ; micro-entreprise ou EI → « Entrepreneur individuel (EI) » ; figée sur la facture (`issuerLegalForm`) ; bloquante si absente | `legal-mentions.ts`, `pdf.tsx`, `scripts/l107-invoice-legal-form-migration.sql` |
+| Mention « EI » ou forme juridique | **Absente** | Imprimée sous le nom ; micro-entreprise ou EI → « Entrepreneur individuel (EI) » ; figée sur la facture (`issuerLegalForm`) ; bloquante si absente | `legal-mentions.ts`, `pdf.tsx`, `scripts/l107-factures-conformes-migration.sql` |
 | N° TVA intracommunautaire s'il existe | Imprimé si renseigné | Bloquant si l'entreprise se déclare redevable de la TVA | checklist existante `lib/billing/setup-checklist.ts` |
 | Client : identité, adresse ; SIREN si professionnel | Conforme (snapshot) | Inchangé | `pdf.tsx` |
 | Désignation, quantité, prix unitaire HT | Conforme | Inchangé | `pdf.tsx` |

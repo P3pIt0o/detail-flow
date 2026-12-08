@@ -8,7 +8,7 @@ import { companies, invoiceEvents, invoiceItems, invoices, settings as settingsT
  * `node .claude/hooks/dfguard.mjs test-db tests/l107-numerotation-db.test.ts`).
  * Numérotation sans trou ni doublon sous émissions simultanées, facture émise
  * figée, avoir lié, isolation entre entreprises. Nécessite la migration
- * `scripts/l107-invoice-legal-form-migration.sql`.
+ * `scripts/l107-factures-conformes-migration.sql`.
  */
 
 let currentTenant = 0
