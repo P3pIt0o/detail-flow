@@ -19,8 +19,10 @@ describe("L153 — isolation (source)", () => {
 
   it("les nouveaux gestes tirent l'entreprise de la session", () => {
     const src = read("app/admin/(dashboard)/flow/reglages/actions.ts")
-    expect(src).toContain("export async function saveProductsModeAction(mode: unknown)")
+    // L156 : ligne « Stock » et accord de rythme passent par `setLineAction`, derrière `managed`.
+    expect(src).toContain("export async function setLineAction(key: unknown, state: unknown)")
+    expect(src).toMatch(/setLineAction[\s\S]{0,120}return managed\(async \(companyId\)/)
     expect(src).not.toMatch(/formData|searchParams/)
-    expect(read("app/admin/(dashboard)/flow/reglages/page.tsx")).toContain("loadEngineJournal(companyId")
+    expect(read("lib/flow/done-journal.ts")).toContain("loadEngineExtras(companyId")
   })
 })

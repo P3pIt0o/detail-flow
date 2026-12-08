@@ -151,8 +151,8 @@ export const detailingAgentPack: AgentPack = {
       knobOption: (v) => `${v} h`,
     },
     plan: {
-      label: "Plan de la semaine",
-      sentence: "Chaque lundi, vous recevez ici le plan de prospection de la semaine.",
+      label: "Objectif de la semaine",
+      sentence: "Chaque lundi, Flow propose un objectif pour trouver des clients pros, dans « Clients pros ».",
       knobLabel: "Heure du lundi",
       knobOption: (v) => `${v} h`,
     },
@@ -208,7 +208,7 @@ export const detailingAgentPack: AgentPack = {
     const list = texts.length > 1 ? `${texts.slice(0, -1).join(", ")} et ${texts[texts.length - 1]}` : texts[0]
     const answered = replies.map((name) => ({ text: `${name} vous a répondu`, href: "/admin/flow/reglages#envois" }))
     if (!list && answered.length === 0) {
-      return { sentence: null, items: next ? [{ text: `Prochaine action de votre plan : ${next}`, href: "/admin/flow#plan" }] : [] }
+      return { sentence: null, items: next ? [{ text: `Prochaine action de la semaine : ${next}`, href: "/admin/flow/clients-pros#plan" }] : [] }
     }
     const sentence = [list ? `Cette nuit, j'ai ${list}.` : null, ...answered.map((a) => `${a.text}.`)].filter(Boolean).join(" ")
     return { sentence, items: [...items, ...answered] }

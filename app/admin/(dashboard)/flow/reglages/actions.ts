@@ -15,6 +15,8 @@ import { isAutomationKey, isAutomationMode, isKnobKey, isKnobValue, PROSPECTING_
 import { applyMode } from "@/lib/flow/agent/apply-mode"
 import { agentSchemaReady, saveExtraMode, saveKnob, setPaused } from "@/lib/flow/agent/settings-store"
 import { configuredRhythmCents } from "@/lib/flow/engine/rhythm"
+import { isLineKey, isLineState, isPreset } from "@/lib/flow/lines"
+import { applyPreset, setLine } from "@/lib/flow/lines-store"
 
 export type AgentActionResult = { ok: boolean; error?: string }
 
@@ -44,13 +46,18 @@ export async function saveAutomationModeAction(key: unknown, mode: unknown): Pro
   })
 }
 
-/** L153 — ligne « Produits » : « Arrêté » coupe le suivi ; les deux autres positions préviennent seulement. */
-export async function saveProductsModeAction(mode: unknown): Promise<AgentActionResult> {
-  if (!isAutomationMode(mode)) return INVALID
-  // Droits (gérant, `flow`, produits) vérifiés par l'action existante, avant toute écriture.
-  const r = await setProductTrackingAction(mode !== "off")
-  if (r.ok && (await agentSchemaReady())) await saveExtraMode((await requireCompanyMember(MANAGERS)).tenant.id, "products", mode)
-  return r
+/** L156 — choix d'une ligne : écrit dans le réglage que le moteur d'envoi lit. */
+export async function setLineAction(key: unknown, state: unknown): Promise<AgentActionResult> {
+  return managed(async (companyId) => (isLineKey(key) && isLineState(state) ? setLine(companyId, key, state) : INVALID))
+}
+
+/** L156 — Discret / Équilibré / Autonome. Les lignes personnalisées gardent leur choix. */
+export async function applyPresetAction(preset: unknown): Promise<AgentActionResult> {
+  return managed(async (companyId) => {
+    if (!isPreset(preset)) return INVALID
+    const r = await applyPreset(companyId, preset)
+    return r.errors.length ? { ok: false, error: r.errors.join(" ") } : { ok: true }
+  })
 }
 
 export async function saveAutomationKnobAction(key: unknown, value: unknown): Promise<AgentActionResult> {

@@ -9,10 +9,11 @@ import { getAgentSettings, agentSchemaReady } from "@/lib/flow/agent/settings-st
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { loadPromotionData } from "@/lib/booking/promotions-store"
 import { FOLLOWUP_CATCHUP_DAYS, MIN_DAYS_BETWEEN_FOLLOWUPS, addDaysYmd, todayInTz } from "@/lib/flow/automation/rules"
-import { hasRecentFollowup, insertFlowMessage, listOptedOut, type FlowCompany } from "@/lib/flow/automation/store"
+import { hasRecentFollowup, insertFlowMessage, listOptedOut, type FlowCompany, type FlowMessageRow } from "@/lib/flow/automation/store"
+import { rhythmIntro, rhythmMessage } from "@/lib/flow/automation/messages"
 import { computeHabits, type Habit } from "@/lib/flow/gaps/habits"
-import { gapBlockReason } from "@/lib/flow/gaps/rules"
-import { getGapSettings, getServicePrice, isGapLinkDead, listHabitRows, listRecentlyOffered, loadGapAgenda } from "@/lib/flow/gaps/store"
+import { buildGapLink, codeFromBytes, gapBlockReason } from "@/lib/flow/gaps/rules"
+import { gapDayWord, getGapSettings, getServicePrice, isGapLinkDead, listHabitRows, listRecentlyOffered, loadGapAgenda } from "@/lib/flow/gaps/store"
 import { countRhythmWeek, hasFollowupSince, hasRecentRuleSend } from "./store"
 import { engineStatus, weekRoom } from "./rules"
 
@@ -49,6 +50,38 @@ export async function rhythmDiscountCents(companyId: number, now: Date, date: st
   const cents = await configuredRhythmCents(companyId)
   if (!cents) return 0
   return gapBlockReason(await loadPromotionData({ id: companyId, customSiteKey: null }), now, date) ? 0 : cents
+}
+
+/**
+ * L156 — la relance telle qu'elle partirait maintenant, pour la montrer au pro AVANT l'envoi et mesurer son
+ * accroche. Mêmes créneaux, même réduction et même longueur de lien que l'envoi ; aucun code n'est créé ici.
+ * `null` : aucun créneau libre.
+ */
+export async function previewRhythm(
+  c: FlowCompany,
+  row: Pick<FlowMessageRow, "serviceId" | "payload" | "recipientName">,
+  now: Date,
+  links: { bookingUrl: string; unsubscribeUrl: string },
+) {
+  const serviceId = Number(row.serviceId)
+  const vehicleTypeId = Number(row.payload.vehicleTypeId)
+  const slot = await nextSlots(c.id, c.timezone, now, serviceId, vehicleTypeId)
+  if (!slot) return null
+  const discount = await rhythmDiscountCents(c.id, now, slot.date)
+  // Même garde que l'envoi : jamais d'offre à 0 €.
+  const discountCents = discount > 0 && discount < slot.priceCents ? discount : 0
+  const base = {
+    name: row.recipientName ?? "",
+    companyName: c.name,
+    serviceName: String(row.payload.serviceName ?? ""),
+    vehicleLabel: String(row.payload.vehicleLabel ?? ""),
+    dayLabel: gapDayWord(slot.date, todayInTz(now, c.timezone), c.timezone),
+    times: slot.times,
+    price: discountCents ? { priceCents: slot.priceCents, finalCents: slot.priceCents - discountCents } : null,
+    bookingUrl: buildGapLink(links.bookingUrl, { serviceId, vehicleTypeId, date: slot.date, code: discountCents ? codeFromBytes(new Uint8Array(16)) : "" }),
+    unsubscribeUrl: links.unsubscribeUrl,
+  }
+  return { discountCents, intro: rhythmIntro(base), message: (intro?: string) => rhythmMessage({ ...base, intro }) }
 }
 
 export async function prepareRhythmFollowups(c: FlowCompany, now: Date, deadline = Infinity): Promise<number> {

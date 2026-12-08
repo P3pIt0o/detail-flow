@@ -18,6 +18,14 @@ export type AutomationView = {
   delayChoices: number[]
   body: string
   customized: boolean
+  /** L156 — ce que fait le message habituel de Flow tant que ce texte n'est pas activé. */
+  flowMessage?: "auto" | "ask" | "off"
+}
+
+const FLOW_MESSAGE = {
+  auto: "Pour le moment, le message habituel de Flow part.",
+  ask: "Pour le moment, le message habituel de Flow attend votre validation.",
+  off: "Pour le moment, rien ne part.",
 }
 
 const selectClass = "min-h-11 shrink-0 rounded-xl border border-border bg-card px-3 text-base text-foreground disabled:opacity-50"
@@ -29,7 +37,13 @@ export function AutomationsScreen({
   choices,
   services,
   smsLeft,
+  editorOnly = false,
+  ownText,
 }: {
+  /** L156 — dans une ligne des réglages : délai et texte seulement (« Tout seul / Me demande » est au-dessus). */
+  editorOnly?: boolean
+  /** L156 — entretien et clients absents : votre texte remplace celui de Flow, au choix, quand la ligne envoie seule. */
+  ownText?: "available" | "only_auto"
   smsLeft: number | null
   rules: AutomationView[]
   choices: number[]
@@ -63,22 +77,49 @@ export function AutomationsScreen({
           run(() => saveAutomationRuleAction({ type: r.type, enabled: patch.enabled ?? r.enabled, delay: patch.delay !== undefined ? patch.delay : r.delay, body: patch.body ?? (draft !== r.body ? draft : r.customized ? r.body : null) }))
         return (
           <section key={r.type} className={cardClass} aria-label={label.title}>
-            <label className="flex min-h-11 items-center justify-between gap-3">
-              <span className="flex flex-col">
-                <span className="text-lg font-semibold text-foreground">{label.title}</span>
-                <span className="text-base text-muted-foreground">{label.sentence}</span>
-              </span>
-              <input
-                type="checkbox"
-                role="switch"
-                className="size-6 shrink-0"
-                checked={r.enabled}
-                disabled={pending}
-                onChange={(e) => save({ enabled: e.target.checked })}
-                aria-label={`Activer : ${label.title}`}
-              />
-            </label>
-            {r.enabled && r.delayChoices.length > 0 && label.delayUnit ? (
+            {editorOnly ? (
+              <h3 className="text-base font-semibold text-foreground">{label.title}</h3>
+            ) : (
+              <label className="flex min-h-11 items-center justify-between gap-3">
+                <span className="flex flex-col">
+                  <span className="text-lg font-semibold text-foreground">{label.title}</span>
+                  <span className="text-base text-muted-foreground">{label.sentence}</span>
+                </span>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  className="size-6 shrink-0"
+                  checked={r.enabled}
+                  disabled={pending}
+                  onChange={(e) => save({ enabled: e.target.checked })}
+                  aria-label={`Activer : ${label.title}`}
+                />
+              </label>
+            )}
+            {ownText === "available" ? (
+              <label className="flex min-h-11 items-center justify-between gap-3 text-base text-foreground">
+                Envoyer ce texte
+                <input
+                  type="checkbox"
+                  role="switch"
+                  className="size-6 shrink-0"
+                  checked={r.enabled}
+                  disabled={pending}
+                  onChange={(e) => save({ enabled: e.target.checked })}
+                  aria-label={`Envoyer ce texte : ${label.title}`}
+                />
+              </label>
+            ) : null}
+            {ownText ? (
+              <p className="text-sm text-muted-foreground">
+                {ownText === "only_auto"
+                  ? "Ce texte et ce délai servent seulement en « Tout seul »."
+                  : r.enabled
+                    ? "Ce texte part à la place du message habituel de Flow."
+                    : FLOW_MESSAGE[r.flowMessage ?? "auto"]}
+              </p>
+            ) : null}
+            {(editorOnly || r.enabled) && r.delayChoices.length > 0 && label.delayUnit ? (
               <label className="flex items-center justify-between gap-3 text-base text-foreground">
                 {r.type === "quote" ? "Relancer après" : "Relancer après une absence de"}
                 <select
@@ -95,7 +136,7 @@ export function AutomationsScreen({
                 </select>
               </label>
             ) : null}
-            {r.enabled && r.type === "maintenance" ? (
+            {!editorOnly && r.enabled && r.type === "maintenance" ? (
               <div className="flex flex-col gap-2 text-base text-foreground">
                 <span>
                   Délai par prestation :{" "}
@@ -129,7 +170,7 @@ export function AutomationsScreen({
                 ) : null}
               </div>
             ) : null}
-            {r.enabled ? (
+            {editorOnly || r.enabled ? (
             <>
             <label className="flex flex-col gap-1 text-base text-foreground">
               Texte du message
@@ -157,7 +198,7 @@ export function AutomationsScreen({
           </section>
         )
       })}
-      <p className="rounded-2xl border border-border bg-card p-4 text-base text-muted-foreground">
+      <p className={cn("text-muted-foreground", editorOnly ? "text-sm" : "rounded-2xl border border-border bg-card p-4 text-base")}>
         Envois : SMS{smsLeft !== null ? ` (SMS offerts restants : ${smsLeft})` : ""}, sinon e-mail.
       </p>
     </div>

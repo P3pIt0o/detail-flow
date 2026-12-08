@@ -9,6 +9,7 @@ import { runCoachPass } from "@/lib/coach/send"
 import { processCustomDomains } from "@/lib/custom-domains/service"
 import { runFlowDailyPass } from "@/lib/flow/daily/service"
 import { processDueCampaigns } from "@/lib/campaigns/store"
+import { runMorningPush } from "@/lib/flow/morning-push"
 
 // Toujours dynamique : ne jamais mettre en cache l'exécution du cron.
 export const dynamic = "force-dynamic"
@@ -115,6 +116,17 @@ export async function GET(request: Request) {
     gaps = { ran: false, reason: "error" }
   }
 
+  // L156 — notification du matin « propositions de Flow » (9 h - 12 h, une par jour au plus), après les jours
+  // creux pour compter leurs propositions. Même garde NOTIFICATIONS_ENABLED, budget borné, isolée.
+  let morning: unknown = { ran: false }
+  try {
+    // Budget propre : des passes longues avant elle ne doivent pas la priver de son créneau.
+    morning = await runMorningPush(now, Date.now() + 15_000)
+  } catch (e) {
+    console.error("[cron/notifications] flow_error", { kind: e instanceof Error ? e.name : "unknown" })
+    morning = { ran: false, reason: "error" }
+  }
+
   // L90 — passe des campagnes EN DERNIER : longue, elle ne doit pas faire couper le point
   // du jour. Fail-closed : CAMPAIGNS_ENABLED ≠ "true" ou migration absente => ran:false.
   // Isolée : son échec n'annule pas le résultat des notifications.
@@ -127,5 +139,5 @@ export async function GET(request: Request) {
   }
 
   if (!result) return NextResponse.json({ ok: false, error: "internal_error" }, { status: 500 })
-  return NextResponse.json({ ok: true, ...result, campaigns, flow, automations, advancedAutomations, customDomains, daily, coach, gaps })
+  return NextResponse.json({ ok: true, ...result, campaigns, flow, automations, advancedAutomations, customDomains, daily, coach, gaps, morning })
 }

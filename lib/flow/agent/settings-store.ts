@@ -56,7 +56,7 @@ export async function isPaused(companyId: number): Promise<boolean> {
 }
 
 /** Pause et choix explicites faits sur l'écran L137 (rien tant que la migration est absente). */
-export async function agentGate(companyId: number): Promise<{ paused: boolean; chosen: Partial<Record<AutomationKey, AutomationMode>> }> {
+export async function agentGate(companyId: number): Promise<{ paused: boolean; chosen: Partial<Record<AutomationKey | "absents", AutomationMode>> }> {
   try {
     const res = await db.execute(sql`SELECT modes, paused FROM flow_agent_settings WHERE "companyId" = ${companyId}`)
     const row = rowsOf<{ modes: Partial<Record<AutomationKey, AutomationMode>>; paused: boolean }>(res)[0]

@@ -10,20 +10,28 @@ vi.mock("@/app/admin/(dashboard)/flow/plan-actions", () => ({}))
 vi.mock("@/app/admin/(dashboard)/flow/automatisations/actions", () => ({}))
 vi.mock("@/app/admin/(dashboard)/flow/point-actions", () => ({}))
 
-import { AgentSettingsScreen, type SettingsRowView } from "@/components/flow/agent-settings"
+import { SettingsLines } from "@/components/flow/settings-view"
+import { DoneJournal } from "@/components/flow/today-view"
 import { getAgentPack } from "@/lib/flow/agent/pack"
 import { buildFlowHome } from "@/lib/flow/home"
 import { getFlowPack } from "@/lib/flow/packs"
+import type { Line, LineKey, LineState } from "@/lib/flow/lines"
 
-const row = (over: Partial<SettingsRowView>): SettingsRowView => ({ key: "gaps", label: "Jours creux", sentence: "s", mode: "ask", knobLabel: "", knob: 0, options: [], example: { text: "" }, note: null, ...over })
+const line = (key: LineKey, state: LineState): Line => ({ key, state, choices: ["auto", "ask", "off"], locked: false, soon: false, note: null })
 
 describe("L153 — réglages", () => {
-  const rows = [
-    row({ limits: "2 offres par semaine · 1 par client par mois · 9 h - 19 h" }),
-    row({ key: "products", label: "Produits", mode: "off", limits: "Surconsommation et stock bas · Flow vous prévient" }),
-  ]
-  const journal = [{ date: "hier", text: "Demande d'avis envoyée à Marc." }]
-  const out = renderToStaticMarkup(createElement(AgentSettingsScreen, { paused: false, rows, services: [], choices: [], sent: [], followups: [], journal }))
+  const out = renderToStaticMarkup(
+    createElement(SettingsLines, {
+      lines: [line("gaps", "ask"), line("stock", "off")],
+      preset: null,
+      custom: [],
+      paused: false,
+      extras: {
+        gaps: { limits: "2 offres par semaine · 1 par client par mois · 9 h - 19 h" },
+        stock: { limits: "Surconsommation et stock bas · Flow vous prévient" },
+      },
+    }),
+  )
 
   it("la même ligne pour chaque automatisation, avec ses limites et son interrupteur", () => {
     expect(out).toContain("2 offres par semaine · 1 par client par mois · 9 h - 19 h")
@@ -31,19 +39,15 @@ describe("L153 — réglages", () => {
     expect(out).toContain(">Me demande<")
     expect(out).toContain(">Arrêté<")
   })
-  it("journal « Ce que Flow a fait » ; absent quand il est vide", () => {
-    expect(out).toContain("Ce que Flow a fait")
-    expect(out).toContain("Demande d&#x27;avis envoyée à Marc.")
-    const empty = renderToStaticMarkup(createElement(AgentSettingsScreen, { paused: false, rows, services: [], choices: [], sent: [], followups: [] }))
-    expect(empty).not.toContain("Ce que Flow a fait")
-  })
-  it("la carte « jours creux » est entre les lignes et le journal (aperçu)", () => {
-    const html = renderToStaticMarkup(createElement(AgentSettingsScreen, { paused: false, rows, services: [], choices: [], sent: [], followups: [], journal }, "CARTE"))
-    expect(html.indexOf("CARTE")).toBeGreaterThan(html.indexOf("Surconsommation"))
-    expect(html.indexOf("CARTE")).toBeLessThan(html.indexOf("Ce que Flow a fait"))
+  it("journal « Ce que Flow a fait » ; absent quand il est vide, et pas de second journal dans les réglages", () => {
+    const journal = renderToStaticMarkup(createElement(DoneJournal, { lines: [{ key: "1", time: "Hier", text: "Demande d'avis envoyée à Marc.", result: null }] }))
+    expect(journal).toContain("Ce que Flow a fait")
+    expect(journal).toContain("Demande d&#x27;avis envoyée à Marc.")
+    expect(renderToStaticMarkup(createElement(DoneJournal, { lines: [] }))).toBe("")
+    expect(out).not.toContain("Ce que Flow a fait")
   })
   it("aucun emoji, aucune mention d'IA", () => {
-    for (const f of ["components/flow/agent-settings.tsx", "lib/flow/engine/store.ts", "lib/flow/engine/rules.ts", "lib/flow/engine/learning.ts", "lib/flow/engine/rhythm.ts"]) {
+    for (const f of ["components/flow/settings-view.tsx","lib/flow/engine/store.ts", "lib/flow/engine/rules.ts", "lib/flow/engine/learning.ts", "lib/flow/engine/rhythm.ts"]) {
       const src = readFileSync(f, "utf8")
       expect(src, f).not.toMatch(/\p{Extended_Pictographic}/u)
       expect(src, f).not.toMatch(/\bIA\b|intelligence artificielle|\bGPT\b/)

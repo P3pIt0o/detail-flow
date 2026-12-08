@@ -132,9 +132,15 @@ describe("L91 — actions : entreprise de la session uniquement", () => {
     const src = readFileSync(join(process.cwd(), "app/admin/(dashboard)/flow/relances/actions.ts"), "utf8")
     expect(src).toContain("requireCompanyMember(MANAGERS)")
     expect(src).not.toMatch(/formData|searchParams|request\.json|cookies\(/)
+    // L156 : l'ancienne adresse redirige ; l'écran des réglages garde les mêmes contrôles.
     const page = readFileSync(join(process.cwd(), "app/admin/(dashboard)/flow/relances/page.tsx"), "utf8")
     expect(page).toContain("requireCompanyMember(MANAGERS)")
-    expect(page).toContain("canUseFeature(tenant.id")
+    expect(page).toContain("/admin/flow/reglages")
+    const settings = readFileSync(join(process.cwd(), "app/admin/(dashboard)/flow/reglages/page.tsx"), "utf8")
+    expect(settings).toContain("requireCompanyMember(MANAGERS)")
+    expect(settings).toContain('canUseFeature(companyId, "flow")')
+    const store = readFileSync(join(process.cwd(), "lib/flow/lines-store.ts"), "utf8")
+    expect(store).toContain("canUseFeature(companyId, AUTOMATIONS_FEATURE)")
   })
 })
 

@@ -22,7 +22,6 @@ import { AutomationSettings } from "@/components/flow/automation-settings"
 import { FlowCallSettings } from "@/components/flow/call-settings"
 import { FlowHomeActions } from "@/components/flow/flow-home"
 import { FlowIntro, FlowOffer } from "@/components/flow/flow-intro"
-import { FlowPageView } from "@/components/flow/flow-page-view"
 import { FlowPlan } from "@/components/flow/flow-plan"
 
 const pack = getFlowPack()
@@ -101,19 +100,9 @@ describe("L136 — présentation en 3 écrans", () => {
   })
 
   it("page : l'offre remplace le refus de formule", () => {
-    const out = html(
-      createElement(FlowPageView, {
-        profile: null,
-        plan: [],
-        tenant: null,
-        locked: "Flow n'est pas disponible avec votre formule.",
-        offer: createElement(FlowOffer, { plansHref: "/admin/abonnement" }),
-      }),
-    )
-    expect(out).toContain("Voir les formules")
-    expect(out).not.toContain("Flow n'est pas disponible avec votre formule.")
     const page = readFileSync("app/admin/(dashboard)/flow/page.tsx", "utf8")
     expect(page).toContain("<FlowOffer")
+    expect(page).not.toContain("Flow n'est pas disponible avec votre formule.")
   })
 
   it("Aujourd'hui : le questionnaire ne s'ouvre pas seul tant que la présentation n'a pas été vue", () => {
@@ -200,7 +189,7 @@ describe("L136 — corrections de relecture", () => {
     expect(render(true, true)).toContain("Confirmer ce délai")
     expect(render(true, false)).not.toContain("Confirmer ce délai")
     expect(render(false, true)).not.toContain("Confirmer ce délai")
-    const page = readFileSync("app/admin/(dashboard)/flow/automatisations/page.tsx", "utf8")
+    const page = readFileSync("app/admin/(dashboard)/flow/reglages/page.tsx", "utf8")
     expect(page).toContain("getFollowupOverrides(companyId)")
   })
 
@@ -215,8 +204,7 @@ describe("L136 — corrections de relecture", () => {
     expect(html(createElement(FlowOffer, { plansHref: null, instagramNote: note }))).toContain(note)
     expect(html(createElement(FlowOffer, { plansHref: null }))).not.toContain(note)
     const page = readFileSync("app/admin/(dashboard)/flow/page.tsx", "utf8")
-    expect(page).toContain("instagramNote={instagramNote}")
-    expect(page).toContain("note: instagramNote")
+    expect(page).toContain("instagramNote={isSocialPublishingConfigured() ? null : COMING_SOON}")
   })
 
   it("assistance : pas de « Pas maintenant » sur les lignes qu'elle ne peut pas reporter", () => {

@@ -19,7 +19,8 @@ import { canUseFeature } from "@/lib/licensing/enforce"
 import { humanReservationUrl } from "@/lib/admin/public-link"
 import { tenantPublicPathUrl } from "@/lib/tenant-shared"
 import { formatInTenantTimeZone, tenantLocalToInstant } from "@/lib/notifications/schedule"
-import { followupMessage, gapMessage, idleMessage, rhythmMessage, seasonMessage,weatherMessage, type FlowMessage } from "./messages"
+import { customFlowMessage, followupMessage, gapMessage, idleMessage, rhythmMessage, seasonMessage,weatherMessage, type FlowMessage } from "./messages"
+import { smsSegments } from "@/lib/automations/rules"
 import { nextSlots, rhythmDiscountCents } from "@/lib/flow/engine/rhythm"
 import { countRhythmWeek, hasRecentRuleSend } from "@/lib/flow/engine/store"
 import { AUTOMATIONS_FEATURE, isAutomationRuleEnabled } from "@/lib/automations/store"
@@ -110,6 +111,8 @@ async function deliverClaimed(row: FlowMessageRow, now: Date, origin: "proposed"
   const bookingUrl = humanReservationUrl(company.slug, rootDomain)
   const name = row.recipientName ?? ""
   let message: FlowMessage
+  /** L156 — offre jour creux avec le mot du pro. */
+  let noted: FlowMessage | null = null
   /** L137 — message non parti : retire la proposition de créneaux qu'il portait. */
   let withdraw: () => Promise<void> = async () => {}
 
@@ -191,7 +194,7 @@ async function deliverClaimed(row: FlowMessageRow, now: Date, origin: "proposed"
       if (computeHabits(await listHabitRows(companyId, today), today).upcoming.has(contact)) return stop(row, "dismissed", "already_booked")
       const times = (await freeSlotsFor(companyId, company.timezone, date, now, row.serviceId, vehicleTypeId)).slice(0, 2)
       if (times.length === 0) return stop(row, "dismissed", "no_slot")
-      message = gapMessage({
+      const offer = {
         name,
         companyName: company.name,
         serviceName: str(row.payload.serviceName),
@@ -202,7 +205,11 @@ async function deliverClaimed(row: FlowMessageRow, now: Date, origin: "proposed"
         times,
         bookingUrl: buildGapLink(bookingUrl, { serviceId: row.serviceId, vehicleTypeId, date, code }),
         unsubscribeUrl,
-      })
+      }
+      message = gapMessage(offer)
+      // L156 : par SMS, le mot du pro n'est gardé que s'il ne coûte aucun SMS de plus.
+      noted = str(row.payload.note) ? gapMessage({ ...offer, note: str(row.payload.note) }) : null
+      if (noted && smsSegments(noted.text) <= smsSegments(message.text)) message = noted
     } else if (row.kind === "followup" && row.payload.rhythm === true) {
       // L153 — créneaux, réduction et code décidés AU MOMENT de l'envoi (la proposition a pu attendre).
       const vehicleTypeId = Number(row.payload.vehicleTypeId)
@@ -254,6 +261,8 @@ async function deliverClaimed(row: FlowMessageRow, now: Date, origin: "proposed"
         price: offer?.ok ? { priceCents: slot.priceCents, finalCents: offer.finalCents } : null,
         bookingUrl: buildGapLink(bookingUrl, { serviceId: row.serviceId, vehicleTypeId, date: slot.date, code }),
         unsubscribeUrl,
+        // L156 : le pro ne réécrit que l'accroche ; créneaux, prix et lien avec le code sont toujours ajoutés.
+        intro: str(row.payload.customIntro),
       })
     } else if (row.kind === "followup" && row.payload.idle === true) {
       message = idleMessage({ name, companyName: company.name, bookingUrl, unsubscribeUrl })
@@ -274,6 +283,9 @@ async function deliverClaimed(row: FlowMessageRow, now: Date, origin: "proposed"
     } else {
       return stop(row, "failed", "send_failed")
     }
+    // L156 : texte réécrit par le pro sur la proposition de relance (longueur contrôlée à la validation).
+    // Jamais sur une relance au rythme : le lien qui applique le code disparaîtrait.
+    if (row.kind === "followup" && row.payload.rhythm !== true && str(row.payload.customText)) message = customFlowMessage(message.subject, str(row.payload.customText), unsubscribeUrl)
   }
 
   const smsAllowed = await canUseFeature(companyId, "sms")
@@ -283,6 +295,9 @@ async function deliverClaimed(row: FlowMessageRow, now: Date, origin: "proposed"
     await withdraw()
     return stop(row, "failed", "no_contact")
   }
+
+  // L156 : le mot ajouté ne coûte rien par e-mail, il y est toujours gardé.
+  if (channel === "email" && noted) message = noted
 
   if (channel === "sms") {
     const r = await sendSms({ to: row.recipientPhone ?? "", message: message.text, companyId })

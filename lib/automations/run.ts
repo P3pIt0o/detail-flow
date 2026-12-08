@@ -71,6 +71,8 @@ export type NewSend = {
   serviceId?: number | null
   requestId?: number | null
   payload: Record<string, unknown>
+  /** L156 — « Me demande » : préparé en `proposed`, jamais envoyé sans accord. Défaut : `queued`. */
+  status?: "queued" | "proposed"
 }
 
 export type DoneServiceRow = {
@@ -96,6 +98,10 @@ export interface AutomationDeps {
   canUse(companyId: number): Promise<boolean>
   isPaused(companyId: number): Promise<boolean>
   getRules(companyId: number): Promise<RuleRow[]>
+  /** L156 — types réglés sur « Me demande ». */
+  askTypes?(companyId: number): Promise<Set<AutomationType>>
+  /** L156 — accord du pro : `proposed` → `queued`, une seule fois, pour CETTE entreprise. */
+  approve?(companyId: number, id: number, patch: { approved: true; body?: string }): Promise<SendRow | null>
   optedOut(companyId: number): Promise<Set<string>>
   isOptedOut(companyId: number, contact: string): Promise<boolean>
   /** Un message automatique (L91 hors remerciement, ou relance/offre Flow) récent pour ce client ? */
@@ -139,11 +145,10 @@ export async function runAdvancedAutomations(now: Date, deps: AutomationDeps): P
       // Droit relu à chaque passe : un plan rétrogradé n'envoie plus rien.
       if (!(await deps.canUse(c.id))) continue
       if (await deps.isPaused(c.id)) continue
-      const rules = await deps.getRules(c.id)
-      const active = new Map(rules.filter((r) => r.enabled).map((r) => [r.type, r]))
-      if (active.size === 0) continue
-      prepared += await prepare(deps, c, active, now)
-      if (withinSendHours(now, c.timezone)) sent += await sendQueued(deps, c, active, now)
+      const { active, ask } = await ruleSets(deps, c.id)
+      if (active.size === 0 && ask.size === 0) continue
+      prepared += await prepare(deps, c, new Map([...active, ...ask]), now, ask)
+      if (withinSendHours(now, c.timezone)) sent += await sendQueued(deps, c, active, now, ask)
     } catch (e) {
       void e
       console.error("[automations] company_pass_error", { companyId: c.id })
@@ -152,9 +157,28 @@ export async function runAdvancedAutomations(now: Date, deps: AutomationDeps): P
   return { ran: true, companies: companies.length, prepared, sent }
 }
 
+/** Règles qui envoient seules (`active`) et règles réglées sur « Me demande » (`ask`). */
+async function ruleSets(deps: AutomationDeps, companyId: number) {
+  const rules = await deps.getRules(companyId)
+  const active = new Map<AutomationType, RuleRow>(rules.filter((r) => r.enabled).map((r) => [r.type, r]))
+  const ask = new Map<AutomationType, RuleRow>()
+  for (const type of (await deps.askTypes?.(companyId)) ?? []) {
+    const rule = rules.find((r) => r.type === type)
+    if (!active.has(type)) ask.set(type, { type, enabled: false, delay: rule?.delay ?? null, body: rule?.body ?? null })
+  }
+  return { active, ask }
+}
+
 /* -------------------------------- Préparation -------------------------------- */
 
-async function prepare(deps: AutomationDeps, c: AutoCompany, active: Map<AutomationType, RuleRow>, now: Date): Promise<number> {
+async function prepare(
+  deps: AutomationDeps,
+  c: AutoCompany,
+  active: Map<AutomationType, RuleRow>,
+  now: Date,
+  ask: Map<AutomationType, RuleRow>,
+): Promise<number> {
+  const insert = (m: NewSend) => deps.insert(c.id, ask.has(m.type) ? { ...m, status: "proposed" } : m)
   const today = todayInTz(now, c.timezone)
   const optedOut = await deps.optedOut(c.id)
   let n = 0
@@ -173,7 +197,7 @@ async function prepare(deps: AutomationDeps, c: AutoCompany, active: Map<Automat
       if (!overrides.has(d.serviceId) && pack.defaultFollowupNeedsApproval(d.serviceName)) continue
       const contact = contactKey(d.email, d.phone)
       if (!contact || !(await free(contact))) continue
-      const id = await deps.insert(c.id, {
+      const id = await insert({
         eventKey: eventKeys.maintenance(d.bookingId, d.serviceId),
         type: "maintenance",
         contact,
@@ -196,7 +220,7 @@ async function prepare(deps: AutomationDeps, c: AutoCompany, active: Map<Automat
       if (quoteState(sentYmd, days, today) !== "due") continue
       const contact = contactKey(q.email, q.phone)
       if (!contact || !(await free(contact))) continue
-      const id = await deps.insert(c.id, {
+      const id = await insert({
         eventKey: eventKeys.quote(q.id),
         type: "quote",
         contact,
@@ -217,7 +241,7 @@ async function prepare(deps: AutomationDeps, c: AutoCompany, active: Map<Automat
       if (inactiveState(cl.lastVisit, months, today) !== "due") continue
       const contact = contactKey(cl.email, cl.phone)
       if (!contact || !(await free(contact))) continue
-      const id = await deps.insert(c.id, {
+      const id = await insert({
         eventKey: eventKeys.inactive(contact, cl.lastVisit),
         type: "inactive",
         contact,
@@ -237,7 +261,7 @@ async function prepare(deps: AutomationDeps, c: AutoCompany, active: Map<Automat
       if (!end || thanksState(end, now) !== "due") continue
       const contact = contactKey(v.email, v.phone)
       if (!contact || optedOut.has(contact)) continue
-      const id = await deps.insert(c.id, {
+      const id = await insert({
         eventKey: eventKeys.thanks(v.bookingId),
         type: "thanks",
         contact,
@@ -255,10 +279,16 @@ async function prepare(deps: AutomationDeps, c: AutoCompany, active: Map<Automat
 
 /* ----------------------------------- Envoi ----------------------------------- */
 
-async function sendQueued(deps: AutomationDeps, c: AutoCompany, active: Map<AutomationType, RuleRow>, now: Date): Promise<number> {
+async function sendQueued(
+  deps: AutomationDeps,
+  c: AutoCompany,
+  active: Map<AutomationType, RuleRow>,
+  now: Date,
+  ask: Map<AutomationType, RuleRow>,
+): Promise<number> {
   let n = 0
   for (const row of await deps.listQueued(c.id, AUTO_SEND_LIMIT)) {
-    if (await deliverAutomation(deps, c, row, active, now)) n++
+    if (await deliverAutomation(deps, c, row, active, now, ask)) n++
   }
   return n
 }
@@ -279,6 +309,7 @@ export async function deliverAutomation(
   row: SendRow,
   active: Map<AutomationType, RuleRow>,
   now: Date,
+  ask: Map<AutomationType, RuleRow> = new Map(),
 ): Promise<boolean> {
   // Avant toute prise : droit, pause (la ligne reste en file).
   if (!(await deps.canUse(c.id))) return false
@@ -290,7 +321,9 @@ export async function deliverAutomation(
     return false
   }
   try {
-    const rule = active.get(claimed.type)
+    const approved = claimed.payload.approved === true
+    // Accord donné sur une ligne « Me demande » : il vaut tant que la ligne n'est pas arrêtée.
+    const rule = active.get(claimed.type) ?? (approved ? ask.get(claimed.type) : undefined)
     if (!rule) return await stop("dismissed", "disabled")
     const contact = claimed.contact
     if (!contact) return await stop("failed", "no_contact")
@@ -309,7 +342,7 @@ export async function deliverAutomation(
       claimed.type === "quote" && typeof claimed.payload.token === "string" ? deps.quoteUrl(c, claimed.payload.token) : deps.bookingUrl(c)
     const message = buildAutomationMessage({
       type: claimed.type,
-      body: rule.body,
+      body: approved && typeof claimed.payload.body === "string" ? claimed.payload.body : rule.body,
       vars: {
         prenom: firstNameOf(claimed.recipientName),
         entreprise: c.name,
@@ -354,4 +387,19 @@ export async function deliverAutomation(
     await deps.finish(c.id, claimed.id, { status: "failed", reason: "send_failed" }).catch(() => {})
     return false
   }
+}
+
+/* ------------------------------ Accord du pro (L156) ------------------------------ */
+
+export type ApproveResult = { ok: boolean; queued?: boolean; reason?: "locked" | "paused" | "gone" | "not_sent" }
+
+/** « Envoyer » sur une proposition de devis ou de remerciement : mêmes contrôles et mêmes horaires que la passe. */
+export async function approveAutomation(deps: AutomationDeps, c: AutoCompany, id: number, body: string | null, now: Date): Promise<ApproveResult> {
+  if (!(await deps.canUse(c.id))) return { ok: false, reason: "locked" }
+  if (await deps.isPaused(c.id)) return { ok: false, reason: "paused" }
+  const row = await deps.approve?.(c.id, id, body ? { approved: true, body } : { approved: true })
+  if (!row) return { ok: false, reason: "gone" }
+  if (!withinSendHours(now, c.timezone)) return { ok: true, queued: true }
+  const { active, ask } = await ruleSets(deps, c.id)
+  return (await deliverAutomation(deps, c, row, active, now, ask)) ? { ok: true } : { ok: false, reason: "not_sent" }
 }
