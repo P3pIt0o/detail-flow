@@ -80,6 +80,7 @@ export function InvoiceEditor({
     blockedMessage: null,
     qrWarning: null,
   })
+  // Relu après chaque enregistrement (updatedAt) : les champs manquants évoluent.
   useEffect(() => {
     let alive = true
     getInvoiceIssueReadiness(invoice.id)
@@ -88,7 +89,7 @@ export function InvoiceEditor({
     return () => {
       alive = false
     }
-  }, [invoice.id])
+  }, [invoice.id, invoice.updatedAt])
 
   // -- État éditable ---------------------------------------------------------
   const [lines, setLines] = useState<LineState[]>(

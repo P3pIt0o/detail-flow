@@ -23,7 +23,7 @@ BOI-TVA-DECLA-30-20-20 (bofip.impots.gouv.fr). *À revérifier en ligne.*
 | SIREN / SIRET | Imprimé si renseigné, **non bloquant** | **Bloquant** | idem |
 | Mention « EI » ou forme juridique | **Absente** | Imprimée sous le nom ; micro-entreprise ou EI → « Entrepreneur individuel (EI) » ; figée sur la facture (`issuerLegalForm`) ; bloquante si absente | `legal-mentions.ts`, `pdf.tsx`, `scripts/l107-factures-conformes-migration.sql` |
 | N° TVA intracommunautaire s'il existe | Imprimé si renseigné | Bloquant si l'entreprise se déclare redevable de la TVA | checklist existante `lib/billing/setup-checklist.ts` |
-| Client : identité, adresse ; SIREN si professionnel | Conforme (snapshot) | Inchangé | `pdf.tsx` |
+| Client : identité, adresse ; SIREN si professionnel | Imprimés si renseignés | Nom, adresse et date de prestation **bloquants** ; SIREN client non bloquant (date d'obligation à vérifier) | `legal-mentions.ts` |
 | Désignation, quantité, prix unitaire HT | Conforme | Inchangé | `pdf.tsx` |
 | Taux et montant de TVA par taux | Conforme (un seul taux par facture) | Inchangé (taux multiples hors périmètre) | `pdf.tsx` |
 | Totaux HT, TVA, TTC ; remises | Conforme | Inchangé | `pdf.tsx` |
@@ -41,7 +41,7 @@ rendu d'une facture déjà émise ne change jamais.
 
 | Exigence | État | Preuve |
 |---|---|---|
-| Facture émise jamais modifiable | Conforme : seul un brouillon est modifiable | `saveInvoiceDraft`, `addDraftInvoiceLine`, `removeDraftInvoiceLine` |
+| Facture émise jamais modifiable | **Corrigé** : statut retesté sous verrou (émission, modification, annulation, suppression) | `lockOwnedInvoice` |
 | Facture émise jamais supprimable | Conforme : seul un brouillon est supprimable ; annulation refusée → avoir | `deleteDraftInvoice`, `cancelInvoice` |
 | Correction = avoir lié à la facture d'origine | Conforme : `originalInvoiceId`, numérotation AVO propre, plafond du cumul | `createCreditNote`, `issueCreditNote` |
 | Avoir émis avec les mêmes exigences | **Ajouté** : émission d'un avoir bloquée tant que le profil est incomplet | `issueCreditNote` |
@@ -69,18 +69,22 @@ de l'attestation individuelle de l'éditeur) ; CGI art. 1770 duodecies (amende).
 DetailFlow enregistre des paiements de particuliers (`invoice_payments` : espèces, carte sur place, virement…). Il est
 donc concerné par les conditions d'**inaltérabilité, de sécurisation, de conservation et d'archivage**.
 
-| Condition | État actuel | Écart |
+| Condition | Après L107 (`lib/invoice/payment-journal.ts`) | Limite |
 |---|---|---|
-| Inaltérabilité (journal chaîné, toute correction = écriture nouvelle) | Paiements enregistrés sans chaînage ni empreinte | **Non conforme** |
-| Sécurisation (signature, journal des événements techniques) | Journal `invoice_events` simple, non signé | **Non conforme** |
-| Clôtures périodiques (journalière, mensuelle, annuelle) avec cumuls | Absentes | **Non conforme** |
-| Conservation et archivage signé (6 ans, export lisible) | Absents | **Non conforme** |
-| Attestation de l'éditeur | Aucune | Ne pas en signer tant que les points ci-dessus ne sont pas réalisés |
+| Inaltérabilité | Une écriture par paiement, dans la même transaction, numérotée par entreprise et chaînée par SHA-256 | Aucune écriture corrective : aucune annulation de paiement n'existe |
+| Sécurisation | Contrôle de la chaîne et des clôtures à chaque export | **Pas de signature à clé** : un accès direct à la base pourrait recalculer la chaîne |
+| Clôtures (jour, mois, année) avec cumuls | Posées au premier encaissement ou à l'export suivant la période | Pas de cron ; aucune clôture pour une période sans encaissement |
+| Conservation et archivage | Archive CSV avec empreinte finale (propriétaire et administrateurs) ; suppression d'entreprise refusée | Archive non signée ; paiements antérieurs à L107 non repris |
 
-**Décidé par défaut (mode autonome)** : ces fonctions ne sont pas réalisées dans L107 (lot à part entière, risque
-critique). Aucun modèle d'attestation de l'éditeur n'est fourni : signer une attestation de conformité pour un logiciel
-qui n'a pas encore de journal inaltérable serait inexact. **À confirmer avec Clément**, puis créer un lot dédié
-« Journal des encaissements inaltérable » (chaînage par empreinte, clôtures, archives signées, attestation).
+### Modèle d'attestation de l'éditeur — NE PAS SIGNER avant vérification juridique
+
+> Je soussigné [nom, qualité], représentant [raison sociale, SIREN], éditeur du logiciel DetailFlow, atteste que la
+> version [version] mise à disposition de [raison sociale du client, SIREN] depuis le [date] satisfait aux conditions
+> d'inaltérabilité, de sécurisation, de conservation et d'archivage des données prévues à l'article 286, I-3° bis du CGI.
+> Fait à [lieu], le [date]. Signature.
+
+Le texte officiel de l'attestation est à reprendre du BOFiP. La suffisance d'un chaînage sans signature est à
+confirmer par un juriste.
 
 ## 5. Facturation électronique (réforme française)
 
@@ -98,20 +102,21 @@ agréées (impots.gouv.fr, rubrique « Facturation électronique et plateformes 
 
 - **Principale : SUPER PDP** (superpdp.tech) ; **secours : Iopole** (squelette vide, même interface).
 - `lib/einvoicing/` : interface `provider.ts` (inscrire, envoyer, recevoir, statut), `superpdp.ts`, `iopole.ts`, `index.ts`.
-  `EINVOICING_PROVIDER` = `superpdp` (défaut) | `iopole` | `none`. URL et clé en variables d'env (`.env.example`), jamais en dur.
-- Réservé aux abonnés : droit `e_invoicing` (PLAN_MATRIX, L112) contrôlé côté serveur par `canUseFeature` avant tout appel
-  (test : compte gratuit refusé, aucun appel réseau). Entreprises suisses : non concernées.
-- Aucun envoi réel : seule l'URL configurée (sandbox) est appelée ; sans configuration, erreur claire.
+  `EINVOICING_PROVIDER` = `superpdp` (défaut) | `iopole` | `none`.
+- Réservé aux abonnés : droit `e_invoicing` (PLAN_MATRIX, L112) contrôlé côté serveur par `canUseFeature`
+  (test : compte gratuit refusé). Entreprises suisses : non concernées.
+- **Branchement non disponible** : la documentation API n'étant pas accessible, aucune adresse ni format n'est
+  supposé. Les deux implémentations répondent « non disponible », sans appel réseau ni envoi.
 
 ### À vérifier par Clément (accès web indisponible pour l'agent)
 
-1. Doc API SUPER PDP : prise en charge de l'envoi Factur-X (PDF/A-3 + XML EN16931) et de la réception ; **les chemins d'API
-   de `superpdp.ts` sont supposés**. Si un des deux manque : passer Iopole en principale.
+1. Déposer la doc API SUPER PDP dans le dépôt : elle doit confirmer l'envoi Factur-X (PDF/A-3 + XML EN16931) et la
+   réception. Si un des deux manque : passer Iopole en principale.
 2. Présence de SUPER PDP dans la liste officielle des plateformes agréées (impots.gouv.fr).
 3. Ouverture du compte chez le prestataire et signature (après la fusion).
 
 ## 6. Points restant hors L107
 
-1. Journal des encaissements inaltérable, clôtures, archivage, attestation de l'éditeur (lot dédié).
-2. Export des ventes et e-reporting complet ; appel de l'envoi depuis l'interface d'administration (le socle serveur est prêt).
+1. Signature à clé du journal des encaissements, annulation d'un paiement (écriture corrective).
+2. Vrai branchement de la plateforme agréée, réception, e-reporting.
 3. Taux de TVA multiples sur une même facture, option TVA sur les débits, adresse de livraison (sans objet aujourd'hui).

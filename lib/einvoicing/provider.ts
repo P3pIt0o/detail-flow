@@ -30,5 +30,4 @@ export type EInvoicingProvider = {
   getStatus(externalId: string): Promise<EInvoicingResult<{ status: string }>>
 }
 
-export const NOT_CONFIGURED = "Facturation électronique non configurée : renseignez l'URL et la clé de la plateforme."
-export const NOT_IMPLEMENTED = "Plateforme de secours non branchée pour l'instant."
+export const NOT_AVAILABLE = "La facturation électronique par plateforme agréée n'est pas encore disponible."

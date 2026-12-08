@@ -1,8 +1,8 @@
-/** L107 — Plateforme de secours (Iopole) : squelette vide, même interface que SUPER PDP. */
-import { NOT_IMPLEMENTED, type EInvoicingProvider } from "./provider"
+/** L107 — Plateforme de secours (Iopole) : « non disponible », même interface que SUPER PDP. */
+import { NOT_AVAILABLE, type EInvoicingProvider } from "./provider"
 
-const notYet = async () => ({ ok: false as const, error: NOT_IMPLEMENTED })
+const unavailable = async () => ({ ok: false as const, error: NOT_AVAILABLE })
 
 export function createIopoleProvider(): EInvoicingProvider {
-  return { id: "iopole", registerCompany: notYet, sendInvoice: notYet, receiveInvoices: notYet, getStatus: notYet }
+  return { id: "iopole", registerCompany: unavailable, sendInvoice: unavailable, receiveInvoices: unavailable, getStatus: unavailable }
 }

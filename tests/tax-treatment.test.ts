@@ -199,12 +199,10 @@ describe("saveInvoiceDraft — hardening serveur", () => {
 describe("issueInvoice — mention + snapshot", () => {
   const actions = read("lib/invoice/actions.ts")
 
-  it("32. mention OPTIONNELLE : l'émission n'est jamais bloquée pour une mention manquante", () => {
-    // Le traitement du brouillon est toujours lu (pour le fallback vatExemptNote)…
+  it("32. L107 : sans TVA, la mention saisie est exigée à l'émission (jamais inventée)", () => {
     expect(actions).toMatch(/const draftTaxTreatment = normalizeTaxTreatment\(inv\.taxTreatment\)/)
-    // …mais AUCUN blocage d'émission lié à une mention absente n'existe.
-    expect(actions).not.toMatch(/Ajoutez la mention fiscale correspondant au traitement TVA choisi/)
-    expect(actions).not.toMatch(/!\(inv\.taxLegalMention \?\? ""\)\.trim\(\)/)
+    expect(actions).toMatch(/vatMention: treatment == null \? s\?\.vatExemptNote : inv\.taxLegalMention/)
+    expect(actions).toMatch(/if \(missingDraft\.length\) return/)
   })
 
   it("33-34. legacy null conserve vatExemptNote ; nouveau modèle ne le récupère jamais", () => {

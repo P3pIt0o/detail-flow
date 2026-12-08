@@ -86,7 +86,10 @@ const completeSettings = {
   invoiceCounter: 41,
   invoiceCounterYear: new Date().getFullYear(),
 }
-const draftInvoice = { id: 10, companyId: 1, status: "draft", documentType: "invoice", currencyCode: "EUR", vatEnabled: false, taxTreatment: null }
+const draftInvoice = {
+  id: 10, companyId: 1, status: "draft", documentType: "invoice", currencyCode: "EUR", vatEnabled: false, taxTreatment: null,
+  customerName: "Garage Martin", customerAddress: "4 avenue Foch, 69006 Lyon", serviceDate: "2026-11-27",
+}
 const draftCredit = { ...draftInvoice, id: 11, documentType: "credit_note", originalInvoiceId: 10, totalCents: 10000, vatRate: "0", discountCents: 0 }
 
 const invoiceUpdates = () => state.updates.filter((u) => u.table === invoices)
@@ -159,6 +162,33 @@ describe("L107 — issueInvoice", () => {
     expect(res.ok).toBe(false)
     if (!res.ok) expect(res.error).toMatch(/Identité légale/)
     expect(state.updates).toEqual([])
+  })
+
+  it.each([
+    ["nom du client", { customerName: " " }, /le nom du client/],
+    ["adresse du client", { customerAddress: null }, /l'adresse du client/],
+    ["date de prestation", { serviceDate: null }, /la date de la prestation/],
+    ["mention sans TVA", { taxTreatment: "EXEMPT", taxLegalMention: null }, /absence de TVA/],
+  ])("%s manquant sur le brouillon : refus, aucun numéro consommé", async (_label, patch, expected) => {
+    state.invoices = [{ ...draftInvoice, ...patch }]
+    const res = await issueInvoice(10)
+    expect(res.ok).toBe(false)
+    if (!res.ok) expect(res.error).toMatch(expected)
+    expect(state.updates).toEqual([])
+  })
+
+  it("brouillon émis par un autre onglet avant le verrou : aucun second numéro", async () => {
+    state.onTx = () => (state.invoices = [{ ...draftInvoice, status: "issued", number: "FAC-1" }])
+    expect(await issueInvoice(10)).toEqual({ ok: false, error: "Cette facture est déjà émise." })
+    expect(state.updates).toEqual([])
+  })
+
+  it("émise avant le verrou : ni annulable ni supprimable", async () => {
+    state.onTx = () => (state.invoices = [{ ...draftInvoice, status: "issued", number: "FAC-1" }])
+    expect((await actions.cancelInvoice(10)).ok).toBe(false)
+    expect(await actions.deleteDraftInvoice(10)).toEqual({ ok: false, error: "Seul un brouillon peut être supprimé." })
+    expect(state.updates).toEqual([])
+    expect(state.deletes).toEqual([])
   })
 
   it("facture d'un autre tenant : introuvable, aucune écriture", async () => {

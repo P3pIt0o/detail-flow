@@ -33,6 +33,8 @@ type Props = {
   // d'exonération adaptées. Optionnels pour rétrocompatibilité.
   sellerCountry?: string
   sellerVatStatus?: string
+  /** L107 : archive du journal des encaissements (propriétaire et administrateurs). */
+  canExportJournal?: boolean
 }
 
 export function InvoicingSettings(props: Props) {
@@ -326,6 +328,23 @@ export function InvoicingSettings(props: Props) {
           </div>
         </div>
       </div>
+
+      {props.canExportJournal && (
+        <div className={cardClass}>
+          <h2 className="mb-2 text-base font-semibold text-foreground">Journal des encaissements</h2>
+          <p className="mb-4 text-sm text-muted-foreground">
+            Chaque paiement enregistré sur une facture est inscrit dans un journal chaîné.
+          </p>
+          {/* Lien simple : le fichier est téléchargé par le navigateur. */}
+          <a
+            href="/api/factures/journal"
+            download
+            className="inline-flex rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
+          >
+            Télécharger l&apos;archive (CSV)
+          </a>
+        </div>
+      )}
 
       <MoreOptions hint="mentions sur la facture, e-mail d'envoi">
       {/* Mentions PDF */}

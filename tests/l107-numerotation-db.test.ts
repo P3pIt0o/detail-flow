@@ -52,7 +52,14 @@ beforeAll(async () => {
   for (let i = 0; i < 10; i++) {
     const [inv] = await db
       .insert(invoices)
-      .values({ companyId: ctx.aId, status: "draft", customerName: `Client ${i}`, currencyCode: "EUR" })
+      .values({
+        companyId: ctx.aId,
+        status: "draft",
+        customerName: `Client ${i}`,
+        customerAddress: "4 avenue Foch, 69006 Lyon",
+        serviceDate: `${YEAR}-01-15`,
+        currencyCode: "EUR",
+      })
       .returning({ id: invoices.id })
     await db.insert(invoiceItems).values({ invoiceId: inv.id, label: "Detailing", unitPriceCents: 5000 })
     ctx.drafts.push(inv.id)
@@ -69,6 +76,8 @@ afterAll(async () => {
       await db.delete(invoiceEvents).where(inArray(invoiceEvents.invoiceId, ids))
     }
   }
+  await pool.query(`DELETE FROM payment_journal_closures WHERE "companyId" = ANY($1)`, [[ctx.aId, ctx.bId]])
+  await pool.query(`DELETE FROM payment_journal WHERE "companyId" = ANY($1)`, [[ctx.aId, ctx.bId]])
   await pool.query("DELETE FROM companies WHERE slug LIKE 'test-l107-%'")
   await pool.end()
 })
@@ -102,6 +111,22 @@ d("L107 — numérotation et immutabilité (BDD réelle)", () => {
     expect(cn.originalInvoiceId).toBe(ctx.drafts[1])
     expect(cn.documentType).toBe("credit_note")
     expect(cn.issuerLegalForm).toBe("Entrepreneur individuel (EI)")
+  })
+
+  it("5 paiements simultanés → journal 1 à 5 chaîné ; tenant B ne paie ni n'exporte rien chez A", async () => {
+    currentTenant = ctx.aId
+    const pay = (invoiceId: number) =>
+      A.addInvoicePayment({ invoiceId, amountCents: 1000, method: "cash", paidAt: `${YEAR}-01-16` })
+    const results = await Promise.all(ctx.drafts.slice(2, 7).map(pay))
+    expect(results.every((r) => r.ok)).toBe(true)
+    const journal = await import("@/lib/invoice/payment-journal")
+    const csv = await journal.exportPaymentJournal(ctx.aId)
+    expect(csv).toContain("Contrôle de la chaîne,OK")
+    expect(csv.split("\r\n").slice(1, 6).map((l) => l.split(",")[0])).toEqual(["1", "2", "3", "4", "5"])
+
+    currentTenant = ctx.bId
+    expect(await pay(ctx.drafts[2])).toEqual({ ok: false, error: "Facture introuvable." })
+    expect(await journal.exportPaymentJournal(ctx.bId)).not.toContain(`FAC-${YEAR}`)
   })
 
   it("tenant B : ne voit ni n'émet ni ne supprime la facture du tenant A", async () => {

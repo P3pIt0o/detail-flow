@@ -75,7 +75,28 @@ export function issuanceBlockedMessage(missing: string[], document: "facture" | 
   return `Impossible d'émettre ${what} : renseignez ${missing.join(", ")} dans vos paramètres de facturation (${BILLING_SETTINGS_PATH}).`
 }
 
-const EI_FORMS = new Set(["micro-entreprise", "entreprise individuelle (ei)"])
+/** Mentions propres à la FACTURE (pas à l'avoir, dont l'en-tête client est figé). */
+export function missingInvoiceDraftItems(draft: {
+  customerName: string | null
+  customerAddress: string | null
+  serviceDate: string | null
+  vatApplied: boolean
+  /** Mention saisie par le pro, jamais inventée. */
+  vatMention: string | null | undefined
+}): string[] {
+  const missing: string[] = []
+  if (!draft.customerName?.trim()) missing.push("le nom du client")
+  if (!draft.customerAddress?.trim()) missing.push("l'adresse du client")
+  if (!draft.serviceDate) missing.push("la date de la prestation")
+  if (!draft.vatApplied && !draft.vatMention?.trim()) missing.push("la mention expliquant l'absence de TVA")
+  return missing
+}
+
+export function draftBlockedMessage(missing: string[]): string {
+  return `Impossible d'émettre la facture : complétez ${missing.join(", ")} sur ce brouillon, puis enregistrez.`
+}
+
+const EI_FORMS =new Set(["micro-entreprise", "entreprise individuelle (ei)"])
 
 /**
  * Forme juridique telle qu'imprimée. France, micro-entreprise ou EI →
