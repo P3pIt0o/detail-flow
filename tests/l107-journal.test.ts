@@ -86,6 +86,13 @@ describe("L107 — journal des encaissements", () => {
     expect(route).not.toMatch(/searchParams/)
   })
 
+  it("le lien de téléchargement garde l'entreprise courante", () => {
+    const ecran = readFileSync("components/admin/settings/invoicing-settings.tsx", "utf8")
+    expect(ecran).toContain('href={withTenant("/api/factures/journal", props.tenantParam ?? null)}')
+    const page = readFileSync("app/admin/(dashboard)/parametres/page.tsx", "utf8")
+    expect(page).toContain("tenantParam={tenantParam ?? null}")
+  })
+
   it("le paiement et son écriture sont dans la même transaction", () => {
     const actions = readFileSync("lib/invoice/actions.ts", "utf8")
     const body = actions.slice(actions.indexOf("export async function addInvoicePayment"), actions.indexOf("export async function cancelInvoice"))

@@ -8,6 +8,7 @@ import { saveInvoicingSettings } from "@/app/admin/(dashboard)/parametres/action
 import { FieldHelp } from "@/components/admin/settings/field-help"
 import { MoreOptions, StickySaveBar } from "@/components/admin/settings/more-options"
 import { getExemptionMentions } from "@/lib/billing/exemption-mentions"
+import { withTenant } from "@/lib/tenant-link"
 
 const inputClass =
   "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
@@ -35,6 +36,8 @@ type Props = {
   sellerVatStatus?: string
   /** L107 : archive du journal des encaissements (propriétaire et administrateurs). */
   canExportJournal?: boolean
+  /** Entreprise de l'URL (`?tenant=`), conservée sur le lien de téléchargement. */
+  tenantParam?: string | null
 }
 
 export function InvoicingSettings(props: Props) {
@@ -337,7 +340,7 @@ export function InvoicingSettings(props: Props) {
           </p>
           {/* Lien simple : le fichier est téléchargé par le navigateur. */}
           <a
-            href="/api/factures/journal"
+            href={withTenant("/api/factures/journal", props.tenantParam ?? null)}
             download
             className="inline-flex rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground"
           >

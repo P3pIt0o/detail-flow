@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import { creditDiscountCents, creditNoteDiscountCents } from "@/lib/invoice/credit"
+import { draftBlockedMessage } from "@/lib/invoice/legal-mentions"
 
 const original = { originalDiscountCents: 100, originalItemsCents: 300 }
 const none = { itemsCents: 0, discountCents: 0 }
@@ -52,6 +53,11 @@ describe("L107 — remise d'un avoir et déplacement", () => {
   it("3 lignes de 100 €, remise 100 €, une ligne gardée : 33,33 € de remise", () => {
     const trois = base(10000, [ligne("service", 10000, 3)])
     expect(creditNoteDiscountCents(trois, [ligne("service", 10000)])).toBe(3333)
+  })
+  it("brouillon incomplet : le message dit où le trouver, aussi depuis la fin de visite", () => {
+    expect(draftBlockedMessage(["l'adresse du client"])).toBe(
+      "Impossible d'émettre la facture : complétez l'adresse du client sur la facture en brouillon (menu Factures), puis enregistrez.",
+    )
   })
   it("écran de l'avoir : même calcul que le serveur, remise en lecture seule", () => {
     const ecran = readFileSync("components/admin/invoice-editor.tsx", "utf8")
