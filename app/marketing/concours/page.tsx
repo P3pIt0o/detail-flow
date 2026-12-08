@@ -1,3 +1,4 @@
+import type React from "react"
 import type { Metadata } from "next"
 import Image from "next/image"
 import { notFound } from "next/navigation"
@@ -5,6 +6,7 @@ import { ArrowRight, Check } from "lucide-react"
 import { Reveal } from "@/components/ui/reveal"
 import { Container } from "@/components/marketing/v4/primitives"
 import { ConcoursCompte } from "@/components/marketing/v4/concours-compte"
+import { ConcoursAgent } from "@/components/marketing/v4/concours-agent"
 import { concoursPublie } from "@/lib/marketing/concours-noel"
 
 /**
@@ -19,8 +21,14 @@ const TITLE = "Concours de Noël : gagnez votre agent IA pour 2027 | DetailFlow"
 const DESCRIPTION =
   "Concours de Noël réservé aux detailers : gagnez un agent IA qui gère votre entreprise pendant un an, d'une valeur de plus de 2 500 €, et un pack découverte Algopure. Participation jusqu'au 24 décembre."
 
-export function generateMetadata(): Metadata {
-  if (!concoursPublie()) return { title: "Page introuvable", robots: { index: false, follow: false } }
+/** Aperçu avant l'ouverture (validation par Clément), jamais indexé. */
+const APERCU = "noel2026"
+type Props = { searchParams: Promise<{ apercu?: string }> }
+
+export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
+  const apercu = (await searchParams).apercu === APERCU
+  if (!concoursPublie() && !apercu) return { title: "Page introuvable", robots: { index: false, follow: false } }
+  if (!concoursPublie()) return { title: { absolute: TITLE }, robots: { index: false, follow: false } }
   return {
     title: { absolute: TITLE },
     description: DESCRIPTION,
@@ -79,14 +87,38 @@ const FAQ = [
   { q: "Ce concours est-il lié à Instagram ?", a: "Non. Il n’est ni organisé, ni parrainé, ni géré par Instagram ou Meta." },
 ]
 
+/** Direction artistique de l'animation de référence (fond bleu nuit, bleu électrique, halos). */
+const DA = {
+  "--background": "oklch(0.16 0.006 265)",
+  "--foreground": "oklch(0.97 0 0)",
+  "--card": "oklch(0.2 0.007 265)",
+  "--card-foreground": "oklch(0.97 0 0)",
+  "--primary": "oklch(0.68 0.17 250)",
+  "--primary-foreground": "oklch(0.16 0.006 265)",
+  "--secondary": "oklch(0.27 0.008 265)",
+  "--muted": "oklch(0.27 0.008 265)",
+  "--muted-foreground": "oklch(0.72 0.01 265)",
+  "--border": "oklch(1 0 0 / 10%)",
+  "--ring": "oklch(0.68 0.17 250)",
+} as React.CSSProperties
+
+const DA_CSS = `
+@keyframes concours-pulse { 50% { box-shadow: 0 0 0 6px rgb(52 211 153 / 0.08) } }
+.concours-da .agent-dot { box-shadow: 0 0 0 4px rgb(52 211 153 / 0.18); animation: concours-pulse 2s ease-in-out infinite }
+@keyframes concours-scroll { 0% { transform: translateY(-6px); opacity: 0 } 40% { opacity: 1 } 100% { transform: translateY(10px); opacity: 0 } }
+.concours-da .scroll-hint { animation: concours-scroll 1.6s ease-in-out infinite }
+@media (prefers-reduced-motion: reduce) { .concours-da .agent-dot, .concours-da .scroll-hint { animation: none } }
+`
+
 const PACK = [
   { src: "/marketing/concours/algopure-rp-i.png", n: "RP-I", d: "Rénovateur plastique intérieur" },
   { src: "/marketing/concours/algopure-ms-i.png", n: "MS-I", d: "Nettoyant multi-surfaces intérieur" },
 ]
 
-export default function ConcoursPage() {
+export default async function ConcoursPage({ searchParams }: Props) {
   const now = Date.now()
-  if (!concoursPublie(now)) notFound()
+  const apercu = (await searchParams).apercu === APERCU
+  if (!concoursPublie(now) && !apercu) notFound()
 
   const jsonLd = {
     "@context": "https://schema.org",
@@ -95,11 +127,14 @@ export default function ConcoursPage() {
   }
 
   return (
-    <>
+    <div className="concours-da bg-background text-foreground" style={DA}>
+      <style dangerouslySetInnerHTML={{ __html: DA_CSS }} />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
 
       <section className="relative overflow-hidden pb-16 pt-32 md:pb-24 md:pt-40">
-        <Container>
+        <div aria-hidden="true" className="pointer-events-none absolute -left-24 top-24 size-80 rounded-full bg-[#d52b1e]/20 blur-[120px]" />
+        <div aria-hidden="true" className="pointer-events-none absolute -right-24 top-64 size-96 rounded-full bg-primary/15 blur-[130px]" />
+        <Container className="relative">
           <span className="inline-flex rounded-full bg-[#b3261e] px-4 py-1.5 text-sm font-semibold text-white">
             Concours de Noël, réservé aux detailers
           </span>
@@ -188,6 +223,8 @@ export default function ConcoursPage() {
         </Container>
       </section>
 
+      <ConcoursAgent />
+
       <section aria-labelledby="calendrier" className="py-16 md:py-20">
         <Container className="max-w-3xl">
           <h2 id="calendrier" className="text-balance text-3xl font-semibold tracking-tight md:text-4xl">
@@ -245,6 +282,6 @@ export default function ConcoursPage() {
           </div>
         </Container>
       </section>
-    </>
+    </div>
   )
 }
