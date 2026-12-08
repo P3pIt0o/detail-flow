@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
-import { creditDiscountCents, creditNoteDiscountCents } from "@/lib/invoice/credit"
+import { canIssueCredit, creditDiscountCents, creditNoteDiscountCents } from "@/lib/invoice/credit"
 import { draftBlockedMessage } from "@/lib/invoice/legal-mentions"
 
 const original = { originalDiscountCents: 100, originalItemsCents: 300 }
@@ -25,6 +25,14 @@ describe("L107 — remise au prorata sur un avoir", () => {
   })
   it("ancien avoir ayant déjà repris toute la remise : plus rien à déduire", () => {
     expect(creditDiscountCents(original, 100, { itemsCents: 100, discountCents: 100 })).toBe(0)
+  })
+  it("après cet ancien avoir, l'avoir du solde reste émissible (plafond non dépassé)", () => {
+    // 3 × 100 €, remise 100 € ; ancien avoir : 2 lignes moins toute la remise = 100 € crédités.
+    const discount = creditDiscountCents({ originalDiscountCents: 10000, originalItemsCents: 30000 }, 10000, {
+      itemsCents: 20000,
+      discountCents: 10000,
+    })
+    expect(canIssueCredit(20000, 10000, 10000 - discount)).toEqual({ ok: true })
   })
   it("sans remise ou facture à zéro : 0", () => {
     expect(creditDiscountCents({ originalDiscountCents: 0, originalItemsCents: 300 }, 100, none)).toBe(0)
@@ -56,7 +64,7 @@ describe("L107 — remise d'un avoir et déplacement", () => {
   })
   it("brouillon incomplet : le message dit où le trouver, aussi depuis la fin de visite", () => {
     expect(draftBlockedMessage(["l'adresse du client"])).toBe(
-      "Impossible d'émettre la facture : complétez l'adresse du client sur la facture en brouillon (menu Factures), puis enregistrez.",
+      "Impossible d'émettre la facture : complétez l'adresse du client sur la facture en brouillon (menu Factures), puis enregistrez. Un règlement déjà reçu se saisit ensuite sur la facture émise.",
     )
   })
   it("écran de l'avoir : même calcul que le serveur, remise en lecture seule", () => {

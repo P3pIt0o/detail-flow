@@ -92,7 +92,7 @@ export function InvoiceEditor({
     let alive = true
     getInvoiceIssueReadiness(invoice.id)
       .then((r) => alive && setReadiness(r))
-      .catch(() => {})
+      .catch(() => alive && setError("Vérification avant émission impossible. Rechargez la page."))
     return () => {
       alive = false
     }

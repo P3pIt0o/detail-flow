@@ -20,4 +20,10 @@ describe("L107 — rendu PDF réel", () => {
     expect(buf.subarray(0, 5).toString()).toBe("%PDF-")
     expect(buf.toString("latin1")).toMatch(/\/Count 2\b/)
   }, 30_000)
+
+  it("facture suisse en Factur-X : 2 pages, aucune police non incorporée (PDF/A-3)", async () => {
+    const buf = await renderInvoicePdf({ invoice: suisse, items: lignes, embeddedFonts: true })
+    expect(buf.toString("latin1")).toMatch(/\/Count 2\b/)
+    expect(buf.toString("latin1")).not.toContain("Helvetica")
+  }, 30_000)
 })

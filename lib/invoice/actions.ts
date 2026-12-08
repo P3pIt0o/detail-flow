@@ -101,11 +101,13 @@ function issuanceMissingItems(
 function draftMissingItems(
   inv: typeof invoices.$inferSelect,
   s: (typeof settingsTable.$inferSelect) | null | undefined,
+  workshopAddress: string | null,
 ): string[] {
   const treatment = normalizeTaxTreatment(inv.taxTreatment)
   return missingInvoiceDraftItems({
     customerName: inv.customerName,
-    customerAddress: inv.customerAddress,
+    // Brouillon créé avant L107 : l'adresse de l'atelier n'est pas celle du client.
+    customerAddress: inv.customerAddress === workshopAddress ? null : inv.customerAddress,
     serviceDate: inv.serviceDate,
     vatApplied: resolveTaxCalculation({
       taxTreatment: treatment,
@@ -115,6 +117,12 @@ function draftMissingItems(
     // Modèle historique (sans traitement) : la mention vient des paramètres.
     vatMention: treatment == null ? s?.vatExemptNote : inv.taxLegalMention,
   })
+}
+
+/** Adresse de l'atelier telle que recopiée sur une réservation, ou null. */
+async function loadWorkshopAddress(companyId: number): Promise<string | null> {
+  const config = await getLocationConfig(companyId)
+  return config.workshopAddress.trim() ? formatWorkshopAddress(config) : null
 }
 
 async function loadIssuerContext(companyId: number) {
@@ -203,18 +211,17 @@ async function bookingCustomerAddress(
   booking: typeof bookings.$inferSelect,
   companyId: number,
 ): Promise<string | null> {
-  let atWorkshop = (await getBookingLocationType(booking.id)) === "workshop"
-  if (!atWorkshop) {
-    // Lieu non enregistré (ancienne réservation) : comparaison avec l'adresse de l'atelier.
-    const config = await getLocationConfig(companyId)
-    atWorkshop = Boolean(config.workshopAddress.trim()) && booking.address === formatWorkshopAddress(config)
-  }
+  // Lieu non enregistré (ancienne réservation) : comparaison avec l'adresse de l'atelier.
+  const atWorkshop =
+    (await getBookingLocationType(booking.id)) === "workshop" ||
+    booking.address === (await loadWorkshopAddress(companyId))
   if (!atWorkshop) return booking.address
-  if (!booking.customerEmail?.trim()) return null
+  const email = booking.customerEmail?.trim().toLowerCase()
+  if (!email) return null
   const rows = await db
     .select({ address: clients.address })
     .from(clients)
-    .where(and(eq(clients.companyId, companyId), eq(clients.email, booking.customerEmail)))
+    .where(and(eq(clients.companyId, companyId), sql`lower(${clients.email}) = ${email}`))
   const addresses = [...new Set(rows.map((r) => r.address?.trim()).filter(Boolean))]
   return addresses.length === 1 ? (addresses[0] as string) : null
 }
@@ -729,6 +736,7 @@ export async function issueInvoice(invoiceId: number): Promise<ActionResult<{ nu
     .limit(1)
 
   const year = new Date().getFullYear()
+  const workshopAddress = await loadWorkshopAddress(companyId)
 
   const result = await db.transaction(async (tx) => {
     // L107 : brouillon relu SOUS VERROU. Deux émissions simultanées du même
@@ -769,7 +777,7 @@ export async function issueInvoice(invoiceId: number): Promise<ActionResult<{ nu
     // mentions du brouillon. Le brouillon est conservé tel quel.
     const missing = issuanceMissingItems(s, company?.country)
     if (missing.length) return { ok: false, error: issuanceBlockedMessage(missing) } as const
-    const missingDraft = draftMissingItems(inv, s)
+    const missingDraft = draftMissingItems(inv, s, workshopAddress)
     if (missingDraft.length) return { ok: false, error: draftBlockedMessage(missingDraft) } as const
 
     // Snapshot légal vendeur figé à l'émission (logique pure/testée) : confirmé
@@ -871,7 +879,7 @@ export async function getInvoiceIssueReadiness(
   const creditBasis = original ? await creditDiscountBasis(db, companyId, original, inv.id) : undefined
   const { s, country } = await loadIssuerContext(companyId)
   const missing = issuanceMissingItems(s, country)
-  const missingDraft = credit ? [] : draftMissingItems(inv, s)
+  const missingDraft = credit ? [] : draftMissingItems(inv, s, await loadWorkshopAddress(companyId))
   return {
     creditBasis,
     blockedMessage: missing.length

@@ -92,7 +92,7 @@ export function missingInvoiceDraftItems(draft: {
 }
 
 export function draftBlockedMessage(missing: string[]): string {
-  return `Impossible d'émettre la facture : complétez ${missing.join(", ")} sur la facture en brouillon (menu Factures), puis enregistrez.`
+  return `Impossible d'émettre la facture : complétez ${missing.join(", ")} sur la facture en brouillon (menu Factures), puis enregistrez. Un règlement déjà reçu se saisit ensuite sur la facture émise.`
 }
 
 const EI_FORMS =new Set(["micro-entreprise", "entreprise individuelle (ei)"])

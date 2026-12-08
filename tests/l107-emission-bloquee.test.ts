@@ -12,6 +12,15 @@ vi.mock("next/cache", () => ({ revalidatePath: () => {} }))
 vi.mock("@vercel/blob", () => ({ del: vi.fn(async () => {}) }))
 vi.mock("@/lib/auth", () => ({ auth: {} }))
 vi.mock("@/lib/admin", () => ({ requireCompanyMember: async () => ({ tenant: { id: 1 } }) }))
+// Chaque entreprise a son atelier : seul celui du tenant courant (1) doit compter.
+vi.mock("@/lib/booking/location", () => ({
+  getBookingLocationType: async () => null,
+  getLocationConfig: async (companyId: number) => ({
+    workshopAddress: companyId === 1 ? "5 rue de l'Atelier" : "4 avenue Foch",
+    workshopPostalCode: companyId === 1 ? "69000" : "69006",
+    workshopCity: "Lyon",
+  }),
+}))
 
 type Row = Record<string, unknown>
 const state = {
@@ -174,6 +183,15 @@ describe("L107 — issueInvoice", () => {
     const res = await issueInvoice(10)
     expect(res.ok).toBe(false)
     if (!res.ok) expect(res.error).toMatch(expected)
+    expect(state.updates).toEqual([])
+  })
+
+  it("ancien brouillon portant l'adresse de l'atelier : refus, aucun numéro consommé", async () => {
+    state.invoices = [{ ...draftInvoice, customerAddress: "5 rue de l'Atelier, 69000 Lyon" }]
+    const res = await issueInvoice(10)
+    expect(res.ok).toBe(false)
+    if (!res.ok) expect(res.error).toMatch(/l'adresse du client/)
+    expect((await getInvoiceIssueReadiness(10)).blockedMessage).toMatch(/l'adresse du client/)
     expect(state.updates).toEqual([])
   })
 

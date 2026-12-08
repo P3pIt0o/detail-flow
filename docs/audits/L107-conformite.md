@@ -71,7 +71,7 @@ donc concerné par les conditions d'**inaltérabilité, de sécurisation, de con
 
 | Condition | Après L107 (`lib/invoice/payment-journal.ts`) | Limite |
 |---|---|---|
-| Inaltérabilité | Une écriture par paiement, dans la même transaction, numérotée par entreprise et chaînée par SHA-256 | Aucune écriture corrective : aucune annulation de paiement n'existe |
+| Inaltérabilité | Une écriture par paiement, dans la même transaction, numérotée par entreprise et chaînée par SHA-256 | Aucune écriture corrective : aucune annulation de paiement n'existe. **Les acomptes (`depositCents`) n'entrent pas au journal** : à traiter avant toute attestation |
 | Sécurisation | Contrôle de la chaîne et des clôtures à chaque export | **Pas de signature à clé** : un accès direct à la base pourrait recalculer la chaîne |
 | Clôtures (jour, mois, année) avec cumuls | Posées au premier encaissement ou à l'export suivant la période | Pas de cron ; aucune clôture pour une période sans encaissement |
 | Conservation et archivage | Archive CSV avec empreinte finale (propriétaire et administrateurs) ; suppression d'entreprise refusée | Archive non signée ; paiements antérieurs à L107 non repris |

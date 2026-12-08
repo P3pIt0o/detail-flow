@@ -29,7 +29,9 @@ vi.mock("drizzle-orm", () => {
         predicates.every((p) => p(row)),
     gte: (): Predicate => () => true,
     inArray: (): Predicate => () => true,
-    sql: () => ({}),
+    // Seul `lower(colonne) = valeur` filtre ; les autres `sql` (count) sont ignorés.
+    sql: (_: unknown, col?: Column, value?: unknown): Predicate | object =>
+      isColumn(col) ? (row: Joined) => String(read(row, col)).toLowerCase() === value : {},
   }
 })
 vi.mock("@/lib/db/schema", () => {
@@ -121,6 +123,14 @@ describe("L107 — adresse de la fiche client : tenant A/B", () => {
   })
   it("la fiche de A est la seule reprise", async () => {
     data.clients.push({ companyId: A, email: "c@x.fr", address: "4 avenue Foch, 69006 Lyon" })
+    await createInvoiceFromBooking(7)
+    expect(written.invoice?.customerAddress).toBe("4 avenue Foch, 69006 Lyon")
+  })
+})
+
+describe("L107 — e-mail de la fiche client", () => {
+  it("la casse de l'e-mail n'empêche pas de retrouver la fiche", async () => {
+    data.clients.push({ companyId: A, email: "C@X.fr", address: "4 avenue Foch, 69006 Lyon" })
     await createInvoiceFromBooking(7)
     expect(written.invoice?.customerAddress).toBe("4 avenue Foch, 69006 Lyon")
   })
