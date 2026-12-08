@@ -170,16 +170,21 @@ describe("actions serveur : sécurité & rétrocompatibilité des avoirs", () =>
     expect(actions).toMatch(/originalInvoiceItemId/)
   })
 
+  // Expressions SQL déplacées dans lib/finance/revenue-sql.ts (définition partagée) :
+  // queries.ts doit les utiliser, le fichier partagé garde les mêmes garanties.
+  const revenueSql = read("lib/finance/revenue-sql.ts")
+
   it("le CA net déduit un avoir seulement si l'origine comptait dans le CA payé", () => {
-    expect(queries).toMatch(/creditNoteOriginalCountedInRevenue/)
+    expect(queries).toMatch(/revenueDocumentFilter/)
+    expect(revenueSql).toMatch(/creditNoteOriginalCountedInRevenue/)
     // L'origine doit être une facture 'paid' du même tenant.
-    expect(queries).toMatch(/orig\."companyId" = /)
-    expect(queries).toMatch(/orig\.status = 'paid'/)
+    expect(revenueSql).toMatch(/orig\."companyId" = /)
+    expect(revenueSql).toMatch(/orig\.status = 'paid'/)
   })
 
   it("l'avoir est affecté au mois de son émission, pas d'une date de prestation", () => {
     expect(queries).toMatch(/revenuePeriodDateExpr/)
-    expect(queries).toMatch(/credit_note[\s\S]*issueDate/)
+    expect(revenueSql).toMatch(/credit_note[\s\S]*issueDate/)
   })
 })
 

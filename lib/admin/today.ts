@@ -89,6 +89,8 @@ export type TodayData = {
   week?: { date: string; count: number }[]
   /** Clients à relancer. */
   lapsed: { count: number } | null
+  /** L106 : clients à relancer selon le rythme habituel de leurs véhicules (`lib/admin/rebook.ts`). */
+  rebookCount?: number
   pendingDeposit: number
   /** L'une des réservations en attente (sert au lien direct quand il n'y en a qu'une). */
   pendingDepositId?: number | null
@@ -184,6 +186,8 @@ export type TodayModel = {
   figures: Figure[] | null
   traffic: string | null
   shareUrl: string
+  /** L146 : site sur mesure, pas de bouton de partage. */
+  hideShare: boolean
   /** L105 : somme des rendez-vous du jour non annulés ; null sans rendez-vous. */
   dayTotalCents: number | null
   vehicleCount: number
@@ -464,7 +468,19 @@ function tasks(data: TodayData, ctx: TodayContext, steps: SetupStep[]): Task[] {
     }
   }
 
-  const lapsed = data.lapsed?.count ?? 0
+  // L106 : la liste par véhicule remplace la relance « 60 jours » quand elle a des entrées (jamais deux relances).
+  const rebook = data.rebookCount ?? 0
+  const rebookLabel = `À relancer (${rebook})`
+  const rebookDetail = "Clients à recontacter"
+  add(rebook, "/admin/calendrier/a-relancer", {
+    key: "relaunch",
+    label: rebookLabel,
+    detail: rebookDetail,
+    action: "Voir",
+    card: { title: rebookLabel, detail: rebookDetail },
+  })
+
+  const lapsed = rebook > 0 ? 0 : (data.lapsed?.count ?? 0)
   const lapsedLabel = `${plural(lapsed, "client", "clients")} à relancer`
   const lapsedDetail = `Sans visite depuis plus de ${RELAUNCH_AFTER_DAYS} jours`
   add(lapsed, "/admin/clients?relance=1", {
@@ -516,7 +532,7 @@ function figures(f: TodayFigures, ctx: TodayContext): { figures: Figure[] | null
   const before = (v: string) => `${v} le mois dernier à la même date`
   const traffic =
     f.visits30 > 0 || f.onlineBookings30 > 0
-      ? `${f.visits30.toLocaleString("fr-FR")} ${f.visits30 > 1 ? "visites" : "visite"} · ${plural(f.onlineBookings30, "réservation", "réservations")} sur 30 jours`
+      ? `${f.visits30.toLocaleString("fr-FR")} ${f.visits30 > 1 ? "visiteurs" : "visiteur"} · ${plural(f.onlineBookings30, "réservation", "réservations")} sur 30 jours`
       : null
 
   if (![f.revenueCents, f.prevRevenueCents, f.bookings, f.prevBookings, paid, prevPaid].some((n) => n !== 0)) {
@@ -594,6 +610,7 @@ export function buildTodayModel(data: TodayData, ctx: TodayContext): TodayModel 
     figures: stats.figures,
     traffic: stats.traffic,
     shareUrl: ctx.shareUrl,
+    hideShare: getCustomSiteAdminProfile(ctx.customSiteKey).hideShareActions,
     // Vrais rendez-vous du jour seulement : ni annulés, ni démonstration (comme la tournée).
     ...dayFigures(data.todayBookings.filter((b) => b.status !== "cancelled" && !b.isDemo)),
     toFinish: toFinish(data, ctx),

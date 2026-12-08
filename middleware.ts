@@ -1,11 +1,19 @@
 import { NextResponse, type NextRequest } from "next/server"
 import {
   DEFAULT_TENANT_SLUG,
+  bookingLinkRefererSlug,
+  bookingLinkRequestSlug,
+  hasSessionCookie,
+  isWidgetRequest,
   marketingOrigin,
+  parseBookingLinkPath,
   parsePublicPagePath,
   publicPageDomainRedirect,
   publicPagePathRedirect,
   resolveHost,
+  tenantSubdomainRedirect,
+  tenantSubdomainUrlsEnabled,
+  WIDGET_ROBOTS_HEADER,
 } from "@/lib/tenant-shared"
 import {
   CUSTOM_DOMAIN_KIND,
@@ -51,6 +59,23 @@ export function middleware(req: NextRequest) {
     return NextResponse.next({ request: { headers: ch } })
   }
 
+  // ── L78 : ADRESSE OFFICIELLE SUR SOUS-DOMAINE (interrupteur TENANT_SUBDOMAIN_URLS) ──
+  // `www.<racine>/…?tenant=<slug>` et `/p/<slug>/…` → 308 vers `https://<slug>.<racine>/…`,
+  // pages indexables seulement, GET/HEAD, jamais pour un visiteur connecté ni le widget.
+  // Interrupteur absent → aucun effet (null). Domaines personnalisés : règles ci-dessous.
+  const subdomainRedirect = tenantSubdomainRedirect({
+    enabled: tenantSubdomainUrlsEnabled(),
+    method: req.method,
+    host,
+    rootDomain,
+    pathname: path,
+    searchParams: req.nextUrl.searchParams,
+    signedIn: hasSessionCookie(req.cookies.getAll().map((c) => c.name)),
+  })
+  if (subdomainRedirect) {
+    return NextResponse.redirect(subdomainRedirect, 308)
+  }
+
   // ── PAGE PUBLIQUE PAR CHEMIN : /p/<slug>[/reste] (LOT 2) ──────────────────
   // Alias « joli » d'un site tenant, indépendant du sous-domaine. On résout le
   // slug depuis le chemin (analyse PURE, aucun accès DB en edge), on le pose
@@ -87,7 +112,20 @@ export function middleware(req: NextRequest) {
     ph.set("x-tenant-slug", publicPage.slug)
     const url = req.nextUrl.clone()
     url.pathname = publicPage.rest
-    return NextResponse.rewrite(url, { request: { headers: ph } })
+    return widgetNoindex(req, NextResponse.rewrite(url, { request: { headers: ph } }))
+  }
+
+  // ── L108 : LIEN DE RÉSERVATION /r/<slug> (tunnel fermé) ───────────────────
+  // Tenant posé depuis le chemin (domaine racine, aperçu) ou depuis l'hôte sur le
+  // domaine d'un detailer ; la page répond 404 si les deux diffèrent. Servi tel
+  // quel (ni réécriture marketing, ni `?tenant=`). Les actions serveur du moteur
+  // de réservation, postées sur ce même chemin, héritent du même tenant.
+  const bookingLink = parseBookingLinkPath(path)
+  if (bookingLink) {
+    const bh = new Headers(req.headers)
+    bh.set("x-tenant-kind", res.kind === "tenant" ? "tenant" : "path")
+    bh.set("x-tenant-slug", bookingLinkRequestSlug(bookingLink.slug, res))
+    return NextResponse.next({ request: { headers: bh } })
   }
 
   // ── PROTECTION ANTI-FUITE MARKETING ──────────────────────────────────────
@@ -140,6 +178,15 @@ export function middleware(req: NextRequest) {
   requestHeaders.set("x-tenant-kind", res.kind)
   requestHeaders.set("x-tenant-slug", slug)
 
+  // L108 : visites du tunnel sur le domaine racine (ou l'aperçu sans ?tenant=).
+  if (path === "/api/track" && !hasExplicitTenant) {
+    const linkSlug = bookingLinkRefererSlug(req.headers.get("referer"), host)
+    if (linkSlug) {
+      requestHeaders.set("x-tenant-kind", "path")
+      requestHeaders.set("x-tenant-slug", linkSlug)
+    }
+  }
+
   // En aperçu v0 / dev, sans ?tenant= explicite, on se comporte comme le
   // domaine racine : `/` affiche la vitrine SaaS. Un site d'entreprise reste
   // accessible via ?tenant=slug. La PRODUCTION n'est pas concernée (elle passe
@@ -173,7 +220,13 @@ export function middleware(req: NextRequest) {
     return NextResponse.rewrite(url, { request: { headers: requestHeaders } })
   }
 
-  return NextResponse.next({ request: { headers: requestHeaders } })
+  return widgetNoindex(req, NextResponse.next({ request: { headers: requestHeaders } }))
+}
+
+/** L78 : pages du widget de réservation (`?embed=1`) jamais indexées, quel que soit l'hôte. */
+function widgetNoindex(req: NextRequest, response: NextResponse): NextResponse {
+  if (isWidgetRequest(req.nextUrl.searchParams)) response.headers.set("X-Robots-Tag", WIDGET_ROBOTS_HEADER)
+  return response
 }
 
 export const config = {

@@ -15,6 +15,7 @@ import {
   check,
   foreignKey,
   doublePrecision,
+  primaryKey,
 } from "drizzle-orm/pg-core"
 
 /* -------------------------------------------------------------------------- */
@@ -546,6 +547,54 @@ export const photoGallery = pgTable(
     ),
   }),
 )
+
+/**
+ * L78 (reprise L56) — Articles de blog d'une entreprise (Markdown restreint stocké en texte).
+ * Isolé par `companyId` ; slug unique PAR entreprise. `status` : "draft" | "published".
+ * `coverAlt` : texte alternatif obligatoire si une couverture existe. `cities` : villes en texte libre.
+ * `serviceId` : prestation liée facultative (re-vérifiée comme appartenant au tenant à chaque écriture).
+ * Migration : scripts/l78-seo-blog-migration.sql.
+ */
+export const blogPosts = pgTable(
+  "blogPosts",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    slug: text("slug").notNull(),
+    title: text("title").notNull(),
+    summary: text("summary").notNull().default(""),
+    body: text("body").notNull().default(""),
+    coverImage: text("coverImage"),
+    coverAlt: text("coverAlt").notNull().default(""),
+    cities: text("cities").notNull().default(""),
+    serviceId: integer("serviceId").references(() => services.id, { onDelete: "set null" }),
+    status: text("status").notNull().default("draft"),
+    publishedAt: timestamp("publishedAt"),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    uniqSlug: uniqueIndex("blogPosts_companyId_slug_key").on(t.companyId, t.slug),
+    byStatus: index("blogPosts_companyId_status_published_idx").on(t.companyId, t.status, t.publishedAt),
+  }),
+)
+
+/**
+ * L78 — Réglages « Référencement » d'une entreprise (une ligne max par entreprise).
+ * Table à part (pas dans `companies`) : une migration en retard ne casse aucun site.
+ */
+export const tenantSeoSettings = pgTable("tenantSeoSettings", {
+  companyId: integer("companyId")
+    .primaryKey()
+    .references(() => companies.id, { onDelete: "cascade" }),
+  homeTitle: text("homeTitle").notNull().default(""),
+  homeDescription: text("homeDescription").notNull().default(""),
+  googleSiteVerification: text("googleSiteVerification").notNull().default(""),
+  googleBusinessUrl: text("googleBusinessUrl").notNull().default(""),
+  updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+})
 
 /**
  * Avis clients de l'entreprise. Texte pur (aucune image / Blob). Chaque ligne
@@ -1225,6 +1274,30 @@ export const flowProductUsages = pgTable(
     byProductBooking: uniqueIndex("flow_product_usages_product_booking_idx").on(t.productId, t.bookingId),
   }),
 )
+
+/** L142 — alertes de suivi des produits : une par (entreprise, produit, type, période). */
+export const flowProductAlerts = pgTable(
+  "flow_product_alerts",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId").notNull(),
+    productKey: text("productKey").notNull(),
+    kind: text("kind").notNull(),
+    period: text("period").notNull(),
+    message: text("message").notNull(),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    unique: uniqueIndex("flow_product_alerts_unique_idx").on(t.companyId, t.productKey, t.kind, t.period),
+  }),
+)
+
+/** L142 — réglage « Suivi des produits » : une ligne par entreprise, absente = activé. */
+export const flowProductSettings = pgTable("flow_product_settings", {
+  companyId: integer("companyId").primaryKey(),
+  enabled: boolean("enabled").notNull().default(true),
+  updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+})
 
 /** L131 — itinéraire du jour : quota d'appels payants et résultat gardé pour la journée. */
 export const flowRouteDays = pgTable(
@@ -3096,5 +3169,249 @@ export const shopClicks = pgTable(
     byProduct: index("shop_clicks_product_idx").on(t.productId, t.createdAt),
     byPartnerDate: index("shop_clicks_partner_idx").on(t.partnerId, t.createdAt),
     byCompany: index("shop_clicks_company_idx").on(t.companyId),
+  }),
+)
+
+/** L91 — réglages des automatisations avancées : une ligne par entreprise et par type. */
+export const automationRules = pgTable(
+  "automation_rules",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    // maintenance | quote | inactive | thanks
+    type: text("type").notNull(),
+    enabled: boolean("enabled").notNull().default(false),
+    delay: integer("delay"),
+    body: text("body"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompanyType: uniqueIndex("automation_rules_company_type_idx").on(t.companyId, t.type),
+  }),
+)
+
+/** L91 — journal des messages automatiques : une ligne par entreprise et par événement. */
+export const automationSends = pgTable(
+  "automation_sends",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    eventKey: text("event_key").notNull(),
+    type: text("type").notNull(),
+    // queued | sending | sent | failed | dismissed
+    status: text("status").notNull().default("queued"),
+    contact: text("contact"),
+    recipientName: text("recipient_name"),
+    recipientEmail: text("recipient_email"),
+    recipientPhone: text("recipient_phone"),
+    bookingId: integer("bookingId"),
+    serviceId: integer("serviceId"),
+    requestId: integer("requestId"),
+    channel: text("channel"),
+    payload: jsonb("payload").notNull().default({}),
+    reason: text("reason"),
+    providerMessageId: text("provider_message_id"),
+    sentAt: timestamp("sent_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompanyEvent: uniqueIndex("automation_sends_company_event_idx").on(t.companyId, t.eventKey),
+    byCompanyContact: index("automation_sends_company_contact_idx").on(t.companyId, t.contact),
+    byCompanyStatus: index("automation_sends_company_status_idx").on(t.companyId, t.status),
+  }),
+)
+
+/* -------------------------------------------------------------------------- */
+/*  L90 — Campagnes et relances clients (scripts/l90-campagnes-migration.sql)  */
+/*  Toutes les lignes portent companyId ; toute requête filtre par companyId. */
+/* -------------------------------------------------------------------------- */
+
+/** Une campagne e-mail ou SMS envoyée par une entreprise à ses clients. */
+export const clientCampaigns = pgTable(
+  "client_campaigns",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    // "inactive_3m" | "inactive_6m" | "inactive_12m" | "service" | "all"
+    segment: text("segment").notNull(),
+    serviceId: integer("serviceId"),
+    serviceName: text("serviceName"),
+    // "email" | "sms"
+    channel: text("channel").notNull(),
+    subject: text("subject"),
+    body: text("body").notNull(),
+    // "scheduled" | "sending" | "done" | "cancelled"
+    status: text("status").notNull().default("scheduled"),
+    scheduledAt: timestamp("scheduledAt").notNull(),
+    recipientsCount: integer("recipientsCount").notNull().default(0),
+    creditsReserved: integer("creditsReserved").notNull().default(0),
+    createdByUserId: text("createdByUserId"),
+    finishedAt: timestamp("finishedAt"),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompany: index("client_campaigns_company_idx").on(t.companyId),
+    byDue: index("client_campaigns_due_idx").on(t.status, t.scheduledAt),
+  }),
+)
+
+/** Destinataire figé à la validation (crédits SMS réservés, statut, clic). */
+export const clientCampaignRecipients = pgTable(
+  "client_campaign_recipients",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    campaignId: integer("campaignId")
+      .notNull()
+      .references(() => clientCampaigns.id, { onDelete: "cascade" }),
+    // Référence aléatoire portée par les liens signés (aucune donnée personnelle).
+    ref: text("ref").notNull(),
+    contactKey: text("contactKey").notNull(),
+    email: text("email"),
+    phone: text("phone"),
+    name: text("name").notNull().default(""),
+    smsText: text("smsText"),
+    creditsHeld: integer("creditsHeld").notNull().default(0),
+    // "pending" | "sending" | "sent" | "failed" | "uncertain" | "unsubscribed" | "cancelled"
+    status: text("status").notNull().default("pending"),
+    attemptAt: timestamp("attemptAt"),
+    sentAt: timestamp("sentAt"),
+    clickedAt: timestamp("clickedAt"),
+    errorCode: text("errorCode"),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    byRef: uniqueIndex("client_campaign_recipients_ref_key").on(t.ref),
+    byContact: uniqueIndex("client_campaign_recipients_contact_key").on(t.campaignId, t.contactKey),
+    byCompany: index("client_campaign_recipients_company_idx").on(t.companyId),
+    byPending: index("client_campaign_recipients_pending_idx").on(t.campaignId, t.status),
+    byAttempt: index("client_campaign_recipients_attempt_idx").on(t.companyId, t.attemptAt),
+  }),
+)
+
+/** Désinscription d'un contact (e-mail ou téléphone) pour toutes les campagnes d'une entreprise. */
+export const clientCampaignUnsubscribes = pgTable(
+  "client_campaign_unsubscribes",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    // "email" | "sms"
+    channel: text("channel").notNull(),
+    contact: text("contact").notNull(),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    uniq: uniqueIndex("client_campaign_unsubscribes_key").on(t.companyId, t.channel, t.contact),
+  }),
+)
+
+/** L155 — état des astuces du terrain de Flow : une ligne par entreprise (scripts/flow-astuces-migration.sql). */
+export const flowTipsState = pgTable(
+  "flow_tips_state",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    enabled: boolean("enabled").notNull().default(true),
+    seen: jsonb("seen").$type<string[]>().notNull().default([]),
+    kept: jsonb("kept").$type<string[]>().notNull().default([]),
+    dismissedThemes: jsonb("dismissed_themes").$type<string[]>().notNull().default([]),
+    weekKey: text("week_key"),
+    weekTipId: text("week_tip_id"),
+    weekClosed: boolean("week_closed").notNull().default(false),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompany: uniqueIndex("flow_tips_state_companyId_idx").on(t.companyId),
+  }),
+)
+
+/* ------------------------------------------------------------------ */
+/*  L110 — Le coach du detailer : le conseil du jour                  */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Réglages du conseil du jour, par personne ET par entreprise. Aucune ligne =
+ * valeurs par défaut (carte affichée, aucun envoi). `channel` null = jamais
+ * répondu. Migration : scripts/l110-coach-migration.sql.
+ */
+export const coachPreferences = pgTable(
+  "coach_preferences",
+  {
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    userId: text("userId")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    enabled: boolean("enabled").notNull().default(true),
+    level: text("level"),
+    channel: text("channel"),
+    sendHour: integer("send_hour").notNull().default(8),
+    disabledThemes: jsonb("disabled_themes").$type<string[]>().notNull().default([]),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    pk: primaryKey({ name: "coach_preferences_pkey", columns: [t.companyId, t.userId] }),
+  }),
+)
+
+/** Un conseil par personne, par entreprise et par jour ; réponse et envoi (au plus une fois). */
+export const coachHistory = pgTable(
+  "coach_history",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    userId: text("userId")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    day: date("day").notNull(),
+    tipId: text("tip_id").notNull(),
+    theme: text("theme").notNull(),
+    reason: text("reason").notNull(),
+    feedback: text("feedback"),
+    feedbackAt: timestamp("feedback_at"),
+    sentAt: timestamp("sent_at"),
+    sentChannel: text("sent_channel"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompanyUserDay: uniqueIndex("coach_history_company_user_day_idx").on(t.companyId, t.userId, t.day),
+    byCompanyUser: index("coach_history_company_user_idx").on(t.companyId, t.userId),
+  }),
+)
+
+/** L158 — fermeture de la fenêtre « offre de lancement » : une ligne par (entreprise, utilisateur). */
+export const launchOfferDismissals = pgTable(
+  "launch_offer_dismissals",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    userId: text("userId")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    dismissedAt: timestamp("dismissedAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    uniq: uniqueIndex("launch_offer_dismissals_company_user_idx").on(t.companyId, t.userId),
   }),
 )

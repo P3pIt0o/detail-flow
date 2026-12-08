@@ -1,5 +1,6 @@
 import { marketing } from "@/config/marketing"
 import { siteConfig } from "@/config/site"
+import { BRAND_ASSETS } from "@/lib/brand"
 import { MARKETING_MAINTENANCE_ENABLED } from "@/lib/marketing/maintenance"
 import { MaintenanceScreen } from "@/components/marketing/maintenance-screen"
 import { Hero } from "@/components/marketing/v4/hero"
@@ -44,7 +45,7 @@ const buildJsonLd = (now: Date) => ({
       name: marketing.brand.name,
       url,
       description: marketing.brand.tagline,
-      logo: `${url}/icon.svg`,
+      logo: `${url}${BRAND_ASSETS.logo512}`,
     },
     {
       "@type": "WebSite",

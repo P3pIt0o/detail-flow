@@ -268,7 +268,7 @@ describe("M2 — le reste du plan validé passe dans le point du jour", () => {
     const autonomy: DailyAutonomy = { reviews: false, followups: false }
     const p = planDaily(facts, defaultMemory(), autonomy, getFlowDailyPack(), NOW).proposals
     expect(p.map((x) => x.topic)).toEqual(["week_plan"])
-    expect(p[0].href).toBe("/admin/flow#plan")
+    expect(p[0].href).toBe("/admin/flow/clients-pros#plan")
     expect(p[0].detail).toContain(todo[0])
   })
 })

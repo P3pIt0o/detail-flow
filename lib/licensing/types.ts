@@ -41,6 +41,9 @@ export const FEATURE_KEYS = [
   // Fonctionnalité de BASE (tous les plans) : capacité différenciée par
   // `maxActiveCustomerSubscriptions` + commission (lib/customer-subscriptions).
   "customer_subscriptions",
+  // L90 — campagnes e-mail / SMS vers ses clients. Accordé à BUSINESS/ENTERPRISE
+  // (FOUNDER par génération). Envoi SMS : exige AUSSI `sms`.
+  "client_campaigns",
   // L125 — assistant Flow. Ouvert à TOUS les plans pour l'instant (décision de
   // Clément, 29/11) ; une formule « avec Flow » pourra le restreindre plus tard.
   "flow",

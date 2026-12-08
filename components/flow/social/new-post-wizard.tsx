@@ -3,6 +3,7 @@
 import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
 import { upload } from "@vercel/blob/client"
+import { useConfirm } from "@/components/ui/confirm-dialog"
 import { cancelSocialPostAction, createSocialPostAction } from "@/app/admin/(dashboard)/flow/instagram/actions"
 import { SOCIAL_FORMATS } from "@/lib/flow/social/config"
 import type { PostLayout } from "@/lib/flow/social/library"
@@ -79,6 +80,7 @@ export function NewPostWizard({
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<Done | null>(null)
   const inputs = { before: useRef<HTMLInputElement>(null), after: useRef<HTMLInputElement>(null) }
+  const [ask, confirmDialog] = useConfirm()
 
   useEffect(
     () => () => {
@@ -128,6 +130,7 @@ export function NewPostWizard({
 
   async function cancel() {
     if (!done) return
+    if (!(await ask({ title: "Annuler cette publication ?", description: "Elle ne sera pas publiée sur Instagram.", confirmLabel: "Oui, annuler la publication" }))) return
     setBusy(true)
     const res = await cancelSocialPostAction(done.postId)
     setBusy(false)
@@ -140,7 +143,7 @@ export function NewPostWizard({
   const outline = `${big} border border-border text-foreground`
   const ratio = "aspect-[4/5]"
   const pair = chosen.length === 2
-  const pill = `absolute left-2.5 top-3 rounded-full px-2.5 py-0.5 text-[11px] font-semibold tracking-[0.12em] ${
+  const pill = `absolute left-2.5 top-3 rounded-full px-2.5 py-0.5 text-sm font-semibold tracking-[0.12em] ${
     labelColors ? "" : "bg-slate-900/80 text-white"
   }`
   const pillStyle = labelColors ? { backgroundColor: labelColors.background, color: labelColors.color } : undefined
@@ -338,6 +341,7 @@ export function NewPostWizard({
           </div>
         </>
       )}
+      {confirmDialog}
     </div>
   )
 }

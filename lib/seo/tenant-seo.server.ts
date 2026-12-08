@@ -28,14 +28,15 @@ import {
   resolveTenantOrigin,
   type TenantSeoIdentity,
 } from "./tenant-url"
-import { tenantCanonicalHost, tenantCanonicalPathPrefix } from "@/lib/tenant-shared"
+import { tenantCanonicalHost, tenantCanonicalPathPrefix, tenantOfficialHost } from "@/lib/tenant-shared"
 import { customDomainsEnabled } from "@/lib/custom-domains/shared"
+import { getSeoSettings } from "./settings.server"
 import { buildTenantPageMetadata } from "./tenant-metadata"
 import { buildLocalBusinessJsonLd, LOCAL_BUSINESS_ID_FRAGMENT, type LocalBusinessInput } from "./structured-data"
 import { resolvePublicRobots } from "./robots"
 import { hasFeature } from "@/lib/licensing/server"
 import { getEffectivePublicPageForCurrentTenant } from "@/lib/public-page/config"
-import { SPIRIT_TENANT_SLUG, SPIRIT_BUSINESS } from "@/components/custom-sites/spirit-acs/seo-content"
+import { SPIRIT_TENANT_SLUG, SPIRIT_BUSINESS, SPIRIT_OPENING_HOURS, SPIRIT_SOCIALS } from "@/components/custom-sites/spirit-acs/seo-content"
 
 /** Chemin de l'image Open Graph propre à Spirit ACS (existe dans /public). */
 const SPIRIT_OG_IMAGE = "/custom-sites/spirit-acs/og-spirit-acs.png"
@@ -87,8 +88,9 @@ export const resolveTenantSeo = cache(async (): Promise<ResolvedTenantSeo> => {
     // Domaine personnalisé VÉRIFIÉ (table fermée `TENANT_CANONICAL_HOST`) :
     // Spirit ACS bascule sur `www.spiritacs.com`. Tout autre tenant reste `null`
     // → forme historique `?tenant=` (aucun changement pour les autres tenants).
-    // L92 : sinon, domaine personnalisé ACTIF de la table (interrupteur allumé).
-    publicDomain: tenantCanonicalHost(tenant.slug) ?? (await activeCustomDomain(tenant.id)),
+    // L92 : domaine personnalisé ACTIF de la table (interrupteur allumé) ;
+    // L78 : sinon sous-domaine officiel `{slug}.{racine}` si TENANT_SUBDOMAIN_URLS est actif.
+    publicDomain: tenantCanonicalHost(tenant.slug) ?? (await activeCustomDomain(tenant.id)) ?? tenantOfficialHost(tenant.slug),
     // Site servi sous `/p/<slug>` (table fermée `TENANT_PATH_CANONICAL`, ex.
     // Cleanyzer) : canonique sur ce chemin plutôt que `?tenant=`.
     publicPathPrefix: tenantCanonicalPathPrefix(tenant.slug),
@@ -269,7 +271,7 @@ export async function buildTenantLocalBusiness(args?: {
   if (!seo.identity || !seo.tenant) return null
   const tenant = seo.tenant
 
-  const hours = await getPublicHours()
+  const hours = seo.isSpirit ? SPIRIT_OPENING_HOURS : await getPublicHours()
 
   // Fiche Google VÉRIFIÉE du tenant (lien réel `googleMapsUri`), réutilisée
   // depuis l'intégration Google existante. `null` si aucun établissement Google
@@ -285,7 +287,14 @@ export async function buildTenantLocalBusiness(args?: {
 
   // sameAs = réseaux réels du tenant + fiche Google vérifiée (déduplication et
   // validation HTTP(S) assurées par le constructeur pur `sanitizeSameAs`).
-  const sameAs = [...extractSameAs(tenant), ...(googleUrl ? [googleUrl] : [])]
+  // L78 : lien de la fiche Google saisi dans « Référencement » (validé https + domaine Google).
+  const seoSettings = await getSeoSettings(tenant.id)
+  const sameAs = [
+    ...extractSameAs(tenant),
+    ...(seo.isSpirit && SPIRIT_SOCIALS.facebook ? [SPIRIT_SOCIALS.facebook] : []),
+    ...(googleUrl ? [googleUrl] : []),
+    ...(seoSettings.googleBusinessUrl ? [seoSettings.googleBusinessUrl] : []),
+  ]
 
   const logoAbsolute = tenant.logoUrl
     ? `${BASE}/api/company-logo?company=${encodeURIComponent(tenant.slug)}`

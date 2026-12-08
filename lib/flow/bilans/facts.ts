@@ -8,7 +8,7 @@ import "server-only"
 import { sql, type SQL } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { isMissingRelationError } from "@/lib/leads/server"
-import { addDays, regionKey, regionPriceMedian, wordsPattern } from "../daily/facts"
+import { addDays, regionKey, regionPriceMedian, reviewAsked, wordsPattern } from "../daily/facts"
 import { getFlowDailyPack, getFlowDebriefPack } from "../packs"
 import {
   AGENDA_WEEKS,
@@ -173,10 +173,10 @@ export async function loadBilans(cid: number, o: { today: string; now: Date }): 
       coalesce(sum(n), 0)::int AS completed,
       count(*) FILTER (WHERE n > 0 AND NOT upcoming AND last < (${o.today}::date - interval '3 months'))::int AS followups
     FROM c WHERE coalesce(k, '') <> ''`)
-  const reviews = await optional<{ n: number }>(sql`SELECT count(*)::int AS n FROM bookings b
+  const reviews = await optional<{ n: number }>(sql`SELECT count(DISTINCT lower(trim(b."customerEmail")))::int AS n FROM bookings b
     WHERE b."companyId" = ${cid} AND b."isDemoData" = false AND b.status = 'completed'
       AND b.date >= ${addDays(o.today, -30)}::date AND b.date <= ${o.today}::date AND coalesce(b."customerEmail", '') <> ''
-      AND NOT EXISTS (SELECT 1 FROM notification_outbox x WHERE x."companyId" = ${cid} AND x."bookingId" = b.id AND x.type = 'review_request')`)
+      AND NOT ${reviewAsked(cid, o.today)}`)
   return {
     ready: await bilanTablesReady(),
     state,

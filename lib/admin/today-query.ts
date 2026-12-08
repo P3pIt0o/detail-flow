@@ -5,6 +5,7 @@ import { invoices } from "@/lib/db/schema"
 import { todayInTimezone, TODAY_BOOKINGS_MAX, type MergedClient } from "@/lib/admin/queries"
 import { COLLECTED_STATUSES } from "@/lib/admin/financials"
 import { RELAUNCH_AFTER_DAYS, samePeriod, TO_FINISH_DAYS, TO_FINISH_SHOWN, type TodayData } from "@/lib/admin/today"
+import { buildRebookList, countRebookClients, groupRebookRows, rebookRowsSql, type RebookEntry } from "@/lib/admin/rebook"
 import {
   netRevenueSumExpr,
   revenuePeriodDateExpr,
@@ -239,6 +240,7 @@ function buildQuery(cid: number, today: string, tz: string, o: Options, withOpti
     'lapsed', (
       select case when count(*) > 0 then jsonb_build_object('count', count(*)) end from (${lapsedClients(cid, today)}) l
     ),
+    'rebook', ${rebookRowsSql(cid)},
     'pendingDeposit', (
       select count(*)::int from bookings
       where "companyId" = ${cid} and status = 'pending_deposit' and date >= ${today}::date
@@ -319,7 +321,7 @@ export async function loadTodayData(companyId: number, o: Options): Promise<Toda
     return (result as unknown as { rows: { data: Omit<TodayData, "today"> }[] }).rows[0].data
   }
 
-  let data: Omit<TodayData, "today">
+  let data: Omit<TodayData, "today"> & { rebook?: RebookEntry[] | null }
   try {
     data = await run(true, true)
   } catch (err) {
@@ -338,8 +340,11 @@ export async function loadTodayData(companyId: number, o: Options): Promise<Toda
     }
   }
 
+  // L106 : seul le nombre de clients à relancer sort d'ici (la liste a sa page).
+  const { rebook, ...rest } = data
   return {
-    ...data,
+    ...rest,
+    rebookCount: countRebookClients(buildRebookList(groupRebookRows(rebook ?? [], today), today)),
     today,
     settings: data.settings ?? {
       businessName: null,

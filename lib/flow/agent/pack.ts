@@ -28,6 +28,28 @@ export type AgentAngle = {
 
 export type DigestCounts = { contacted: number; contactedNoun?: string | null; followups: number; posts: number; replies: string[]; next: string | null }
 
+export type MissionStepKey = "find" | "contact" | "relaunch" | "answers" | "proposal" | "partner"
+export type MissionAnswer = "interested" | "not_interested" | "call_back"
+
+/** L147 — textes des missions (aucun montant : les tarifs viennent du catalogue du pro). */
+export type MissionTexts = {
+  steps: (noun: string) => Record<MissionStepKey, { title: string; next: string }>
+  noEmail: (n: number, noun: string) => string
+  waitingApproval: (n: number) => string
+  prospectingOff: string
+  treated: (noun: string, nextCircle: string | null) => string
+  proposal: (c: { pitch: string; priceLine: string | null }) => string
+  answerLabels: Record<MissionAnswer, string>
+}
+/** Vraies données des 30 derniers jours ; `followupCents` null : montant inconnu, jamais estimé. */
+export type ResultCounts = { followupBookings: number; followupCents: number | null; savedFromRain: number; partners: number; partnerMeetings: number; priceChanges: number; gapBookings?: number; gapCents?: number; productSavingCents?: number }
+export type ResultTexts = {
+  title: string
+  lines: (c: ResultCounts) => string[]
+  none: string
+  suggest: (mission: string | null) => string | null
+}
+
 export type AutomationRow = {
   label: string
   /** Qui reçoit quoi, et par quel moyen. */
@@ -43,6 +65,8 @@ export type AgentPack = {
   priceLine: (service: string, price: string, from: boolean) => string
   review: (c: ReviewCounts) => string
   digest: (c: DigestCounts) => { sentence: string | null; items: Array<{ text: string; href: string }> }
+  mission: MissionTexts
+  results: ResultTexts
   outreach: (c:{ business: string; city: string | null; pitch: string; followUp: boolean }) => { subject: string; lines: string[] }
 }
 

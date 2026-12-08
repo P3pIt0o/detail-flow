@@ -88,12 +88,14 @@ export const SETTINGS_CATEGORIES: SettingsCategory[] = [
   },
   {
     id: "communications",
-    label: "Messages aux clients",
+    label: "Messages",
     description: "Les rappels et demandes d'avis envoyés automatiquement.",
     icon: MessageSquare,
     subTabs: [
       { value: "sms", label: "Rappels SMS" },
       { value: "notifications", label: "Rappels & avis" },
+      // L110 : conseil du jour (réglages par personne).
+      { value: "conseils", label: "Mon coach" },
     ],
   },
   {
@@ -137,6 +139,8 @@ const SPIRIT_ACS_HIDDEN_TABS = new Set([
   // pour Spirit. Les seuls textes éditables (titre/description) passent par
   // « Textes du site ». L'action serveur est également protégée.
   "custom-requests",
+  // L110 : pas de conseil du jour sur le tableau de bord sur mesure de Spirit.
+  "conseils",
 ])
 
 /**

@@ -89,7 +89,7 @@ export const siteConfig = {
     /** Langue du site */
     locale: "fr_FR",
     /** Image Open Graph par défaut (1200x630) dans /public */
-    ogImage: "/og-image.png",
+    ogImage: "/brand/og-1200x630-v2.png",
     /** Compte Twitter/X (ex: "@detailflow") — optionnel */
     twitterHandle: "",
   },

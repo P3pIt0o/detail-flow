@@ -7,6 +7,7 @@
  */
 
 import { FLOW_ACTION_KEYS, type FlowActionKey, type FlowPack, type FlowTextContext } from "./pack"
+import type { AutomationKey, AutomationMode } from "./agent/settings"
 import { isActionSnoozed, type FlowPermission, type FlowProfile } from "./types"
 
 export const FLOW_PLAN_MIN = 3
@@ -63,7 +64,6 @@ const DOMAIN: Record<FlowActionKey, FlowPermission> = {
   word_of_mouth: "suggestions",
   pricing_check: "suggestions",
   no_show_deposit: "suggestions",
-  quick_replies: "suggestions",
   invoices_followup: "suggestions",
   prospect_followup: "prospecting",
 }
@@ -82,7 +82,6 @@ const HREF: Record<FlowActionKey, string | null> = {
   word_of_mouth: "/admin/offres",
   pricing_check: "/admin/prestations",
   no_show_deposit: "/admin/parametres?tab=deposit",
-  quick_replies: "/admin/ma-reservation",
   invoices_followup: "/admin/factures",
   prospect_followup: "/admin/flow/prospects",
 }
@@ -95,7 +94,6 @@ const BASE_SCORE: Partial<Record<FlowActionKey, number>> = {
   partners_outreach: 5,
   share_work: 4,
   word_of_mouth: 3,
-  quick_replies: 2,
 }
 
 export function mapsSearchUrl(query: string): string {
@@ -120,7 +118,6 @@ function scores(profile: FlowProfile, ctx: FlowContext): Map<FlowActionKey, numb
   }
   if (b.has("pricing")) add("pricing_check", 40)
   if (b.has("no_shows")) add("no_show_deposit", 40)
-  if (b.has("phone_time")) add("quick_replies", 40)
   if (b.has("reviews")) add("review_requests", 40)
   if (b.has("admin")) add("invoices_followup", ctx.unpaidCount > 0 ? 50 : 40)
 
@@ -231,4 +228,113 @@ export function shortName(full: string): string {
   if (parts.length === 0) return ""
   if (parts.length === 1) return parts[0]
   return `${parts[0]} ${parts[parts.length - 1].charAt(0).toUpperCase()}.`
+}
+
+/* ------------------------- L151 — anti-répétition ------------------------- */
+
+/** Famille d'une proposition : avis, relance, prix, prospection, Instagram ; sinon sa propre clé. */
+const TYPE_OF: Record<string, string> = {
+  review_requests: "reviews",
+  empty_day: "followups",
+  pricing_check: "pricing",
+  partners_outreach: "prospecting",
+  companies_outreach: "prospecting",
+  prospect_followup: "prospecting",
+  linkedin_post: "prospecting",
+  share_work: "instagram",
+}
+export const proposalType = (key: string): string => TYPE_OF[key] ?? key
+/** Clé de `flow_profiles.actions` : dernier passage de ce type en tête. */
+export const frontKey = (type: string) => `front:${type}`
+export const isProposalType = (v: unknown): v is string => typeof v === "string" && /^[a-z_]{1,40}$/.test(v)
+/** Identifiant d'événement renvoyé par le navigateur : borné avant tout enregistrement. */
+export const isFrontEvent = (v: unknown): v is string => typeof v === "string" && /^[a-z0-9:_-]{0,60}$/.test(v)
+
+/** Automatisation qui fait elle-même (ou arrête) l'action : jamais proposée en « Automatique » ni « Arrêté ». */
+const AUTOMATION_OF: Record<string, AutomationKey> = {
+  review_requests: "reviews",
+  empty_day: "followups",
+  share_work: "instagram",
+  instagram: "instagram",
+  partners_outreach: "prospecting",
+  companies_outreach: "prospecting",
+  prospect_followup: "prospecting",
+}
+
+type Modes = Partial<Record<AutomationKey, AutomationMode>> | null | undefined
+
+/** Modes illisibles (null) : rien n'est retiré. */
+export function isAutomated(key: string, modes: Modes): boolean {
+  const a = AUTOMATION_OF[key]
+  const m = a && modes ? modes[a] : undefined
+  // Prospection « off » = souvent le réglage par défaut : la proposition reste le chemin pour l'autoriser.
+  return m === "auto" || (m === "off" && a !== "prospecting")
+}
+
+/** Sans adresse d'envoi, la prospection ne fait rien : elle ne compte pas comme automatisée. */
+export function usableModes(modes: Modes, outreachReady: boolean): Modes {
+  return modes && !outreachReady ? { ...modes, prospecting: "ask" } : modes
+}
+
+export function withoutAutomated(plan: FlowPlanAction[], modes: Modes): FlowPlanAction[] {
+  return plan.filter((a) => !isAutomated(a.key, modes))
+}
+
+function hash(s: string): string {
+  let h = 5381
+  for (const c of s) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0
+  return h.toString(36)
+}
+
+/** Événement nouveau qui lève la règle de la semaine : relance de prospect due, nouveau client venu. Vide = aucun. */
+export function frontEvent(key: string, ctx: Pick<FlowContext, "prospectFollowups" | "recentClients" | "recentClientNames">): string {
+  if (key === "prospect_followup") return `due:${ctx.prospectFollowups ?? 0}`
+  if (key === "review_requests") return `clients:${hash((ctx.recentClientNames ?? ctx.recentClients).join("|"))}`
+  return ""
+}
+
+function ymd(d: Date, timeZone: string): string {
+  try {
+    return new Intl.DateTimeFormat("en-CA", { timeZone }).format(d)
+  } catch {
+    return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris" }).format(d)
+  }
+}
+const dayNumber = (s: string) => Math.round(Date.parse(`${s}T12:00:00Z`) / 86_400_000)
+
+/**
+ * Vrai si ce type est déjà passé en tête un jour précédent des 6 derniers jours (au plus une fois
+ * par semaine, jamais deux jours de suite), sauf événement nouveau. Le jour même, il reste en tête.
+ */
+export function frontBlocked(memory: FlowProfile["actions"], key: string, event: string, now: Date, tz = "Europe/Paris"): boolean {
+  const m = memory[frontKey(proposalType(key))]
+  if (!m) return false
+  const gap = dayNumber(ymd(now, tz)) - dayNumber(ymd(new Date(m.at), tz))
+  if (gap < 1 || gap >= 7) return false
+  return !(event !== "" && event !== (m.ev ?? ""))
+}
+
+/** UNE proposition en tête (la première qui n'est pas déjà passée cette semaine) ; le reste suit. */
+export function pickFront(
+  plan: FlowPlanAction[],
+  memory: FlowProfile["actions"],
+  now: Date,
+  eventOf: (key: string) => string = () => "",
+  tz?: string,
+): { front: FlowPlanAction | null; rest: FlowPlanAction[] } {
+  const front = plan.find((a) => !frontBlocked(memory, a.key, eventOf(a.key), now, tz)) ?? null
+  return { front, rest: plan.filter((a) => a !== front) }
+}
+
+/** Avis : retire les clients qui ont déjà reçu une demande (noms comparés sans casse ni espaces en trop). */
+export function withoutReviewed<T extends Pick<FlowContext, "recentClients" | "recentClientNames">>(ctx: T, reviewed: ReadonlySet<string>): T {
+  if (reviewed.size === 0) return ctx
+  const norm = (n: string) => n.trim().toLowerCase()
+  const names = ctx.recentClientNames ?? ctx.recentClients
+  const keep = names.map((n) => !reviewed.has(norm(n)))
+  return {
+    ...ctx,
+    recentClients: ctx.recentClients.filter((_, i) => keep[i] ?? true),
+    recentClientNames: ctx.recentClientNames?.filter((_, i) => keep[i] ?? true),
+  }
 }

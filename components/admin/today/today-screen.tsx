@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils"
 import { DaySummary, type DayRoute } from "./day-summary"
 import { ToFinish } from "./to-finish"
 import { SetupList } from "./setup-list"
+import { CopyLinkRound } from "./copy-link-round"
 import { ShareLink } from "./share-link"
 import { FlowInviteCard } from "@/components/flow/invite-card"
 import { getFlowPack } from "@/lib/flow/pack"
@@ -224,12 +225,16 @@ export function TodayScreen({
   flow = null,
   dayBrief,
   automationBrief = null,
+  coachCard = null,
   route = null,
   tourMap = null,
   tourShare = null,
   tourFees = null,
   flowPlan = null,
+  tipCard = null,
 }: {
+  /** L155 : « Astuce de la semaine » (une par semaine), rendue côté serveur ; null = masquée. */
+  tipCard?: React.ReactNode
   model: TodayModel
   firstName: string | null
   tenant: string | null
@@ -246,6 +251,8 @@ export function TodayScreen({
   dayBrief?: React.ReactNode
   /** L130 : bloc Flow (météo, relances, offre de saison), rendu côté serveur ; null = masqué. */
   automationBrief?: React.ReactNode
+  /** L110 : conseil du jour, sous « À faire maintenant » ; null = masqué. */
+  coachCard?: React.ReactNode
   /** L125 : bloc Flow (phrase + prochaine action du plan de la semaine), rendu côté serveur ; null = masqué. */
   flowPlan?: React.ReactNode
 }) {
@@ -259,16 +266,19 @@ export function TodayScreen({
         <header className="flex items-start justify-between gap-4">
           <div className="min-w-0">
             <h1 className="text-2xl font-bold tracking-tight text-foreground text-balance">
-              {firstName ? `Bonjour ${firstName}` : "Bonjour 👋"}
+              {firstName ? `Bonjour ${firstName}` : "Bonjour"}
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">{model.dateLabel}</p>
           </div>
-          {model.dayTotalCents !== null ? (
-            <div className="shrink-0 text-right">
-              <p className="text-2xl font-bold tabular-nums text-foreground">{formatPrice(model.dayTotalCents)}</p>
-              <p className="text-sm text-muted-foreground">prévus aujourd&apos;hui</p>
-            </div>
-          ) : null}
+          <div className="flex shrink-0 items-start gap-3">
+            {model.dayTotalCents !== null ? (
+              <div className="text-right">
+                <p className="text-2xl font-bold tabular-nums text-foreground">{formatPrice(model.dayTotalCents)}</p>
+                <p className="text-sm text-muted-foreground">prévus aujourd&apos;hui</p>
+              </div>
+            ) : null}
+            {model.hideShare ? null : <CopyLinkRound url={shareUrl} />}
+          </div>
         </header>
 
         {/* L105 : sur téléphone, les deux colonnes se fondent (`max-lg:contents`) et `order`
@@ -293,6 +303,7 @@ export function TodayScreen({
                 </section>
               ) : null}
             </Slot>
+            <Slot at={1}>{tipCard}</Slot>
             <Slot at={1}>{flowPlan}</Slot>
             {/* L132 : « Réglages Flow » seulement sous le bloc Flow affiché, jamais seul. */}
             <Slot at={1} className="-mt-4">
@@ -312,6 +323,7 @@ export function TodayScreen({
             <Slot at={7}>{week ? <Week days={week} /> : null}</Slot>
             <Slot at={8}>{setup ? <SetupList steps={setup.steps} doneCount={setup.doneCount} shareUrl={shareUrl} /> : null}</Slot>
             <Slot at={9}>{main ? <MainAction card={main} quiet={Boolean(day?.next) || main.key === "relaunch"} /> : null}</Slot>
+            <Slot at={9}>{coachCard}</Slot>
             <Slot at={10}>{automationBrief}</Slot>
             <Slot at={11}>{flow?.invite ? <FlowInviteCard callTime={flow.callTime} voice={flow.voice} /> : null}</Slot>
             <Slot at={12}>{dayBrief}</Slot>
