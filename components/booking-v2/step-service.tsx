@@ -18,9 +18,9 @@ type Props = {
   groupByKind?: boolean
 }
 
-const KIND_LABELS: Record<ServiceKind, { title: string; hint: string }> = {
-  interieur: { title: "Intérieur", hint: "Habitacle, sièges, plastiques, vitres" },
-  exterieur: { title: "Extérieur", hint: "Carrosserie, jantes, vitres" },
+const KIND_LABELS: Record<ServiceKind, { title: string }> = {
+  interieur: { title: "Intérieur" },
+  exterieur: { title: "Extérieur" },
 }
 
 export function StepService({ services, vehicleTypes, priceMap, selectedId, onSelect, groupByKind = false }: Props) {
@@ -44,7 +44,6 @@ export function StepService({ services, vehicleTypes, priceMap, selectedId, onSe
               )}
             >
               <span className="text-lg font-bold text-foreground">{KIND_LABELS[k].title}</span>
-              <span className="mt-1 text-[12px] text-muted-foreground">{KIND_LABELS[k].hint}</span>
             </button>
           ))}
         </div>

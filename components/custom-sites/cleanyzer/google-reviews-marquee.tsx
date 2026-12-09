@@ -32,7 +32,7 @@ export function GoogleReviewsMarquee({ data }: { data: ClzLiveReviews | null }) 
   return (
     <div className="clz-rev" aria-label="Avis Google">
       <p className="clz-rev-head">
-        <b>{data.rating.toFixed(1).replace(".", ",")} ★</b> sur Google · {data.reviewCount} avis
+        <b>{data.rating.toFixed(1).replace(".", ",")} ★</b> sur Google{data.reviewCount ? ` · ${data.reviewCount} avis` : ""}
         {data.url ? (
           <>
             {" · "}

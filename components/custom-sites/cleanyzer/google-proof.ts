@@ -38,7 +38,7 @@ export function pickGoogleProof(live: LiveRating): ClzGoogleProof {
 export const CLZ_MAX_LIVE_REVIEWS = 5
 
 export type ClzLiveReview = { id: string; author: string; rating: number; text: string; when: string | null }
-export type ClzLiveReviews = { rating: number; reviewCount: number; url: string | null; reviews: ClzLiveReview[] }
+export type ClzLiveReviews = { rating: number; reviewCount: number | null; url: string | null; reviews: ClzLiveReview[] }
 
 type LiveReviewsInput =
   | {
@@ -60,9 +60,9 @@ export function pickLiveReviews(live: LiveReviewsInput): ClzLiveReviews | null {
   const reviews = (live.reviews ?? [])
     .filter((r) => typeof r.text === "string" && r.text.trim().length > 0 && Number.isFinite(r.rating) && r.rating >= 1 && r.rating <= 5)
     .slice(0, CLZ_MAX_LIVE_REVIEWS)
-    .map((r) => ({ id: r.name, author: r.authorName?.trim() || "Client Google", rating: r.rating, text: (r.text as string).trim(), when: r.relativePublishTime }))
+    .map((r) => ({ id: r.name, author: r.authorName?.trim().split(/\s+/)[0] || "Client Google", rating: r.rating, text: (r.text as string).trim(), when: r.relativePublishTime }))
   if (reviews.length === 0) return null
-  const count = typeof live.userRatingCount === "number" && Number.isInteger(live.userRatingCount) && live.userRatingCount > 0 ? live.userRatingCount : reviews.length
+  const count = typeof live.userRatingCount === "number" && Number.isInteger(live.userRatingCount) && live.userRatingCount > 0 ? live.userRatingCount : null
   return { rating: live.rating, reviewCount: count, url: live.googleMapsUri ?? null, reviews }
 }
 
