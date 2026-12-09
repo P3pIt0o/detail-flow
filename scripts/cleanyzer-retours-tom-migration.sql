@@ -82,20 +82,43 @@ UPDATE options o
 DO $$
 DECLARE
   cid integer;
-  m integer;
-  duo_pos integer;
+  s text;
 BEGIN
   SELECT id INTO cid FROM companies WHERE slug = 'cleanyzer';
   IF cid IS NULL THEN
     RAISE NOTICE 'L159 : aucune entreprise au slug cleanyzer — rien modifié (vérifier le slug)';
     RETURN;
   END IF;
-  SELECT max("sortOrder") INTO m FROM options WHERE "companyId" = cid AND slug IN ('ozone', 'vapeur');
-  SELECT "sortOrder" INTO duo_pos FROM options WHERE "companyId" = cid AND slug = 'duo-ozone-vapeur';
-  IF m IS NULL OR duo_pos IS NULL OR duo_pos = m + 1 THEN RETURN; END IF;
-  UPDATE options SET "sortOrder" = "sortOrder" + 1
-   WHERE "companyId" = cid AND "sortOrder" > m AND slug <> 'duo-ozone-vapeur';
-  UPDATE options SET "sortOrder" = m + 1 WHERE "companyId" = cid AND slug = 'duo-ozone-vapeur';
+  -- Garde : chaque option attendue existe exactement une fois (sinon rien n'est modifié : transaction annulée).
+  FOREACH s IN ARRAY ARRAY['vomi', 'duo-ozone-vapeur', 'ozone', 'vapeur'] LOOP
+    IF (SELECT count(*) FROM options WHERE "companyId" = cid AND slug = s) <> 1 THEN
+      RAISE EXCEPTION 'L159 : option « % » absente ou en double chez Cleanyzer — migration annulée', s;
+    END IF;
+  END LOOP;
+  -- L'option phares (ajoutée à la main par Tom) doit être reconnue par la règle -10 % (« phare » ou « optique »).
+  IF (SELECT count(*) FROM options WHERE "companyId" = cid AND (slug || ' ' || name) ~* 'phare|optique') <> 1 THEN
+    RAISE EXCEPTION 'L159 : option phares absente ou en double chez Cleanyzer — migration annulée';
+  END IF;
+  -- Renumérote toutes les options du tenant (ordre actuel conservé, Duo inséré juste après Ozone et Vapeur) :
+  -- aucune collision de rang, rejouable sans effet.
+  WITH base AS (
+    SELECT id, slug, row_number() OVER (ORDER BY "sortOrder", id) AS rn
+      FROM options WHERE "companyId" = cid AND slug <> 'duo-ozone-vapeur'
+  ), anchor AS (
+    SELECT max(rn) AS m FROM base WHERE slug IN ('ozone', 'vapeur')
+  ), pos AS (
+    SELECT b.id, CASE WHEN b.rn <= a.m THEN b.rn ELSE b.rn + 1 END AS p FROM base b, anchor a
+    UNION ALL
+    SELECT o.id, a.m + 1 FROM options o, anchor a WHERE o."companyId" = cid AND o.slug = 'duo-ozone-vapeur'
+  )
+  UPDATE options o SET "sortOrder" = pos.p
+    FROM pos WHERE o.id = pos.id AND o."sortOrder" IS DISTINCT FROM pos.p;
+  -- Contrôle : le prix SUV de l'Intérieur Excellence doit être 16500.
+  RAISE NOTICE 'L159 : prix SUV Intérieur Excellence = % centimes (attendu 16500)',
+    (SELECT sp."priceCents" FROM service_prices sp
+       JOIN services s ON s.id = sp."serviceId" AND s."companyId" = cid AND s.slug = 'interieur-excellence'
+       JOIN vehicle_types v ON v.id = sp."vehicleTypeId" AND v."companyId" = cid AND lower(trim(v.name)) = 'suv'
+      LIMIT 1);
 END $$;
 
 COMMIT;

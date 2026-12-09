@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { describe, expect, it, vi } from "vitest"
 
 vi.mock("server-only", () => ({}))
@@ -77,6 +78,21 @@ describe("L159 — phares -10 % avec une formule de lavage", () => {
     // Sans option phares, aucun tenant n'est requis.
     const q = await buildQuote([sel("a:main", 1, [101])] as never, settings, null)
     expect(q.totalCents).toBe(5000 + 4900)
+  })
+
+  it("tous les appelants de buildQuote (public, admin nouveau, admin modification) passent le tenant", () => {
+    for (const f of ["app/(site)/reservation/actions.ts", "app/admin/(dashboard)/reservations/[id]/actions.ts", "app/admin/(dashboard)/reservations/nouveau/actions.ts"]) {
+      const calls = readFileSync(f, "utf8").match(/await buildQuote\([^\n]*\)|=> buildQuote\([^\n]*\)/g) ?? []
+      expect(calls.length, f).toBeGreaterThan(0)
+      for (const c of calls) expect(c, `${f} : ${c}`).toMatch(/, null, tenant\)/)
+    }
+  })
+
+  it("la migration vérifie les options attendues et n'utilise aucun ILIKE", () => {
+    const sql = readFileSync("scripts/cleanyzer-retours-tom-migration.sql", "utf8")
+    expect(sql).not.toMatch(/ILIKE/i)
+    expect(sql).toMatch(/option phares absente ou en double/)
+    expect(sql).toMatch(/row_number\(\)/)
   })
 
   it("écran et serveur donnent le même total (1 et 2 véhicules)", async () => {
