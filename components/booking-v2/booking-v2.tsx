@@ -26,6 +26,7 @@ import {
   needsPlate,
   hasPlaceLeft,
   withMainService,
+  vehicleMainService,
   pricingKey,
   currentPricing,
   canConfirmBooking,
@@ -68,6 +69,8 @@ export type BookingV2Props = {
   maxVehicles: number
   location: PublicLocation
   embed?: boolean
+  /** L159 : thème Cleanyzer uniquement — étape 1 en Intérieur / Extérieur et une formule par véhicule. Absent = comportement inchangé. */
+  perVehicleService?: boolean
   /**
    * L108 : lien de réservation `/r/<slug>` (tunnel fermé). Prestation déjà choisie,
    * 3 étapes (Véhicule · Coordonnées + lieu · Date + récapitulatif), aucun lien vers le site.
@@ -249,12 +252,12 @@ export function BookingV2(props: BookingV2Props) {
         pricingIssue: pricing.status === "error" || isPromoUnverified(pricing),
       })
     : null
-  if (tunnelHint && vehicles.some((v) => needsPlate(v, serviceId) && !isPlateValid(v.plate))) {
+  if (tunnelHint && vehicles.some((v) => needsPlate(v, vehicleMainService(v, serviceId)) &&!isPlateValid(v.plate))) {
     tunnelHint[1] = "Indiquez l'immatriculation des véhicules à plusieurs prestations."
   }
   const stepHint = tunnelHint ?? [
     null,
-    vehicles.some((v) => needsPlate(v, serviceId) && !isPlateValid(v.plate))
+    vehicles.some((v) => needsPlate(v, vehicleMainService(v, serviceId)) && !isPlateValid(v.plate))
       ? "Indiquez l'immatriculation des véhicules à plusieurs prestations."
       : "Renseignez le type, la marque et le modèle.",
     locationType === null
@@ -287,7 +290,8 @@ export function BookingV2(props: BookingV2Props) {
     if (id !== serviceId) {
       setServiceId(id)
       // La nouvelle prestation principale ne reste jamais aussi « ajoutée » (pas de doublon affiché).
-      setVehicles((vs) => withMainService(vs, id))
+      // L159 : un nouveau choix à l'étape 1 devient la formule de départ de tous les véhicules.
+      setVehicles((vs) => withMainService(vs, id).map((v) => (props.perVehicleService ? { ...v, serviceId: undefined } : v)))
       invalidateSelection()
     }
     goTo(1)
@@ -345,7 +349,7 @@ export function BookingV2(props: BookingV2Props) {
         v.uid !== target.uid
           ? v
           : add.type === "service"
-            ? addExtraService(v, add.id, serviceId)
+            ? addExtraService(v, add.id, vehicleMainService(v, serviceId))
             : v.optionIds.includes(add.id)
               ? v
               : { ...v, optionIds: [...v.optionIds, add.id] },
@@ -582,6 +586,7 @@ export function BookingV2(props: BookingV2Props) {
 
         {step === 0 && (
           <StepService
+            groupByKind={props.perVehicleService}
             services={services}
             vehicleTypes={vehicleTypes}
             priceMap={priceMap}
@@ -613,6 +618,7 @@ export function BookingV2(props: BookingV2Props) {
 
         {step === 1 && (
           <StepVehicle
+            perVehicleService={props.perVehicleService}
             vehicles={vehicles}
             vehicleTypes={vehicleTypes}
             options={options}

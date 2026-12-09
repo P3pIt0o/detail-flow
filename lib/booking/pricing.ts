@@ -16,6 +16,7 @@ import {
   getServicePrices,
   type Settings,
 } from "./queries"
+import { applyHeadlightDiscount, hasLineDiscounts, isHeadlightOption, isWashService } from "./line-discounts"
 import type { AppliedPromo, BookingSelection, Quote, QuoteLine, TravelResult } from "./types"
 
 /** Calcule le montant de l'acompte selon la configuration. */
@@ -29,6 +30,37 @@ export function computeDeposit(totalCents: number, settings: Settings): number {
     default:
       return 0
   }
+}
+
+/**
+ * L159 : remise « phares -10 % avec une formule de lavage », réservée au tenant Cleanyzer
+ * (clé de site résolue côté serveur, jamais fournie par le client). Ne fait rien (et ne
+ * résout aucun tenant) tant qu'aucune option phares n'est sélectionnée. Ne lève jamais.
+ */
+async function applyTenantLineDiscounts(
+  lines: QuoteLine[],
+  serviceById: Map<number, { slug?: string | null }>,
+  optionsList: { id: number; slug?: string | null; name: string }[],
+): Promise<void> {
+  const headlightIds = new Set(optionsList.filter(isHeadlightOption).map((o) => o.id))
+  if (!lines.some((l) => l.options.some((o) => headlightIds.has(o.optionId)))) return
+  try {
+    const { resolveRequestTenant } = await import("@/lib/tenant")
+    const tenant = await resolveRequestTenant()
+    if (!hasLineDiscounts(tenant?.customSiteKey)) return
+  } catch {
+    return
+  }
+  const discountable = lines.map((l) => ({
+    uid: l.uid,
+    isWash: isWashService(serviceById.get(l.serviceId) ?? {}),
+    options: l.options.map((o) => ({ ...o, isHeadlight: headlightIds.has(o.optionId) })),
+  }))
+  if (applyHeadlightDiscount(discountable) === 0) return
+  lines.forEach((l, i) => {
+    l.options = discountable[i].options.map(({ optionId, optionName, priceCents, durationMin }) => ({ optionId, optionName, priceCents, durationMin }))
+    l.lineTotalCents = l.priceCents + l.options.reduce((s, o) => s + o.priceCents, 0)
+  })
 }
 
 /**
@@ -99,6 +131,8 @@ export async function buildQuote(
       lineDurationMin: durationMin + optionsDuration,
     })
   }
+
+  await applyTenantLineDiscounts(lines, serviceById, optionsList)
 
   const servicesCents = lines.reduce((sum, l) => sum + l.priceCents, 0)
   const optionsCents = lines.reduce(

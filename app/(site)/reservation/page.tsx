@@ -22,7 +22,7 @@ import { isOnlineBookingOpen } from "@/lib/booking/online-booking-access"
 import { BookingUnavailable } from "@/components/booking/booking-unavailable"
 import { getCompanyPaymentConfig } from "@/lib/payments/queries"
 import { canUseFeature } from "@/lib/licensing/enforce"
-import { resolvePaymentPlan, type PaymentPlan } from "@/lib/booking/v2"
+import { resolvePaymentPlan, sortVehicleTypesCitadineBerlineSuv, washServices, type PaymentPlan } from "@/lib/booking/v2"
 import { getLocationConfig } from "@/lib/booking/location"
 import { DEFAULT_LOCATION_CONFIG, resolveLocationLabels, toPublicLocation } from "@/lib/booking/location-shared"
 import { getPublicContact } from "@/lib/public-contact"
@@ -166,8 +166,10 @@ export default async function ReservationPage({
           }
         >
           <BookingV2
-            services={services}
-            vehicleTypes={vehicleTypes}
+            // L159 : thème Cleanyzer uniquement — formules d'intérieur/extérieur (aucun textile), Citadine/Berline/SUV, formule par véhicule.
+            perVehicleService={neon}
+            services={neon ? washServices(services) : services}
+            vehicleTypes={neon ? sortVehicleTypesCitadineBerlineSuv(vehicleTypes) : vehicleTypes}
             options={options}
             priceMap={priceMap}
             depositType={settings.depositType}

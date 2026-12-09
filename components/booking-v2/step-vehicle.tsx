@@ -3,7 +3,7 @@
 import { Check, Plus, Sparkles, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { formatDuration } from "@/lib/format"
-import { addExtraService, extraServiceCandidates, formatPriceCompact, hasPlaceLeft, isPlateValid, needsPlate, newV2Vehicle, removeExtraService, type V2Vehicle } from "@/lib/booking/v2"
+import { addExtraService, extraServiceCandidates, formatPriceCompact, hasPlaceLeft, isPlateValid, needsPlate, newV2Vehicle, removeExtraService, vehicleMainService, withVehicleService, type V2Vehicle } from "@/lib/booking/v2"
 import { resolvePrice, type OptionRow, type PriceMap, type ServiceRow, type VehicleRow } from "@/components/booking/shared"
 import type { BookingSuggestion } from "@/lib/booking/promotions-apply"
 import { SectionLabel, bv2InputClass, bv2LabelClass } from "./step-header"
@@ -20,10 +20,12 @@ type Props = {
   suggestions: BookingSuggestion[]
   onSuggestion: (s: BookingSuggestion) => void
   maxVehicles: number
+  /** L159 : une formule différente par véhicule (thème Cleanyzer uniquement). */
+  perVehicleService?: boolean
   onChange: (vehicles: V2Vehicle[]) => void
 }
 
-export function StepVehicle({ vehicles, vehicleTypes, options, services, priceMap, serviceId, suggestions, onSuggestion, maxVehicles, onChange }: Props) {
+export function StepVehicle({ vehicles, vehicleTypes, options, services, priceMap, serviceId: defaultServiceId, suggestions, onSuggestion, maxVehicles, onChange, perVehicleService = false }: Props) {
   function update(uid: string, patch: Partial<V2Vehicle>) {
     onChange(vehicles.map((v) => (v.uid === uid ? { ...v, ...patch } : v)))
   }
@@ -35,19 +37,23 @@ export function StepVehicle({ vehicles, vehicleTypes, options, services, priceMa
     update(v.uid, { optionIds })
   }
 
+  const serviceId = defaultServiceId
   // Capacité inchangée (D5) : une prestation = une place, comme au serveur.
   const placesLeft = hasPlaceLeft(vehicles, serviceId, maxVehicles) ? 1 : 0
   const canAdd = placesLeft > 0
   // Plus de place : une prestation suggérée ne pourrait pas être ajoutée, elle n'est pas proposée.
   const shownSuggestions = suggestions.filter((sg) => canAdd || sg.add?.type !== "service")
-  const mainService = services.find((s) => s.id === serviceId)
   const priceFor = (v: V2Vehicle, id: number) =>
     v.vehicleTypeId != null ? resolvePrice(services, priceMap, id, v.vehicleTypeId).priceCents : (services.find((s) => s.id === id)?.basePriceCents ?? 0)
   const showTypes = vehicleTypes.length > 1
 
   return (
     <div>
-      {vehicles.map((v, index) => (
+      {vehicles.map((v, index) => {
+        // L159 : formule propre au véhicule (Cleanyzer) ; sinon formule commune.
+        const serviceId = vehicleMainService(v, defaultServiceId)
+        const mainService = services.find((s) => s.id === serviceId)
+        return (
         <fieldset key={v.uid} className="mb-3.5 rounded-2xl border border-border bg-card p-4">
           <div className="mb-3 flex items-center justify-between">
             <legend className="text-sm font-bold text-foreground">Véhicule {index + 1}</legend>
@@ -126,6 +132,28 @@ export function StepVehicle({ vehicles, vehicleTypes, options, services, priceMa
           {mainService && (
             <>
               <SectionLabel>PRESTATIONS</SectionLabel>
+              {perVehicleService && (
+                <div className="mb-2">
+                  <label htmlFor={`formule-${v.uid}`} className="sr-only">
+                    Formule de ce véhicule
+                  </label>
+                  <select
+                    id={`formule-${v.uid}`}
+                    value={mainService.id}
+                    onChange={(e) => {
+                      const id = Number(e.target.value)
+                      if (id) onChange(vehicles.map((x) => (x.uid === v.uid ? withVehicleService(x, id) : x)))
+                    }}
+                    className={cn(bv2InputClass, "bg-background text-[13.5px]")}
+                  >
+                    {services.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} — {formatPriceCompact(priceFor(v, s.id))}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <ul className="flex flex-col gap-2">
                 <li className="flex items-center justify-between gap-3 rounded-lg border border-primary bg-primary/10 px-3 py-2.5">
                   <span className="text-[13.5px] font-semibold text-foreground">{mainService.name}</span>
@@ -250,7 +278,8 @@ export function StepVehicle({ vehicles, vehicleTypes, options, services, priceMa
             </>
           )}
         </fieldset>
-      ))}
+        )
+      })}
 
       {shownSuggestions.length > 0 && (
         <div className="mb-3.5 flex flex-col gap-2" aria-label="Suggestions">
