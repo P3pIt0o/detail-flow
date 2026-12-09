@@ -31,13 +31,10 @@ export type AvailabilityResult = {
   date: string
   available: boolean
   /** Raison d'indisponibilité pour la journée entière. */
-  reason?: "closed" | "time_off" | "full" | "past" | "no_duration"
+  reason?: "closed" | "time_off" | "full" | "past" | "no_duration" | "notice"
   /** Motif public personnalisé (ex. "Complet") pour un blocage journée entière. */
   publicLabel?: string
-  /**
-   * L160 : aucun créneau UNIQUEMENT à cause du préavis minimum (le jour n'est pas plein).
-   * `reason` reste "full" pour les autres lecteurs (semaine du tableau de bord).
-   */
+  /** L160 : accompagne `reason: "notice"` — aucun créneau UNIQUEMENT à cause du préavis minimum. */
   tooSoon?: boolean
   /** Créneaux de début proposés ("HH:MM"). */
   slots: string[]
@@ -157,7 +154,7 @@ export async function getAvailability(
 
   if (!slots.length) {
     const tooSoon = settings.minNoticeHours > 0 && minStartFromNotice > 0 && computeSlotStarts({ ...input, minStartFromNotice: 0 }).length > 0
-    return tooSoon ? { ...empty("full"), tooSoon } : empty("full")
+    return tooSoon ? { ...empty("notice"), tooSoon } : empty("full")
   }
   return { date: dateStr, available: true, slots }
 }
