@@ -136,7 +136,7 @@ export function StepVehicle({ vehicles, vehicleTypes, options, services, priceMa
               {perVehicleService && (
                 <div className="mb-2">
                   <label htmlFor={`formule-${v.uid}`} className="mb-1 block text-[12px] font-medium text-muted-foreground">
-                    Changer de formule
+                    Formule
                   </label>
                   <select
                     id={`formule-${v.uid}`}
@@ -145,7 +145,7 @@ export function StepVehicle({ vehicles, vehicleTypes, options, services, priceMa
                       const id = Number(e.target.value)
                       if (id) onChange(vehicles.map((x) => (x.uid === v.uid ? withVehicleService(x, id) : x)))
                     }}
-                    className={cn(bv2InputClass, "bg-background text-[13.5px]")}
+                    className={cn(bv2InputClass, "min-h-11 bg-background text-[13.5px]")}
                   >
                     {services.map((s) => (
                       <option key={s.id} value={s.id}>

@@ -15,6 +15,22 @@
 
 BEGIN;
 
+-- 0) Garde : le tenant doit avoir exactement un type « Citadine », « Berline » et « SUV » (nom exact, sans joker).
+--    Sinon la migration s'arrête et rien n'est modifié (transaction annulée).
+DO $$
+DECLARE
+  cid integer;
+  n text;
+BEGIN
+  SELECT id INTO cid FROM companies WHERE slug = 'cleanyzer';
+  IF cid IS NULL THEN RETURN; END IF;
+  FOREACH n IN ARRAY ARRAY['citadine', 'berline', 'suv'] LOOP
+    IF (SELECT count(*) FROM vehicle_types WHERE "companyId" = cid AND lower(trim(name)) = n) <> 1 THEN
+      RAISE EXCEPTION 'L159 : type de véhicule « % » absent ou en double chez Cleanyzer — migration annulée', n;
+    END IF;
+  END LOOP;
+END $$;
+
 -- 1) Prix SUV de l'Intérieur Excellence
 UPDATE service_prices sp
    SET "priceCents" = 16500
@@ -25,24 +41,24 @@ UPDATE service_prices sp
    AND sp."serviceId" = s.id
    AND sp."vehicleTypeId" = v.id
    AND s.slug = 'interieur-excellence'
-   AND v.name ILIKE 'suv%'
+   AND lower(trim(v.name)) = 'suv'
    AND sp."priceCents" <> 16500;
 
 -- 2) Ordre des véhicules : Citadine, Berline, SUV
 UPDATE vehicle_types v
    SET "sortOrder" = CASE
-         WHEN v.name ILIKE 'citadine%' THEN 1
-         WHEN v.name ILIKE 'berline%' THEN 2
-         WHEN v.name ILIKE 'suv%' THEN 3
+         WHEN lower(trim(v.name)) = 'citadine' THEN 1
+         WHEN lower(trim(v.name)) = 'berline' THEN 2
+         WHEN lower(trim(v.name)) = 'suv' THEN 3
        END
   FROM companies c
  WHERE c.slug = 'cleanyzer'
    AND v."companyId" = c.id
-   AND (v.name ILIKE 'citadine%' OR v.name ILIKE 'berline%' OR v.name ILIKE 'suv%')
+   AND lower(trim(v.name)) IN ('citadine', 'berline', 'suv')
    AND v."sortOrder" IS DISTINCT FROM CASE
-         WHEN v.name ILIKE 'citadine%' THEN 1
-         WHEN v.name ILIKE 'berline%' THEN 2
-         WHEN v.name ILIKE 'suv%' THEN 3
+         WHEN lower(trim(v.name)) = 'citadine' THEN 1
+         WHEN lower(trim(v.name)) = 'berline' THEN 2
+         WHEN lower(trim(v.name)) = 'suv' THEN 3
        END;
 
 -- 3) « Vomi » → « Accident de soirée »
@@ -89,4 +105,4 @@ COMMIT;
 --    WHERE "companyId" = (SELECT id FROM companies WHERE slug = 'cleanyzer') ORDER BY "sortOrder";
 --   -> l'option phares doit avoir « phare » ou « optique » dans son slug ou son nom (sinon la remise -10 % ne s'applique pas).
 --   SELECT id, name FROM vehicle_types WHERE "companyId" = (SELECT id FROM companies WHERE slug = 'cleanyzer');
---   -> un seul type dont le nom commence par « SUV ».
+--   -> exactement un type nommé « Citadine », « Berline » et « SUV » (la garde de départ l'impose).

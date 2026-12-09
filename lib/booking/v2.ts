@@ -322,7 +322,8 @@ export function vehicleEstimate(
       return v.vehicleTypeId != null ? resolvePrice(services, priceMap, id, v.vehicleTypeId) : { priceCents: x?.basePriceCents ?? 0, durationMin: x?.durationMin ?? 0 }
     })
   const discount =
-    headlightDiscount && svc && isWashService(svc)
+    // Comme le serveur : une formule de lavage principale OU ajoutée sur ce véhicule suffit.
+    headlightDiscount && [serviceId, ...(v.extraServiceIds ?? [])].some((id) => { const s = services.find((x) => x.id === id); return !!s && isWashService(s) })
       ? chosen.filter(isHeadlightOption).reduce((s, o) => s + Math.min(o.priceCents, headlightDiscountCents(o.priceCents)), 0)
       : 0
   return {

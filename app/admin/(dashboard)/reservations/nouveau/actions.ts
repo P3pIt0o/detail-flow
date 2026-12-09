@@ -112,7 +112,7 @@ function buildDeps(tenant: Tenant): AdminBookingDeps {
     // buildQuote lit le catalogue de l'entreprise de la requête (même résolution que requireCompanyMember, comme la
     // modification d'un RDV). Les identifiants sont d'abord vérifiés dans le catalogue de `cid` (`catalog`), et toute
     // ligne ignorée par le moteur est refusée : un prix d'une autre entreprise ne peut pas être retenu.
-    quote: async (_cid, selections, travel) => buildQuote(selections, await loadSettings(), travel),
+    quote: async (_cid, selections, travel) => buildQuote(selections, await loadSettings(), travel, null, tenant),
     promotions: () => loadPromotionData(tenant),
     async schedule(cid, date) {
       const [s, hours, timeOff, active, external, bookedCount] = await Promise.all([

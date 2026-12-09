@@ -33,25 +33,21 @@ export function computeDeposit(totalCents: number, settings: Settings): number {
 }
 
 /**
- * L159 : remise « phares -10 % avec une formule de lavage », réservée au tenant Cleanyzer
- * (clé de site résolue côté serveur, jamais fournie par le client). Ne fait rien (et ne
- * résout aucun tenant) tant qu'aucune option phares n'est sélectionnée. Ne lève jamais.
+ * L159 : remise « phares -10 % avec une formule de lavage », réservée au tenant Cleanyzer.
+ * Le tenant est passé par l'appelant (déjà résolu côté serveur, jamais fourni par le client).
+ * Option phares sélectionnée mais tenant absent : la règle ne peut pas être évaluée, on lève
+ * une erreur (la réservation échoue) plutôt que de facturer un autre montant que l'écran.
  */
-async function applyTenantLineDiscounts(
+function applyTenantLineDiscounts(
   lines: QuoteLine[],
   serviceById: Map<number, { slug?: string | null }>,
   optionsList: { id: number; slug?: string | null; name: string }[],
-): Promise<void> {
+  tenant: { customSiteKey?: string | null } | null | undefined,
+): void {
   const headlightIds = new Set(optionsList.filter(isHeadlightOption).map((o) => o.id))
   if (!lines.some((l) => l.options.some((o) => headlightIds.has(o.optionId)))) return
-  try {
-    const { resolveRequestTenant } = await import("@/lib/tenant")
-    const tenant = await resolveRequestTenant()
-    if (!hasLineDiscounts(tenant?.customSiteKey)) return
-  } catch (err) {
-    console.error("[L159] remise phares : tenant non résolu, plein tarif", err)
-    return
-  }
+  if (!tenant) throw new Error("Remise phares : entreprise non fournie, devis impossible.")
+  if (!hasLineDiscounts(tenant.customSiteKey)) return
   const discountable = lines.map((l) => ({
     uid: l.uid,
     isWash: isWashService(serviceById.get(l.serviceId) ?? {}),
@@ -74,6 +70,8 @@ export async function buildQuote(
   travel: TravelResult | null,
   /** Promo déjà validée côté serveur (jamais fournie par le client). */
   promo: AppliedPromo | null = null,
+  /** Entreprise déjà résolue côté serveur (L159 : règles de remise propres au site). */
+  tenant?: { customSiteKey?: string | null } | null,
 ): Promise<Quote> {
   // On charge les référentiels une seule fois puis on les indexe.
   const [servicesList, vehiclesList, optionsList, pricesList] = await Promise.all([
@@ -133,7 +131,7 @@ export async function buildQuote(
     })
   }
 
-  await applyTenantLineDiscounts(lines, serviceById, optionsList)
+  applyTenantLineDiscounts(lines, serviceById, optionsList, tenant)
 
   const servicesCents = lines.reduce((sum, l) => sum + l.priceCents, 0)
   const optionsCents = lines.reduce(
