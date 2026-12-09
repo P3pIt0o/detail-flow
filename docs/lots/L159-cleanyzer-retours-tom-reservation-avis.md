@@ -64,3 +64,6 @@ options) et du bandeau d'avis.
 
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
+
+## Décision de Clément (09/12 15:57) — tranchée par Apollon par délégation
+**Décision :** Le plan et les relectures de L159 n'ont pas de décisions de Clément à intégrer. Le plan reste donc tel qu'il est (il est déjà complet, avec les décisions prises par délégation du 26/11). Comme le lot est critique, il ne doit pas être fusionné sans confirmation humaine explicite de Clément (approbation manuelle, pas automatique). Les corrections de relecture déjà notées dans `.lot-state/L159.review.md` s'appliquent au plan existant, sans prix ni montant nouveau : le SUV Excellence à 165 € vient de la fiche.
