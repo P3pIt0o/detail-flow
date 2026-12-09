@@ -59,6 +59,11 @@ beforeAll(async () => {
         customerAddress: "4 avenue Foch, 69006 Lyon",
         serviceDate: `${YEAR}-01-15`,
         currencyCode: "EUR",
+        // Totaux cohérents avec la ligne (1 × 50 €, sans TVA) : l'émission ne les recalcule pas.
+        itemsTotalCents: 5000,
+        netCents: 5000,
+        totalCents: 5000,
+        balanceCents: 5000,
       })
       .returning({ id: invoices.id })
     await db.insert(invoiceItems).values({ invoiceId: inv.id, label: "Detailing", unitPriceCents: 5000 })
@@ -111,6 +116,20 @@ d("L107 — numérotation et immutabilité (BDD réelle)", () => {
     expect(cn.originalInvoiceId).toBe(ctx.drafts[1])
     expect(cn.documentType).toBe("credit_note")
     expect(cn.issuerLegalForm).toBe("Entrepreneur individuel (EI)")
+  })
+
+  it("facture émise à 0 € : l'avoir reste refusé", async () => {
+    currentTenant = ctx.aId
+    const [inv] = await db
+      .insert(invoices)
+      .values({ companyId: ctx.aId, status: "draft", customerName: "Client zéro", customerAddress: "4 avenue Foch, 69006 Lyon", serviceDate: `${YEAR}-01-15`, currencyCode: "EUR" })
+      .returning({ id: invoices.id })
+    await db.insert(invoiceItems).values({ invoiceId: inv.id, label: "Geste commercial", unitPriceCents: 0 })
+    expect((await A.issueInvoice(inv.id)).ok).toBe(true)
+    expect(await A.createCreditNote(inv.id, "full", "Erreur de prestation")).toEqual({
+      ok: false,
+      error: "Cette facture est déjà intégralement créditée.",
+    })
   })
 
   it("5 paiements simultanés → journal 1 à 5 chaîné ; tenant B ne paie ni n'exporte rien chez A", async () => {
