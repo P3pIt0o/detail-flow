@@ -160,10 +160,13 @@ export function StepVehicle({ vehicles, vehicleTypes, options, services, priceMa
                 </div>
               )}
               <ul className="flex flex-col gap-2">
-                <li className="flex items-center justify-between gap-3 rounded-lg border border-primary bg-primary/10 px-3 py-2.5">
-                  <span className="text-[13.5px] font-semibold text-foreground">{mainService.name}</span>
-                  <span className="shrink-0 text-[13px] font-bold text-primary">{formatPriceCompact(priceFor(v, mainService.id))}</span>
-                </li>
+                {/* L159 : en formule par véhicule, la liste « Formule » affiche déjà nom et prix. */}
+                {!perVehicleService && (
+                  <li className="flex items-center justify-between gap-3 rounded-lg border border-primary bg-primary/10 px-3 py-2.5">
+                    <span className="text-[13.5px] font-semibold text-foreground">{mainService.name}</span>
+                    <span className="shrink-0 text-[13px] font-bold text-primary">{formatPriceCompact(priceFor(v, mainService.id))}</span>
+                  </li>
+                )}
                 {(v.extraServiceIds ?? []).filter((id) => id !== serviceId).map((id) => {
                   const s = services.find((x) => x.id === id)
                   if (!s) return null

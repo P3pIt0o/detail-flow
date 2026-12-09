@@ -88,6 +88,15 @@ describe("L159 — étape véhicule", () => {
     expect(step({})).not.toContain("lg:grid-cols-2")
   })
 
+  it("formule affichée une seule fois : dans la liste « Formule », sans ligne répétée dessous", () => {
+    const horsListes = (html: string) => html.replace(/<select[\s\S]*?<\/select>/g, "")
+    const one = [veh("a", { vehicleTypeId: 11, serviceId: 2 })]
+    expect(step({ vehicles: one, perVehicleService: true })).toContain("Intérieur Excellence")
+    expect(horsListes(step({ vehicles: one, perVehicleService: true }))).not.toContain("Intérieur Excellence")
+    // Sans formule par véhicule, la ligne de la prestation reste la seule trace : inchangée.
+    expect(horsListes(step({ vehicles: [veh("a", {})] }))).toContain("Intérieur Éco")
+  })
+
   it("incitation -10 % affichée aussi en widget (sans formule par véhicule)", () => {
     expect(step({ headlightDiscount: true })).toContain("avec une formule de lavage")
     expect(step({})).not.toContain("avec une formule de lavage")
