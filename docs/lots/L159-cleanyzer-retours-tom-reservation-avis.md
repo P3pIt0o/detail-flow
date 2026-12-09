@@ -67,3 +67,11 @@ Si une décision métier manque, ne t arrête pas : prends l option la plus logi
 
 ## Décision de Clément (09/12 15:57) — tranchée par Apollon par délégation
 **Décision :** Le plan et les relectures de L159 n'ont pas de décisions de Clément à intégrer. Le plan reste donc tel qu'il est (il est déjà complet, avec les décisions prises par délégation du 26/11). Comme le lot est critique, il ne doit pas être fusionné sans confirmation humaine explicite de Clément (approbation manuelle, pas automatique). Les corrections de relecture déjà notées dans `.lot-state/L159.review.md` s'appliquent au plan existant, sans prix ni montant nouveau : le SUV Excellence à 165 € vient de la fiche.
+
+## Décisions (09/12 18 h, délégation de Clément — trancher avec l'option la plus logique)
+- Fichiers `lib/visits/store.ts` et `lib/admin/client-crm.ts` : appartenaient à L160 (sessions simultanées), retirés de L159 et remis sur la branche L160. Aucune modification de L160 dans L159.
+- Textes des deux cases : descriptions factuelles tirées du contenu réel des formules existantes, sans promesse ni chiffre : « Intérieur — habitacle, sièges, tapis, plastiques, vitres intérieures » / « Extérieur — carrosserie, jantes, vitres extérieures ». Pas de texte de vente inventé.
+- « Extérieur Premium » n'existe pas dans le catalogue de Tom : NE PAS la créer ni inventer de prix. La case Extérieur affiche les formules extérieures qui existent réellement. Point signalé dans le rapport (Tom l'ajoutera dans son admin avec son prix).
+- Choix de la formule par véhicule : un sélecteur « Formule » par véhicule (liste déroulante native, cibles ≥ 44 px), pas de bloc « Changer de formule » supplémentaire.
+- MAJEUR sécurité `buildQuote` (lib/booking/pricing.ts) : le tenant doit être passé explicitement par l'appelant (déjà résolu côté serveur), plus de résolution interne qui avale les erreurs ; si la règle -10 % ne peut pas être évaluée, la réservation échoue proprement au lieu de facturer un autre montant que l'écran. Test : écran et serveur donnent toujours le même total.
+- Migration Cleanyzer : cibler les lignes par identifiant (ou nom exact + companyId de Cleanyzer), jamais `ILIKE 'suv%'` ; idempotente. Ne pas l'exécuter.
