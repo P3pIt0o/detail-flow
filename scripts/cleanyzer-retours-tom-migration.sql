@@ -70,7 +70,10 @@ DECLARE
   duo_pos integer;
 BEGIN
   SELECT id INTO cid FROM companies WHERE slug = 'cleanyzer';
-  IF cid IS NULL THEN RETURN; END IF;
+  IF cid IS NULL THEN
+    RAISE NOTICE 'L159 : aucune entreprise au slug cleanyzer — rien modifié (vérifier le slug)';
+    RETURN;
+  END IF;
   SELECT max("sortOrder") INTO m FROM options WHERE "companyId" = cid AND slug IN ('ozone', 'vapeur');
   SELECT "sortOrder" INTO duo_pos FROM options WHERE "companyId" = cid AND slug = 'duo-ozone-vapeur';
   IF m IS NULL OR duo_pos IS NULL OR duo_pos = m + 1 THEN RETURN; END IF;
@@ -80,3 +83,10 @@ BEGIN
 END $$;
 
 COMMIT;
+
+-- CONTRÔLES À LANCER À LA MAIN AVANT/APRÈS (lecture seule) :
+--   SELECT slug, name, "priceCents", "sortOrder" FROM options
+--    WHERE "companyId" = (SELECT id FROM companies WHERE slug = 'cleanyzer') ORDER BY "sortOrder";
+--   -> l'option phares doit avoir « phare » ou « optique » dans son slug ou son nom (sinon la remise -10 % ne s'applique pas).
+--   SELECT id, name FROM vehicle_types WHERE "companyId" = (SELECT id FROM companies WHERE slug = 'cleanyzer');
+--   -> un seul type dont le nom commence par « SUV ».

@@ -205,7 +205,7 @@ export function BookingV2(props: BookingV2Props) {
     setRestoreResolved(true)
   }
 
-  const estimate = bookingEstimate(vehicles, serviceId, services, options, priceMap)
+  const estimate = bookingEstimate(vehicles, serviceId, services, options, priceMap, !!props.perVehicleService)
   const atWorkshop = locationType === "workshop"
   const travelFeeCents = !atWorkshop && travel?.ok ? travel.feeCents : 0
   const locationReady = atWorkshop || (locationType === "client" && Boolean(travel?.ok))

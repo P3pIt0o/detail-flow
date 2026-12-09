@@ -48,7 +48,8 @@ async function applyTenantLineDiscounts(
     const { resolveRequestTenant } = await import("@/lib/tenant")
     const tenant = await resolveRequestTenant()
     if (!hasLineDiscounts(tenant?.customSiteKey)) return
-  } catch {
+  } catch (err) {
+    console.error("[L159] remise phares : tenant non résolu, plein tarif", err)
     return
   }
   const discountable = lines.map((l) => ({

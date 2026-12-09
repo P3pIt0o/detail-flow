@@ -4,6 +4,7 @@ import { Check, Plus, Sparkles, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { formatDuration } from "@/lib/format"
 import { addExtraService, extraServiceCandidates, formatPriceCompact, hasPlaceLeft, isPlateValid, needsPlate, newV2Vehicle, removeExtraService, vehicleMainService, withVehicleService, type V2Vehicle } from "@/lib/booking/v2"
+import { HEADLIGHTS_DISCOUNT_PERCENT, isHeadlightOption } from "@/lib/booking/line-discounts"
 import { resolvePrice, type OptionRow, type PriceMap, type ServiceRow, type VehicleRow } from "@/components/booking/shared"
 import type { BookingSuggestion } from "@/lib/booking/promotions-apply"
 import { SectionLabel, bv2InputClass, bv2LabelClass } from "./step-header"
@@ -261,6 +262,11 @@ export function StepVehicle({ vehicles, vehicleTypes, options, services, priceMa
                         </span>
                         <span className="min-w-0">
                           <span className="block text-[13.5px] font-semibold text-foreground">{o.name}</span>
+                          {perVehicleService && isHeadlightOption(o) && (
+                            <span className="mt-0.5 block text-[11.5px] font-semibold text-primary">
+                              -{HEADLIGHTS_DISCOUNT_PERCENT} % avec une formule de lavage
+                            </span>
+                          )}
                           {o.durationMin > 0 && (
                             <span className="mt-0.5 block text-[11.5px] text-muted-foreground">
                               +{formatDuration(o.durationMin)}

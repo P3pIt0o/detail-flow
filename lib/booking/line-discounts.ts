@@ -15,7 +15,7 @@ export function hasLineDiscounts(customSiteKey: string | null | undefined): bool
 
 /** Option phares / optiques repérée par son slug (ou son nom si le slug est absent). */
 export function isHeadlightOption(o: { slug?: string | null; name?: string | null }): boolean {
-  return /phare|optique/i.test(o.slug ? o.slug : (o.name ?? ""))
+  return /phare|optique/i.test(`${o.slug ?? ""} ${o.name ?? ""}`)
 }
 
 /** Formule de lavage = prestation d'intérieur ou d'extérieur (jamais le textile). */

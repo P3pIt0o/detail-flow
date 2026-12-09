@@ -19,6 +19,7 @@ import {
   type VehicleSelection,
 } from "@/components/booking/shared"
 import type { PaymentMode } from "@/lib/payments/mode"
+import { headlightDiscountCents, isHeadlightOption, isWashService } from "./line-discounts"
 
 /* -------------------------------------------------------------------------- */
 /*  Véhicules                                                                  */
@@ -303,6 +304,8 @@ export function vehicleEstimate(
   services: ServiceRow[],
   options: OptionRow[],
   priceMap: PriceMap,
+  /** L159 : applique la remise phares (Cleanyzer) à l'estimation, même règle que le serveur. */
+  headlightDiscount = false,
 ): { priceCents: number; durationMin: number } {
   serviceId = vehicleMainService(v, serviceId)
   if (serviceId == null) return { priceCents: 0, durationMin: 0 }
@@ -318,8 +321,12 @@ export function vehicleEstimate(
       const x = services.find((s) => s.id === id)
       return v.vehicleTypeId != null ? resolvePrice(services, priceMap, id, v.vehicleTypeId) : { priceCents: x?.basePriceCents ?? 0, durationMin: x?.durationMin ?? 0 }
     })
+  const discount =
+    headlightDiscount && svc && isWashService(svc)
+      ? chosen.filter(isHeadlightOption).reduce((s, o) => s + Math.min(o.priceCents, headlightDiscountCents(o.priceCents)), 0)
+      : 0
   return {
-    priceCents: base.priceCents + chosen.reduce((s, o) => s + o.priceCents, 0) + extras.reduce((s, e) => s + e.priceCents, 0),
+    priceCents: base.priceCents + chosen.reduce((s, o) => s + o.priceCents, 0) + extras.reduce((s, e) => s + e.priceCents, 0) - discount,
     durationMin: base.durationMin + chosen.reduce((s, o) => s + o.durationMin, 0) + extras.reduce((s, e) => s + e.durationMin, 0),
   }
 }
@@ -330,10 +337,11 @@ export function bookingEstimate(
   services: ServiceRow[],
   options: OptionRow[],
   priceMap: PriceMap,
+  headlightDiscount = false,
 ): { priceCents: number; durationMin: number } {
   return vehicles.reduce(
     (acc, v) => {
-      const e = vehicleEstimate(v, serviceId, services, options, priceMap)
+      const e = vehicleEstimate(v, serviceId, services, options, priceMap, headlightDiscount)
       return { priceCents: acc.priceCents + e.priceCents, durationMin: acc.durationMin + e.durationMin }
     },
     { priceCents: 0, durationMin: 0 },

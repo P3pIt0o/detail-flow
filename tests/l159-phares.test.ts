@@ -31,7 +31,7 @@ describe("L159 — phares -10 % avec une formule de lavage", () => {
 
   it("repère l'option et la formule de lavage", () => {
     expect(isHeadlightOption({ slug: "renovation-optiques" })).toBe(true)
-    expect(isHeadlightOption({ slug: "ozone", name: "Phares" })).toBe(false)
+    expect(isHeadlightOption({ slug: "ozone", name: "Ozone" })).toBe(false)
     expect(isWashService({ slug: "exterieur-eco" })).toBe(true)
     expect(isWashService({ slug: "canape-2-3-places" })).toBe(false)
   })
