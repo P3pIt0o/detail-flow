@@ -81,11 +81,11 @@ export async function getQuoteAction(selections: BookingSelection[], address?: s
   if (!Array.isArray(selections) || selections.length > MAX_BOOKING_LINES) throw new Error("Trop de prestations.")
   const settings = await getSettings()
   const travel = address && address.trim().length >= 5 ? await computeTravel(address, settings) : null
-  // L20 : offres automatiques du tenant (aperçu tolérant : indisponibles = aucune).
+  // L159 : le tenant est obligatoire (comme validatePromoCodeAction et createBookingAction) : sans entreprise, aucun devis.
   const tenant = await resolveRequestTenant()
-  if (!tenant) notFound() // sans entreprise, aucun devis (le tenant doit être connu pour appliquer les règles du site)
+  if (!tenant) notFound()
   const quote = await buildQuote(selections, settings, travel, null, tenant)
-  const data = tenant ? await getPromotionData(tenant) : { promotions: [], equivalences: [], upsells: [] }
+  const data = await getPromotionData(tenant)
   // L22 : regroupement de confiance des lignes d'un même véhicule (même calcul que la réservation).
   const vehicleKeys = trustedVehicleKeys(quote.lines, selections)
   const p = priceBooking({ quote, promotions: data.promotions, equivalences: data.equivalences, code: null, vehicleKeys })
