@@ -7,6 +7,8 @@ export const VISIT_PHOTO_KINDS = ["before", "after"] as const
 export type VisitPhotoKind = (typeof VISIT_PHOTO_KINDS)[number]
 export type VisitPhoto = { kind: VisitPhotoKind; pathname: string }
 
+/** L160 — durée de validité du lien de photos envoyé au client. */
+export const SHARE_TTL_DAYS = 30
 /** Photos gardées par visite (avant + après). */
 export const MAX_PHOTOS_PER_VISIT = 12
 export const MAX_NOTE_LENGTH = 4000

@@ -156,7 +156,7 @@ export async function getAvailability(
   const slots = computeSlotStarts(input)
 
   if (!slots.length) {
-    const tooSoon = minStartFromNotice > 0 && computeSlotStarts({ ...input, minStartFromNotice: 0 }).length > 0
+    const tooSoon = settings.minNoticeHours > 0 && minStartFromNotice > 0 && computeSlotStarts({ ...input, minStartFromNotice: 0 }).length > 0
     return tooSoon ? { ...empty("full"), tooSoon } : empty("full")
   }
   return { date: dateStr, available: true, slots }

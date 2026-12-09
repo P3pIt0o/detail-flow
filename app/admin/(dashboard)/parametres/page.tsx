@@ -500,7 +500,7 @@ export default async function ParametresPage({
                         />
                         Activer par défaut « Envoyer l&apos;avant / après au client »
                       </label>
-                      <p className="text-sm text-muted-foreground">Vous gardez le choix à chaque visite.</p>
+                      <p className="text-sm text-muted-foreground">Vous gardez le choix à chaque visite. Il s&apos;applique quand vous terminez depuis « Fin de visite ».</p>
                       <button
                         type="submit"
                         className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"

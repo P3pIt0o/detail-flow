@@ -2,12 +2,13 @@ import "server-only"
 import { createHmac, timingSafeEqual } from "node:crypto"
 import { tenantPublicPathUrl } from "@/lib/tenant-shared"
 import { sharedVisitPhotos } from "@/lib/visits/store"
+import { SHARE_TTL_DAYS } from "@/lib/visits/rules"
 
 /**
  * L160 — lien signé vers les photos d'UNE visite (HMAC du secret serveur, aucun jeton
  * stocké). Le lien ne suffit pas : chaque lecture revérifie que l'envoi est activé.
  */
-export const SHARE_TTL_SECONDS = 30 * 86_400
+export const SHARE_TTL_SECONDS = SHARE_TTL_DAYS * 86_400
 
 const sign = (payload: string, secret: string) => createHmac("sha256", secret).update(`visit-photos:v1:${payload}`).digest("base64url")
 

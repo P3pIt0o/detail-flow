@@ -1,6 +1,7 @@
 import { formatPrice, formatMoney, formatDateLong, formatDuration } from "@/lib/format"
 import { parseDepositMethods } from "@/lib/booking/types"
 import { buildMapsDirectionsUrl } from "@/lib/notifications/maps"
+import { SHARE_TTL_DAYS } from "@/lib/visits/rules"
 import {
   BOOKING_LABELS,
   DOMAIN_LABELS,
@@ -513,7 +514,7 @@ export function reviewRequestEmail(
       primary: { label: "Laisser un avis", url: opts.reviewUrl },
       afterHtml: [
         ...(b.photosUrl
-          ? [`<a href="${esc(b.photosUrl)}">Voir les photos avant / après de votre véhicule</a> (lien valable 30 jours).`]
+          ? [`<a href="${esc(b.photosUrl)}">Voir les photos avant / après de votre véhicule</a> (lien valable ${SHARE_TTL_DAYS} jours).`]
           : []),
         optOut,
       ],
@@ -605,7 +606,7 @@ export function statusCompletedEmail(b: BookingEmailData) {
         ...(b.photosUrl ? [`Vous pouvez revoir l&#39;avant et l&#39;après de votre véhicule avec le bouton ci-dessous.`] : []),
       ],
       primary: b.photosUrl ? { label: "Voir les photos", url: b.photosUrl } : null,
-      afterHtml: b.photosUrl ? [`Le lien vers les photos est valable 30 jours.`] : [],
+      afterHtml: b.photosUrl ? [`Le lien vers les photos est valable ${SHARE_TTL_DAYS} jours.`] : [],
     }),
   }
 }
