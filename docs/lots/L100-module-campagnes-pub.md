@@ -29,10 +29,30 @@ Aperçu : les 4 écrans de préparation + l'écran de mesure (téléphone).
   menu masquée et page qui renvoie le message standard d'indisponibilité.
 - Carte Performance : « Marketing avancé » quitte « Prochainement » et devient « Campagnes pub » dans les points inclus (déjà décidé le 27/11, voir plus haut).
 
-## Délégation de Clément (26/11)
-Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
+## Décision du 05/12 (Claude, par délégation de Clément) — à appliquer sans redemander
+- Nombre d'ouvertures du lien : **oui, on l'affiche au pro** (« Votre lien a été ouvert N fois »), sans jamais afficher le seuil de 30.
+- Conflits avec main : **intègre toi-même main dans la branche** (`git merge origin/main`), résous chaque conflit en gardant tout ce que main a reçu
+  (Flow, boutique, blog L78, logo L148, domaines L92…) ET les ajouts du lot ; aucun fichier de main n'est supprimé ni réécrit au profit de l'ancienne
+  version du lot. Commit « lot L100 : intégration de main », puis corrige les points 1 à 4 des revues, verify, revues en delta, done.
+- Migration `scripts/l100-campagnes-pub-migration.sql` : appliquée en production par Claude au moment de la fusion (avec sauvegarde). Ne pas la lancer.
+
+## Reprise du 05/12, 9 h 15 (Claude) — main est intégré dans la branche (commit b6adbe9f) : corrige seulement les points des revues
+- B1 : l'offre unique (L138, « 39 €/mois tout compris ») et son essai donnent **Campagnes pub** : ajoute `ad_campaigns` aux droits de l'offre
+  unique (là où `flow`, `custom_domain`, `e_invoicing` sont accordés) ; mets à jour l'empreinte du test « PLAN_MATRIX figée » en le disant dans le commit.
+- B2 : la carte vendue « DetailFlow » et son comparateur annoncent « Campagnes pub » (même liste que la carte) ; plus de modification de la carte
+  Performance de l'ancienne grille.
+- M1 : le compteur d'ouvertures du lien EST affiché (décision du 05/12) : « Votre lien a été ouvert N fois », jamais le seuil de 30.
+- M2 : recrée `docs/lots/L100-programme-pub.md` à partir du résumé de la fiche, sans aucun chiffre ; dis que la source est ce résumé.
+- Mineurs à corriger aussi (simples) : coût égal à la marge (« ne dépasse pas votre marge »), erreur de suppression affichée, écritures réservées
+  aux propriétaires et administrateurs, limite de débit et dédoublonnage du compteur public (par IP et par code, sur 30 minutes).
 
 ## Décision de Clément (06/12 02:51) — tranchée par Apollon par délégation
 J'ai fini de lire la fiche, la maquette et les relectures ; voici la décision.
 
 **Décision :** garder le code actuel de l'écran de mesure, sans revenir à l'ancienne maquette (cela mélangerait à nouveau budget et conseil de semaines différentes), et je valide par délégation ses écarts : semaine terminée jugée et nommée « Semaine N : », « Conseil disponible le … », champ de la semaine terminée sans budget, « Corriger le budget », « Supprimer la campagne », coût « — » ; ajouter ces états à l'aperçu sans contourner la garde (si elle refuse `.lot-state/`, les décrire dans le rapport) et inscrire l'écart sous « Décisions prises par délégation », à relire par Clément avant fusion. Relancer ensuite la vérification complète quand aucun autre lot ne charge la machine, sans toucher aux tests ni à leurs délais, et ne considérer le lot vert que si les 19 fichiers se chargent et que le test de durée L82 passe (sinon, signaler le blocage avec l'erreur exacte).
+
+## Délégation de Clément (26/11)
+Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
+
+## Décision de Clément (09/12 10:52) — tranchée par Apollon par délégation
+**Décision :** le seuil de 30 ouvertures reste un paramètre interne du code (`CAMPAIGN_CLICK_THRESHOLD`, commenté). Le pro ne voit jamais ce nombre, seulement « Votre lien a été ouvert N fois » et les phrases de conseil du programme, sans chiffre. La ligne « Campagnes pub » n'a **aucune phrase de vente** (la fiche dit « aucun autre texte de vente »). Le libellé suffit, et le test de pricing assoupli pour ce cas est validé. Ainsi, on ne promet pas que DetailFlow diffuse la publicité à la place du pro. Inscrivez ces deux points sous « Décisions prises par délégation », pour que Clément les relise avant la fusion.
