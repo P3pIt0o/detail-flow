@@ -2,6 +2,7 @@ import { type NextRequest, NextResponse } from "next/server"
 import { getCurrentTenant, isCurrentTenantPreviewer } from "@/lib/tenant"
 import { recordPageView, recordBookingClick } from "@/lib/analytics/queries"
 import { recordCampaignClick } from "@/lib/campaigns/store"
+import { shouldCountCampaignClick, dedupeSourceFromHeaders } from "@/lib/campaigns/click-dedupe"
 
 export const runtime = "nodejs"
 // Route purement analytique : jamais mise en cache.
@@ -79,7 +80,12 @@ export async function POST(req: NextRequest) {
     // L100 — ouverture d'un lien de campagne : code revérifié pour CE tenant
     // (un code d'un autre tenant ne compte rien). Indépendant de l'identifiant
     // navigateur : aucun cookie ni stockage n'est utilisé pour la campagne.
-    if (!isPreviewer && event === "pageview" && body.campaign != null) {
+    if (
+      !isPreviewer &&
+      event === "pageview" &&
+      body.campaign != null &&
+      shouldCountCampaignClick(tenant.id, dedupeSourceFromHeaders(req.headers), body.campaign)
+    ) {
       await recordCampaignClick(tenant.id, body.campaign, tenant.timezone).catch((err) => {
         logTrack("error", "campaign_click_failed", { hasTenant, event, message: err instanceof Error ? err.message : "unknown error" })
       })

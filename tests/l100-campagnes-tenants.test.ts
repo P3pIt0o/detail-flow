@@ -48,6 +48,7 @@ import {
   recordCampaignClick,
 } from "@/lib/campaigns/store"
 import { POST as trackPost } from "@/app/api/track/route"
+import { resetCampaignClickDedupe } from "@/lib/campaigns/click-dedupe"
 import CampaignsPage from "@/app/admin/(dashboard)/campagnes/page"
 import NewCampaignPage from "@/app/admin/(dashboard)/campagnes/nouvelle/page"
 import CampaignPage from "@/app/admin/(dashboard)/campagnes/[id]/page"
@@ -219,11 +220,12 @@ describe("L100 — préparation et isolation des tenants", () => {
   })
 
   it("clic : compté pour le bon tenant, robot ignoré, code du tenant A sur la page du tenant B ignoré", async () => {
-    const post = (ua: string, campaign: unknown) =>
+    resetCampaignClickDedupe()
+    const post = (ua: string, campaign: unknown, ip = "1.1.1.1") =>
       trackPost(
         new Request("https://x.test/api/track", {
           method: "POST",
-          headers: { "user-agent": ua, "content-type": "application/json" },
+          headers: { "user-agent": ua, "content-type": "application/json", "x-forwarded-for": ip },
           body: JSON.stringify({ visitorId: "v1", event: "pageview", campaign }),
         }) as never,
       )
@@ -235,7 +237,8 @@ describe("L100 — préparation et isolation des tenants", () => {
     expect(await rows(`SELECT id FROM ad_campaign_stats`)).toHaveLength(0)
     vi.stubEnv("VERCEL_ENV", "production")
     expect((await post(ua, codeA)).status).toBe(204)
-    await post(ua, codeA) // un rechargement compte à nouveau (D7)
+    await post(ua, codeA) // même IP, même code dans les 30 min : ignoré (fiche 05/12)
+    await post(ua, codeA, "2.2.2.2") // autre IP : compté
     await post("facebookexternalhit/1.1", codeA)
     await post(ua, "df-inconnu12")
     h.currentTenant = { id: B, status: "ACTIVE", timezone: "Europe/Paris" }

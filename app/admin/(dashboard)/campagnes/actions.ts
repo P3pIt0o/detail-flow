@@ -23,7 +23,8 @@ export type CampaignActionResult = { ok: true; id?: number } | { ok: false; erro
 const NOT_READY = "Le module Campagnes pub est en cours d'installation. Réessayez plus tard."
 
 async function guard() {
-  const ctx = await requireCompanyMember()
+  // Écritures réservées aux propriétaires et administrateurs (fiche, reprise du 05/12).
+  const ctx = await requireCompanyMember(["OWNER", "ADMIN"])
   if (!(await canUseFeature(ctx.tenant.id, "ad_campaigns"))) return null
   return ctx
 }
