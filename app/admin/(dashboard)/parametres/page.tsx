@@ -695,6 +695,8 @@ export default async function ParametresPage({
                     invoiceLogoPathname={fullSettings?.invoiceLogoPathname ?? null}
                     sellerCountry={(tenant.country ?? "FR").toUpperCase()}
                     sellerVatStatus={fullSettings?.vatStatus ?? "unknown"}
+                    canExportJournal={isSuperAdmin || role === "OWNER" || role === "ADMIN"}
+                    tenantParam={tenantParam ?? null}
                   />
                   </div>
                 </TabsContent>

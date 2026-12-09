@@ -1155,6 +1155,8 @@ export const invoices = pgTable(
     issuerLegalRegistrationNumber: text("issuerLegalRegistrationNumber"),
     issuerLegalRegistrationScheme: text("issuerLegalRegistrationScheme"),
     issuerVatNumber: text("issuerVatNumber"),
+    // L107 : forme juridique figée à l'émission ; non nulle = facture émise après L107 (nouvelles mentions).
+    issuerLegalForm: text("issuerLegalForm"),
     issuerLogoPathname: text("issuerLogoPathname"),
     vatExemptNote: text("vatExemptNote"),
     /* -------- Traitement fiscal explicite (LOT 2B.4, additif, nullable) ------
@@ -1214,6 +1216,51 @@ export const invoicePayments = pgTable("invoice_payments", {
   note: text("note"),
   createdAt: timestamp("createdAt").notNull().defaultNow(),
 })
+
+/**
+ * L107 — journal des encaissements inaltérable (voir lib/invoice/payment-journal.ts).
+ * Insertion seule. Aucune suppression en cascade : conservation obligatoire.
+ */
+export const paymentJournal = pgTable(
+  "payment_journal",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id),
+    seq: integer("seq").notNull(),
+    paymentId: integer("paymentId").notNull(),
+    invoiceId: integer("invoiceId").notNull(),
+    invoiceNumber: text("invoiceNumber"),
+    amountCents: integer("amountCents").notNull(),
+    currencyCode: text("currencyCode"),
+    method: text("method").notNull(),
+    paidAt: text("paidAt").notNull(),
+    recordedAt: text("recordedAt").notNull(),
+    prevHash: text("prevHash").notNull(),
+    hash: text("hash").notNull(),
+  },
+  (t) => ({ uniqSeq: unique("payment_journal_company_seq_unique").on(t.companyId, t.seq) }),
+)
+
+export const paymentJournalClosures = pgTable(
+  "payment_journal_closures",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id),
+    periodType: text("periodType").notNull(),
+    period: text("period").notNull(),
+    entryCount: integer("entryCount").notNull(),
+    totalCents: integer("totalCents").notNull(),
+    lastSeq: integer("lastSeq").notNull(),
+    lastHash: text("lastHash").notNull(),
+    hash: text("hash").notNull(),
+    createdAt: text("createdAt").notNull(),
+  },
+  (t) => ({ uniqPeriod: unique("payment_journal_closures_period_unique").on(t.companyId, t.periodType, t.period) }),
+)
 
 /** Journal d'événements d'une facture (audit / historique). */
 export const invoiceEvents = pgTable("invoice_events", {

@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState, useTransition } from "react"
+import { useEffect, useMemo, useState, useTransition } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import { Plus, Trash2, Save, FileCheck2, CircleCheck, Loader2, AlertCircle, Car, User } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -16,6 +16,7 @@ import {
   saveInvoiceDraft,
   issueInvoice,
   issueCreditNote,
+  getInvoiceIssueReadiness,
   addInvoicePayment,
   deleteDraftInvoice,
   type SaveDraftInput,
@@ -23,6 +24,7 @@ import {
 import type { InvoiceRow, InvoiceItemRow } from "@/lib/invoice/queries"
 import { CustomerIdentityFields, type CustomerIdentityValue } from "@/components/admin/customer-identity-fields"
 import { normalizeTaxTreatment, resolveTaxCalculation } from "@/lib/invoice/tax-treatment"
+import { creditNoteDiscountCents, type CreditDiscountBasis } from "@/lib/invoice/credit"
 
 type LineState = {
   key: string
@@ -76,6 +78,25 @@ export function InvoiceEditor({
   const [error, setError] = useState<string | null>(null)
   const [ask, confirmDialog] = useConfirm()
   const [notice, setNotice] = useState<string | null>(null)
+  // L107 : profil de facturation incomplet (bloquant) / QR-facture impossible (avertissement).
+  const [readiness, setReadiness] = useState<{
+    blockedMessage: string | null
+    qrWarning: string | null
+    creditBasis?: CreditDiscountBasis
+  }>({
+    blockedMessage: null,
+    qrWarning: null,
+  })
+  // Relu après chaque enregistrement (updatedAt) : les champs manquants évoluent.
+  useEffect(() => {
+    let alive = true
+    getInvoiceIssueReadiness(invoice.id)
+      .then((r) => alive && setReadiness(r))
+      .catch(() => alive && setError("Vérification avant émission impossible. Rechargez la page."))
+    return () => {
+      alive = false
+    }
+  }, [invoice.id, invoice.updatedAt])
 
   // -- État éditable ---------------------------------------------------------
   const [lines, setLines] = useState<LineState[]>(
@@ -126,17 +147,23 @@ export function InvoiceEditor({
   )
 
   // -- Recalcul live ---------------------------------------------------------
+  // Avoir : la remise n'est pas saisie, elle suit les lignes créditées (comme le serveur).
+  const discountCents = !isCredit
+    ? unitsToCents(discountAmount)
+    : readiness.creditBasis
+      ? creditNoteDiscountCents(readiness.creditBasis, lines)
+      : invoice.discountCents
   const totals = useMemo(
     () =>
       computeInvoice({
         lines: lines.map((l) => ({ kind: l.kind, quantity: l.quantity, unitPriceCents: l.unitPriceCents })),
-        discountCents: unitsToCents(discountAmount),
+        discountCents,
         vatEnabled: effectiveTax.vatEnabled,
         vatRate: effectiveTax.vatRate,
         depositCents: invoice.depositCents,
         paidCents: 0,
       }),
-    [lines, discountAmount, effectiveTax, invoice.depositCents],
+    [lines, discountCents, effectiveTax, invoice.depositCents],
   )
 
   // -- Manipulation des lignes ----------------------------------------------
@@ -311,7 +338,8 @@ export function InvoiceEditor({
             Enregistrer
           </Button>
           {isCredit ? (
-            <Button size="sm" disabled={issuing} onClick={issueCredit}>
+            // Pas d'émission tant que le montant affiché n'est pas celui qui sera émis.
+            <Button size="sm" disabled={issuing || !readiness.creditBasis} onClick={issueCredit}>
               {issuing ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <FileCheck2 className="mr-1.5 h-4 w-4" />}
               Émettre l&apos;avoir
             </Button>
@@ -346,6 +374,18 @@ export function InvoiceEditor({
         </div>
       )}
 
+      {readiness.blockedMessage && !error && (
+        <div className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{readiness.blockedMessage}</span>
+        </div>
+      )}
+      {readiness.qrWarning && (
+        <div className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-900">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+          <span>{readiness.qrWarning}</span>
+        </div>
+      )}
       {error && (
         <div className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
@@ -547,9 +587,10 @@ export function InvoiceEditor({
                 <input
                   type="text"
                   inputMode="decimal"
-                  value={discountAmount}
+                  value={isCredit ? centsToUnits(discountCents) : discountAmount}
                   onChange={(e) => setDiscountAmount(e.target.value)}
-                  className="w-24 rounded-lg border border-border bg-background px-2 py-1.5 text-right text-sm text-foreground focus:border-primary focus:outline-none"
+                  readOnly={isCredit}
+                  className={`w-24 rounded-lg border border-border bg-background px-2 py-1.5 text-right text-sm text-foreground focus:border-primary focus:outline-none${isCredit ? " bg-muted text-muted-foreground" : ""}`}
                 />
               </label>
               <div className="flex items-center justify-between border-t border-border pt-3">

@@ -14,6 +14,7 @@ import {
 import { btnOutline, btnPrimary } from "@/components/admin/booking-hub/styles"
 import { useConfirm } from "@/components/ui/confirm-dialog"
 import { formatPrice } from "@/lib/format"
+import { BILLING_SETTINGS_PATH } from "@/lib/invoice/legal-mentions"
 import { withTenant } from "@/lib/tenant-link"
 import { cn } from "@/lib/utils"
 import {
@@ -46,6 +47,30 @@ async function shrink(file: File): Promise<Blob> {
   } catch {
     return file
   }
+}
+
+/**
+ * L107 — sous le message d'erreur quand la facture existe : accès au brouillon (et aux
+ * réglages si le profil vendeur est incomplet). Le motif est reconnu au texte des messages
+ * de `lib/invoice/legal-mentions.ts`.
+ */
+export function FinishRefusal({ error, invoiceId, tenant }: { error: string; invoiceId: number; tenant: string | null }) {
+  const refused = error.startsWith("Impossible d'émettre la facture")
+  return (
+    <div className="mt-2 flex flex-col gap-2">
+      {refused ? <p className="text-sm font-semibold text-foreground">Le paiement n&apos;est pas encore enregistré.</p> : null}
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Link href={withTenant(`/admin/factures/${invoiceId}`, tenant)} className={refused ? btnPrimary : btnOutline}>
+          {refused ? "Compléter la facture" : "Voir la facture"}
+        </Link>
+        {refused && error.includes(BILLING_SETTINGS_PATH) ? (
+          <Link href={withTenant("/admin/parametres?tab=invoicing", tenant)} className={btnOutline}>
+            Ouvrir les réglages de facturation
+          </Link>
+        ) : null}
+      </div>
+    </div>
+  )
 }
 
 /**
@@ -83,6 +108,8 @@ export function VisitFlow(p: {
   const [amount, setAmount] = useState(p.remainingCents && p.remainingCents > 0 ? (p.remainingCents / 100).toFixed(2).replace(".", ",") : "")
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<{ invoiceId: number | null; collectedCents: number } | null>(null)
+  // L107 : facture liée au dernier refus ; ses boutons ne suivent que SON message.
+  const [failed, setFailed] = useState<{ invoiceId: number; error: string } | null>(null)
   const [uploading, setUploading] = useState<VisitPhotoKind | null>(null)
   const [copied, setCopied] = useState(false)
   const [pending, startTransition] = useTransition()
@@ -176,6 +203,7 @@ export function VisitFlow(p: {
     if (collect && !validAmount) return setError("Indiquez le montant encaissé.")
     busy.current = true
     setError(null)
+    setFailed(null)
     startTransition(async () => {
       await saveNote()
       const r = await finishVisitAction({
@@ -186,6 +214,7 @@ export function VisitFlow(p: {
         // La visite a pu être terminée : on rafraîchit pour afficher le vrai état.
         busy.current = false
         setError(r.error)
+        if (r.invoiceId) setFailed({ invoiceId: r.invoiceId, error: r.error })
         router.refresh()
         return
       }
@@ -383,6 +412,7 @@ export function VisitFlow(p: {
             {error}
           </p>
         ) : null}
+        {failed && failed.error === error ? <FinishRefusal error={failed.error} invoiceId={failed.invoiceId} tenant={p.tenant} /> : null}
         {!finished ? (
           <p className="mt-2 text-sm text-muted-foreground">Le client reçoit l&apos;e-mail habituel de fin de prestation.</p>
         ) : null}
