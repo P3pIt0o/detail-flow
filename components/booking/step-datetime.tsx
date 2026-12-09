@@ -50,7 +50,14 @@ export function StepDateTime({
         const res = await getAvailabilityAction(d, durationMin, vehicleCount)
         setSlots(res.slots)
         if (!res.available)
-          setReason(res.publicLabel ?? (res.reason ? REASON_LABELS[res.reason] : "Aucun créneau disponible."))
+          setReason(
+            res.publicLabel ??
+              (res.tooSoon
+                ? "Trop proche : cette date est avant le délai minimum de réservation."
+                : res.reason
+                  ? REASON_LABELS[res.reason]
+                  : "Aucun créneau disponible."),
+          )
       } catch {
         setReason("Erreur de chargement des créneaux.")
         setSlots([])

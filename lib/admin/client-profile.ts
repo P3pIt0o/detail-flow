@@ -23,7 +23,10 @@ import {
   sumReservedCents,
   type AnchorContact,
   type KnownVehicle,
+  vehicleKey,
 } from "@/lib/admin/client-crm"
+import { visitReportsFor } from "@/lib/visits/store"
+import type { VisitPhoto } from "@/lib/visits/rules"
 
 /**
  * Construction de la FICHE CLIENT calculée (LOT clients v1).
@@ -66,7 +69,19 @@ export interface TimelineEntry {
   vehicle: string | null
   /** Chemin admin de base (sans ?tenant=), la vue applique withTenant. */
   href: string | null
+  /** L160 — photos Avant / Après de la visite (une seule ligne par réservation). */
+  photos?: VisitPhoto[]
 }
+
+/** L160 — une visite dans l'historique d'un véhicule. */
+export interface VehicleVisit {
+  bookingId: number
+  day: string
+  note: string
+  photos: VisitPhoto[]
+}
+
+export type ProfileVehicle = KnownVehicle & { visits?: VehicleVisit[] }
 
 export interface ClientPhoto {
   id: number
@@ -107,7 +122,7 @@ export interface ClientProfile {
     reservedCents: number
     collectedNetCents: number
   }
-  vehicles: KnownVehicle[]
+  vehicles: ProfileVehicle[]
   invoices: ClientInvoiceRow[]
   photos: ClientPhoto[]
   timeline: TimelineEntry[]
@@ -377,7 +392,25 @@ async function buildProfile(input: {
       lastDate: isoDay(r.createdAt),
     })
   }
-  const vehicles = dedupeVehicles(vehicleInputs)
+
+  // L160 — comptes rendus des seules réservations déjà rapprochées (filtrés companyId).
+  const reports = await visitReportsFor(companyId, bookingIds)
+  const visitsByVehicle = new Map<string, Map<number, VehicleVisit>>()
+  const bookingById = new Map(matchedBookings.map((b) => [b.id, b]))
+  for (const it of items) {
+    const booking = bookingById.get(it.bookingId)
+    if (!booking || booking.status === "cancelled") continue
+    const report = reports.get(it.bookingId)
+    if (booking.status !== "completed" && !report?.photos.length && !report?.note) continue
+    const key = vehicleKey({ type: it.vehicleTypeName, brand: it.vehicleBrand, model: it.vehicleModel, plate: it.vehiclePlate })
+    const visits = visitsByVehicle.get(key) ?? new Map<number, VehicleVisit>()
+    visits.set(booking.id, { bookingId: booking.id, day: isoDay(booking.date) ?? "", note: report?.note ?? "", photos: report?.photos ?? [] })
+    visitsByVehicle.set(key, visits)
+  }
+  const vehicles: ProfileVehicle[] = dedupeVehicles(vehicleInputs).map((v) => ({
+    ...v,
+    visits: [...(visitsByVehicle.get(vehicleKey(v))?.values() ?? [])].sort((a, b) => b.day.localeCompare(a.day)),
+  }))
 
   // --- Chronologie (récente → ancienne). Chaque item = donnée réelle. ---
   const vehicleByBooking = new Map<number, string | null>()
@@ -425,6 +458,7 @@ async function buildProfile(input: {
       amountCents: b.totalCents,
       vehicle: vehicleByBooking.get(b.id) ?? null,
       href: `/admin/reservations/${b.id}`,
+      photos: b.status === "completed" ? undefined : reports.get(b.id)?.photos,
     })
     if (b.status === "completed") {
       timeline.push({
@@ -437,6 +471,7 @@ async function buildProfile(input: {
         amountCents: null,
         vehicle: vehicleByBooking.get(b.id) ?? null,
         href: `/admin/reservations/${b.id}`,
+        photos: reports.get(b.id)?.photos,
       })
     }
   }

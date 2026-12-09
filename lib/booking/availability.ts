@@ -34,6 +34,11 @@ export type AvailabilityResult = {
   reason?: "closed" | "time_off" | "full" | "past" | "no_duration"
   /** Motif public personnalisé (ex. "Complet") pour un blocage journée entière. */
   publicLabel?: string
+  /**
+   * L160 : aucun créneau UNIQUEMENT à cause du préavis minimum (le jour n'est pas plein).
+   * `reason` reste "full" pour les autres lecteurs (semaine du tableau de bord).
+   */
+  tooSoon?: boolean
   /** Créneaux de début proposés ("HH:MM"). */
   slots: string[]
 }
@@ -127,11 +132,8 @@ export async function getAvailability(
   const buffer = settings.bufferMin
   const step = settings.slotIntervalMin
 
-  // Préavis minimum : premier départ possible.
-  const minStartFromNotice =
-    day.toDateString() <= now.toDateString() || dateStr === toDateStr(now)
-      ? minutesSinceMidnight(new Date(now.getTime() + settings.minNoticeHours * 3600_000), dateStr)
-      : 0
+  // Préavis minimum : premier départ possible (0 si le préavis tombe avant la date visée).
+  const minStartFromNotice = minutesSinceMidnight(new Date(now.getTime() + settings.minNoticeHours * 3600_000), dateStr)
 
   // Intervalles déjà occupés (avec tampon), en minutes.
   const busy = existing.map((b) => ({
@@ -140,7 +142,7 @@ export async function getAvailability(
   }))
 
   // Heures fixes du jour si définies, sinon pas global (logique pure : slot-times.ts).
-  const slots = computeSlotStarts({
+  const input = {
     open,
     close,
     durationMin,
@@ -150,9 +152,13 @@ export async function getAvailability(
     busy,
     blockedRanges,
     fixedStarts: parseFixedStarts(todayHours.fixedStartTimes),
-  })
+  }
+  const slots = computeSlotStarts(input)
 
-  if (!slots.length) return empty("full")
+  if (!slots.length) {
+    const tooSoon = minStartFromNotice > 0 && computeSlotStarts({ ...input, minStartFromNotice: 0 }).length > 0
+    return tooSoon ? { ...empty("full"), tooSoon } : empty("full")
+  }
   return { date: dateStr, available: true, slots }
 }
 

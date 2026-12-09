@@ -10,9 +10,11 @@ import {
   finishVisitAction,
   recordVisitPhotoAction,
   saveVisitNoteAction,
+  setVisitShareAction,
 } from "@/app/admin/(dashboard)/reservations/[id]/fin-de-visite/actions"
 import { btnOutline, btnPrimary } from "@/components/admin/booking-hub/styles"
 import { useConfirm } from "@/components/ui/confirm-dialog"
+import { Switch } from "@/components/ui/switch"
 import { formatPrice } from "@/lib/format"
 import { BILLING_SETTINGS_PATH } from "@/lib/invoice/legal-mentions"
 import { withTenant } from "@/lib/tenant-link"
@@ -76,7 +78,8 @@ export function FinishRefusal({ error, invoiceId, tenant }: { error: string; inv
 /**
  * L105 — écran « Fin de visite » (téléphone d'abord) : photos avant/après, compte rendu
  * interne (brouillon gardé sur le téléphone), encaissement via les actions existantes,
- * message prêt à copier pour le prochain rendez-vous. Rien n'est envoyé au client.
+ * message prêt à copier pour le prochain rendez-vous. Les photos ne partent au client que si
+ * l'interrupteur d'envoi est activé (L160).
  */
 export function VisitFlow(p: {
   bookingId: number
@@ -89,6 +92,9 @@ export function VisitFlow(p: {
   note: string
   /** Migration appliquée : photos et compte rendu disponibles. */
   reportReady: boolean
+  /** L160 — migration appliquée : envoi au client proposé, et état initial de l'interrupteur. */
+  shareReady?: boolean
+  sendPhotos?: boolean
   /** Reste à payer estimé (centimes) ; null si inconnu ici. */
   remainingCents: number | null
   remainingKnown: boolean
@@ -112,6 +118,8 @@ export function VisitFlow(p: {
   const [failed, setFailed] = useState<{ invoiceId: number; error: string } | null>(null)
   const [uploading, setUploading] = useState<VisitPhotoKind | null>(null)
   const [copied, setCopied] = useState(false)
+  const [sendPhotos, setSendPhotos] = useState(p.sendPhotos ?? false)
+  const [shareError, setShareError] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
   // Garde contre le double appui : posée AVANT la transition, jamais relâchée après un succès.
   const busy = useRef(false)
@@ -192,6 +200,16 @@ export function VisitFlow(p: {
     setPhotos((list) => list.filter((x) => x.pathname !== pathname))
   }
 
+  async function toggleSend(value: boolean) {
+    setSendPhotos(value)
+    setShareError(null)
+    const r = await setVisitShareAction(p.bookingId, value).catch(() => ({ ok: false as const, error: "Choix non enregistré. Réessayez." }))
+    if (!r.ok) {
+      setSendPhotos(!value)
+      setShareError(r.error)
+    }
+  }
+
   const amountCents = Math.round(Number(amount.replace(/\s/g, "").replace(",", ".")) * 100)
   // Sans la migration, le verrou d'encaissement n'existe pas : on encaisse depuis la facture.
   const canCollect = p.reportReady && !p.paidInFull && (p.remainingKnown ? (p.remainingCents ?? 0) > 0 : true)
@@ -209,6 +227,7 @@ export function VisitFlow(p: {
       const r = await finishVisitAction({
         bookingId: p.bookingId,
         collect: collect ? { method, amountCents: shownAmount ?? amountCents } : null,
+        ...(p.shareReady ? { sendPhotos } : {}),
       })
       if (!r.ok) {
         // La visite a pu être terminée : on rafraîchit pour afficher le vrai état.
@@ -291,7 +310,28 @@ export function VisitFlow(p: {
                 </div>
               ))}
             </div>
-            <p className="mt-2 text-sm text-muted-foreground">Appareil photo ou galerie. Photos internes, jamais envoyées au client.</p>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Appareil photo ou galerie.{" "}
+              {p.shareReady ? "Envoyées au client seulement si vous activez l'envoi." : "Photos internes, jamais envoyées au client."}
+            </p>
+            {p.shareReady ? (
+              <>
+                <label className="mt-2 flex min-h-12 items-center justify-between gap-3 text-sm font-medium text-foreground">
+                  Envoyer l&apos;avant / après au client
+                  <Switch checked={sendPhotos} onCheckedChange={(v) => void toggleSend(v)} />
+                </label>
+                {sendPhotos && p.status === "completed" ? (
+                  <p className="text-sm text-muted-foreground">
+                    La visite est déjà terminée : le lien partira avec la demande d&apos;avis, si elle est activée et pas encore envoyée.
+                  </p>
+                ) : null}
+                {shareError ? (
+                  <p role="alert" className="text-sm text-destructive">
+                    {shareError}
+                  </p>
+                ) : null}
+              </>
+            ) : null}
           </section>
 
           <section aria-labelledby="report-title" className={card}>

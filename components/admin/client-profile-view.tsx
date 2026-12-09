@@ -5,9 +5,19 @@ import { vehicleLabel } from "@/lib/admin/client-crm"
 import { StatusBadge } from "@/components/admin/status-badge"
 import { CustomRequestStatusBadge } from "@/components/admin/custom-request-status-badge"
 import { QuoteAttachmentsGallery } from "@/components/admin/quote-attachments-gallery"
+import { VisitPhotoGallery } from "@/components/admin/visit/visit-photo-gallery"
+import type { VisitPhoto } from "@/lib/visits/rules"
 import { formatPrice, formatDateShort } from "@/lib/format"
 import { withTenant } from "@/lib/tenant-link"
 import { toTelHref, toWhatsAppDigits } from "@/lib/phone"
+
+/** Photos privées : route admin vérifiée, tenant courant propagé (comme les photos de demande). */
+function visitViews(photos: VisitPhoto[], tenantSlug: string) {
+  return photos.map((p) => ({
+    kind: p.kind,
+    url: `/api/admin/visit-photo/media?p=${encodeURIComponent(p.pathname)}&tenant=${encodeURIComponent(tenantSlug)}`,
+  }))
+}
 
 /** Au-delà de ce délai sans prestation terminée, on propose une relance manuelle. */
 const RELANCE_THRESHOLD_DAYS = 60
@@ -188,7 +198,7 @@ export function ClientProfileView({
             ) : (
               <ol className="space-y-3">
                 {profile.timeline.map((e) => (
-                  <TimelineRow key={e.key} entry={e} tenantParam={tenantParam} />
+                  <TimelineRow key={e.key} entry={e} tenantParam={tenantParam} tenantSlug={tenantSlug} />
                 ))}
               </ol>
             )}
@@ -227,7 +237,7 @@ export function ClientProfileView({
           </section>
 
           {/* Photos des demandes associées (routes/autorisations existantes) */}
-          <QuoteAttachmentsGallery tenantSlug={tenantSlug} attachments={profile.photos} />
+          {profile.photos.length > 0 && <QuoteAttachmentsGallery tenantSlug={tenantSlug} attachments={profile.photos} />}
         </div>
 
         <div className="space-y-6">
@@ -240,18 +250,47 @@ export function ClientProfileView({
               <p className="text-sm text-muted-foreground">Aucun véhicule connu.</p>
             ) : (
               <ul className="space-y-3">
-                {profile.vehicles.map((v, i) => (
-                  <li key={i} className="flex items-start gap-2.5">
-                    <Car className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-foreground">{vehicleLabel(v)}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {[v.type, v.plate].map((x) => (x ?? "").trim()).filter(Boolean).join(" · ") || "—"}
-                        {v.lastDate ? ` · ${formatDateShort(v.lastDate)}` : ""}
-                      </p>
-                    </div>
-                  </li>
-                ))}
+                {profile.vehicles.map((v, i) => {
+                  const head = (
+                    <>
+                      <Car className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                      <span className="min-w-0">
+                        <span className="block text-sm font-medium text-foreground">{vehicleLabel(v)}</span>
+                        <span className="block text-xs text-muted-foreground">
+                          {[v.type, v.plate].map((x) => (x ?? "").trim()).filter(Boolean).join(" · ") || "—"}
+                          {v.lastDate ? ` · ${formatDateShort(v.lastDate)}` : ""}
+                        </span>
+                      </span>
+                    </>
+                  )
+                  return (
+                    <li key={i}>
+                      {v.visits?.length ? (
+                        <details>
+                          <summary className="flex min-h-11 cursor-pointer items-start gap-2.5">{head}</summary>
+                          <ol className="mt-2 space-y-2">
+                            {v.visits.map((visit) => (
+                              <li key={visit.bookingId} className="space-y-2 rounded-lg border border-border p-3">
+                                <Link
+                                  href={withTenant(`/admin/reservations/${visit.bookingId}`, tenantParam)}
+                                  className="inline-flex min-h-11 items-center text-sm font-medium text-foreground hover:underline"
+                                >
+                                  {visit.day ? formatDateShort(visit.day) : "—"}
+                                </Link>
+                                {visit.photos.length > 0 && <VisitPhotoGallery photos={visitViews(visit.photos, tenantSlug)} />}
+                                <p className="whitespace-pre-wrap text-xs text-muted-foreground">
+                                  {visit.note ? `Compte rendu : ${visit.note}` : "Pas de compte rendu."}
+                                </p>
+                              </li>
+                            ))}
+                          </ol>
+                        </details>
+                      ) : (
+                        <div className="flex items-start gap-2.5">{head}</div>
+                      )}
+                    </li>
+                  )
+                })}
               </ul>
             )}
           </section>
@@ -305,7 +344,7 @@ function TimelineStatus({ entry }: { entry: TimelineEntry }) {
   )
 }
 
-function TimelineRow({ entry, tenantParam }: { entry: TimelineEntry; tenantParam: string | null }) {
+function TimelineRow({ entry, tenantParam, tenantSlug }: { entry: TimelineEntry; tenantParam: string | null; tenantSlug: string }) {
   const inner = (
     <div className="flex items-start justify-between gap-3 rounded-lg border border-border p-3 transition-colors hover:bg-muted/40">
       <div className="min-w-0 space-y-1">
@@ -323,12 +362,17 @@ function TimelineRow({ entry, tenantParam }: { entry: TimelineEntry; tenantParam
       )}
     </div>
   )
-  if (!entry.href) return <li>{inner}</li>
+  // Les vignettes restent hors du lien de la ligne (boutons non imbriqués).
   return (
-    <li>
-      <Link href={withTenant(entry.href, tenantParam)} className="block">
-        {inner}
-      </Link>
+    <li className="space-y-2">
+      {entry.href ? (
+        <Link href={withTenant(entry.href, tenantParam)} className="block">
+          {inner}
+        </Link>
+      ) : (
+        inner
+      )}
+      {entry.photos?.length ? <VisitPhotoGallery photos={visitViews(entry.photos, tenantSlug)} /> : null}
     </li>
   )
 }

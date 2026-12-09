@@ -31,6 +31,12 @@ export function visitPhotoPrefix(companyId: number, bookingId: number): string {
   return `visit-photos/company-${companyId}/booking-${bookingId}/`
 }
 
+/** L160 — galerie : sens d'un glissement horizontal (px). Vers la gauche = photo suivante. */
+export function swipeStep(dx: number): -1 | 0 | 1 {
+  if (Math.abs(dx) < 40) return 0
+  return dx < 0 ? 1 : -1
+}
+
 /**
  * Chemin d'une photo de visite de CETTE entreprise ; null sinon (autre entreprise,
  * « .. », dossier vide, forme inattendue).

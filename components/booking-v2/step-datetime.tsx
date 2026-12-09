@@ -408,12 +408,18 @@ export function StepDateTime({
                   ? stripDot(monthFmt.format(d))
                   : available
                     ? stripDot(monthFmt.format(d))
-                    : (day.publicLabel ?? REASON_LABELS[day.reason ?? "full"] ?? "Complet")}
+                    : (day.publicLabel ?? (day.tooSoon ? "Trop proche" : (REASON_LABELS[day.reason ?? "full"] ?? "Complet")))}
               </span>
             </button>
           )
         })}
       </div>
+
+      {firstAvailable && data?.some((d) => d.tooSoon) && (
+        <p className="mt-2 text-sm text-muted-foreground">
+          Réservable à partir du {parseKey(firstAvailable).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}
+        </p>
+      )}
 
       <div aria-live="polite">
         {isLoading || searching ? (

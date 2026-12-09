@@ -131,10 +131,12 @@ export function vehicleLabel(v: KnownVehicle): string {
   return brandModel || (v.type ?? "").trim() || "Véhicule"
 }
 
-function vehicleKey(v: KnownVehicle): string {
+/** Clé de regroupement : immatriculation d'abord, sinon marque+modèle+type (casse et espaces multiples ignorés). */
+export function vehicleKey(v: Pick<KnownVehicle, "plate" | "brand" | "model" | "type">): string {
   const plate = (v.plate ?? "").replace(/[^a-z0-9]/gi, "").toUpperCase()
   if (plate) return `plate:${plate}`
-  return `id:${[(v.brand ?? ""), (v.model ?? ""), (v.type ?? "")].map((s) => s.trim().toLowerCase()).join("|")}`
+  const norm = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase()
+  return `id:${norm(`${v.brand ?? ""} ${v.model ?? ""}`)}|${norm(v.type ?? "")}`
 }
 
 /**

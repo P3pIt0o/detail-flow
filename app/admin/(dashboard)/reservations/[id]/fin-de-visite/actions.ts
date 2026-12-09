@@ -18,7 +18,7 @@ import { requireCompanyMember } from "@/lib/admin"
 import { updateBookingStatus } from "@/app/admin/(dashboard)/actions"
 import { addInvoicePayment, createInvoiceFromBooking, issueInvoice } from "@/lib/invoice/actions"
 import { capToBalance, cleanNote, isPaymentMethod, isVisitPhotoKind, parseVisitPhotoPath } from "@/lib/visits/rules"
-import { addVisitPhoto, claimPayment, ownedBooking, releasePayment, removeVisitPhoto, saveVisitNote } from "@/lib/visits/store"
+import { addVisitPhoto, claimPayment, ownedBooking, releasePayment, removeVisitPhoto, saveVisitNote, setVisitShareChoice } from "@/lib/visits/store"
 import { todayInTimezone } from "@/lib/admin/queries"
 import { debriefFollowUp, debriefKeys, parseDebrief, parseRealMinutes, type DebriefFollowUp } from "@/lib/flow/debrief/model"
 import { saveDebrief, saveVisitMinutes } from "@/lib/flow/debrief/store"
@@ -48,6 +48,15 @@ export async function saveVisitNoteAction(bookingId: number, note: string): Prom
   const { companyId, booking } = await visitOf(bookingId)
   if (!booking) return { ok: false, error: NOT_FOUND }
   if (!(await saveVisitNote(companyId, booking.id, cleanNote(note)))) return { ok: false, error: UNAVAILABLE }
+  return { ok: true }
+}
+
+/** L160 — interrupteur « Envoyer l'avant / après au client » de la visite. */
+export async function setVisitShareAction(bookingId: number, send: boolean): Promise<Result> {
+  const { companyId, booking } = await visitOf(bookingId)
+  if (!booking) return { ok: false, error: NOT_FOUND }
+  if (!(await setVisitShareChoice(companyId, booking.id, send === true))) return { ok: false, error: "Envoi au client bientôt disponible." }
+  refresh(booking.id)
   return { ok: true }
 }
 
@@ -129,6 +138,8 @@ export type FinishVisitInput = {
   bookingId: number
   /** null : terminer sans encaisser. */
   collect: { method: string; amountCents: number } | null
+  /** L160 — état de l'interrupteur à l'écran ; absent : choix enregistré inchangé. */
+  sendPhotos?: boolean
 }
 
 export type FinishVisitResult =
@@ -147,6 +158,9 @@ export async function finishVisitAction(input: FinishVisitInput): Promise<Finish
   if (booking.status !== "confirmed" && booking.status !== "completed") {
     return { ok: false, error: "Cette réservation ne peut pas être terminée." }
   }
+
+  // L160 : enregistré AVANT la fin de prestation, dont l'e-mail lit ce choix.
+  if (typeof input.sendPhotos === "boolean") await setVisitShareChoice(companyId, booking.id, input.sendPhotos)
 
   if (booking.status === "confirmed") {
     const status = await updateBookingStatus(booking.id, "completed")
