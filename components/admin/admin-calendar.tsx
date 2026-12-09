@@ -2,7 +2,9 @@
 
 import { useMemo, useState } from "react"
 import Link from "next/link"
-import { ChevronLeft, ChevronRight, Smartphone } from "lucide-react"
+import { useSearchParams } from "next/navigation"
+import { ChevronLeft, ChevronRight, Plus, Smartphone } from "lucide-react"
+import { withTenant } from "@/lib/tenant-link"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { statusMeta } from "@/lib/booking/status"
@@ -264,6 +266,7 @@ function ListView({
   byDate: Map<string, CalendarBooking[]>
   onSelect: (b: CalendarBooking) => void
 }) {
+  const tenantParam = useSearchParams().get("tenant")
   const count = view === "day" ? 1 : view === "week" ? 7 : 15
   const start = view === "day" ? anchor : startOfWeek(anchor)
   const days = Array.from({ length: count }, (_, i) => addDays(start, i))
@@ -296,11 +299,19 @@ function ListView({
                   </span>
                 )}
               </div>
-              {revenue > 0 && (
-                <span className="text-xs font-medium text-muted-foreground">
-                  CA {formatPrice(revenue)}
-                </span>
-              )}
+              <div className="flex items-center gap-3">
+                {revenue > 0 && (
+                  <span className="text-xs font-medium text-muted-foreground">
+                    CA {formatPrice(revenue)}
+                  </span>
+                )}
+                <Link
+                  href={withTenant(`/admin/reservations/nouveau?date=${iso}`, tenantParam)}
+                  className="inline-flex min-h-9 items-center gap-1 rounded-lg border border-border px-2.5 text-xs font-semibold text-primary hover:bg-muted"
+                >
+                  <Plus className="size-3.5" aria-hidden="true" /> RDV
+                </Link>
+              </div>
             </div>
             {dayBookings.length === 0 ? (
               <p className="text-sm text-muted-foreground">Aucune réservation.</p>

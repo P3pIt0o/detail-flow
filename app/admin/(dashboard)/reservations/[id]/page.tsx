@@ -13,6 +13,7 @@ import { paymentRefundStatusLabel, refundDialogVisibility } from "@/lib/payments
 import { StatusBadge } from "@/components/admin/status-badge"
 import { BookingStatusActions } from "@/components/admin/booking-status-actions"
 import { InvoiceButton } from "@/components/admin/invoice-button"
+import { BookingContactActions } from "@/components/admin/booking-contact-actions"
 import { BookingNotes } from "@/components/admin/booking-notes"
 import { BookingEditDialog } from "@/components/admin/booking-edit-dialog"
 import { BookingDeleteButton } from "@/components/admin/booking-delete-button"
@@ -121,6 +122,8 @@ export default async function ReservationDetailPage({
           <BookingDeleteButton bookingId={booking.id} />
         </div>
       </div>
+
+      <BookingContactActions phone={booking.customerPhone} address={booking.address} />
 
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Colonne principale */}
@@ -239,7 +242,7 @@ export default async function ReservationDetailPage({
             </h2>
             <div className="space-y-3">
               <Info icon={User} label="Nom" value={booking.customerName} />
-              <Info icon={Mail} label="Email" value={booking.customerEmail} href={`mailto:${booking.customerEmail}`} />
+              <Info icon={Mail} label="E-mail" value={booking.customerEmail} href={`mailto:${booking.customerEmail}`} />
               <Info icon={Phone} label="Téléphone" value={booking.customerPhone} href={`tel:${booking.customerPhone}`} />
             </div>
           </section>

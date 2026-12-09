@@ -1,5 +1,5 @@
 import Link from "next/link"
-import { ArrowLeft, Mail, MessageCircle, Pencil, Phone, Car, AlertTriangle, BellRing } from "lucide-react"
+import { ArrowLeft, CalendarPlus, Pencil, Car, AlertTriangle, BellRing } from "lucide-react"
 import type { ClientProfile, TimelineEntry } from "@/lib/admin/client-profile"
 import { vehicleLabel } from "@/lib/admin/client-crm"
 import { StatusBadge } from "@/components/admin/status-badge"
@@ -7,7 +7,8 @@ import { CustomRequestStatusBadge } from "@/components/admin/custom-request-stat
 import { QuoteAttachmentsGallery } from "@/components/admin/quote-attachments-gallery"
 import { formatPrice, formatDateShort } from "@/lib/format"
 import { withTenant } from "@/lib/tenant-link"
-import { toTelHref, toWhatsAppDigits } from "@/lib/phone"
+import { toWhatsAppDigits } from "@/lib/phone"
+import { BookingContactActions } from "@/components/admin/booking-contact-actions"
 
 /** Au-delà de ce délai sans prestation terminée, on propose une relance manuelle. */
 const RELANCE_THRESHOLD_DAYS = 60
@@ -52,7 +53,6 @@ export function ClientProfileView({
   tenantSlug: string
 }) {
   const typeLabel = profile.customerType ? CUSTOMER_TYPE_LABEL[profile.customerType] : "À confirmer"
-  const telHref = toTelHref(profile.phone)
   const waDigits = toWhatsAppDigits(profile.phone)
   const s = profile.stats
   const showRelance =
@@ -86,7 +86,7 @@ export function ClientProfileView({
             </span>
           </div>
           <div className="space-y-0.5 text-sm text-muted-foreground">
-            <p>{profile.email ?? "Aucun email"}</p>
+            <p>{profile.email ?? "Aucun e-mail"}</p>
             <p>{profile.phone ?? "Aucun téléphone"}</p>
             {profile.address && <p className="text-pretty">{profile.address}</p>}
           </div>
@@ -103,35 +103,55 @@ export function ClientProfileView({
       </div>
 
       {/* Actions rapides (uniquement selon les coordonnées disponibles) */}
-      {(telHref || profile.email || waDigits) && (
-        <div className="flex flex-wrap gap-2">
-          {telHref && (
-            <a
-              href={telHref}
-              className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted"
+      <div className="space-y-3">
+        <BookingContactActions phone={profile.phone} address={profile.address} email={profile.email} whatsapp />
+        {profile.clientId != null && (
+          <Link
+            href={withTenant(`/admin/reservations/nouveau?client=${profile.clientId}`, tenantParam)}
+            className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+          >
+            <CalendarPlus className="size-4" aria-hidden="true" /> Prendre rendez-vous
+          </Link>
+        )}
+      </div>
+
+      {/* Dernière visite : photos avant/après du compte rendu interne, si elles existent */}
+      {profile.lastVisit && (
+        <section className="rounded-xl border border-border bg-card p-5">
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Dernière visite</h2>
+            <Link
+              href={withTenant(`/admin/reservations/${profile.lastVisit.bookingId}`, tenantParam)}
+              className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-2 hover:underline"
             >
-              <Phone className="size-4" aria-hidden="true" /> Appeler
-            </a>
+              Voir
+            </Link>
+          </div>
+          <p className="text-sm text-foreground">
+            {profile.lastVisit.day ? formatDateShort(profile.lastVisit.day) : "—"}
+            {profile.lastVisit.vehicle ? ` · ${profile.lastVisit.vehicle}` : ""}
+            {profile.lastVisit.serviceName ? ` · ${profile.lastVisit.serviceName}` : ""}
+          </p>
+          {profile.lastVisit.photos.length > 0 && (
+            <ul className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+              {profile.lastVisit.photos.map((p) => (
+                <li key={p.pathname} className="relative aspect-square overflow-hidden rounded-lg bg-muted">
+                  {/* Photo privée servie par la route admin (contrôle d'entreprise côté serveur). */}
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={`/api/admin/visit-photo/media?p=${encodeURIComponent(p.pathname)}`}
+                    alt={p.kind === "before" ? "Avant" : "Après"}
+                    loading="lazy"
+                    className="size-full object-cover"
+                  />
+                  <span className="absolute left-1 top-1 rounded bg-background/80 px-1.5 py-0.5 text-[10px] font-semibold text-foreground">
+                    {p.kind === "before" ? "Avant" : "Après"}
+                  </span>
+                </li>
+              ))}
+            </ul>
           )}
-          {profile.email && (
-            <a
-              href={`mailto:${profile.email}`}
-              className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted"
-            >
-              <Mail className="size-4" aria-hidden="true" /> Envoyer un email
-            </a>
-          )}
-          {waDigits && (
-            <a
-              href={`https://wa.me/${waDigits}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted"
-            >
-              <MessageCircle className="size-4" aria-hidden="true" /> WhatsApp
-            </a>
-          )}
-        </div>
+        </section>
       )}
 
       {profile.needsReview && (
@@ -145,7 +165,7 @@ export function ClientProfileView({
       {/* Indicateurs fiables */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
         <Stat label="Réservations" value={String(s.bookingsCount)} />
-        <Stat label="Prestations terminées" value={String(s.completedCount)} />
+        <Stat label="Visites terminées" value={String(s.completedCount)} />
         <Stat
           label="Dernière prestation"
           value={s.lastCompletedDay ? formatDateShort(s.lastCompletedDay) : "—"}

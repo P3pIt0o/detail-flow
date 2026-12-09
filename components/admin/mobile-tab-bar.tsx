@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { usePathname, useSearchParams } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
-import { CalendarDays, FileText, Plus, UserPlus, X } from "lucide-react"
+import { CalendarDays, CalendarPlus, FileText, Plus, UserPlus, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { withTenant } from "@/lib/tenant-link"
 import type { MainNavItem } from "@/lib/admin/nav"
@@ -108,6 +108,14 @@ export function MobileTabBar({ items }: { items: readonly MainNavItem[] }) {
             <div className="mx-auto mb-3 h-1 w-10 rounded-full bg-border" aria-hidden="true" />
             <Link
               ref={firstAction}
+              href={withTenant("/admin/reservations/nouveau", tenantParam)}
+              onClick={() => setOpen(false)}
+              className={actionClass}
+            >
+              <CalendarPlus className="size-6 shrink-0" aria-hidden="true" />
+              Nouveau RDV
+            </Link>
+            <Link
               href={withTenant("/admin/clients/new", tenantParam)}
               onClick={() => setOpen(false)}
               className={actionClass}

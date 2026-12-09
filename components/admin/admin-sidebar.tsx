@@ -29,6 +29,7 @@ import {
   BarChart3,
   UserPlus,
   BadgePercent,
+  Plus,
 } from "lucide-react"
 import { buildAdminNav, type AdminNavIcon } from "@/lib/admin/nav"
 import type { OnboardingIntentValue } from "@/lib/onboarding/intent"
@@ -100,7 +101,16 @@ export function AdminSidebar({
         </span>
       </div>
 
-      <nav className="mt-6 flex flex-1 flex-col gap-1" aria-label="Menu principal">
+      <Link
+        href={withTenant("/admin/reservations/nouveau", tenantParam)}
+        onClick={() => setOpen(false)}
+        className="mt-4 flex min-h-10 items-center justify-center gap-2 rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
+      >
+        <Plus className="size-4" aria-hidden="true" />
+        Nouveau RDV
+      </Link>
+
+      <nav className="mt-4 flex flex-1 flex-col gap-1" aria-label="Menu principal">
         {navItems.map(({ href, label, icon }) => {
           const Icon = NAV_ICONS[icon]
           return (

@@ -2,6 +2,7 @@ import "server-only"
 
 import { and, eq, inArray } from "drizzle-orm"
 import { db } from "@/lib/db"
+import { getVisitReport } from "@/lib/visits/store"
 import {
   bookings,
   bookingItems,
@@ -113,6 +114,14 @@ export interface ClientProfile {
   timeline: TimelineEntry[]
   /** Des éléments rapprochés par téléphone ont un email différent (à vérifier). */
   needsReview: boolean
+  /** L104 : dernière prestation terminée (photos avant/après du compte rendu interne, si elles existent). */
+  lastVisit: {
+    bookingId: number
+    day: string
+    vehicle: string | null
+    serviceName: string | null
+    photos: { kind: "before" | "after"; pathname: string }[]
+  } | null
 }
 
 function isoDay(d: Date | string | null): string | null {
@@ -484,6 +493,23 @@ async function buildProfile(input: {
   }
   timeline.sort((a, b) => b.sortTs - a.sortTs)
 
+  // L104 : dernière visite terminée (réservation déjà rapprochée du client, donc de CE tenant) + ses photos.
+  const lastDone = completed.reduce<(typeof completed)[number] | null>(
+    (acc, b) => (!acc || (isoDay(b.date) ?? "") > (isoDay(acc.date) ?? "") || ((isoDay(b.date) ?? "") === (isoDay(acc.date) ?? "") && b.id > acc.id) ? b : acc),
+    null,
+  )
+  let lastVisit: ClientProfile["lastVisit"] = null
+  if (lastDone) {
+    const report = await getVisitReport(companyId, lastDone.id).catch(() => null)
+    lastVisit = {
+      bookingId: lastDone.id,
+      day: isoDay(lastDone.date) ?? "",
+      vehicle: vehicleByBooking.get(lastDone.id) ?? null,
+      serviceName: items.find((it) => it.bookingId === lastDone.id)?.serviceName ?? null,
+      photos: (report?.photos ?? []).slice(0, 4),
+    }
+  }
+
   const hasManualRecord = clientRecord != null
   const hasBookings = matchedBookings.length > 0 || matchedRequests.length > 0
   const source: ClientProfile["source"] =
@@ -527,5 +553,6 @@ async function buildProfile(input: {
     })),
     timeline,
     needsReview,
+    lastVisit,
   }
 }

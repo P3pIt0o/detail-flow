@@ -41,6 +41,8 @@ export function BookingStatusActions({
 
   function run(to: BookingStatus) {
     setError(null)
+    // Annuler est lourd de conséquences : confirmation avant l'action (comportement serveur inchangé).
+    if (to === "cancelled" && !window.confirm("Annuler ce rendez-vous ?")) return
     startTransition(async () => {
       const res: ActionResult = await updateBookingStatus(bookingId, to)
       if (!res.ok) setError(res.error ?? "Erreur inconnue.")
