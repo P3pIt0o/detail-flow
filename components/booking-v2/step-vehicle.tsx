@@ -135,8 +135,8 @@ export function StepVehicle({ vehicles, vehicleTypes, options, services, priceMa
               <SectionLabel>PRESTATIONS</SectionLabel>
               {perVehicleService && (
                 <div className="mb-2">
-                  <label htmlFor={`formule-${v.uid}`} className="sr-only">
-                    Formule de ce véhicule
+                  <label htmlFor={`formule-${v.uid}`} className="mb-1 block text-[12px] font-medium text-muted-foreground">
+                    Changer de formule
                   </label>
                   <select
                     id={`formule-${v.uid}`}
