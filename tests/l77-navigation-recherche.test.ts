@@ -40,12 +40,17 @@ describe("L77 — barre principale", () => {
     ])
   })
 
-  it("bouton (+) : nouveau client, agenda, factures (pas de « Nouveau RDV »)", () => {
+  it("bouton (+) : nouveau RDV (L104), nouveau client, agenda, factures", () => {
     const src = read("components/admin/mobile-tab-bar.tsx")
-    for (const route of ["/admin/clients/new", "/admin/calendrier", "/admin/factures"]) {
+    for (const route of [
+      "/admin/reservations/nouveau",
+      "/admin/clients/new",
+      "/admin/calendrier",
+      "/admin/factures",
+    ]) {
       expect(src).toContain(`withTenant("${route}", tenantParam)`)
     }
-    expect(src).not.toContain("Nouveau RDV")
+    expect(src).toContain("Nouveau RDV")
   })
 })
 
