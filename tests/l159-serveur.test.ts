@@ -39,6 +39,8 @@ describe("L159 — devis serveur", () => {
     expect(q.lines).toHaveLength(2)
     expect(q.totalCents).toBe(16500 + 3000)
     expect(q.lines.reduce((s, l) => s + l.lineDurationMin, 0)).toBe(150 + 45)
+    // Durée totale = base du créneau (fin = début + totalDurationMin dans createBookingAction).
+    expect(q.totalDurationMin).toBe(150 + 45)
   })
 })
 

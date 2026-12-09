@@ -114,11 +114,12 @@ BEGIN
   UPDATE options o SET "sortOrder" = pos.p
     FROM pos WHERE o.id = pos.id AND o."sortOrder" IS DISTINCT FROM pos.p;
   -- Contrôle : le prix SUV de l'Intérieur Excellence doit être 16500.
-  RAISE NOTICE 'L159 : prix SUV Intérieur Excellence = % centimes (attendu 16500)',
-    (SELECT sp."priceCents" FROM service_prices sp
+  IF (SELECT sp."priceCents" FROM service_prices sp
        JOIN services s ON s.id = sp."serviceId" AND s."companyId" = cid AND s.slug = 'interieur-excellence'
        JOIN vehicle_types v ON v.id = sp."vehicleTypeId" AND v."companyId" = cid AND lower(trim(v.name)) = 'suv'
-      LIMIT 1);
+      LIMIT 1) IS DISTINCT FROM 16500 THEN
+    RAISE EXCEPTION 'L159 : le prix SUV de l''Intérieur Excellence n''est pas 16500 après mise à jour — migration annulée';
+  END IF;
 END $$;
 
 COMMIT;
