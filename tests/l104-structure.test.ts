@@ -37,6 +37,18 @@ describe("L104 — structure", () => {
   it("le formulaire n'envoie aucun companyId", () => {
     expect(read("components/admin/new-booking-form.tsx")).not.toMatch(/companyId/)
   })
+  it("aperçu validé : boîte d'annulation, véhicule des clients récents, heures prises, colonne Récapitulatif", () => {
+    const s = read("components/admin/booking-status-actions.tsx")
+    expect(s).not.toContain("window.confirm")
+    expect(s).toContain("Le client n&apos;est pas prévenu automatiquement.")
+    expect(s).toContain("Garder")
+    expect(s).toContain("Annuler le RDV")
+    const f = read("components/admin/new-booking-form.tsx")
+    expect(f).toContain("c.vehicles[0]")
+    expect(f).toContain("line-through")
+    expect(f).toContain("Récapitulatif")
+    expect(f).toContain("preview?.warnings")
+  })
   it("annulation : confirmation avant l'action, texte « E-mail » avec trait d'union", () => {
     expect(read("components/admin/booking-status-actions.tsx")).toContain("Annuler ce rendez-vous ?")
     expect(read("components/admin/booking-contact-actions.tsx")).toContain("Envoyer un e-mail")

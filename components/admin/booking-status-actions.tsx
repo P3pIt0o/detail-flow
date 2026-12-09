@@ -33,6 +33,7 @@ export function BookingStatusActions({
 }) {
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
+  const [confirmCancel, setConfirmCancel] = useState(false)
   const transitions = TRANSITIONS[status as BookingStatus] ?? []
 
   if (transitions.length === 0) {
@@ -41,8 +42,12 @@ export function BookingStatusActions({
 
   function run(to: BookingStatus) {
     setError(null)
-    // Annuler est lourd de conséquences : confirmation avant l'action (comportement serveur inchangé).
-    if (to === "cancelled" && !window.confirm("Annuler ce rendez-vous ?")) return
+    // Annuler est lourd de conséquences : boîte de confirmation avant l'action (comportement serveur inchangé).
+    if (to === "cancelled" && !confirmCancel) {
+      setConfirmCancel(true)
+      return
+    }
+    setConfirmCancel(false)
     startTransition(async () => {
       const res: ActionResult = await updateBookingStatus(bookingId, to)
       if (!res.ok) setError(res.error ?? "Erreur inconnue.")
@@ -70,6 +75,18 @@ export function BookingStatusActions({
         })}
       </div>
       {error && <p className="text-sm text-destructive">{error}</p>}
+      {confirmCancel && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center" onClick={() => setConfirmCancel(false)}>
+          <div role="dialog" aria-modal="true" aria-labelledby="cancel-title" className="w-full max-w-sm space-y-3 rounded-xl border border-border bg-card p-5" onClick={(e) => e.stopPropagation()}>
+            <h2 id="cancel-title" className="text-base font-semibold text-foreground">Annuler ce rendez-vous ?</h2>
+            <p className="text-sm text-muted-foreground">Le client n&apos;est pas prévenu automatiquement.</p>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <Button variant="outline" className="min-h-11" onClick={() => setConfirmCancel(false)}>Garder</Button>
+              <Button variant="destructive" className="min-h-11" disabled={pending} onClick={() => run("cancelled")}>Annuler le RDV</Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

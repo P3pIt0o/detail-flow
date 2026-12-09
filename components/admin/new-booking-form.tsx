@@ -190,10 +190,15 @@ export function NewBookingForm({
   }
 
   const hasWarnings = warnings.length > 0
+  // Grille : créneaux libres + heures de début déjà prises (grisées, barrées).
+  const freeSet = new Set(slots ?? [])
+  const taken = new Set((agenda ?? []).map((a) => a.startTime).filter((t) => slots !== null && !freeSet.has(t)))
+  const gridTimes = [...new Set([...(slots ?? []), ...taken])].sort()
+  const shownWarnings = hasWarnings ? warnings : (preview?.warnings ?? [])
   const priceOf = (l: Line) => (l.serviceId && l.gabaritId ? prices.find((p) => p.serviceId === l.serviceId && p.vehicleTypeId === l.gabaritId)?.priceCents : undefined)
 
   return (
-    <div className="mx-auto max-w-2xl space-y-6 pb-40 lg:pb-28">
+    <div className="mx-auto max-w-2xl space-y-6 pb-40 lg:max-w-5xl lg:pb-8">
       <div className="space-y-2">
         <Link href={withTenant("/admin/reservations", tenantParam)} className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
           <ArrowLeft className="size-4" aria-hidden="true" /> Retour aux réservations
@@ -201,6 +206,8 @@ export function NewBookingForm({
         <h1 className="text-2xl font-semibold text-foreground">Nouveau RDV</h1>
       </div>
 
+      <div className="space-y-6 lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-6 lg:space-y-0">
+      <div className="space-y-6">
       {/* 1. Client */}
       <section className="space-y-3 rounded-xl border border-border bg-card p-4">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Client</h2>
@@ -248,7 +255,7 @@ export function NewBookingForm({
                 <div className="flex flex-wrap gap-2">
                   {recent.map((c) => (
                     <button key={c.id} type="button" onClick={() => selectClient(c)} className="min-h-11 rounded-full border border-border bg-background px-4 text-sm font-medium text-foreground">
-                      {c.name}
+                      {[c.name, c.vehicles[0] ? `${c.vehicles[0].brand} ${c.vehicles[0].model}`.trim() : null].filter(Boolean).join(" · ")}
                     </button>
                   ))}
                 </div>
@@ -367,7 +374,9 @@ export function NewBookingForm({
           </div>
         )}
         <div className="grid grid-cols-4 gap-2">
-          {(slots ?? []).map((s) => (
+          {gridTimes.map((s) => taken.has(s) ? (
+            <span key={s} aria-label={`${s} déjà pris`} className="inline-flex min-h-11 items-center justify-center rounded-lg border border-border bg-muted/40 text-sm text-muted-foreground line-through">{s}</span>
+          ) : (
             <button
               key={s}
               type="button"
@@ -393,17 +402,21 @@ export function NewBookingForm({
           </label>
         )}
       </section>
+      </div>
 
-      {/* Barre fixe : total, avertissements, bouton */}
-      <div className="fixed inset-x-0 bottom-16 z-30 border-t border-border bg-card/95 p-3 backdrop-blur lg:bottom-0 lg:left-64" style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 0.75rem)" }}>
-        <div className="mx-auto max-w-2xl space-y-2">
-          {hasWarnings && (
+      {/* Mobile : barre fixe en bas. Ordinateur : colonne « Récapitulatif » à droite. */}
+      <div className="fixed inset-x-0 bottom-16 z-30 border-t border-border bg-card/95 p-3 backdrop-blur lg:sticky lg:inset-x-auto lg:bottom-auto lg:top-6 lg:rounded-xl lg:border" style={{ paddingBottom: "calc(env(safe-area-inset-bottom) + 0.75rem)" }}>
+        <div className="mx-auto max-w-2xl space-y-2 lg:max-w-none">
+          <h2 className="hidden text-sm font-semibold uppercase tracking-wide text-muted-foreground lg:block">Récapitulatif</h2>
+          {shownWarnings.length > 0 && (
             <div role="alert" className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-foreground">
-              <ul className="list-disc space-y-0.5 pl-4">{warnings.map((w) => <li key={w}>{w}</li>)}</ul>
-              <label className="mt-2 flex min-h-11 items-center gap-2 text-sm font-medium">
-                <input type="checkbox" className="size-5" checked={confirmWarnings} onChange={(e) => setConfirmWarnings(e.target.checked)} />
-                Je confirme, créer quand même
-              </label>
+              <ul className="list-disc space-y-0.5 pl-4">{shownWarnings.map((w) => <li key={w}>{w}</li>)}</ul>
+              {hasWarnings && (
+                <label className="mt-2 flex min-h-11 items-center gap-2 text-sm font-medium">
+                  <input type="checkbox" className="size-5" checked={confirmWarnings} onChange={(e) => setConfirmWarnings(e.target.checked)} />
+                  Je confirme, créer quand même
+                </label>
+              )}
             </div>
           )}
           {(error || message) && <p role="alert" className="text-xs text-destructive">{error ?? message}</p>}
@@ -428,6 +441,7 @@ export function NewBookingForm({
             </button>
           </div>
         </div>
+      </div>
       </div>
     </div>
   )
