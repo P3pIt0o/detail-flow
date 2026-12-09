@@ -62,8 +62,14 @@ options) et du bandeau d'avis.
   textile n'apparaît dans le parcours auto ; test du masquage des avis si l'API ne répond pas.
 - Captures 390 px et 1440 px. Aucune mention d'IA ni de Claude visible.
 
-## Délégation de Clément (26/11)
-Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
+## Décisions (09/12 18 h, délégation de Clément — trancher avec l'option la plus logique)
+- Aucun fichier de L160 dans L159 (lib/visits/*, lib/admin/client-crm.ts, réglages photos) : s'il en reste, les remettre à l'état de main.
+- Textes des deux cases : descriptions factuelles tirées du contenu réel des formules : « Intérieur — habitacle, sièges, tapis, plastiques, vitres intérieures » / « Extérieur — carrosserie, jantes, vitres extérieures ». Pas de texte de vente inventé.
+- « Extérieur Premium » n'existe pas dans le catalogue de Tom : ne pas la créer ni inventer de prix ; afficher les formules extérieures existantes ; le signaler dans le rapport.
+- Formule par véhicule : un sélecteur « Formule » par véhicule (liste déroulante native, cibles ≥ 44 px).
+- `buildQuote` : tenant passé explicitement, pas de résolution interne qui avale les erreurs ; si la règle -10 % ne peut pas être évaluée, la réservation échoue proprement. Écran et serveur donnent toujours le même total (test).
+- Migration Cleanyzer : cibler par identifiant (ou nom exact + companyId Cleanyzer), jamais `ILIKE 'suv%'` ; idempotente ; ne pas l'exécuter.
+- Clôture : quand verify est OK, relancer le vérificateur sur le HEAD final (il ne dépend pas du contrôle BDD, déjà OK le 09/12), puis `done L159`.
 
 ## Décision de Clément (09/12 15:57) — tranchée par Apollon par délégation
 **Décision :** Le plan et les relectures de L159 n'ont pas de décisions de Clément à intégrer. Le plan reste donc tel qu'il est (il est déjà complet, avec les décisions prises par délégation du 26/11). Comme le lot est critique, il ne doit pas être fusionné sans confirmation humaine explicite de Clément (approbation manuelle, pas automatique). Les corrections de relecture déjà notées dans `.lot-state/L159.review.md` s'appliquent au plan existant, sans prix ni montant nouveau : le SUV Excellence à 165 € vient de la fiche.
@@ -73,3 +79,6 @@ Si une décision métier manque, ne t arrête pas : prends l option la plus logi
   ATTENTION 3 test(s) déjà en échec avant le lot (baseline)
 ERREUR : verify L159 en échec : colle la sortie à Claude (rien d'autre n'a été lancé)
 ```
+
+## Délégation de Clément (26/11)
+Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
