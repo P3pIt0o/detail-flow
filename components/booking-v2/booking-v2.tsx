@@ -26,6 +26,7 @@ import {
   needsPlate,
   hasPlaceLeft,
   withMainService,
+  selectStepOneService,
   vehicleMainService,
   pricingKey,
   currentPricing,
@@ -288,12 +289,20 @@ export function BookingV2(props: BookingV2Props) {
     setPromoError(null)
   }
 
+  // L159 : à l'étape 1, la formule cochée est celle réellement réservée pour le véhicule 1.
+  const stepOneServiceId = props.perVehicleService && vehicles[0] ? vehicleMainService(vehicles[0], serviceId) : serviceId
+
   function selectService(id: number) {
-    if (id !== serviceId) {
-      setServiceId(id)
-      // La nouvelle prestation principale ne reste jamais aussi « ajoutée » (pas de doublon affiché).
-      // L159 : un nouveau choix à l'étape 1 devient la formule de départ de tous les véhicules.
-      setVehicles((vs) => withMainService(vs, id).map((v) => (props.perVehicleService ? { ...v, serviceId: undefined } : v)))
+    if (id !== stepOneServiceId) {
+      if (props.perVehicleService) {
+        const next = selectStepOneService(vehicles, serviceId, id)
+        setServiceId(next.serviceId)
+        setVehicles(next.vehicles)
+      } else {
+        setServiceId(id)
+        // La nouvelle prestation principale ne reste jamais aussi « ajoutée » (pas de doublon affiché).
+        setVehicles((vs) => withMainService(vs, id))
+      }
       invalidateSelection()
     }
     goTo(1)
@@ -594,7 +603,7 @@ export function BookingV2(props: BookingV2Props) {
             services={services}
             vehicleTypes={vehicleTypes}
             priceMap={priceMap}
-            selectedId={serviceId}
+            selectedId={stepOneServiceId}
             onSelect={selectService}
           />
         )}

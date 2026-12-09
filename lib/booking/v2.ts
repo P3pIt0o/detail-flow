@@ -205,6 +205,15 @@ export function withVehicleService(v: V2Vehicle, serviceId: number): V2Vehicle {
   return removeExtraService({ ...v, serviceId }, serviceId)
 }
 
+/**
+ * L159 : choix à l'étape 1 quand chaque véhicule a sa formule. Il ne modifie que le
+ * véhicule 1 ; les autres gardent la formule qu'ils avaient (propre ou commune).
+ */
+export function selectStepOneService(vehicles: V2Vehicle[], defaultServiceId: number | null, id: number): { serviceId: number; vehicles: V2Vehicle[] } {
+  if (defaultServiceId == null) return { serviceId: id, vehicles: withMainService(vehicles, id) }
+  return { serviceId: defaultServiceId, vehicles: vehicles.map((v, i) => (i === 0 ? withVehicleService(v, id) : v)) }
+}
+
 /** L159 : regroupement Intérieur / Extérieur (catégorie de prestation) ; le textile n'entre dans aucun groupe (demande personnalisée). */
 export { serviceKind, withServiceKinds, type ServiceKind }
 

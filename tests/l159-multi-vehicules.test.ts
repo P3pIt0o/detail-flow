@@ -3,6 +3,7 @@ import {
   bookingEstimate,
   fromVehicleSelections,
   isV2VehicleComplete,
+  selectStepOneService,
   toSelectionsPayload,
   toVehicleSelections,
   vehicleMainService,
@@ -40,6 +41,26 @@ describe("L159 — une formule différente par véhicule", () => {
     const v = withVehicleService(veh("a", 10, { extraServiceIds: [2] }), 2)
     expect(v.extraServiceIds).toEqual([])
     expect(v.serviceId).toBe(2)
+  })
+
+  it("retour à l'étape 1 : toucher Éco redonne Éco au véhicule 1 sans changer le véhicule 2", () => {
+    // Éco à l'étape 1, puis le véhicule 1 passé sur la formule 2 à l'étape 2.
+    const vs = [veh("a", 10, { serviceId: 2 }), veh("b", 11, { serviceId: 2 })]
+    const next = selectStepOneService(vs, 1, 1)
+    expect(next.serviceId).toBe(1)
+    expect(toSelectionsPayload(next.vehicles, next.serviceId).map((p) => p.serviceId)).toEqual([1, 2])
+  })
+
+  it("retour à l'étape 1 : les véhicules sur la formule commune ne bougent pas avec le véhicule 1", () => {
+    const next = selectStepOneService([veh("a", 10), veh("b", 11)], 1, 2)
+    expect(toSelectionsPayload(next.vehicles, next.serviceId).map((p) => p.serviceId)).toEqual([2, 1])
+  })
+
+  it("premier choix à l'étape 1 : formule commune ; la formule n'est jamais aussi « ajoutée »", () => {
+    const next = selectStepOneService([veh("a", 10, { extraServiceIds: [2] })], null, 2)
+    expect(next.serviceId).toBe(2)
+    expect(next.vehicles[0].serviceId).toBeUndefined()
+    expect(next.vehicles[0].extraServiceIds).toEqual([])
   })
 
   it("brouillon : la formule propre est restaurée, sinon rien n'est ajouté", () => {
