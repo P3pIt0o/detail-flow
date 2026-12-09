@@ -59,14 +59,16 @@ export function FinishRefusal({ error, invoiceId, tenant }: { error: string; inv
   return (
     <div className="mt-2 flex flex-col gap-2">
       {refused ? <p className="text-sm font-semibold text-foreground">Le paiement n&apos;est pas encore enregistré.</p> : null}
-      <Link href={withTenant(`/admin/factures/${invoiceId}`, tenant)} className={refused ? btnPrimary : btnOutline}>
-        {refused ? "Compléter la facture" : "Voir la facture"}
-      </Link>
-      {refused && error.includes(BILLING_SETTINGS_PATH) ? (
-        <Link href={withTenant("/admin/parametres?tab=invoicing", tenant)} className={btnOutline}>
-          Ouvrir les réglages de facturation
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Link href={withTenant(`/admin/factures/${invoiceId}`, tenant)} className={refused ? btnPrimary : btnOutline}>
+          {refused ? "Compléter la facture" : "Voir la facture"}
         </Link>
-      ) : null}
+        {refused && error.includes(BILLING_SETTINGS_PATH) ? (
+          <Link href={withTenant("/admin/parametres?tab=invoicing", tenant)} className={btnOutline}>
+            Ouvrir les réglages de facturation
+          </Link>
+        ) : null}
+      </div>
     </div>
   )
 }

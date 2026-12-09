@@ -40,6 +40,14 @@ describe("L107 — fin de visite : émission refusée", () => {
     expect(html).toContain('href="/admin/parametres?tab=invoicing"')
   })
 
+  it("boutons empilés sur téléphone, côte à côte sur grand écran, phrase au-dessus", () => {
+    const html = render(issuanceBlockedMessage(["Identité légale"]))
+    const row = html.indexOf('class="flex flex-col gap-2 sm:flex-row"')
+    expect(row).toBeGreaterThan(html.indexOf(NOT_RECORDED))
+    expect(html.indexOf("Compléter la facture")).toBeGreaterThan(row)
+    expect(html.indexOf(SETTINGS)).toBeGreaterThan(row)
+  })
+
   it("le paramètre tenant est conservé sur les deux liens", () => {
     const html = render(issuanceBlockedMessage(["Identité légale"]), "atelier-a")
     expect(html).toContain('href="/admin/factures/42?tenant=atelier-a"')
