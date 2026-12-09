@@ -71,6 +71,8 @@ export type BookingV2Props = {
   embed?: boolean
   /** L159 : thème Cleanyzer uniquement — étape 1 en Intérieur / Extérieur et une formule par véhicule. Absent = comportement inchangé. */
   perVehicleService?: boolean
+  /** L159 : remise phares affichée comme le serveur (clé de site seule, y compris en widget). */
+  headlightDiscount?: boolean
   /**
    * L108 : lien de réservation `/r/<slug>` (tunnel fermé). Prestation déjà choisie,
    * 3 étapes (Véhicule · Coordonnées + lieu · Date + récapitulatif), aucun lien vers le site.
@@ -205,7 +207,7 @@ export function BookingV2(props: BookingV2Props) {
     setRestoreResolved(true)
   }
 
-  const estimate = bookingEstimate(vehicles, serviceId, services, options, priceMap, !!props.perVehicleService)
+  const estimate = bookingEstimate(vehicles, serviceId, services, options, priceMap, !!props.headlightDiscount)
   const atWorkshop = locationType === "workshop"
   const travelFeeCents = !atWorkshop && travel?.ok ? travel.feeCents : 0
   const locationReady = atWorkshop || (locationType === "client" && Boolean(travel?.ok))

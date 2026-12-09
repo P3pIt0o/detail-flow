@@ -110,3 +110,12 @@ describe("L159 — phares -10 % avec une formule de lavage", () => {
     expect(q.totalCents).toBe(5000 + 6500 - 650 + 8000 + 6500)
   })
 })
+
+describe("L159 — remise phares : portée écran = portée serveur (widget compris)", () => {
+  it("la page décide sur la clé de site seule, pas sur le mode embed", () => {
+    const page = readFileSync("app/(site)/reservation/page.tsx", "utf8")
+    expect(page).toContain("headlightDiscount={hasLineDiscounts(requestTenant?.customSiteKey)}")
+    const wizard = readFileSync("components/booking-v2/booking-v2.tsx", "utf8")
+    expect(wizard).toContain("priceMap, !!props.headlightDiscount)")
+  })
+})

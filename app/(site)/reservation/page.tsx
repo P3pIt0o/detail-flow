@@ -29,6 +29,7 @@ import { getPublicContact } from "@/lib/public-contact"
 import { ClzHostShell as CleanyzerShell } from "@/components/custom-sites/cleanyzer/site-base"
 import { CLZ_SITE_NAV_ITEMS } from "@/components/custom-sites/cleanyzer/nav"
 import { clzBookingNeon } from "@/components/custom-sites/cleanyzer/tokens"
+import { hasLineDiscounts } from "@/lib/booking/line-discounts"
 import { ClzBookingBackLink } from "@/components/custom-sites/cleanyzer/booking-back-link"
 
 /** Mêmes conditions que `createBookingAction` pour décider d'un paiement en ligne. */
@@ -168,6 +169,7 @@ export default async function ReservationPage({
           <BookingV2
             // L159 : thème Cleanyzer uniquement — formules d'intérieur/extérieur (aucun textile), Citadine/Berline/SUV, formule par véhicule.
             perVehicleService={neon}
+            headlightDiscount={hasLineDiscounts(requestTenant?.customSiteKey)}
             services={neon ? washServices(services) : services}
             vehicleTypes={neon ? sortVehicleTypesCitadineBerlineSuv(vehicleTypes) : vehicleTypes}
             options={options}
