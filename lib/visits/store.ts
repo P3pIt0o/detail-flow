@@ -179,6 +179,110 @@ export async function beforePhotosFor(companyId: number, bookingIds: number[]): 
   })
 }
 
+/* ------------------------------ L160 : envoi au client ------------------------------ */
+
+/** Colonne ou table absente (migration L160 pas encore appliquée) : lectures vides, envoi désactivé. */
+function isMissingSchemaError(err: unknown): boolean {
+  let cur: unknown = err
+  for (let i = 0; i < 5 && cur && typeof cur === "object"; i++) {
+    const code = (cur as { code?: unknown }).code
+    if (code === "42P01" || code === "42703") return true
+    cur = (cur as { cause?: unknown }).cause
+  }
+  return false
+}
+
+async function tolerantShare<T>(fallback: T, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run()
+  } catch (err) {
+    if (isMissingSchemaError(err)) return fallback
+    throw err
+  }
+}
+
+/** Active / désactive l'envoi de l'avant / après pour CETTE visite. false si migration absente. */
+export async function setVisitSendToClient(companyId: number, bookingId: number, value: boolean): Promise<boolean> {
+  return tolerantShare(false, async () => {
+    await db
+      .insert(visitReports)
+      .values({ companyId, bookingId, sendToClient: value })
+      .onConflictDoUpdate({
+        target: [visitReports.companyId, visitReports.bookingId],
+        set: { sendToClient: value, updatedAt: new Date() },
+      })
+    return true
+  })
+}
+
+/** Interrupteur de la visite (false par défaut ou si la colonne n'existe pas encore). */
+export async function getVisitSendToClient(companyId: number, bookingId: number): Promise<boolean> {
+  return tolerantShare(false, async () => {
+    const [row] = await db
+      .select({ send: visitReports.sendToClient })
+      .from(visitReports)
+      .where(and(eq(visitReports.companyId, companyId), eq(visitReports.bookingId, bookingId)))
+      .limit(1)
+    return row?.send === true
+  })
+}
+
+/**
+ * Photos d'une visite à montrer au CLIENT : vide sauf si l'envoi est activé pour CETTE
+ * visite de CETTE entreprise. Point d'entrée unique des e-mails, de la page et de la route publique.
+ */
+export async function sharedVisitPhotos(companyId: number, bookingId: number): Promise<VisitPhoto[]> {
+  return tolerantShare([] as VisitPhoto[], async () => {
+    const [row] = await db
+      .select({ photos: visitReports.photos, send: visitReports.sendToClient })
+      .from(visitReports)
+      .where(and(eq(visitReports.companyId, companyId), eq(visitReports.bookingId, bookingId)))
+      .limit(1)
+    return row && row.send === true ? asPhotos(row.photos) : []
+  })
+}
+
+/** Réglage par défaut de l'interrupteur (colonne hors schéma Drizzle : tolérant si absente). */
+export async function getVisitSendDefault(companyId: number): Promise<boolean> {
+  return tolerantShare(false, async () => {
+    const res = await db.execute(
+      sql`SELECT visit_photos_send_default AS v FROM settings WHERE "companyId" = ${companyId} LIMIT 1`,
+    )
+    const rows = (Array.isArray(res) ? res : ((res as { rows?: unknown[] }).rows ?? [])) as { v?: boolean }[]
+    return rows[0]?.v === true
+  })
+}
+
+export async function setVisitSendDefault(companyId: number, value: boolean): Promise<boolean> {
+  return tolerantShare(false, async () => {
+    const res = await db.execute(
+      sql`UPDATE settings SET visit_photos_send_default = ${value} WHERE "companyId" = ${companyId} RETURNING 1 AS ok`,
+    )
+    const rows = (Array.isArray(res) ? res : ((res as { rows?: unknown[] }).rows ?? [])) as unknown[]
+    return rows.length > 0
+  })
+}
+
+/** Rapport (note + photos) de plusieurs visites de l'entreprise, par réservation (historiques). */
+export async function visitReportsFor(companyId: number, bookingIds: number[]): Promise<Map<number, VisitReport>> {
+  const out = new Map<number, VisitReport>()
+  const ids = Array.from(new Set(bookingIds.filter((n) => Number.isSafeInteger(n) && n > 0)))
+  if (!ids.length) return out
+  return tolerant(out, async () => {
+    const rows = await db
+      .select({ bookingId: visitReports.bookingId, note: visitReports.note, photos: visitReports.photos })
+      .from(visitReports)
+      .where(and(eq(visitReports.companyId, companyId), inArray(visitReports.bookingId, ids)))
+    for (const r of rows) out.set(r.bookingId, { note: r.note, photos: asPhotos(r.photos) })
+    return out
+  })
+}
+
+/** La photo appartient à la visite `bookingId` de cette entreprise ET cette visite est partagée. */
+export async function isSharedVisitPhoto(companyId: number, bookingId: number, pathname: string): Promise<boolean> {
+  return (await sharedVisitPhotos(companyId, bookingId)).some((p) => p.pathname === pathname)
+}
+
 /** Tous les fichiers de visite de l'entreprise (suppression complète de l'entreprise). */
 export async function collectVisitPhotoPathnames(companyId: number): Promise<string[]> {
   return tolerant([] as string[], async () => {
