@@ -17,6 +17,7 @@ function makeDeps(over: Partial<AdminBookingDeps> = {}): AdminBookingDeps & { sa
   const saved: unknown[] = []
   const deps: AdminBookingDeps = {
     findClient: async (cid, id) => (cid === 1 && id === 7 ? { id: 7, name: "Marc", phone: "0612345678", email: "m@x.fr", address: null } : null),
+    findBookingClient: async (cid, id) => (cid === 1 && id === 55 ? { name: "Léa", phone: "0699999999", email: "lea@x.fr", address: null } : null),
     findDuplicateClient: async () => null,
     canAddClient: async () => true,
     listGabarits: async () => [{ id: 3, name: "Citadine" }],

@@ -118,7 +118,7 @@ export default async function ReservationDetailPage({
           {canRefund && refundDialog.render && (
             <RefundPaymentDialog bookingId={booking.id} payments={refundablePayments} />
           )}
-          <BookingStatusActions bookingId={booking.id} status={booking.status as BookingStatus} />
+          <BookingStatusActions bookingId={booking.id} status={booking.status as BookingStatus} customerEmail={booking.customerEmail} />
           <BookingDeleteButton bookingId={booking.id} />
         </div>
       </div>
@@ -242,7 +242,7 @@ export default async function ReservationDetailPage({
             </h2>
             <div className="space-y-3">
               <Info icon={User} label="Nom" value={booking.customerName} />
-              <Info icon={Mail} label="E-mail" value={booking.customerEmail} href={`mailto:${booking.customerEmail}`} />
+              <Info icon={Mail} label="E-mail" value={booking.customerEmail || "Aucun e-mail"} href={booking.customerEmail ? `mailto:${booking.customerEmail}` : undefined} />
               <Info icon={Phone} label="Téléphone" value={booking.customerPhone} href={`tel:${booking.customerPhone}`} />
             </div>
           </section>

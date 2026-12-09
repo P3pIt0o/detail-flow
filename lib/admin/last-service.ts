@@ -90,3 +90,69 @@ export function buildClientVehicles(
   }
   return [...out.values()]
 }
+
+export type ContactBookingRow = {
+  bookingId: number
+  date: string
+  customerName: string
+  customerEmail: string | null
+  customerPhone: string | null
+  address: string | null
+}
+
+export type BookingOnlyClient = {
+  /** Réservation la plus récente : référence re-vérifiée côté serveur. */
+  bookingId: number
+  bookingIds: number[]
+  date: string
+  name: string
+  email: string | null
+  phone: string | null
+  address: string | null
+}
+
+/**
+ * Clients connus seulement par leurs réservations (la réservation en ligne ne crée pas de fiche).
+ * `records` et `rows` = données du MÊME tenant. Même rapprochement que la fiche client.
+ */
+export function bookingOnlyClients(
+  records: { email: string | null; phone: string | null }[],
+  rows: ContactBookingRow[],
+): BookingOnlyClient[] {
+  type Entry = { email: string | null; phone: string | null; found: BookingOnlyClient | null }
+  const byEmail = new Map<string, Entry[]>()
+  const byPhone = new Map<string, Entry[]>()
+  const index = (m: Map<string, Entry[]>, k: string | null, e: Entry) => {
+    if (k) m.set(k, [...(m.get(k) ?? []), e])
+  }
+  const add = (e: Entry) => {
+    index(byEmail, e.email, e)
+    index(byPhone, e.phone, e)
+  }
+  for (const r of records) add({ email: normalizeEmail(r.email), phone: normalizePhone(r.phone), found: null })
+
+  const out: BookingOnlyClient[] = []
+  for (const r of [...rows].sort((a, b) => b.date.localeCompare(a.date) || b.bookingId - a.bookingId)) {
+    const email = normalizeEmail(r.customerEmail)
+    const phone = normalizePhone(r.customerPhone)
+    if (!email && !phone) continue
+    const candidates = [...(email ? (byEmail.get(email) ?? []) : []), ...(phone ? (byPhone.get(phone) ?? []) : [])]
+    const hit = candidates.find((c) => classifyMatch(c, { email: r.customerEmail, phone: r.customerPhone }) === "match")
+    if (hit) {
+      if (hit.found && !hit.found.bookingIds.includes(r.bookingId)) hit.found.bookingIds.push(r.bookingId)
+      continue
+    }
+    const found: BookingOnlyClient = {
+      bookingId: r.bookingId,
+      bookingIds: [r.bookingId],
+      date: r.date,
+      name: r.customerName,
+      email: r.customerEmail || null,
+      phone: r.customerPhone || null,
+      address: r.address,
+    }
+    out.push(found)
+    add({ email, phone, found })
+  }
+  return out
+}

@@ -40,7 +40,10 @@ describe("L104 — structure", () => {
   it("aperçu validé : boîte d'annulation, véhicule des clients récents, heures prises, colonne Récapitulatif", () => {
     const s = read("components/admin/booking-status-actions.tsx")
     expect(s).not.toContain("window.confirm")
-    expect(s).toContain("Le client n&apos;est pas prévenu automatiquement.")
+    // Le serveur envoie l'e-mail d'annulation : le texte ne doit jamais dire le contraire.
+    expect(s).not.toContain("pas prévenu automatiquement")
+    expect(s).toContain("Un e-mail d'annulation sera envoyé au client.")
+    expect(s).toContain("Aucun e-mail connu : prévenez le client.")
     expect(s).toContain("Garder")
     expect(s).toContain("Annuler le RDV")
     const f = read("components/admin/new-booking-form.tsx")

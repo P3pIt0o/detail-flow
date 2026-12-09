@@ -196,6 +196,7 @@ function MonthView({
   byDate: Map<string, CalendarBooking[]>
   onSelect: (b: CalendarBooking) => void
 }) {
+  const tenantParam = useSearchParams().get("tenant")
   const firstOfMonth = new Date(anchor.getFullYear(), anchor.getMonth(), 1)
   const gridStart = startOfWeek(firstOfMonth)
   const cells = Array.from({ length: 42 }, (_, i) => addDays(gridStart, i))
@@ -224,14 +225,23 @@ function MonthView({
                 !inMonth && "bg-muted/20",
               )}
             >
-              <div
-                className={cn(
-                  "mb-1 flex h-6 w-6 items-center justify-center rounded-full text-xs font-medium",
-                  isToday ? "bg-primary text-primary-foreground" : "text-muted-foreground",
-                  !inMonth && "opacity-40",
-                )}
-              >
-                {date.getDate()}
+              <div className="mb-1 flex items-center justify-between">
+                <div
+                  className={cn(
+                    "flex h-6 w-6 items-center justify-center rounded-full text-xs font-medium",
+                    isToday ? "bg-primary text-primary-foreground" : "text-muted-foreground",
+                    !inMonth && "opacity-40",
+                  )}
+                >
+                  {date.getDate()}
+                </div>
+                <Link
+                  href={withTenant(`/admin/reservations/nouveau?date=${iso}`, tenantParam)}
+                  aria-label={`Nouveau RDV le ${date.toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}`}
+                  className="inline-flex size-6 items-center justify-center rounded text-primary hover:bg-muted"
+                >
+                  <Plus className="size-3.5" aria-hidden="true" />
+                </Link>
               </div>
               <div className="space-y-1">
                 {dayBookings.slice(0, 3).map((b) => (

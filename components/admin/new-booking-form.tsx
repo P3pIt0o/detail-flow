@@ -10,6 +10,7 @@ import { withTenant } from "@/lib/tenant-link"
 import { missingForBooking, type AdminBookingPreview } from "@/lib/booking/admin-booking"
 import type { KnownVehicleChoice } from "@/lib/admin/last-service"
 import type { DayAgendaLine } from "@/lib/admin/day-agenda"
+import type { PublicLocation } from "@/lib/booking/location-shared"
 import {
   createNewBookingAction,
   dayAgendaAction,
@@ -18,12 +19,22 @@ import {
   type NewBookingFormInput,
 } from "@/app/admin/(dashboard)/reservations/nouveau/actions"
 
-type ClientRow = { id: number; name: string; phone: string | null; email: string | null; address: string | null; vehicles: KnownVehicleChoice[] }
+type ClientRow = { key: string; ref: { id: number } | { bookingId: number }; name: string; phone: string | null; email: string | null; address: string | null; vehicles: KnownVehicleChoice[] }
 type Service = { id: number; name: string; basePriceCents: number; durationMin: number }
 type Option = { id: number; name: string; priceCents: number }
 type Line = { brand: string; model: string; plate: string; gabaritId: number | undefined; serviceId: number | undefined; optionIds: number[]; knownKey: string | null }
 
 const emptyLine = (): Line => ({ brand: "", model: "", plate: "", gabaritId: undefined, serviceId: undefined, optionIds: [], knownKey: null })
+const fromKnown = (v: KnownVehicleChoice, g: { id: number }[]): Line => ({
+  ...emptyLine(),
+  brand: v.brand,
+  model: v.model,
+  plate: v.plate,
+  gabaritId: g.some((x) => x.id === v.vehicleTypeId) ? (v.vehicleTypeId ?? undefined) : undefined,
+  knownKey: v.key,
+})
+// Un seul véhicule connu : proposé d'office (la prestation, elle, n'est jamais présélectionnée).
+const linesFor = (c: ClientRow, g: { id: number }[]): Line[] => [c.vehicles.length === 1 ? fromKnown(c.vehicles[0], g) : emptyLine()]
 const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
 const field = "min-h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground"
 
@@ -33,8 +44,8 @@ export function NewBookingForm({
   services,
   options,
   prices,
+  location,
   defaultDate,
-  defaultTime,
   tenantParam,
   initial,
 }: {
@@ -43,25 +54,30 @@ export function NewBookingForm({
   services: Service[]
   options: Option[]
   prices: { serviceId: number; vehicleTypeId: number; priceCents: number }[]
+  location: PublicLocation
   defaultDate: string
-  defaultTime: string
   tenantParam: string | null
-  initial: { clientId?: number; date?: string; time?: string }
+  initial: { key?: string; date?: string; time?: string }
 }) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
 
   const [query, setQuery] = useState("")
-  const [clientId, setClientId] = useState<number | null>(clients.some((c) => c.id === initial.clientId) ? (initial.clientId ?? null) : null)
+  const start = clients.find((c) => c.key === initial.key) ?? null
+  // L'adresse de l'atelier (ancien RDV sur place) n'est jamais reprise comme adresse du client.
+  const addressFor = (c: ClientRow) => (c.address && c.address !== location.workshopAddress ? c.address : "")
+  const [clientKey, setClientKey] = useState<string | null>(start?.key ?? null)
   const [creating, setCreating] = useState(false)
   const [nc, setNc] = useState({ name: "", phone: "", email: "" })
-  const [lines, setLines] = useState<Line[]>([emptyLine()])
+  const [lines, setLines] = useState<Line[]>(() => (start ? linesFor(start, gabarits) : [emptyLine()]))
   const [date, setDate] = useState(initial.date ?? defaultDate)
-  const [time, setTime] = useState(initial.time ?? defaultTime)
+  // Aucune heure par défaut : le pro choisit toujours une heure qu'il voit.
+  const [time, setTime] = useState(initial.time ?? "")
   const [otherTime, setOtherTime] = useState(false)
-  const [address, setAddress] = useState("")
+  const [address, setAddress] = useState(start ? addressFor(start) : "")
+  const [locationType, setLocationType] = useState<"client" | "workshop">("client")
   const [notes, setNotes] = useState("")
-  const [sendEmail, setSendEmail] = useState(true)
+  const [sendEmail, setSendEmail] = useState(start ? Boolean(start.email) : true)
   const [confirmWarnings, setConfirmWarnings] = useState(false)
 
   const [slots, setSlots] = useState<string[] | null>(null)
@@ -71,7 +87,9 @@ export function NewBookingForm({
   const [warnings, setWarnings] = useState<string[]>([])
   const [error, setError] = useState<string | null>(null)
 
-  const client = clients.find((c) => c.id === clientId) ?? null
+  const client = clients.find((c) => c.key === clientKey) ?? null
+  const bothPlaces = location.mobile && location.workshop
+  const atWorkshop = location.workshop && (!location.mobile || locationType === "workshop")
   const recent = clients.slice(0, 5)
   const results = useMemo(() => {
     const q = norm(query.trim())
@@ -99,20 +117,30 @@ export function NewBookingForm({
     setConfirmWarnings(false)
     setWarnings([])
     setError(null)
-  }, [clientId, creating, nc, lines, date, time, address])
+  }, [clientKey, creating, nc, lines, date, time, address, locationType])
 
   function selectClient(c: ClientRow) {
-    setClientId(c.id)
+    setClientKey(c.key)
     setCreating(false)
     setQuery("")
-    setAddress(c.address ?? "")
+    setAddress(addressFor(c))
     setSendEmail(Boolean(c.email))
-    // Un seul véhicule connu : proposé d'office (la prestation, elle, n'est jamais présélectionnée).
-    setLines([c.vehicles.length === 1 ? fromKnown(c.vehicles[0], gabarits) : emptyLine()])
+    setLines(linesFor(c, gabarits))
   }
 
-  function fromKnown(v: KnownVehicleChoice, g: { id: number }[]): Line {
-    return { ...emptyLine(), brand: v.brand, model: v.model, plate: v.plate, gabaritId: g.some((x) => x.id === v.vehicleTypeId) ? (v.vehicleTypeId ?? undefined) : undefined, knownKey: v.key }
+  // « Changer » : rien du client précédent (véhicule, adresse) ne doit rester.
+  function resetClient() {
+    setClientKey(null)
+    setCreating(false)
+    setAddress("")
+    setSendEmail(true)
+    setLines([emptyLine()])
+  }
+
+  function changeDate(next: string) {
+    setDate(next)
+    setAgenda(null)
+    setSlots(null)
   }
 
   const patch = (i: number, p: Partial<Line>) => setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...p } : l)))
@@ -137,7 +165,7 @@ export function NewBookingForm({
   }, [date, slotsLines])
 
   const input = (): NewBookingFormInput => ({
-    client: client ? { id: client.id } : { name: nc.name, phone: nc.phone, email: nc.email },
+    client: client ? client.ref :{ name: nc.name, phone: nc.phone, email: nc.email },
     lines: lines.map((l) => ({
       vehicleTypeId: l.gabaritId!,
       serviceId: l.serviceId!,
@@ -149,6 +177,7 @@ export function NewBookingForm({
     date,
     startTime: time,
     address,
+    locationType,
     notes,
     sendEmail,
     confirmWarnings,
@@ -174,7 +203,7 @@ export function NewBookingForm({
       clearTimeout(t)
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [missing, clientId, nc, linesKey, date, time, address])
+  }, [missing, clientKey, nc, linesKey, date, time, address, locationType])
 
   function submit() {
     setError(null)
@@ -217,7 +246,7 @@ export function NewBookingForm({
               <p className="truncate font-medium text-foreground">{client.name}</p>
               <p className="truncate text-xs text-muted-foreground">{[client.phone, client.email].filter(Boolean).join(" · ")}</p>
             </div>
-            <button type="button" onClick={() => setClientId(null)} className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-primary">
+            <button type="button" onClick={resetClient} className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-primary">
               <X className="size-4" aria-hidden="true" /> Changer
             </button>
           </div>
@@ -226,7 +255,7 @@ export function NewBookingForm({
             <input className={field} placeholder="Nom et prénom" value={nc.name} onChange={(e) => setNc({ ...nc, name: e.target.value })} autoComplete="off" />
             <input className={field} placeholder="Téléphone" inputMode="tel" value={nc.phone} onChange={(e) => setNc({ ...nc, phone: e.target.value })} />
             <input className={field} placeholder="E-mail (facultatif)" inputMode="email" value={nc.email} onChange={(e) => { setNc({ ...nc, email: e.target.value }); setSendEmail(Boolean(e.target.value)) }} />
-            <button type="button" onClick={() => setCreating(false)} className="min-h-11 text-sm font-medium text-muted-foreground">Annuler la nouvelle fiche</button>
+            <button type="button" onClick={resetClient} className="min-h-11 text-sm font-medium text-muted-foreground">Annuler la nouvelle fiche</button>
           </div>
         ) : (
           <>
@@ -238,7 +267,7 @@ export function NewBookingForm({
               results.length ? (
                 <ul className="divide-y divide-border rounded-lg border border-border">
                   {results.map((c) => (
-                    <li key={c.id}>
+                    <li key={c.key}>
                       <button type="button" onClick={() => selectClient(c)} className="flex min-h-12 w-full flex-col items-start justify-center px-3 text-left">
                         <span className="text-sm font-medium text-foreground">{c.name}</span>
                         <span className="text-xs text-muted-foreground">{[c.phone, c.vehicles[0] ? `${c.vehicles[0].brand} ${c.vehicles[0].model}`.trim() : null].filter(Boolean).join(" · ")}</span>
@@ -254,7 +283,7 @@ export function NewBookingForm({
                 <p className="mb-2 text-xs text-muted-foreground">Clients récents</p>
                 <div className="flex flex-wrap gap-2">
                   {recent.map((c) => (
-                    <button key={c.id} type="button" onClick={() => selectClient(c)} className="min-h-11 rounded-full border border-border bg-background px-4 text-sm font-medium text-foreground">
+                    <button key={c.key} type="button" onClick={() => selectClient(c)} className="min-h-11 rounded-full border border-border bg-background px-4 text-sm font-medium text-foreground">
                       {[c.name, c.vehicles[0] ? `${c.vehicles[0].brand} ${c.vehicles[0].model}`.trim() : null].filter(Boolean).join(" · ")}
                     </button>
                   ))}
@@ -268,6 +297,10 @@ export function NewBookingForm({
         )}
       </section>
 
+      {!client && !creating ? (
+        <p className="text-sm text-muted-foreground">Les choix suivants apparaissent après la fiche client.</p>
+      ) : (
+      <>
       {/* 2. Véhicules et prestations */}
       <section className="space-y-4 rounded-xl border border-border bg-card p-4">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Véhicule et prestation</h2>
@@ -286,7 +319,7 @@ export function NewBookingForm({
                       aria-pressed={l.knownKey === v.key}
                       className={cn("min-h-11 rounded-full border px-4 text-sm font-medium", l.knownKey === v.key ? "border-primary bg-primary/10 text-primary" : "border-border bg-background text-foreground")}
                     >
-                      {`${v.brand} ${v.model}`.trim() || v.plate}
+                      {[`${v.brand} ${v.model}`.trim(), v.plate].filter(Boolean).join(" · ")}
                     </button>
                   ))}
                   <button type="button" onClick={() => patch(i, emptyLine())} className="min-h-11 rounded-full border border-dashed border-border px-4 text-sm font-medium text-muted-foreground">
@@ -356,7 +389,7 @@ export function NewBookingForm({
       {/* 3. Date, heure, lieu */}
       <section className="space-y-3 rounded-xl border border-border bg-card p-4">
         <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Date et heure</h2>
-        <input type="date" className={field} value={date} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Date" />
+        <input type="date" className={field} value={date} onChange={(e) => e.target.value && changeDate(e.target.value)} aria-label="Date" />
         {agenda && (
           <div className="rounded-lg bg-muted/50 p-3 text-sm">
             <p className="mb-1 text-xs font-semibold text-muted-foreground">Déjà prévu ce jour-là</p>
@@ -392,8 +425,28 @@ export function NewBookingForm({
           </button>
         </div>
         {slots && slots.length === 0 && <p className="text-xs text-muted-foreground">Aucun créneau libre ce jour-là : utilisez « Autre heure ».</p>}
-        {(otherTime || !slots) && <input type="time" className={field} value={time} onChange={(e) => e.target.value && setTime(e.target.value)} aria-label="Heure" />}
-        <input className={field} placeholder="Adresse du RDV (si vous vous déplacez)" value={address} onChange={(e) => setAddress(e.target.value)} autoComplete="street-address" />
+        {/* Heure hors grille : toujours visible, jamais retenue à l'insu du pro. */}
+        {(otherTime || !slots || (time !== "" && !slots.includes(time))) && <input type="time" className={field} value={time} onChange={(e) => setTime(e.target.value)} aria-label="Heure" />}
+        {bothPlaces && (
+          <div className="grid grid-cols-2 gap-2" role="group" aria-label="Lieu du RDV">
+            {([["client", "Chez le client"], ["workshop", "À l'atelier"]] as const).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={locationType === value}
+                onClick={() => setLocationType(value)}
+                className={cn("min-h-11 rounded-lg border text-sm font-medium", locationType === value ? "border-primary bg-primary/10 text-primary" : "border-border bg-background text-foreground")}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
+        {atWorkshop ? (
+          <p className="text-sm text-muted-foreground">À l&apos;atelier : {location.workshopAddress}</p>
+        ) : (
+          <input className={field} placeholder="Adresse du RDV" value={address} onChange={(e) => setAddress(e.target.value)} autoComplete="street-address" />
+        )}
         <textarea className={cn(field, "min-h-20 py-2")} placeholder="Note interne (facultatif)" value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={1000} />
         {(client?.email || nc.email) && (
           <label className="flex min-h-11 items-center gap-2 text-sm text-foreground">
@@ -402,6 +455,8 @@ export function NewBookingForm({
           </label>
         )}
       </section>
+      </>
+      )}
       </div>
 
       {/* Mobile : barre fixe en bas. Ordinateur : colonne « Récapitulatif » à droite. */}
@@ -425,7 +480,7 @@ export function NewBookingForm({
               {preview ? (
                 <>
                   <p className="font-semibold text-foreground">Total {formatPrice(preview.totalCents)}</p>
-                  <p className="text-xs text-muted-foreground">{formatDuration(preview.totalDurationMin)} · fin vers {preview.endTime}</p>
+                  <p className="text-xs text-muted-foreground">{time} · {formatDuration(preview.totalDurationMin)} · fin vers {preview.endTime}</p>
                 </>
               ) : (
                 <p className="text-xs text-muted-foreground">{missing ?? "Calcul du prix…"}</p>

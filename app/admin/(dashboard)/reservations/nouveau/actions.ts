@@ -18,6 +18,7 @@ import { canCreateWithinLimit } from "@/lib/licensing/enforce"
 import { buildQuote } from "@/lib/booking/pricing"
 import { computeTravel } from "@/lib/booking/travel"
 import { getAvailability } from "@/lib/booking/availability"
+import { getExternalBusyForDate } from "@/lib/calendar-sync/store"
 import { getLocationConfig, setBookingLocationType } from "@/lib/booking/location"
 import { toPublicLocation } from "@/lib/booking/location-shared"
 import { BLOCKING_STATUSES, countVehiclesForDate, getBusinessHours, getSettings, getTimeOff, getVehicleTypes } from "@/lib/booking/queries"
@@ -37,7 +38,8 @@ import {
 
 /** Saisie du formulaire (sans entreprise : elle vient de la session). */
 export type NewBookingFormInput = {
-  client: { id: number } | { name: string; phone: string; email: string }
+  client: { id: number } | { bookingId: number } | { name: string; phone: string; email: string }
+  locationType: "client" | "workshop"
   lines: { vehicleTypeId: number; serviceId: number; optionIds: number[]; brand: string; model: string; plate?: string }[]
   date: string
   startTime: string
@@ -90,6 +92,14 @@ function buildDeps(companyId: number): AdminBookingDeps {
         .limit(1)
       return c ?? null
     },
+    async findBookingClient(cid, bookingId) {
+      const [b] = await db
+        .select({ name: bookings.customerName, phone: bookings.customerPhone, email: bookings.customerEmail, address: bookings.address })
+        .from(bookings)
+        .where(and(eq(bookings.id, bookingId), eq(bookings.companyId, cid)))
+        .limit(1)
+      return b ?? null
+    },
     findDuplicateClient: (cid, phone, email) => duplicateOf(db, cid, phone, email),
     canAddClient: (cid) => clientLimitOk(db, cid),
     async listGabarits(cid) {
@@ -104,7 +114,7 @@ function buildDeps(companyId: number): AdminBookingDeps {
       return buildQuote(selections, await loadSettings(), travel)
     },
     async schedule(cid, date) {
-      const [s, hours, timeOff, active, bookedCount] = await Promise.all([
+      const [s, hours, timeOff, active, bookedCount, external] = await Promise.all([
         loadSettings(),
         getBusinessHours(cid),
         getTimeOff(cid),
@@ -113,8 +123,10 @@ function buildDeps(companyId: number): AdminBookingDeps {
           .from(bookings)
           .where(and(eq(bookings.companyId, cid), eq(bookings.date, date), inArray(bookings.status, BLOCKING_STATUSES))),
         countVehiclesForDate(date, cid),
+        getExternalBusyForDate(cid, date),
       ])
-      return { hours, timeOff, active, bookedCount, bufferMin: s.bufferMin, maxPerDay: s.maxVehiclesPerDay }
+      const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" }).format(new Date())
+      return { hours, timeOff, active, bookedCount, external, today, bufferMin: s.bufferMin, maxPerDay: s.maxVehiclesPerDay }
     },
     async save(cid, d) {
       const saved = await db.transaction(async (tx) => {

@@ -63,8 +63,16 @@ export function ClientProfileView({
       ? `mailto:${profile.email}`
       : null
 
+  // Fiche enregistrée, sinon client connu par ses réservations.
+  const newBookingHref =
+    profile.clientId != null
+      ? `/admin/reservations/nouveau?client=${profile.clientId}`
+      : profile.anchorBookingId != null
+        ? `/admin/reservations/nouveau?booking=${profile.anchorBookingId}`
+        : null
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pb-24 lg:pb-0">
       <Link
         href={withTenant("/admin/clients", tenantParam)}
         className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
@@ -105,13 +113,16 @@ export function ClientProfileView({
       {/* Actions rapides (uniquement selon les coordonnées disponibles) */}
       <div className="space-y-3">
         <BookingContactActions phone={profile.phone} address={profile.address} email={profile.email} whatsapp />
-        {profile.clientId != null && (
-          <Link
-            href={withTenant(`/admin/reservations/nouveau?client=${profile.clientId}`, tenantParam)}
-            className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90"
-          >
-            <CalendarPlus className="size-4" aria-hidden="true" /> Prendre rendez-vous
-          </Link>
+        {/* Mobile : barre fixe au-dessus des onglets. Ordinateur : sous les contacts. */}
+        {newBookingHref && (
+          <div className="fixed inset-x-0 bottom-16 z-30 border-t border-border bg-card/95 p-3 backdrop-blur lg:static lg:border-0 lg:bg-transparent lg:p-0">
+            <Link
+              href={withTenant(newBookingHref, tenantParam)}
+              className="flex min-h-12 items-center justify-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 lg:inline-flex"
+            >
+              <CalendarPlus className="size-4" aria-hidden="true" /> Prendre rendez-vous
+            </Link>
+          </div>
         )}
       </div>
 

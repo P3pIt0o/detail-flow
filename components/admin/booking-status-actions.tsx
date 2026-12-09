@@ -25,10 +25,13 @@ const TRANSITIONS: Record<BookingStatus, Transition[]> = {
 export function BookingStatusActions({
   bookingId,
   status,
+  customerEmail,
   onDone,
 }: {
   bookingId: number
   status: string
+  /** `undefined` : inconnu ici ; chaîne vide : aucun e-mail. */
+  customerEmail?: string | null
   onDone?: () => void
 }) {
   const [pending, startTransition] = useTransition()
@@ -79,7 +82,13 @@ export function BookingStatusActions({
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 p-4 sm:items-center" onClick={() => setConfirmCancel(false)}>
           <div role="dialog" aria-modal="true" aria-labelledby="cancel-title" className="w-full max-w-sm space-y-3 rounded-xl border border-border bg-card p-5" onClick={(e) => e.stopPropagation()}>
             <h2 id="cancel-title" className="text-base font-semibold text-foreground">Annuler ce rendez-vous ?</h2>
-            <p className="text-sm text-muted-foreground">Le client n&apos;est pas prévenu automatiquement.</p>
+            <p className="text-sm text-muted-foreground">
+              {customerEmail === undefined
+                ? "Si son adresse e-mail est connue, le client reçoit un e-mail d'annulation."
+                : customerEmail
+                  ? "Un e-mail d'annulation sera envoyé au client."
+                  : "Aucun e-mail connu : prévenez le client."}
+            </p>
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <Button variant="outline" className="min-h-11" onClick={() => setConfirmCancel(false)}>Garder</Button>
               <Button variant="destructive" className="min-h-11" disabled={pending} onClick={() => run("cancelled")}>Annuler le RDV</Button>

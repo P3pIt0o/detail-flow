@@ -13,6 +13,7 @@
 import type { PublicLocation } from "@/lib/booking/location-shared"
 import type { BookingSelection, Quote, TravelResult } from "@/lib/booking/types"
 import { normalizeEmail, normalizePhone } from "@/lib/admin/client-crm"
+import { resolveLocationType, type LocationType } from "@/lib/booking/location-shared"
 
 /** Même borne que la réservation en ligne (`MAX_BOOKING_LINES`). */
 export const ADMIN_MAX_LINES = 30
@@ -30,7 +31,10 @@ export type AdminBookingLineInput = {
 }
 
 export type AdminBookingInput = {
-  client: { id: number } | { name: string; phone: string; email: string | null }
+  /** Fiche enregistrée, client connu par une réservation (sans fiche), ou nouvelle fiche. */
+  client: { id: number } | { bookingId: number } | { name: string; phone: string; email: string | null }
+  /** Choix atelier / chez le client (utile seulement si l'entreprise propose les deux). */
+  locationType: LocationType
   lines: AdminBookingLineInput[]
   date: string
   startTime: string
@@ -56,6 +60,10 @@ export function validateAdminBookingInput(raw: unknown): Parsed {
     const id = posInt(rc.id)
     if (!id) return { ok: false, error: "Cette fiche client est introuvable : rechargez la page." }
     client = { id }
+  } else if (rc.bookingId != null) {
+    const bookingId = posInt(rc.bookingId)
+    if (!bookingId) return { ok: false, error: "Ce client est introuvable : rechargez la page." }
+    client = { bookingId }
   } else {
     const name = str(rc.name).slice(0, 120)
     const phone = str(rc.phone).slice(0, 40)
@@ -93,6 +101,7 @@ export function validateAdminBookingInput(raw: unknown): Parsed {
     ok: true,
     value: {
       client,
+      locationType: r.locationType === "workshop" ? "workshop" : "client",
       lines,
       date,
       startTime,
@@ -131,6 +140,10 @@ export type ScheduleContext = {
   bookedCount: number
   bufferMin: number
   maxPerDay: number
+  /** Agenda du téléphone relié (même source que la réservation en ligne), en minutes. */
+  external?: { fullDay: boolean; ranges: { start: number; end: number }[] }
+  /** Jour courant (AAAA-MM-JJ). */
+  today?: string
 }
 
 /** Mêmes règles que `getAvailability` / `createBookingAction`, en avertissements. */
@@ -143,6 +156,9 @@ export function scheduleWarnings(
   const end = start + s.durationMin
   const dow = new Date(`${s.date}T12:00:00Z`).getUTCDay()
   const day = ctx.hours.find((h) => h.dayOfWeek === dow)
+  if (ctx.today && s.date < ctx.today) out.push("Cette date est déjà passée.")
+  if (ctx.external && (ctx.external.fullDay || ctx.external.ranges.some((r) => start < r.end && end > r.start)))
+    out.push("Votre agenda du téléphone est occupé sur ce créneau.")
   if (!day || !day.isOpen) out.push(`Votre agenda est fermé le ${DAYS[dow]}.`)
   else if (start < toMin(day.openTime) || end > toMin(day.closeTime))
     out.push(`Ce créneau est hors de vos horaires (${day.openTime.slice(0, 5)} – ${day.closeTime.slice(0, 5)}).`)
@@ -209,6 +225,8 @@ export type DuplicateClient = { id: number; name: string; phone: string | null; 
 /** Lectures/écritures, TOUTES scopées par le `companyId` passé (celui de la session). */
 export type AdminBookingDeps = {
   findClient(companyId: number, clientId: number): Promise<ClientRef | null>
+  /** Coordonnées d'une réservation de l'entreprise (client sans fiche enregistrée). */
+  findBookingClient(companyId: number, bookingId: number): Promise<Omit<ClientRef, "id"> | null>
   findDuplicateClient(companyId: number, phone: string, email: string | null): Promise<DuplicateClient | null>
   /** Limite `maxCustomers` de la formule. */
   canAddClient(companyId: number): Promise<boolean>
@@ -288,11 +306,15 @@ export async function prepareAdminBooking(deps: AdminBookingDeps, companyId: num
   const input = parsed.value
 
   // 1. Client : existant (re-vérifié dans l'entreprise) ou nouveau (doublon recherché).
-  let client: ClientRef | null = null
+  let client: (Omit<ClientRef, "id"> & { id: number | null }) | null = null
   let duplicate: DuplicateClient | null = null
   if ("id" in input.client) {
     client = await deps.findClient(companyId, input.client.id)
     if (!client) return { ok: false, error: "Cette fiche client est introuvable : rechargez la page." }
+  } else if ("bookingId" in input.client) {
+    const known = await deps.findBookingClient(companyId, input.client.bookingId)
+    if (!known) return { ok: false, error: "Ce client est introuvable : rechargez la page." }
+    client = { ...known, id: null }
   } else {
     duplicate = await deps.findDuplicateClient(companyId, input.client.phone, input.client.email)
   }
@@ -306,7 +328,7 @@ export async function prepareAdminBooking(deps: AdminBookingDeps, companyId: num
 
   // 3. Lieu et déplacement : atelier imposé → atelier, 0 € ; sinon adresse saisie (hors zone → 0 € + avertissement).
   const location = await deps.location(companyId)
-  const atWorkshop = Boolean(location.workshop && !location.mobile && location.workshopAddress)
+  const atWorkshop = resolveLocationType(location, input.locationType) === "workshop" && Boolean(location.workshopAddress)
   let travel: TravelResult
   if (atWorkshop) {
     travel = { ok: true, address: location.workshopAddress!, lat: null, lng: null, distanceKm: 0, billedDistanceKm: 0, feeCents: 0 }
@@ -365,7 +387,7 @@ export async function prepareAdminBooking(deps: AdminBookingDeps, companyId: num
     options: line.options,
   }))
 
-  const nc = "id" in input.client ? null : input.client
+  const nc = "name" in input.client ? input.client : null
   const email = client ? normalizeEmail(client.email) ?? "" : nc?.email ?? ""
   const draft: AdminBookingDraft = {
     clientId: client?.id ?? null,
