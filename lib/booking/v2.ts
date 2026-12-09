@@ -19,7 +19,7 @@ import {
   type VehicleSelection,
 } from "@/components/booking/shared"
 import type { PaymentMode } from "@/lib/payments/mode"
-import { headlightDiscountCents, isHeadlightOption, isWashService } from "./line-discounts"
+import { headlightDiscountCents, isHeadlightOption, isWashService, serviceKind, withServiceKinds, type ServiceKind } from "./line-discounts"
 
 /* -------------------------------------------------------------------------- */
 /*  Véhicules                                                                  */
@@ -56,7 +56,7 @@ export function isPlateValid(plate: string | null | undefined): boolean {
 
 /** Places occupées par la réservation : une prestation = une place (capacité journalière inchangée, comme au serveur). */
 export function placesUsed(vehicles: V2Vehicle[], mainServiceId: number | null): number {
-  return vehicles.reduce((n, v) => n + 1 + (v.extraServiceIds ?? []).filter((id) => id !== mainServiceId).length, 0)
+  return vehicles.reduce((n, v) => n + 1 + (v.extraServiceIds ?? []).filter((id) => id !== (v.serviceId ?? mainServiceId)).length, 0)
 }
 
 /** Reste-t-il une place pour une prestation ou un véhicule de plus ? */
@@ -205,15 +205,11 @@ export function withVehicleService(v: V2Vehicle, serviceId: number): V2Vehicle {
   return removeExtraService({ ...v, serviceId }, serviceId)
 }
 
-/** L159 : regroupement Intérieur / Extérieur (slug de prestation) ; le textile n'entre dans aucun groupe (demande personnalisée). */
-export type ServiceKind = "interieur" | "exterieur"
-export function serviceKind(s: { slug?: string | null }): ServiceKind | null {
-  const m = /^(interieur|exterieur)-/.exec(s.slug ?? "")
-  return m ? (m[1] as ServiceKind) : null
-}
+/** L159 : regroupement Intérieur / Extérieur (catégorie de prestation) ; le textile n'entre dans aucun groupe (demande personnalisée). */
+export { serviceKind, withServiceKinds, type ServiceKind }
 
 /** L159 : parcours Cleanyzer — uniquement les formules d'intérieur et d'extérieur (aucun textile). */
-export function washServices<T extends { slug?: string | null }>(services: T[]): T[] {
+export function washServices<T extends { slug?: string | null; kind?: ServiceKind | null }>(services: T[]): T[] {
   return services.filter((s) => serviceKind(s) !== null)
 }
 

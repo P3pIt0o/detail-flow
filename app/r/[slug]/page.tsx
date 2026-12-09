@@ -14,6 +14,7 @@ import { BookingLinkFooter, BookingLinkHome, BookingLinkIdentity } from "@/compo
 import { BookingLinkService, servicePlaceLabel } from "@/components/booking-link/booking-link-service"
 import { BookingLinkLegal } from "@/components/booking-link/booking-link-legal"
 import { BookingV2 } from "@/components/booking-v2/booking-v2"
+import { hasLineDiscounts, withServiceKinds } from "@/lib/booking/line-discounts"
 
 // Données de référence en direct de la base : toujours à jour.
 export const dynamic = "force-dynamic"
@@ -111,7 +112,9 @@ export default async function BookingLinkPage({
 
   // Prestations proposées dans le tunnel = celles affichées sur le lien (suggestions comprises).
   const visibleIds = new Set(cards.map((c) => c.id))
-  const linkServices = data.services.filter((s) => visibleIds.has(s.id))
+  const shown = data.services.filter((s) => visibleIds.has(s.id))
+  // L159 : même classement Intérieur / Extérieur qu'au serveur, pour la remise phares.
+  const linkServices = hasLineDiscounts(tenant.customSiteKey) ? withServiceKinds(shown, data.categories) : shown
 
   return (
     <>
@@ -124,6 +127,8 @@ export default async function BookingLinkPage({
         placeLabel={servicePlaceLabel(location)}
       />
       <BookingV2
+        // L159 : même portée de remise que le serveur.
+        headlightDiscount={hasLineDiscounts(tenant.customSiteKey)}
         services={linkServices}
         vehicleTypes={data.vehicleTypes}
         options={data.options}

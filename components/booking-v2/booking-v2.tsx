@@ -514,6 +514,8 @@ export function BookingV2(props: BookingV2Props) {
     remember,
     onRemember: setRemember,
     error,
+    perVehicleService: props.perVehicleService,
+    headlightDiscount: props.headlightDiscount,
   }
 
   const online = paymentPlan === "online_full" || paymentPlan === "online_deposit" || paymentPlan === "choice"
@@ -521,7 +523,7 @@ export function BookingV2(props: BookingV2Props) {
 
   return (
     <div ref={rootRef} className={embed ? "w-full scroll-mt-4" : "w-full scroll-mt-24 pb-36"}>
-      <div className="mx-auto w-full max-w-lg px-4">
+      <div className={`mx-auto w-full max-w-lg px-4${props.perVehicleService && step === 1 && vehicles.length > 1 ? " lg:max-w-4xl" : ""}`}>
         {hydrated && offeredDraft && !restoreResolved && (
           <div role="region" aria-label="Réservation en cours" className="mb-5 rounded-2xl border border-primary/40 bg-primary/10 p-4">
             <p className="text-sm font-semibold text-foreground">
@@ -609,7 +611,7 @@ export function BookingV2(props: BookingV2Props) {
             <br />
             {offerPrices ? (
               <>
-                {services.find((s) => s.id === serviceId)?.name} · {vehicles[0]?.model?.trim() || vehicleTypes.find((t) => t.id === vehicles[0]?.vehicleTypeId)?.name}{" "}
+                {services.find((s) => s.id === (vehicles[0]?.serviceId ?? serviceId))?.name} · {vehicles[0]?.model?.trim() || vehicleTypes.find((t) => t.id === vehicles[0]?.vehicleTypeId)?.name}{" "}
                 <s>{formatPriceCompact(offerPrices.beforeCents)}</s> <b>{formatPriceCompact(offerPrices.afterCents)}</b>
                 <br />
               </>
@@ -621,6 +623,7 @@ export function BookingV2(props: BookingV2Props) {
         {step === 1 && (
           <StepVehicle
             perVehicleService={props.perVehicleService}
+            headlightDiscount={props.headlightDiscount}
             vehicles={vehicles}
             vehicleTypes={vehicleTypes}
             options={options}
@@ -702,6 +705,8 @@ export function BookingV2(props: BookingV2Props) {
             remember={remember}
             onRemember={setRemember}
             error={error}
+            perVehicleService={props.perVehicleService}
+            headlightDiscount={props.headlightDiscount}
           />
         )}
 

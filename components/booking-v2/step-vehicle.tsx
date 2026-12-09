@@ -23,10 +23,12 @@ type Props = {
   maxVehicles: number
   /** L159 : une formule différente par véhicule (thème Cleanyzer uniquement). */
   perVehicleService?: boolean
+  /** L159 : affiche l'incitation -10 % sur les phares (même portée que le serveur, widget compris). */
+  headlightDiscount?: boolean
   onChange: (vehicles: V2Vehicle[]) => void
 }
 
-export function StepVehicle({ vehicles, vehicleTypes, options, services, priceMap, serviceId: defaultServiceId, suggestions, onSuggestion, maxVehicles, onChange, perVehicleService = false }: Props) {
+export function StepVehicle({ vehicles, vehicleTypes, options, services, priceMap, serviceId: defaultServiceId, suggestions, onSuggestion, maxVehicles, onChange, perVehicleService = false, headlightDiscount = false }: Props) {
   function update(uid: string, patch: Partial<V2Vehicle>) {
     onChange(vehicles.map((v) => (v.uid === uid ? { ...v, ...patch } : v)))
   }
@@ -50,6 +52,8 @@ export function StepVehicle({ vehicles, vehicleTypes, options, services, priceMa
 
   return (
     <div>
+      {/* L159 : véhicules côte à côte sur ordinateur (formule par véhicule uniquement). */}
+      <div className={perVehicleService && vehicles.length > 1 ? "lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-3.5" : undefined}>
       {vehicles.map((v, index) => {
         // L159 : formule propre au véhicule (Cleanyzer) ; sinon formule commune.
         const serviceId = vehicleMainService(v, defaultServiceId)
@@ -262,7 +266,7 @@ export function StepVehicle({ vehicles, vehicleTypes, options, services, priceMa
                         </span>
                         <span className="min-w-0">
                           <span className="block text-[13.5px] font-semibold text-foreground">{o.name}</span>
-                          {perVehicleService && isHeadlightOption(o) && (
+                          {headlightDiscount && isHeadlightOption(o) && (
                             <span className="mt-0.5 block text-[11.5px] font-semibold text-primary">
                               -{HEADLIGHTS_DISCOUNT_PERCENT} % avec une formule de lavage
                             </span>
@@ -286,6 +290,7 @@ export function StepVehicle({ vehicles, vehicleTypes, options, services, priceMa
         </fieldset>
         )
       })}
+      </div>
 
       {shownSuggestions.length > 0 && (
         <div className="mb-3.5 flex flex-col gap-2" aria-label="Suggestions">

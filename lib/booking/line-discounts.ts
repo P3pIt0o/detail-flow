@@ -18,9 +18,43 @@ export function isHeadlightOption(o: { slug?: string | null; name?: string | nul
   return /phare|optique/i.test(`${o.slug ?? ""} ${o.name ?? ""}`)
 }
 
+export type ServiceKind = "interieur" | "exterieur"
+type KindedService = { slug?: string | null; kind?: ServiceKind | null }
+type CategoryLike = { id: number; slug: string; name: string }
+
+/** Type d'une prestation : celui déduit de sa catégorie s'il a été posé, sinon son slug. */
+export function serviceKind(s: KindedService): ServiceKind | null {
+  if (s.kind !== undefined) return s.kind
+  const m = /^(interieur|exterieur)-/.exec(s.slug ?? "")
+  return m ? (m[1] as ServiceKind) : null
+}
+
+/**
+ * Classe chaque prestation en Intérieur / Extérieur d'après sa CATÉGORIE (le textile est exclu).
+ * Sans catégorie reconnaissable, repli sur le slug. Même règle à l'écran et au serveur.
+ */
+export function withServiceKinds<T extends { slug?: string | null; categoryId?: number | null }>(
+  services: T[],
+  categories: CategoryLike[],
+): (T & { kind: ServiceKind | null })[] {
+  const byId = new Map(categories.map((c) => [c.id, c]))
+  return services.map((s) => {
+    const c = s.categoryId != null ? byId.get(s.categoryId) : undefined
+    const label = c ? `${c.slug} ${c.name}`.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase() : ""
+    const kind = /textile/.test(label)
+      ? null
+      : /\binterieur/.test(label)
+        ? "interieur"
+        : /\bexterieur/.test(label)
+          ? "exterieur"
+          : serviceKind({ slug: s.slug })
+    return { ...s, kind }
+  })
+}
+
 /** Formule de lavage = prestation d'intérieur ou d'extérieur (jamais le textile). */
-export function isWashService(s: { slug?: string | null }): boolean {
-  return /^(interieur|exterieur)-/.test(s.slug ?? "")
+export function isWashService(s: KindedService): boolean {
+  return serviceKind(s) !== null
 }
 
 export function headlightDiscountCents(priceCents: number): number {

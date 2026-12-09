@@ -18,7 +18,7 @@ describe("L159 — étape 1 : Intérieur / Extérieur, sans textile", () => {
   it("la page de réservation ne change que pour le thème Cleanyzer (neon)", () => {
     const page = read("app/(site)/reservation/page.tsx")
     expect(page).toContain("perVehicleService={neon}")
-    expect(page).toContain("neon ? washServices(services) : services")
+    expect(page).toContain("neon ? washServices(kinded) : kinded")
     expect(page).toContain("neon ? sortVehicleTypesCitadineBerlineSuv(vehicleTypes) : vehicleTypes")
   })
 

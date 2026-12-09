@@ -7,6 +7,7 @@ vi.mock("@/lib/booking/queries", () => ({
     { id: 1, slug: "interieur-eco", name: "Intérieur — Formule Éco", basePriceCents: 5000, durationMin: 60 },
     { id: 2, slug: "canape-2-3-places", name: "Canapé", basePriceCents: 8000, durationMin: 60 },
   ],
+  getCategories: async () => [],
   getVehicleTypes: async () => [{ id: 10, name: "Citadine" }],
   getOptions: async () => [
     { id: 100, slug: "renovation-optiques", name: "Phares", priceCents: 6500, durationMin: 30 },

@@ -14,9 +14,10 @@ import {
   getVehicleTypes,
   getOptions,
   getServicePrices,
+  getCategories,
   type Settings,
 } from "./queries"
-import { applyHeadlightDiscount, hasLineDiscounts, isHeadlightOption, isWashService } from "./line-discounts"
+import { applyHeadlightDiscount, hasLineDiscounts, isHeadlightOption, isWashService, withServiceKinds } from "./line-discounts"
 import type { AppliedPromo, BookingSelection, Quote, QuoteLine, TravelResult } from "./types"
 
 /** Calcule le montant de l'acompte selon la configuration. */
@@ -38,19 +39,23 @@ export function computeDeposit(totalCents: number, settings: Settings): number {
  * Option phares sélectionnée mais tenant absent : la règle ne peut pas être évaluée, on lève
  * une erreur (la réservation échoue) plutôt que de facturer un autre montant que l'écran.
  */
-function applyTenantLineDiscounts(
+async function applyTenantLineDiscounts(
   lines: QuoteLine[],
-  serviceById: Map<number, { slug?: string | null }>,
+  servicesList: { id: number; slug?: string | null; categoryId?: number | null }[],
   optionsList: { id: number; slug?: string | null; name: string }[],
   tenant: { customSiteKey?: string | null } | null | undefined,
-): void {
+): Promise<void> {
   const headlightIds = new Set(optionsList.filter(isHeadlightOption).map((o) => o.id))
   if (!lines.some((l) => l.options.some((o) => headlightIds.has(o.optionId)))) return
   if (!tenant) throw new Error("Remise phares : entreprise non fournie, devis impossible.")
   if (!hasLineDiscounts(tenant.customSiteKey)) return
+  // Catégories lues seulement quand la règle s'applique et qu'une prestation du panier en a une.
+  const inCart = new Set(lines.map((l) => l.serviceId))
+  const needsCategories = servicesList.some((s) => inCart.has(s.id) && s.categoryId != null)
+  const kinded = new Map(withServiceKinds(servicesList, needsCategories ? await getCategories() : []).map((s) => [s.id, s]))
   const discountable = lines.map((l) => ({
     uid: l.uid,
-    isWash: isWashService(serviceById.get(l.serviceId) ?? {}),
+    isWash: isWashService(kinded.get(l.serviceId) ?? {}),
     options: l.options.map((o) => ({ ...o, isHeadlight: headlightIds.has(o.optionId) })),
   }))
   if (applyHeadlightDiscount(discountable) === 0) return
@@ -131,7 +136,7 @@ export async function buildQuote(
     })
   }
 
-  applyTenantLineDiscounts(lines, serviceById, optionsList, tenant)
+  await applyTenantLineDiscounts(lines, servicesList, optionsList, tenant)
 
   const servicesCents = lines.reduce((sum, l) => sum + l.priceCents, 0)
   const optionsCents = lines.reduce(

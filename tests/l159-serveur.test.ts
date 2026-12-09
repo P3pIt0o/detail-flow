@@ -4,6 +4,7 @@ import { pickLiveReviews } from "@/components/custom-sites/cleanyzer/google-proo
 vi.mock("server-only", () => ({}))
 vi.mock("@/lib/tenant", () => ({ resolveRequestTenant: async () => ({ id: 1, customSiteKey: "cleanyzer" }) }))
 vi.mock("@/lib/booking/queries", () => ({
+  getCategories: async () => [],
   getServices: async () => [
     { id: 1, slug: "interieur-excellence", name: "Intérieur Excellence", basePriceCents: 11000, durationMin: 120 },
     { id: 2, slug: "exterieur-eco", name: "Extérieur Éco", basePriceCents: 3000, durationMin: 45 },

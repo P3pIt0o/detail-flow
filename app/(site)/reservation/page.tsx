@@ -29,7 +29,7 @@ import { getPublicContact } from "@/lib/public-contact"
 import { ClzHostShell as CleanyzerShell } from "@/components/custom-sites/cleanyzer/site-base"
 import { CLZ_SITE_NAV_ITEMS } from "@/components/custom-sites/cleanyzer/nav"
 import { clzBookingNeon } from "@/components/custom-sites/cleanyzer/tokens"
-import { hasLineDiscounts } from "@/lib/booking/line-discounts"
+import { hasLineDiscounts, withServiceKinds } from "@/lib/booking/line-discounts"
 import { ClzBookingBackLink } from "@/components/custom-sites/cleanyzer/booking-back-link"
 
 /** Mêmes conditions que `createBookingAction` pour décider d'un paiement en ligne. */
@@ -128,6 +128,8 @@ export default async function ReservationPage({
     }
     // L55/L59 : tenant Cleanyzer (customSiteKey résolu côté serveur), hors widget.
     const neon = clzBookingNeon(requestTenant?.customSiteKey, isEmbed)
+    // L159 : Intérieur / Extérieur d'après la catégorie, comme au serveur.
+    const kinded = hasLineDiscounts(requestTenant?.customSiteKey) ? withServiceKinds(services, categories) : services
     const booking = (
       <>
         {neon && <ClzBookingBackLink />}
@@ -170,7 +172,7 @@ export default async function ReservationPage({
             // L159 : thème Cleanyzer uniquement — formules d'intérieur/extérieur (aucun textile), Citadine/Berline/SUV, formule par véhicule.
             perVehicleService={neon}
             headlightDiscount={hasLineDiscounts(requestTenant?.customSiteKey)}
-            services={neon ? washServices(services) : services}
+            services={neon ? washServices(kinded) : kinded}
             vehicleTypes={neon ? sortVehicleTypesCitadineBerlineSuv(vehicleTypes) : vehicleTypes}
             options={options}
             priceMap={priceMap}
