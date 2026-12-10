@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { describe, expect, it, vi } from "vitest"
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
@@ -23,6 +24,16 @@ vi.mock("@/lib/visits/store", () => ({
 
 import VisitPhotosPage from "@/app/(site)/photos-visite/page"
 import { VisitFlow } from "@/components/admin/visit/visit-flow"
+
+describe("L160 — fiche réservation", () => {
+  // Page serveur à nombreuses dépendances : on vérifie son texte dans la source.
+  const source = readFileSync("app/admin/(dashboard)/reservations/[id]/page.tsx", "utf8")
+
+  it("ne prétend plus que rien n'est jamais envoyé au client", () => {
+    expect(source).not.toContain("Interne : jamais envoyé au client.")
+    expect(source).toContain("Compte rendu interne. Les photos ne sont envoyées au client que si vous activez l&apos;envoi.")
+  })
+})
 
 describe("L160 — page client", () => {
   it("Avant et Après côte à côte dès le mobile", async () => {
