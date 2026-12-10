@@ -1,21 +1,42 @@
 /**
- * L109 — E-mail « Les nouveautés DetailFlow » : HTML sobre sans image + texte brut.
- * Pied légal tiré de config/legal.ts. Aucun texte libre non échappé.
+ * L109 — E-mail « Les nouveautés DetailFlow » au modèle « ticket » (aperçu validé :
+ * docs/lots/apercus/L109-ticket-nouveautes.html) : HTML en tables et styles en ligne
+ * (aucune image, aucun script) + texte brut. Pied légal tiré de config/legal.ts.
+ * Aucun texte libre non échappé.
  */
 
 import { legalConfig } from "@/config/legal"
 import { siteConfig } from "@/config/site"
+import { MAX_ROWS_PER_TICKET } from "./news"
 
-export type NewsletterItem = { title: string; body: string }
+export type NewsletterItem = {
+  title: string
+  body: string
+  section?: string
+  kind?: "new" | "improved"
+  where?: string
+  href?: string
+  cta?: string
+}
 
 export type NewsletterRenderInput = {
+  /** Lignes de CE ticket (voir `ticketParts`). */
   items: NewsletterItem[]
-  firstName: string | null
   kind: "account" | "prospect"
   source: string | null
   unsubscribeUrl: string
   baseUrl?: string
+  /** Numéro de campagne (« RELEVÉ N° 001 »). */
+  reportNumber?: number
+  date?: Date
+  /** Nom de l'entreprise du compte (« POUR : … »). */
+  companyName?: string | null
+  part?: { index: number; total: number }
 }
+
+// À rebrancher sur lib/brand.ts après l'intégration de main (absent de cette branche).
+const BRAND = { name: siteConfig.brand.name, bg: "#0B1220", edge: "#03060D", accent: "#3B82FF" }
+const MONO = `"DejaVu Sans Mono","Courier New",monospace`
 
 export function escapeHtml(value: string): string {
   return value
@@ -28,12 +49,17 @@ export function escapeHtml(value: string): string {
 
 const oneLine = (s: string) => s.replace(/[\r\n]+/g, " ").trim()
 
-export function newsletterSubject(items: NewsletterItem[]): string {
-  const title = items[0]?.title ?? ""
-  // Initiale en minuscule après « Nouveau : », sauf nom propre à majuscule interne (DetailFlow, SMS).
-  const firstWord = title.split(/\s/)[0] ?? ""
-  const keep = /\p{Lu}/u.test(firstWord.slice(1))
-  return oneLine(`Nouveau : ${keep ? title : title.charAt(0).toLowerCase() + title.slice(1)}`).slice(0, 150)
+/** Découpe les lignes d'une campagne en tickets de 8 lignes au plus (1 ticket jusqu'à 8, sinon « 1/2 », « 2/2 »…). */
+export function ticketParts<T>(items: readonly T[]): T[][] {
+  const parts: T[][] = []
+  for (let i = 0; i < items.length; i += MAX_ROWS_PER_TICKET) parts.push(items.slice(i, i + MAX_ROWS_PER_TICKET))
+  return parts
+}
+
+export function newsletterSubject(items: NewsletterItem[], part?: { index: number; total: number }): string {
+  const n = items.length
+  const base = `Vos nouveautés ${BRAND.name} : ${n} nouveauté${n > 1 ? "s" : ""}`
+  return oneLine(part && part.total > 1 ? `${base} (${part.index}/${part.total})` : base)
 }
 
 export function siteBaseUrl(): string {
@@ -50,56 +76,121 @@ export function legalFooterLine(): string {
 }
 
 export function receptionReason(kind: "account" | "prospect", source: string | null): string {
-  if (kind === "account") return "Vous recevez ce message parce que vous avez un compte DetailFlow."
-  return `Vous recevez ce message parce que vous êtes un professionnel du detailing et que nous avons votre adresse (source : ${oneLine(source || "liste de contacts professionnels")}).`
+  if (kind === "account") return "Vous recevez ce relevé car vous avez un compte DetailFlow."
+  return `Vous recevez ce relevé parce que vous êtes un professionnel du detailing et que nous avons votre adresse (source : ${oneLine(source || "liste de contacts professionnels")}).`
+}
+
+function ticketDate(date: Date): string {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", weekday: "short", day: "2-digit", month: "2-digit", year: "numeric" })
+      .formatToParts(date)
+      .map((x) => [x.type, x.value]),
+  )
+  return `${String(p.weekday).replace(/\.$/, "").toUpperCase()}. ${p.day}/${p.month}/${p.year}`
 }
 
 export function renderNewsletter(input: NewsletterRenderInput): { subject: string; html: string; text: string } {
   const base = (input.baseUrl ?? siteBaseUrl()).replace(/\/+$/, "")
-  const newsUrl = `${base}/nouveautes`
-  const loginUrl = `${base}/admin/login`
-  const signupUrl = `${base}/demarrer`
-  const hello = input.firstName ? `Bonjour ${oneLine(input.firstName)},` : "Bonjour,"
+  const account = input.kind === "account"
+  const number = String(input.reportNumber ?? 0).padStart(3, "0")
+  const when = ticketDate(input.date ?? new Date())
+  const forWho = account ? oneLine(input.companyName ?? "") || "votre entreprise" : "professionnel du detailing"
+  const part = input.part && input.part.total > 1 ? input.part : undefined
+  const subject = newsletterSubject(input.items, part)
   const reason = receptionReason(input.kind, input.source)
   const footer = legalFooterLine()
-  const subject = newsletterSubject(input.items)
+  const openUrl = account ? `${base}/admin/login` : `${base}/nouveautes`
+  const openLabel = account ? "OUVRIR MON ESPACE DETAILFLOW" : "VOIR LES NOUVEAUTÉS"
+  const newCount = input.items.filter((i) => i.kind !== "improved").length
+  const upCount = input.items.length - newCount
+  const summary = [
+    newCount ? `${newCount} nouvelle${newCount > 1 ? "s" : ""} fonction${newCount > 1 ? "s" : ""}` : "",
+    upCount ? `${upCount} amélioration${upCount > 1 ? "s" : ""}` : "",
+  ]
+    .filter(Boolean)
+    .join(", ")
+  const pay = account ? "Montant à payer : 0 €, tout est inclus dans votre abonnement." : "Montant à payer : 0 €."
 
-  const blocks = input.items
+  const rows = input.items.map((i, idx) => ({
+    num: String(idx + 1 + (part ? (part.index - 1) * MAX_ROWS_PER_TICKET : 0)).padStart(2, "0"),
+    section: oneLine(i.section ?? "Nouveauté").toUpperCase(),
+    label: i.kind === "improved" ? "AMÉLIORÉ" : "NOUVEAU",
+    improved: i.kind === "improved",
+    title: oneLine(i.title),
+    body: oneLine(i.body),
+    where: i.where ? oneLine(i.where) : null,
+    url: `${base}${i.href && i.href.startsWith("/") ? i.href : "/nouveautes"}`,
+    cta: oneLine(i.cta ?? "En savoir plus").toUpperCase(),
+  }))
+
+  const cut = `<tr><td style="padding:18px 0 0;border-top:1px dashed #2A3956;font-size:0;line-height:0">&nbsp;</td></tr>`
+  const block = rows
     .map(
-      (i) =>
-        `<p style="margin:0 0 18px;font-size:15px;line-height:1.55"><strong>${escapeHtml(oneLine(i.title))}</strong><br>${escapeHtml(oneLine(i.body))}</p>`,
+      (r) => `<tr><td style="padding:0 0 24px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+<tr><td style="padding:0 0 12px;font:700 12px ${MONO};letter-spacing:.14em;color:#ffffff"><span style="background:${BRAND.accent};color:#ffffff;padding:2px 8px">${r.num}</span>&nbsp; ${escapeHtml(r.section)}</td><td align="right" style="padding:0 0 12px;font:10px ${MONO};letter-spacing:.1em"><span style="border:1px solid ${r.improved ? "#1F6B4B" : "#2E5BB8"};color:${r.improved ? "#5FD3A0" : "#7FB0FF"};padding:2px 6px">${r.label}</span></td></tr>
+<tr><td style="font:700 14px ${MONO};color:#ffffff">${escapeHtml(r.title)}</td><td align="right" style="font:14px ${MONO};color:#DCE6F7">Inclus</td></tr>
+<tr><td colspan="2" style="padding:8px 0 6px;font:12.5px/1.75 ${MONO};letter-spacing:.02em;color:#A9B7D0">${escapeHtml(r.body)}</td></tr>${
+        r.where
+          ? `\n<tr><td colspan="2" style="padding:0 0 8px;font:11.5px ${MONO};color:#7F8FAD">Où : <span style="color:#C8D4EA">${escapeHtml(r.where)}</span></td></tr>`
+          : ""
+      }
+<tr><td colspan="2"><a href="${escapeHtml(r.url)}" style="font:12.5px ${MONO};letter-spacing:.1em;color:#ffffff;text-decoration:underline">→ ${escapeHtml(r.cta)}</a></td></tr>
+</table></td></tr>`,
     )
-    .join("")
+    .join("\n")
 
   const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(subject)}</title></head>
-<body style="margin:0;padding:0;background:#ffffff;color:#141a26;font-family:Arial,Helvetica,sans-serif">
-<div style="max-width:560px;margin:0 auto;padding:24px 20px">
-<p style="margin:0 0 14px;font-size:15px">${escapeHtml(hello)}</p>
-<p style="margin:0 0 20px;font-size:15px">Voici ce qui est nouveau sur DetailFlow.</p>
-${blocks}
-<p style="margin:26px 0;text-align:center"><a href="${escapeHtml(newsUrl)}" style="display:inline-block;background:#2f5be0;color:#ffffff;text-decoration:none;border-radius:999px;padding:13px 22px;font-weight:bold;font-size:15px">Voir les nouveautés</a></p>
-<p style="margin:0 0 20px;font-size:14px"><a href="${escapeHtml(loginUrl)}" style="color:#2f5be0">Me connecter</a> · <a href="${escapeHtml(signupUrl)}" style="color:#2f5be0">Créer mon compte</a></p>
-<p style="margin:0 0 24px;font-size:15px">L'équipe DetailFlow</p>
-<hr style="border:0;border-top:1px solid #e3e5ec;margin:0 0 14px">
-<p style="margin:0;font-size:12px;line-height:1.5;color:#6b7385">${escapeHtml(footer)}<br>${escapeHtml(reason)}<br><a href="${escapeHtml(input.unsubscribeUrl)}" style="color:#6b7385">Me désinscrire</a></p>
-</div></body></html>`
+<body style="margin:0;padding:0;background:${BRAND.edge};color:#DCE6F7;font-family:${MONO}">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${BRAND.edge}"><tr><td align="center" style="padding:24px 8px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:420px;background:${BRAND.bg};border-top:2px dashed #2A3956;border-bottom:2px dashed #2A3956"><tr><td style="padding:34px 26px 30px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+<tr><td align="center" style="font:800 26px Arial,Helvetica,sans-serif;color:#ffffff">Detail<span style="color:${BRAND.accent}">Flow</span></td></tr>
+<tr><td align="center" style="padding:10px 0 22px;font:13px/1.6 ${MONO};color:#C8D4EA">Les nouveautés de votre espace<br>qui se lisent en un coup d'œil${part ? `<br>Relevé ${part.index}/${part.total}` : ""}</td></tr>
+<tr><td style="font:11.5px/2 ${MONO};letter-spacing:.08em;color:#9FB0CE">RELEVÉ N° ${number} &nbsp;·&nbsp; ${escapeHtml(when)}<br>DE LA PART DE : ${escapeHtml(BRAND.name.toUpperCase())}<br>POUR : ${escapeHtml(forWho.toUpperCase())}</td></tr>
+${cut}
+<tr><td style="font-size:0;line-height:18px">&nbsp;</td></tr>
+${block}
+${cut}
+<tr><td style="padding:18px 0 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="font:800 19px/1.3 Arial,Helvetica,sans-serif;color:#ffffff">TOTAL${part ? ` ${part.index}/${part.total}` : " CETTE<br>SEMAINE"}</td><td align="right"><span style="background:${BRAND.accent};color:#ffffff;font:700 16px ${MONO};padding:4px 10px">${input.items.length} nouveauté${input.items.length > 1 ? "s" : ""}</span></td></tr></table></td></tr>
+<tr><td style="padding:8px 0 0;font:11.5px/1.7 ${MONO};color:#9FB0CE">${escapeHtml(summary)}.<br>${escapeHtml(pay)}</td></tr>
+<tr><td style="padding:22px 0 8px"><a href="${escapeHtml(openUrl)}" style="display:block;text-align:center;background:#ffffff;color:${BRAND.bg};font:800 14px Arial,Helvetica,sans-serif;padding:14px;text-decoration:none;letter-spacing:.02em">${openLabel}</a></td></tr>
+${cut}
+<tr><td align="center" style="padding:18px 0 0;font:11.5px/2 ${MONO};letter-spacing:.18em;color:#9FB0CE">MERCI DE TRAVAILLER AVEC NOUS<br>À MARDI PROCHAIN</td></tr>
+<tr><td align="center" style="padding:12px 0 0;font:10.5px/1.7 ${MONO};color:#7686A3">Une question ? Répondez à cet e-mail.<br>${escapeHtml(reason)}<br><a href="${escapeHtml(input.unsubscribeUrl)}" style="color:#9FB0CE">Me désinscrire en un clic</a><br>${escapeHtml(footer)}</td></tr>
+</table></td></tr></table></td></tr></table></body></html>`
 
   const text = [
-    hello,
+    `${BRAND.name.toUpperCase()}${part ? ` — relevé ${part.index}/${part.total}` : ""}`,
+    "Les nouveautés de votre espace qui se lisent en un coup d'œil",
     "",
-    "Voici ce qui est nouveau sur DetailFlow.",
+    `RELEVÉ N° ${number} · ${when}`,
+    `DE LA PART DE : ${BRAND.name.toUpperCase()}`,
+    `POUR : ${forWho.toUpperCase()}`,
     "",
-    ...input.items.flatMap((i) => [oneLine(i.title), oneLine(i.body), ""]),
-    `Voir les nouveautés : ${newsUrl}`,
-    `Me connecter : ${loginUrl}`,
-    `Créer mon compte : ${signupUrl}`,
+    "----------------------------------------",
     "",
-    "L'équipe DetailFlow",
+    ...rows.flatMap((r) => [
+      `${r.num} ${r.section} [${r.label}]`,
+      `${r.title} — Inclus`,
+      r.body,
+      ...(r.where ? [`Où : ${r.where}`] : []),
+      `→ ${r.cta} : ${r.url}`,
+      "",
+    ]),
+    "----------------------------------------",
+    `TOTAL : ${input.items.length} nouveauté${input.items.length > 1 ? "s" : ""}`,
+    `${summary}.`,
+    pay,
+    "",
+    `${openLabel} : ${openUrl}`,
+    "",
+    "MERCI DE TRAVAILLER AVEC NOUS — À MARDI PROCHAIN",
     "",
     "--",
+    "Une question ? Répondez à cet e-mail.",
     footer,
     reason,
-    `Me désinscrire : ${input.unsubscribeUrl}`,
+    `Me désinscrire en un clic : ${input.unsubscribeUrl}`,
   ].join("\n")
 
   return { subject, html, text }

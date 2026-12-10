@@ -17,10 +17,61 @@ export type NewsItem = {
   body: string
   /** Chemin d'une capture sous /public (facultatif, aucune au départ). */
   image?: string
+  /** Ticket e-mail (facultatif ; repli : titre + page /nouveautes). Chemin « Où » vérifié dans le code de main. */
+  section?: string
+  kind?: "new" | "improved"
+  where?: string
+  /** Chemin interne du lien d'action et son libellé (ex. « /admin/factures », « Voir mes factures »). */
+  href?: string
+  cta?: string
 }
 
 /** Ordre : la plus récente en premier ; à date égale, l'ordre de la liste fait foi. */
 export const NEWS: readonly NewsItem[] = [
+  {
+    id: "L74",
+    date: "2026-12-10",
+    title: "Vendez des cartes cadeaux",
+    body: "Vos clients offrent une prestation ou un montant à Noël. Le montant est déduit tout seul au rendez-vous.",
+    section: "Cartes cadeaux",
+    kind: "new",
+    where: "Plus › Cartes cadeaux",
+    href: "/admin/cartes-cadeaux",
+    cta: "Activer mes cartes cadeaux",
+  },
+  {
+    id: "L100",
+    date: "2026-12-10",
+    title: "Votre pub locale, guidée",
+    body: "Préparez une publicité pour votre ville en quelques étapes, et voyez combien de réservations elle vous rapporte.",
+    section: "Campagnes pub",
+    kind: "new",
+    where: "Plus › Campagnes pub",
+    href: "/admin/campagnes",
+    cta: "Préparer une campagne",
+  },
+  {
+    id: "L157",
+    date: "2026-12-10",
+    title: "Le résumé de vos avis",
+    body: "Votre page de réservation affiche en deux lignes ce que vos clients disent de vous. Rassurant avant de réserver.",
+    section: "Vos avis",
+    kind: "improved",
+    where: "votre page de réservation",
+    href: "/admin/login",
+    cta: "Ouvrir mon espace",
+  },
+  {
+    id: "L107",
+    date: "2026-12-09",
+    title: "Des factures conformes",
+    body: "Forme juridique, numérotation qui se suit et journal des paiements : tout est ajouté automatiquement.",
+    section: "Factures",
+    kind: "improved",
+    where: "Plus › Devis & factures",
+    href: "/admin/factures",
+    cta: "Voir mes factures",
+  },
   {
     id: "L115",
     date: "2026-11-28",
@@ -38,6 +89,11 @@ export const NEWS: readonly NewsItem[] = [
     date: "2026-11-28",
     title: "Vos prestations dans l'ordre voulu",
     body: "Montez ou descendez vos prestations : votre page de réservation suit le même ordre.",
+    section: "Mes prestations",
+    kind: "improved",
+    where: "Plus › Mes prestations",
+    href: "/admin/prestations",
+    cta: "Ordonner mes prestations",
   },
   {
     id: "L123",
@@ -91,39 +147,24 @@ export function listNews(items: readonly NewsItem[] = NEWS): NewsItem[] {
     .map(({ item }) => item)
 }
 
-/** Nombre maximal de nouveautés reprises dans un e-mail. */
-export const MAX_NEWS_PER_EMAIL = 4
-
-/** Premier e-mail : les nouveautés les plus utiles, dans cet ordre (fiche L109, décision du 28/11). */
-export const FIRST_EMAIL_IDS: readonly string[] = ["L82", "L123", "L115", "L75"]
-/** Le premier e-mail ne reprend aucune nouveauté plus ancienne. */
-export const FIRST_EMAIL_MAX_AGE_DAYS = 30
-
-function parisDay(now: Date): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Paris", year: "numeric", month: "2-digit", day: "2-digit" }).format(now)
-}
+/** Premier envoi : toutes les nouveautés fusionnées depuis cette date (fiche L109, décision du 10/12). */
+export const FIRST_EMAIL_FROM = "2026-11-15"
+/** Au-delà de ce nombre de lignes : plusieurs tickets (1/2, 2/2), par paquets de 8. */
+export const MAX_ROWS_PER_TICKET = 8
 
 /**
- * Nouveautés jamais envoyées (`all`) et celles affichées dans l'e-mail (`shown`, 4 au maximum).
+ * Nouveautés jamais envoyées (`all`) et celles reprises dans l'e-mail (`shown`).
  * `all` commence toujours par `shown`, dans le même ordre (voir `newsIdsInEmail`).
- * Premier envoi : la liste `FIRST_EMAIL_IDS` parmi les 30 derniers jours ; à défaut, les plus récentes de ces 30 jours.
- * Envois suivants : les plus récentes.
+ * Premier envoi : tout ce qui date du 15/11/2026 ou après (les plus anciennes sont marquées envoyées, sans e-mail).
+ * Envois suivants : tout ce qui n'a pas encore été envoyé.
  */
 export function pickFreshNews(
   sentIds: Iterable<string>,
   items: readonly NewsItem[] = NEWS,
-  today: string = parisDay(new Date()),
 ): { all: NewsItem[]; shown: NewsItem[] } {
   const sent = new Set(sentIds)
   const fresh = listNews(items).filter((item) => !sent.has(item.id))
-  let candidates = fresh
-  if (sent.size === 0) {
-    const oldest = new Date(Date.parse(today) - FIRST_EMAIL_MAX_AGE_DAYS * 86_400_000).toISOString().slice(0, 10)
-    const recent = fresh.filter((item) => item.date >= oldest)
-    const useful = FIRST_EMAIL_IDS.flatMap((id) => recent.filter((item) => item.id === id))
-    candidates = useful.length ? useful : recent
-  }
-  const shown = candidates.slice(0, MAX_NEWS_PER_EMAIL)
+  const shown = sent.size === 0 ? fresh.filter((item) => item.date >= FIRST_EMAIL_FROM) : fresh
   return { all: [...shown, ...fresh.filter((item) => !shown.includes(item))], shown }
 }
 

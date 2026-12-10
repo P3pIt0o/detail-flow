@@ -1,8 +1,9 @@
 import "server-only"
-import { and, asc, desc, eq, gte, inArray, isNull, lt, ne, sql } from "drizzle-orm"
+import { and, asc, desc, eq, gte, inArray, isNull, lt, ne, or, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
 import {
   betaLeads,
+  companies,
   companyMembers,
   newsletterBlocklist,
   newsletterCampaigns,
@@ -120,9 +121,16 @@ export const newsletterStore: NewsletterStore & WebhookStore = {
   async loadAudience() {
     const [accounts, leads, imported, blocked] = await Promise.all([
       db
-        .selectDistinct({ email: user.email, name: user.name, emailVerified: user.emailVerified, superAdmin: user.superAdmin })
+        .selectDistinct({
+          email: user.email,
+          name: user.name,
+          emailVerified: user.emailVerified,
+          superAdmin: user.superAdmin,
+          companyName: companies.name,
+        })
         .from(companyMembers)
         .innerJoin(user, eq(user.id, companyMembers.userId))
+        .innerJoin(companies, eq(companies.id, companyMembers.companyId))
         .where(eq(companyMembers.role, "OWNER")),
       db
         .select({ email: betaLeads.email, contactName: betaLeads.contactName, phone: betaLeads.phone, status: betaLeads.status })
@@ -177,6 +185,36 @@ export const newsletterStore: NewsletterStore & WebhookStore = {
       .where(and(eq(newsletterDeliveries.id, id), eq(newsletterDeliveries.status, "failed")))
   },
 
+  // --- Ticket « 2/2 » ------------------------------------------------------
+  async listPart2Pending(campaignId) {
+    // Seules les lignes « envoyées » (ni plainte, ni échec) dont le ticket 2/2 n'est pas encore réservé.
+    return db
+      .select({ id: newsletterDeliveries.id, email: newsletterDeliveries.email, sentAt: newsletterDeliveries.updatedAt })
+      .from(newsletterDeliveries)
+      .where(
+        and(
+          eq(newsletterDeliveries.campaignId, campaignId),
+          eq(newsletterDeliveries.status, "sent"),
+          isNull(newsletterDeliveries.part2SentAt),
+        ),
+      )
+      .orderBy(asc(newsletterDeliveries.id))
+  },
+
+  async claimPart2(id) {
+    // Réservation atomique : un second passage concurrent ne la remporte pas (pas de doublon du 2/2).
+    const rows = await db
+      .update(newsletterDeliveries)
+      .set({ part2SentAt: new Date() })
+      .where(and(eq(newsletterDeliveries.id, id), eq(newsletterDeliveries.status, "sent"), isNull(newsletterDeliveries.part2SentAt)))
+      .returning({ id: newsletterDeliveries.id })
+    return rows.length > 0
+  },
+
+  async finishPart2(id, messageId) {
+    await db.update(newsletterDeliveries).set({ part2MessageId: messageId ?? null }).where(eq(newsletterDeliveries.id, id))
+  },
+
   // --- Webhook ------------------------------------------------------------
   async recordWebhookEvent(id, type) {
     const rows = await db
@@ -203,7 +241,8 @@ export const newsletterStore: NewsletterStore & WebhookStore = {
           ? { openedAt: sql`coalesce(${newsletterDeliveries.openedAt}, now())`, updatedAt: new Date() }
           : { status: "complained", updatedAt: new Date() },
       )
-      .where(eq(newsletterDeliveries.messageId, messageId))
+      // Le ticket 2/2 a son propre identifiant Resend : plainte et ouverture y sont rattachées aussi.
+      .where(or(eq(newsletterDeliveries.messageId, messageId), eq(newsletterDeliveries.part2MessageId, messageId)))
       .returning({ id: newsletterDeliveries.id })
     return rows.length > 0
   },

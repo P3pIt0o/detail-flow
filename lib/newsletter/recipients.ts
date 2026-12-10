@@ -12,7 +12,7 @@ import { normalizeEmail } from "./token"
 
 export type BlockReason = "unsubscribed" | "bounced" | "complained"
 
-export type AccountInput = { email: string; name: string | null; emailVerified: boolean; superAdmin: boolean }
+export type AccountInput = { email: string; name: string | null; emailVerified: boolean; superAdmin: boolean; companyName?: string | null }
 export type BetaLeadInput = { email: string; contactName: string | null; phone: string | null; status: string }
 export type ImportedInput = {
   email: string
@@ -26,6 +26,8 @@ export type Recipient = {
   email: string
   firstName: string | null
   kind: "account" | "prospect"
+  /** Entreprise du compte (« Pour : … » du ticket). */
+  companyName?: string | null
   /** Origine lisible du prospect (pied de l'e-mail). */
   source: string | null
 }
@@ -127,7 +129,7 @@ export function buildAudience(input: {
     }
     seen.add(email)
     stats.accounts++
-    recipients.push({ email, firstName: firstNameOfFullName(a.name), kind: "account", source: null })
+    recipients.push({ email, firstName: firstNameOfFullName(a.name), kind: "account", source: null, companyName: a.companyName ?? null })
   }
 
   // 2. Prospects : l'import prime sur le bêta pour le pays, l'accord et le prénom.

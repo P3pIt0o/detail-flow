@@ -1541,6 +1541,9 @@ export const newsletterDeliveries = pgTable(
     dayKey: date("dayKey", { mode: "string" }).notNull(),
     status: text("status").notNull().default("sending"),
     messageId: text("messageId"),
+    // Ticket « 2/2 » (migration scripts/l109-newsletter-tickets-migration.sql) : réservé puis identifiant Resend.
+    part2SentAt: timestamp("part2SentAt"),
+    part2MessageId: text("part2MessageId"),
     openedAt: timestamp("openedAt"),
     unsubscribedAt: timestamp("unsubscribedAt"),
     createdAt: timestamp("createdAt").notNull().defaultNow(),
