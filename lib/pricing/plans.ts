@@ -273,6 +273,8 @@ export const LEGACY_COMMERCIAL_PLANS: readonly CommercialPlan[] = [
       "0 % de commission sur vos paiements en ligne",
       "Gestion des prospects (CRM)",
       "Statistiques avancées et répartition du chiffre d'affaires",
+      // L100 — « Marketing avancé » livré sous le nom « Campagnes pub » (FeatureKey ad_campaigns).
+      "Campagnes pub",
       // L90 — adossé à la FeatureKey `client_campaigns` (PLAN_MATRIX.BUSINESS).
       "Campagnes et relances clients",
     ],
@@ -288,8 +290,10 @@ export const LEGACY_COMMERCIAL_PLANS: readonly CommercialPlan[] = [
       "automations",
       // L90 — campagnes e-mail / SMS livrées.
       "client_campaigns",
+      // L100 — « Marketing avancé » livré sous le nom « Campagnes pub ».
+      "ad_campaigns",
     ],
-    upcomingFeatures: ["Marketing avancé", "Domaine personnalisé"],
+    upcomingFeatures: ["Domaine personnalisé"],
     upcomingNote:
       "Ces fonctionnalités sont en préparation. Elles ne sont pas incluses actuellement dans l'offre Performance. Leur disponibilité sera annoncée ultérieurement.",
     availability: "coming_soon",
@@ -363,7 +367,6 @@ export const ALL_IN_UPCOMING_FEATURES: readonly string[] = [
   "Cartes cadeaux",
   "Facture électronique",
   "Blog et référencement",
-  "Campagnes pub",
   "Équipe jusqu'à 3 personnes",
 ]
 
@@ -395,6 +398,7 @@ export const ALL_IN_PLAN: CommercialPlan = {
     "Devis et factures conformes, illimités",
     "Prospects (CRM), dépenses, rentabilité, statistiques",
     "Rappels et demandes d'avis automatiques",
+    "Campagnes pub",
     "Automatisations avancées : rappels, relances et remerciements",
     "Campagnes et relances clients",
   ],
@@ -415,6 +419,7 @@ export const ALL_IN_PLAN: CommercialPlan = {
     "customer_subscriptions",
     "flow",
     "custom_domain",
+    "ad_campaigns",
     "automations",
     "client_campaigns",
   ],

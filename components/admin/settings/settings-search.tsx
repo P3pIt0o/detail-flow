@@ -12,13 +12,15 @@ export function SettingsSearch({
   tenantParam,
   customSiteKey,
   onboardingIntent,
+  adCampaigns,
 }: {
   tenantParam: string | null
   customSiteKey: string | null
   onboardingIntent: string | null
+  adCampaigns?: boolean
 }) {
   const [q, setQ] = useState("")
-  const results = searchSettings(q, customSiteKey, onboardingIntent)
+  const results = searchSettings(q, customSiteKey, onboardingIntent, adCampaigns)
 
   // L125 : recherche sans résultat → l'aide de Flow peut proposer son aide (après une pause).
   const empty = q.trim() !== "" && results.length === 0

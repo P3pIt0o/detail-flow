@@ -47,6 +47,8 @@ describe("L138 — OFFRE_UNIQUE à faux : les anciens textes reviennent", () => 
     expect(faq).toContain("Indépendant coûte 19,90 €/mois")
     expect(faq).toContain("La gestion autonome du domaine personnalisé depuis votre espace arrive bientôt.")
     expect(faq).not.toMatch(/39 €|tout compris|restez abonné/)
+    // L100 — « Marketing avancé » est livré sous le nom « Campagnes pub ».
+    expect(faq).not.toContain("Marketing avancé")
     const meta = JSON.stringify(generateMetadata())
     expect(meta).toContain("DetailFlow — Logiciel de gestion et de réservation pour le detailing automobile")
     expect(meta).not.toMatch(/tout compris|Gratuit pour commencer/)

@@ -351,6 +351,7 @@ export default async function ParametresPage({
             tenantParam={tenantParam ?? null}
             customSiteKey={tenant.customSiteKey ?? null}
             onboardingIntent={dashboardIntent}
+            adCampaigns={await canUseFeature(tenant.id, "ad_campaigns")}
           />
           {onlineBooking ? (
             <OnlineBookingSettings bookingUrl={onlineBooking.bookingUrl} scriptSnippet={onlineBooking.scriptSnippet} />

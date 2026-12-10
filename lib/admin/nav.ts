@@ -237,7 +237,7 @@ export function buildAdminNavGroups(opts: {
 /*  Les liens métier viennent toujours de `buildAdminNav` (mêmes règles).     */
 /* ------------------------------------------------------------------------- */
 
-export type MainNavIcon = AdminNavIcon | "today" | "more" | "export" | "reviews" | "seo" | "blog" | "flow" | "shop"
+export type MainNavIcon = AdminNavIcon | "today" | "more" | "export" | "reviews" | "seo" | "blog" | "flow" | "shop" | "campaigns"
 
 /** L78 (décision L56) : sites sur mesure sans blog — pas d'entrée « Blog » dans « Plus ». */
 const SITE_KEYS_WITHOUT_BLOG = new Set(["cleanyzer", "rozan"])
@@ -274,6 +274,8 @@ export function buildPlusGroups(opts: {
   bookingDistributionMode?: string | null
   /** Droit d'export lu côté serveur (OWNER/ADMIN/super-admin, comme la route `/admin/export`). Défaut : oui. */
   canExport?: boolean
+  /** Droit `ad_campaigns` lu côté serveur par l'appelant. Défaut : oui ; `false` masque l'entrée (la page vérifie aussi). */
+  adCampaigns?: boolean
   /** L125 : droit `flow` lu côté serveur. Défaut : oui (la page /admin/flow revérifie le droit). */
   flow?: boolean
   /** L111 : au moins une offre partenaire visible (lu côté serveur). Défaut : non (pas d'entrée sans catalogue). */
@@ -330,6 +332,10 @@ export function buildPlusGroups(opts: {
         ...(opts.customSiteKey
           ? []
           : [{ href: "/admin/site-personnalise", label: "Site personnalisé", icon: "web" as const }]),
+        // L100 — Campagnes pub (la page vérifie le droit `ad_campaigns` côté serveur).
+        ...(opts.adCampaigns === false
+          ? []
+          : [{ href: "/admin/campagnes", label: "Campagnes pub", icon: "campaigns" as const }]),
       ],
     },
     {
@@ -367,6 +373,7 @@ const PLUS_HINTS: Readonly<Record<string, string>> = {
   "/admin/boutique": "Les offres de nos partenaires",
   "/admin/referencement": "Être trouvé sur Google",
   "/admin/blog": "Écrire et publier des articles",
+  "/admin/campagnes": "Faire connaître vos prestations avec une publicité",
   "/admin/parametres?tab=reviews": "Demander et afficher des avis",
   "/admin/site-personnalise": "Un site à votre image, fait pour vous",
   "/admin/parametres?tab=payments": "Acomptes et paiement en ligne",

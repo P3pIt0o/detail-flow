@@ -57,6 +57,7 @@ import { headers } from "next/headers"
 import { notFound } from "next/navigation"
 import { eq, sql } from "drizzle-orm"
 import { randomBytes } from "crypto"
+import { recordCampaignBooking } from "@/lib/ad-campaigns/store"
 
 /* -------------------------------------------------------------------------- */
 /*  Devis en direct (appelé quand le client modifie ses choix)               */
@@ -374,6 +375,8 @@ export type CreateBookingInput = {
   promoCode?: string
   /** Lieu choisi par le client (revalidé contre la config du tenant). */
   locationType?: LocationType
+  /** L100 — `utm_campaign` de la page (revérifié pour le tenant ; jamais bloquant). */
+  campaignCode?: string
 }
 
 export type CreateBookingResult =
@@ -731,6 +734,10 @@ export async function createBookingAction(input: CreateBookingInput): Promise<Cr
     // Lieu retenu (avant les emails, qui l'affichent). Défensif : sans migration,
     // l'adresse enregistrée suffit.
     await setBookingLocationType(result.id, locationType === "workshop" && location.workshopAddress ? "workshop" : "client")
+
+    // L100 — réservation arrivée par le lien d'une campagne pub. Ne lève jamais :
+    // sans migration ou avec un code inconnu, la réservation reste valide.
+    if (input.campaignCode) await recordCampaignBooking(companyId, result.id, input.campaignCode).catch(() => false)
 
     // Analytics (V1) : réservation terminée. companyId résolu côté serveur.
     // Non bloquant : un échec de compteur n'invalide jamais la réservation.

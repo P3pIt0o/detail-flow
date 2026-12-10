@@ -22,8 +22,8 @@ const row = (label: string) => rows.find((r) => r.label === label)
 const FAQ = getLandingFaq(new Date("2026-12-01T12:00:00Z"))
 const ALL_PLANS = [...LEGACY_COMMERCIAL_PLANS, ...COMMERCIAL_PLANS]
 
-// L90 et L91 : « Campagnes et relances clients » et « Automatisations avancées » sont livrés : ils quittent la liste « Prochainement ».
-const P6 = ["Marketing avancé", "Domaine personnalisé"]
+// L90, L91 et L100 : « Campagnes et relances clients », « Automatisations avancées » et « Marketing avancé » (Campagnes pub) sont livrés.
+const P6 = ["Domaine personnalisé"]
 const P11 =
   "Ces fonctionnalités sont en préparation. Elles ne sont pas incluses actuellement dans l'offre Performance. Leur disponibilité sera annoncée ultérieurement."
 
@@ -48,8 +48,8 @@ describe("L13 — A1 : fonctions futures séparées des droits", () => {
   it("PLAN_MATRIX figée (L138 : offre unique)", () => {
     const hash = createHash("sha256").update(JSON.stringify(PLAN_MATRIX)).digest("hex")
     // L112/L138 : PRO, BUSINESS et ENTERPRISE reçoivent tous les droits ; maxTeamMembers ajouté.
-    // L90 : droit `client_campaigns` ajouté à la matrice.
-    expect(hash).toBe("3072a1d6c82d6cf19e0f80adf4f5196627ee8ec7181ecfdc80c8709b6a8e8630")
+    // L90 + L100 : droits `client_campaigns` et `ad_campaigns` dans la matrice.
+    expect(hash).toBe("ee852ec527ab85c2553771f666a580e974a7841c090e53b66df472f940a73735")
   })
 })
 
@@ -86,7 +86,7 @@ describe("L13 — A5 : annonces identiques partout", () => {
   })
 
   it("comparateur : non livré en « soon », jamais coché ; livré sur main coché", () => {
-    for (const label of ["Facture électronique", "Cartes cadeaux", "Campagnes pub", "Blog et référencement", "Équipe jusqu'à 3 personnes"]) {
+    for (const label of ["Facture électronique", "Cartes cadeaux", "Blog et référencement", "Équipe jusqu'à 3 personnes"]) {
       expect(row(label)?.values, label).toEqual({ starter: false, detailflow: "soon" })
     }
     expect(row("Domaine personnalisé")?.values).toEqual({ starter: false, detailflow: true })
@@ -142,6 +142,8 @@ describe("L13 — N1 : anciens points forts, valeurs issues des règles existant
       "0 % de commission sur vos paiements en ligne",
       "Gestion des prospects (CRM)",
       "Statistiques avancées et répartition du chiffre d'affaires",
+      // L100 — « Marketing avancé » livré sous ce nom.
+      "Campagnes pub",
       // L90 : fonction livrée, adossée à `client_campaigns`.
       "Campagnes et relances clients",
     ])

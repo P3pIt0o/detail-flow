@@ -3460,3 +3460,89 @@ export const launchOfferDismissals = pgTable(
     uniq: uniqueIndex("launch_offer_dismissals_company_user_idx").on(t.companyId, t.userId),
   }),
 )
+
+/* -------------------------------------------------------------------------- */
+/*  L100 — Campagnes pub (phase 1, sans connexion à Meta)                      */
+/*  Migration : scripts/l100-campagnes-pub-migration.sql (additive).           */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Campagne préparée par le pro. Le prix « dès », le nom de la prestation et les
+ * photos sont FIGÉS à la création. `code` = valeur `utm_campaign` du lien suivi.
+ * Zone : `zoneMode` "radius" (radiusKm + zoneCenter) ou "communes" (communes).
+ */
+export const adCampaigns = pgTable(
+  "ad_campaigns",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    code: text("code").notNull(),
+    serviceId: integer("serviceId"),
+    serviceName: text("serviceName").notNull(),
+    fromPriceCents: integer("fromPriceCents").notNull(),
+    zoneMode: text("zoneMode").notNull(),
+    radiusKm: integer("radiusKm"),
+    zoneCenter: text("zoneCenter"),
+    communes: text("communes"),
+    photoUrls: jsonb("photoUrls").$type<string[]>().notNull(),
+    adText: text("adText").notNull(),
+    marginCents: integer("marginCents").notNull(),
+    launchedAt: timestamp("launchedAt"),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    uniqCode: uniqueIndex("ad_campaigns_code_idx").on(t.code),
+    byCompany: index("ad_campaigns_companyId_idx").on(t.companyId),
+  }),
+)
+
+/**
+ * Mesures d'une campagne, une ligne par jour local (`day` = YYYY-MM-DD) :
+ * `clicks` = ouvertures du lien ce jour-là ; `weekSpendCents` = budget de la
+ * semaine saisi par le pro, porté par la ligne du PREMIER jour de la semaine.
+ */
+export const adCampaignStats = pgTable(
+  "ad_campaign_stats",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    campaignId: integer("campaignId")
+      .notNull()
+      .references(() => adCampaigns.id, { onDelete: "cascade" }),
+    day: text("day").notNull(),
+    clicks: integer("clicks").notNull().default(0),
+    weekSpendCents: integer("weekSpendCents"),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    uniqDay: uniqueIndex("ad_campaign_stats_campaign_day_idx").on(t.campaignId, t.day),
+    byCompany: index("ad_campaign_stats_companyId_idx").on(t.companyId),
+  }),
+)
+
+/** Réservation arrivée par le lien suivi d'une campagne (une seule par réservation). */
+export const adCampaignBookings = pgTable(
+  "ad_campaign_bookings",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    campaignId: integer("campaignId")
+      .notNull()
+      .references(() => adCampaigns.id, { onDelete: "cascade" }),
+    bookingId: integer("bookingId")
+      .notNull()
+      .references(() => bookings.id, { onDelete: "cascade" }),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    uniqBooking: uniqueIndex("ad_campaign_bookings_bookingId_idx").on(t.bookingId),
+    byCampaign: index("ad_campaign_bookings_campaignId_idx").on(t.campaignId),
+  }),
+)
