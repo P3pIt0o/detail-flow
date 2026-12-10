@@ -26,6 +26,8 @@ import {
   needsPlate,
   hasPlaceLeft,
   withMainService,
+  selectStepOneService,
+  vehicleMainService,
   pricingKey,
   currentPricing,
   canConfirmBooking,
@@ -68,6 +70,10 @@ export type BookingV2Props = {
   maxVehicles: number
   location: PublicLocation
   embed?: boolean
+  /** L159 : thème Cleanyzer uniquement — étape 1 en Intérieur / Extérieur et une formule par véhicule. Absent = comportement inchangé. */
+  perVehicleService?: boolean
+  /** L159 : remise phares affichée comme le serveur (clé de site seule, y compris en widget). */
+  headlightDiscount?: boolean
   /**
    * L108 : lien de réservation `/r/<slug>` (tunnel fermé). Prestation déjà choisie,
    * 3 étapes (Véhicule · Coordonnées + lieu · Date + récapitulatif), aucun lien vers le site.
@@ -202,7 +208,7 @@ export function BookingV2(props: BookingV2Props) {
     setRestoreResolved(true)
   }
 
-  const estimate = bookingEstimate(vehicles, serviceId, services, options, priceMap)
+  const estimate = bookingEstimate(vehicles, serviceId, services, options, priceMap, !!props.headlightDiscount)
   const atWorkshop = locationType === "workshop"
   const travelFeeCents = !atWorkshop && travel?.ok ? travel.feeCents : 0
   const locationReady = atWorkshop || (locationType === "client" && Boolean(travel?.ok))
@@ -249,12 +255,12 @@ export function BookingV2(props: BookingV2Props) {
         pricingIssue: pricing.status === "error" || isPromoUnverified(pricing),
       })
     : null
-  if (tunnelHint && vehicles.some((v) => needsPlate(v, serviceId) && !isPlateValid(v.plate))) {
+  if (tunnelHint && vehicles.some((v) => needsPlate(v, vehicleMainService(v, serviceId)) &&!isPlateValid(v.plate))) {
     tunnelHint[1] = "Indiquez l'immatriculation des véhicules à plusieurs prestations."
   }
   const stepHint = tunnelHint ?? [
     null,
-    vehicles.some((v) => needsPlate(v, serviceId) && !isPlateValid(v.plate))
+    vehicles.some((v) => needsPlate(v, vehicleMainService(v, serviceId)) && !isPlateValid(v.plate))
       ? "Indiquez l'immatriculation des véhicules à plusieurs prestations."
       : "Renseignez le type, la marque et le modèle.",
     locationType === null
@@ -283,11 +289,20 @@ export function BookingV2(props: BookingV2Props) {
     setPromoError(null)
   }
 
+  // L159 : à l'étape 1, la formule cochée est celle réellement réservée pour le véhicule 1.
+  const stepOneServiceId = props.perVehicleService && vehicles[0] ? vehicleMainService(vehicles[0], serviceId) : serviceId
+
   function selectService(id: number) {
-    if (id !== serviceId) {
-      setServiceId(id)
-      // La nouvelle prestation principale ne reste jamais aussi « ajoutée » (pas de doublon affiché).
-      setVehicles((vs) => withMainService(vs, id))
+    if (id !== stepOneServiceId) {
+      if (props.perVehicleService) {
+        const next = selectStepOneService(vehicles, serviceId, id)
+        setServiceId(next.serviceId)
+        setVehicles(next.vehicles)
+      } else {
+        setServiceId(id)
+        // La nouvelle prestation principale ne reste jamais aussi « ajoutée » (pas de doublon affiché).
+        setVehicles((vs) => withMainService(vs, id))
+      }
       invalidateSelection()
     }
     goTo(1)
@@ -345,7 +360,7 @@ export function BookingV2(props: BookingV2Props) {
         v.uid !== target.uid
           ? v
           : add.type === "service"
-            ? addExtraService(v, add.id, serviceId)
+            ? addExtraService(v, add.id, vehicleMainService(v, serviceId))
             : v.optionIds.includes(add.id)
               ? v
               : { ...v, optionIds: [...v.optionIds, add.id] },
@@ -508,6 +523,8 @@ export function BookingV2(props: BookingV2Props) {
     remember,
     onRemember: setRemember,
     error,
+    perVehicleService: props.perVehicleService,
+    headlightDiscount: props.headlightDiscount,
   }
 
   const online = paymentPlan === "online_full" || paymentPlan === "online_deposit" || paymentPlan === "choice"
@@ -515,7 +532,7 @@ export function BookingV2(props: BookingV2Props) {
 
   return (
     <div ref={rootRef} className={embed ? "w-full scroll-mt-4" : "w-full scroll-mt-24 pb-36"}>
-      <div className="mx-auto w-full max-w-lg px-4">
+      <div className={`mx-auto w-full max-w-lg px-4${props.perVehicleService && step === 1 && vehicles.length > 1 ? " lg:max-w-4xl" : ""}`}>
         {hydrated && offeredDraft && !restoreResolved && (
           <div role="region" aria-label="Réservation en cours" className="mb-5 rounded-2xl border border-primary/40 bg-primary/10 p-4">
             <p className="text-sm font-semibold text-foreground">
@@ -582,10 +599,11 @@ export function BookingV2(props: BookingV2Props) {
 
         {step === 0 && (
           <StepService
+            groupByKind={props.perVehicleService}
             services={services}
             vehicleTypes={vehicleTypes}
             priceMap={priceMap}
-            selectedId={serviceId}
+            selectedId={stepOneServiceId}
             onSelect={selectService}
           />
         )}
@@ -602,7 +620,7 @@ export function BookingV2(props: BookingV2Props) {
             <br />
             {offerPrices ? (
               <>
-                {services.find((s) => s.id === serviceId)?.name} · {vehicles[0]?.model?.trim() || vehicleTypes.find((t) => t.id === vehicles[0]?.vehicleTypeId)?.name}{" "}
+                {services.find((s) => s.id === (vehicles[0]?.serviceId ?? serviceId))?.name} · {vehicles[0]?.model?.trim() || vehicleTypes.find((t) => t.id === vehicles[0]?.vehicleTypeId)?.name}{" "}
                 <s>{formatPriceCompact(offerPrices.beforeCents)}</s> <b>{formatPriceCompact(offerPrices.afterCents)}</b>
                 <br />
               </>
@@ -613,6 +631,8 @@ export function BookingV2(props: BookingV2Props) {
 
         {step === 1 && (
           <StepVehicle
+            perVehicleService={props.perVehicleService}
+            headlightDiscount={props.headlightDiscount}
             vehicles={vehicles}
             vehicleTypes={vehicleTypes}
             options={options}
@@ -694,6 +714,8 @@ export function BookingV2(props: BookingV2Props) {
             remember={remember}
             onRemember={setRemember}
             error={error}
+            perVehicleService={props.perVehicleService}
+            headlightDiscount={props.headlightDiscount}
           />
         )}
 

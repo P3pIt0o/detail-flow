@@ -81,10 +81,11 @@ export async function getQuoteAction(selections: BookingSelection[], address?: s
   if (!Array.isArray(selections) || selections.length > MAX_BOOKING_LINES) throw new Error("Trop de prestations.")
   const settings = await getSettings()
   const travel = address && address.trim().length >= 5 ? await computeTravel(address, settings) : null
-  const quote = await buildQuote(selections, settings, travel)
-  // L20 : offres automatiques du tenant (aperçu tolérant : indisponibles = aucune).
+  // L159 : le tenant est obligatoire (comme validatePromoCodeAction et createBookingAction) : sans entreprise, aucun devis.
   const tenant = await resolveRequestTenant()
-  const data = tenant ? await getPromotionData(tenant) : { promotions: [], equivalences: [], upsells: [] }
+  if (!tenant) notFound()
+  const quote = await buildQuote(selections, settings, travel, null, tenant)
+  const data = await getPromotionData(tenant)
   // L22 : regroupement de confiance des lignes d'un même véhicule (même calcul que la réservation).
   const vehicleKeys = trustedVehicleKeys(quote.lines, selections)
   const p = priceBooking({ quote, promotions: data.promotions, equivalences: data.equivalences, code: null, vehicleKeys })
@@ -192,7 +193,7 @@ export async function validatePromoCodeAction(input: {
 
   if (!Array.isArray(input?.selections) || input.selections.length > MAX_BOOKING_LINES) return { ok: false, reason: "empty" }
   const settings = await getSettings(tenant.id)
-  const quote = await buildQuote(input.selections, settings, null)
+  const quote = await buildQuote(input.selections, settings, null, null, tenant)
   // L20/L22 : offres du tenant et panier normalisé (même calcul que la réservation).
   const data = await getPromotionData(tenant)
   const vehicleKeys = trustedVehicleKeys(quote.lines, input.selections)
@@ -491,7 +492,7 @@ export async function createBookingAction(input: CreateBookingInput): Promise<Cr
   }
 
   // 3. Recalcul du devis (autorité serveur).
-  const quote = await buildQuote(selections, settings, travel)
+  const quote = await buildQuote(selections, settings, travel, null, tenant)
   if (!quote.lines.length) return { ok: false, error: "Prestations invalides.", code: "invalid" }
 
   // 3a. Offres automatiques du tenant (L20). Base de promotions en erreur alors

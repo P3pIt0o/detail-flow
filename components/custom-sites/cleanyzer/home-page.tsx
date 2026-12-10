@@ -9,7 +9,7 @@
 import type { CustomSitePublicData } from "@/lib/custom-sites/types"
 import { ClzHostShell as CleanyzerShell } from "./site-base"
 import { CleanyzerHero } from "./hero"
-import { getClzGoogleProof } from "./google-proof"
+import { getClzGoogleProof, getClzLiveReviews } from "./google-proof"
 import {
   UniversSection,
   PrestationsPreview,
@@ -42,6 +42,8 @@ export async function CleanyzerHome({ data }: { data?: CustomSitePublicData }) {
   const contact = data ? await data.getContact() : null
   // L79 : note + nombre d'avis Google en direct (serveur, cache existant), repli sur BRAND.
   const proof = await getClzGoogleProof(data?.tenant.id)
+  // L159 : avis Google réels pour le bandeau (même cache, ~1 h) ; null = bandeau masqué.
+  const liveReviews = await getClzLiveReviews(data?.tenant.id)
   // FAQPage : EXACTEMENT les questions/réponses affichées dans la section FAQ.
   const faqJsonLd = buildFaqJsonLd(CLZ_FAQ.map((e) => ({ question: e.q, answer: e.a })))
   return (
@@ -88,7 +90,7 @@ export async function CleanyzerHome({ data }: { data?: CustomSitePublicData }) {
         <ZoneSection />
       </div>
       <div className="clz-sec clz-sec-red">
-        <AvisSection />
+        <AvisSection liveReviews={liveReviews} />
       </div>
       <div className="clz-sec clz-sec-blue clz-tube">
         <TemoignagesSection />

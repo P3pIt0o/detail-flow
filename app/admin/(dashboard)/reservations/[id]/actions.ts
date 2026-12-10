@@ -113,7 +113,7 @@ export async function updateBookingAction(input: UpdateBookingInput): Promise<Up
     model: v.model,
     plate: v.plate,
   }))
-  const quote = await buildQuote(selections, settings, travel)
+  const quote = await buildQuote(selections, settings, travel, null, tenant)
   if (!quote.lines.length) return { ok: false, error: "Prestations invalides.", code: "invalid" }
 
   const startMin = timeToMinutes(input.startTime)
