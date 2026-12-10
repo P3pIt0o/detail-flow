@@ -301,11 +301,11 @@ export function buildPlusGroups(opts: {
       items: [
         ...fromNav("/admin/prestations", "Mes prestations", "Vos prestations et leurs prix"),
         ...fromNav("/admin/produits"),
-        // L74 : cartes cadeaux (masquées pour les tunnels historiques par le filtre de baseAdminNav).
-        ...fromNav("/admin/cartes-cadeaux"),
         // L111 : toutes formules et tous rôles, seulement s'il existe une offre visible.
         ...(opts.shop === true ? [{ href: "/admin/boutique", label: "Boutique", icon: "shop" as const }] : []),
         ...fromNav("/admin/factures", "Devis & factures"),
+        // L74 : cartes cadeaux, sous « Devis & factures » (masquées pour les tunnels historiques par baseAdminNav).
+        ...fromNav("/admin/cartes-cadeaux"),
         ...(opts.canExport === false
           ? []
           : [{ href: "/admin/export", label: "Export de vos données", icon: "export" as const, download: true }]),

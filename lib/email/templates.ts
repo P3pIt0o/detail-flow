@@ -223,6 +223,12 @@ function bookingAmountBlock(b: BookingEmailData, pill?: EmailPill | null): strin
   const rows: [string, string][] = b.items.map((it) => [it.serviceName, formatPrice(it.priceCents)])
   if (b.optionsCents > 0) rows.push(["Options", formatPrice(b.optionsCents)])
   if (!b.atWorkshop) rows.push(["Déplacement", b.travelFeeCents > 0 ? formatPrice(b.travelFeeCents) : "Offert"])
+  // L74 : part réglée par carte cadeau, part payée en ligne, reste sur place
+  if (b.gift) {
+    rows.push(["Réglé par carte cadeau", `− ${formatPrice(b.gift.giftCents)}`])
+    if (b.gift.onlineCents > 0) rows.push(["Payé en ligne", `− ${formatPrice(b.gift.onlineCents)}`])
+    rows.push(["Reste à payer sur place", formatPrice(b.gift.remainingCents)])
+  }
   return amountBox({ label: "Total", amount: formatPrice(b.totalCents), pill, rows })
 }
 

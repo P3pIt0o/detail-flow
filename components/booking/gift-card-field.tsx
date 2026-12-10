@@ -43,6 +43,12 @@ export function GiftCardField({
         setError(res.error)
         return
       }
+      // Reste à payer par carte bancaire : « Appliquer » déduit tout de suite (le formulaire Stripe est recréé
+      // au montant réduit). Carte couvrant tout : confirmation explicite, car rien n'est encaissé après.
+      if (res.stripeCents > 0) {
+        onApply(code, res.coveredCents, res.stripeCents, res.remainingCents)
+        return
+      }
       setPreview({
         code,
         coveredCents: res.coveredCents,
@@ -123,7 +129,7 @@ export function GiftCardField({
             onClick={() => onApply(preview.code, preview.coveredCents, preview.stripeCents, preview.remainingCents)}
             className="rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground"
           >
-            {preview.stripeCents > 0 ? "Payer le reste" : "Confirmer avec la carte cadeau"}
+            Confirmer avec la carte cadeau
           </button>
         </div>
       ) : null}

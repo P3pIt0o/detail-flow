@@ -28,6 +28,8 @@ export type TodayBooking = {
   depositCents: number
   /** Paiements en ligne de ce rendez-vous (reçu moins remboursé). */
   paidOnlineCents: number
+  /** L74 : part réglée par carte cadeau (utilisations définitives). Absente = 0. */
+  giftCents?: number
   isDemo: boolean
   locationType: string | null
   items: { service: string | null; brand: string | null; model: string | null; type: string | null }[]
@@ -331,6 +333,10 @@ function appointment(b: TodayData["todayBookings"][number], data: TodayData, ctx
   const vehicles = b.items.map((i) => [i.brand, i.model].filter(Boolean).join(" ").trim() || i.type || "").filter(Boolean)
   const services = b.items.map((i) => i.service ?? "").filter(Boolean)
   const address = !atWorkshop && filled(b.address) ? b.address : null
+  // L74 : la carte cadeau compte comme déjà réglée (sinon double encaissement) ; la facture en déduit max(acompte, carte).
+  const gift = Math.max(0, b.giftCents ?? 0)
+  const settled = b.paidOnlineCents + gift
+  const deducted = gift > 0 ? Math.min(b.totalCents, Math.max(b.depositCents, gift)) : b.depositCents
   return {
     id: b.id,
     time: b.startTime,
@@ -345,10 +351,10 @@ function appointment(b: TodayData["todayBookings"][number], data: TodayData, ctx
     // Démonstration : terminer enverrait un e-mail et créerait une vraie facture.
     canFinish: b.status === "confirmed" && !b.isDemo,
     amountCents:
-      data.settings.vatEnabled || b.paidOnlineCents > 0 || b.depositCents > 0 || b.totalCents <= 0 ? null : b.totalCents,
+      data.settings.vatEnabled || settled > 0 || b.depositCents > 0 || b.totalCents <= 0 ? null : b.totalCents,
     paidOnlineCents: b.paidOnlineCents,
-    paidInFull: !data.settings.vatEnabled && b.totalCents > 0 && b.paidOnlineCents >= b.totalCents,
-    paymentNotes: paymentNotes(b.depositCents, b.paidOnlineCents),
+    paidInFull: !data.settings.vatEnabled && b.totalCents > 0 && settled >= b.totalCents,
+    paymentNotes: paymentNotes(deducted, settled),
     href: ctx.href(`/admin/reservations/${b.id}`),
     finishHref: b.status === "confirmed" && !b.isDemo ? ctx.href(`/admin/reservations/${b.id}/fin-de-visite`) : null,
   }

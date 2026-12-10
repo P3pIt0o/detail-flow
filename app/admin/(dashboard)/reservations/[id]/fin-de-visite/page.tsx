@@ -10,6 +10,7 @@ import { displayPersonName, firstNameOf } from "@/lib/admin/person-name"
 import { humanReservationUrl } from "@/lib/admin/public-link"
 import { withTenant } from "@/lib/tenant-link"
 import { formatPrice } from "@/lib/format"
+import { getBookingGiftSummary } from "@/lib/gift-cards/queries"
 import { nextVisitMessage } from "@/lib/visits/rules"
 import { getVisitReport, visitReportsReady } from "@/lib/visits/store"
 import { VisitFlow } from "@/components/admin/visit/visit-flow"
@@ -65,6 +66,7 @@ export default async function FinishVisitPage({
   // Reste à payer : solde de la facture émise ; sans facture, total moins l'acompte prévu
   // (ce que la facture déduira), inconnu si la TVA s'ajoute.
   const paidOnline = Number(paid?.cents ?? 0)
+  const gift = (await getBookingGiftSummary(companyId, booking.id)).cents
   const vat = Boolean(s?.vatEnabled)
   let remainingCents: number | null
   let remainingKnown: boolean
@@ -75,13 +77,17 @@ export default async function FinishVisitPage({
     remainingCents = null
     remainingKnown = false
   } else {
-    remainingCents = Math.max(0, booking.totalCents - Math.max(booking.depositCents, paidOnline))
+    // L74 : la part carte cadeau est déjà réglée (la facture en déduit max(acompte, carte)) : jamais encaissée deux fois.
+    const deducted = gift > 0 ? Math.min(booking.totalCents, Math.max(booking.depositCents, gift)) : booking.depositCents
+    remainingCents = Math.max(0, booking.totalCents - Math.max(deducted, paidOnline + gift))
     remainingKnown = true
   }
-  const paidInFull = !invoice && !vat && booking.totalCents > 0 && paidOnline >= booking.totalCents
+  const paidInFull = !invoice && !vat && booking.totalCents > 0 && paidOnline + gift >= booking.totalCents
 
   const notes: string[] = []
-  if (!invoice && paidOnline > booking.depositCents) {
+  if (!invoice && gift > 0) {
+    notes.push(`${formatPrice(gift)} réglés par carte cadeau : ne les encaissez pas une seconde fois.`)
+  } else if (!invoice && paidOnline > booking.depositCents) {
     notes.push(`${formatPrice(paidOnline)} déjà payés en ligne : ne les encaissez pas une seconde fois.`)
   }
 
