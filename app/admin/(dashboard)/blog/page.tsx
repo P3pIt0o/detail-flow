@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { requireCompanyMember } from "@/lib/admin"
+import { requireCompanyMember, ALL_ROLES } from "@/lib/admin"
 import { listOwnPosts, siteSupportsBlog } from "@/lib/blog/server"
 import { BlogRowActions } from "@/components/admin/blog/blog-row-actions"
 import { BlogUnavailable } from "@/components/admin/blog/blog-locked"
@@ -10,7 +10,7 @@ export const metadata: Metadata = { title: "Blog · DetailFlow" }
 export const dynamic = "force-dynamic"
 
 export default async function AdminBlogPage() {
-  const { tenant, role, isSuperAdmin } = await requireCompanyMember()
+  const { tenant, role, isSuperAdmin } = await requireCompanyMember(ALL_ROLES)
   const canManage = canManageBlog(role, isSuperAdmin)
   if (!siteSupportsBlog(tenant.customSiteKey)) return <BlogUnavailable />
   const posts = await listOwnPosts(tenant.id)

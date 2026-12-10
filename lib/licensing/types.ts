@@ -55,6 +55,8 @@ export const FEATURE_KEYS = [
   "custom_domain",
   // L112 — facture électronique. Droit réservé à l'offre payante.
   "e_invoicing",
+  // L93 — comptes collaborateurs (offre Équipe : ENTERPRISE seul ; FOUNDER par génération).
+  "team_members",
 ] as const
 export type FeatureKey = (typeof FEATURE_KEYS)[number]
 

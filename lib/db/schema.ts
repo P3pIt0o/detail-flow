@@ -382,6 +382,31 @@ export const companyMembers = pgTable(
 )
 
 /**
+ * L93 — invitations de collaborateurs. Seul le hash SHA-256 du jeton est stocké ; usage unique (`usedAt`),
+ * validité limitée (`expiresAt`). Le rôle est toujours EMPLOYEE (aucune invitation de gérant).
+ */
+export const teamInvitations = pgTable(
+  "team_invitations",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    role: text("role").notNull().default("EMPLOYEE"),
+    tokenHash: text("tokenHash").notNull(),
+    invitedBy: text("invitedBy").references(() => user.id, { onDelete: "set null" }),
+    expiresAt: timestamp("expiresAt").notNull(),
+    usedAt: timestamp("usedAt"),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    tokenKey: uniqueIndex("team_invitations_tokenHash_key").on(t.tokenHash),
+    byCompany: index("team_invitations_companyId_idx").on(t.companyId),
+  }),
+)
+
+/**
  * Configuration de la PAGE PUBLIQUE paramétrable (LOT 2), une ligne par
  * entreprise. Normalisée : une colonne requêtable par réglage (pas de JSON
  * opaque). Complète — sans dupliquer — les champs déjà portés par `companies`

@@ -6,6 +6,10 @@ import { and, count, eq } from "drizzle-orm"
 import { headers } from "next/headers"
 import { redirect, notFound } from "next/navigation"
 import { getCurrentTenant, getTenantFromMembership, type Tenant } from "@/lib/tenant"
+import { ALL_ROLES, MANAGER_ROLES } from "@/lib/team/permissions"
+
+// L93 : refus par défaut pour EMPLOYEE (Collaborateur). Les appelants ouverts passent ALL_ROLES.
+export { ALL_ROLES, MANAGER_ROLES }
 
 /**
  * Authentification + autorisation multi-tenant du dashboard.
@@ -62,10 +66,13 @@ async function isSuperAdmin(userId: string): Promise<boolean> {
  * Vérifie : session + appartenance à l'entreprise courante (ou super-admin).
  * Renvoie le contexte complet (tenant, rôle, super-admin).
  *
- * @param roles  si fourni, restreint aux rôles autorisés (le super-admin passe
- *               toujours).
+ * @param roles  rôles autorisés (le super-admin passe toujours). Par défaut (L93) :
+ *               OWNER et ADMIN seulement — le Collaborateur doit être admis
+ *               explicitement avec `ALL_ROLES`.
  */
-export async function requireCompanyMember(roles?: Role[]): Promise<MemberContext> {
+export async function requireCompanyMember(
+  roles: readonly Role[] = MANAGER_ROLES,
+): Promise<MemberContext> {
   const session = await getSession()
   if (!session?.user) redirect("/admin/login")
 
@@ -107,7 +114,7 @@ export async function requireCompanyMember(roles?: Role[]): Promise<MemberContex
 
   const role: Role = (membership?.role as Role) ?? "OWNER" // super-admin => OWNER virtuel
 
-  if (roles && !superAdmin && !roles.includes(role)) notFound()
+  if (!superAdmin && !roles.includes(role)) notFound()
 
   return {
     user: {
@@ -147,13 +154,13 @@ export async function getCompanyOwnerName(companyId: number): Promise<string | n
  * Rétro-compatible : renvoie l'utilisateur connecté (comme avant), mais applique
  * désormais l'isolation par entreprise.
  */
-export async function requireAdmin() {
-  const ctx = await requireCompanyMember()
+export async function requireAdmin(roles: readonly Role[] = MANAGER_ROLES) {
+  const ctx = await requireCompanyMember(roles)
   return ctx.user
 }
 
 /** Restreint aux rôles donnés (ex. OWNER pour la gestion des membres/domaines). */
-export async function requireCompanyRole(roles: Role[]) {
+export async function requireCompanyRole(roles: readonly Role[]) {
   return requireCompanyMember(roles)
 }
 
@@ -163,7 +170,9 @@ export async function requireCompanyRole(roles: Role[]) {
  * Renvoie le contexte membre, ou `null` si non authentifié / non membre /
  * hors contexte tenant.
  */
-export async function getCompanyMemberContext(): Promise<MemberContext | null> {
+export async function getCompanyMemberContext(
+  roles: readonly Role[] = MANAGER_ROLES,
+): Promise<MemberContext | null> {
   const session = await getSession()
   if (!session?.user) return null
 
@@ -188,10 +197,13 @@ export async function getCompanyMemberContext(): Promise<MemberContext | null> {
 
   if (!membership && !superAdmin) return null
 
+  const role: Role = (membership?.role as Role) ?? "OWNER"
+  if (!superAdmin && !roles.includes(role)) return null
+
   return {
     user: { id: session.user.id, email: session.user.email, name: session.user.name },
     tenant: effectiveTenant,
-    role: (membership?.role as Role) ?? "OWNER",
+    role,
     isSuperAdmin: superAdmin,
   }
 }

@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { UserPlus } from "lucide-react"
-import { requireCompanyMember } from "@/lib/admin"
+import { requireCompanyMember, ALL_ROLES } from "@/lib/admin"
 import { getMergedClients } from "@/lib/admin/queries"
 import { canUseCampaignFeature } from "@/lib/campaigns/store"
 import { RELAUNCH_AFTER_DAYS } from "@/lib/admin/today"
@@ -19,7 +19,7 @@ export default async function ClientsPage({
 }: {
   searchParams: Promise<{ tenant?: string; relance?: string }>
 }) {
-  const { tenant: company } = await requireCompanyMember()
+  const { tenant: company } = await requireCompanyMember(ALL_ROLES)
   const { tenant, relance } = await searchParams
   const lapsedOnly = relance === "1"
   const clients = lapsedOnly

@@ -3,7 +3,7 @@ import { handleUpload, type HandleUploadBody } from "@vercel/blob/client"
 import { and, eq } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { bookings } from "@/lib/db/schema"
-import { requireCompanyMember } from "@/lib/admin"
+import { requireCompanyMember, ALL_ROLES } from "@/lib/admin"
 import { MAX_PHOTO_BYTES, parseVisitPhotoPath } from "@/lib/visits/rules"
 
 export const runtime = "nodejs"
@@ -24,7 +24,7 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
   }
   // Rappel « envoi terminé » de Vercel : sans session, signature vérifiée par handleUpload,
   // et sans effet (rien n'est fait à la fin de l'envoi). Toute demande de jeton exige un membre.
-  const companyId = body.type === "blob.generate-client-token" ? (await requireCompanyMember()).tenant.id : null
+  const companyId = body.type === "blob.generate-client-token" ? (await requireCompanyMember(ALL_ROLES)).tenant.id : null
   try {
     const json = await handleUpload({
       body,

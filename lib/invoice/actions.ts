@@ -28,7 +28,7 @@ import {
   settings as settingsTable,
   clients,
 } from "@/lib/db/schema"
-import { requireCompanyMember } from "@/lib/admin"
+import { requireCompanyMember, ALL_ROLES } from "@/lib/admin"
 import { computeInvoice, type InvoiceLineKind } from "@/lib/invoice/calc"
 import { getBookingGiftSummary } from "@/lib/gift-cards/queries"
 import { invoiceGiftSettlementCents } from "@/lib/gift-cards/logic"
@@ -936,7 +936,7 @@ export async function addInvoicePayment(input: {
   paidAt: string
   note?: string | null
 }): Promise<ActionResult> {
-  const { tenant } = await requireCompanyMember()
+  const { tenant } = await requireCompanyMember(ALL_ROLES)
 
   const inv = await loadOwnedInvoice(input.invoiceId, tenant.id)
   if (!inv) return { ok: false, error: "Facture introuvable." }

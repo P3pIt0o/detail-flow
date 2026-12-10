@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
-import { requireCompanyMember } from "@/lib/admin"
+import { requireCompanyMember, ALL_ROLES } from "@/lib/admin"
 import { getClientProfileByClientId } from "@/lib/admin/client-profile"
 import { ClientProfileView } from "@/components/admin/client-profile-view"
 import { ClientAutomationJournal } from "@/components/admin/automations/client-journal"
@@ -16,7 +16,7 @@ export default async function ClientDetailPage({
   searchParams: Promise<{ tenant?: string }>
 }) {
   // Tenant résolu côté serveur (jamais depuis le navigateur).
-  const { tenant } = await requireCompanyMember()
+  const { tenant } = await requireCompanyMember(ALL_ROLES)
   const { id } = await params
   const { tenant: tenantParam } = await searchParams
   const clientId = Number(id)

@@ -14,7 +14,7 @@ import { del } from "@vercel/blob"
 import { and, eq } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { invoices } from "@/lib/db/schema"
-import { requireCompanyMember } from "@/lib/admin"
+import { requireCompanyMember, ALL_ROLES } from "@/lib/admin"
 import { updateBookingStatus } from "@/app/admin/(dashboard)/actions"
 import { addInvoicePayment, createInvoiceFromBooking, issueInvoice } from "@/lib/invoice/actions"
 import { capToBalance, cleanNote, isPaymentMethod, isVisitPhotoKind, parseVisitPhotoPath } from "@/lib/visits/rules"
@@ -39,7 +39,7 @@ function refresh(bookingId: number) {
 
 /** Réservation de l'entreprise courante, hors démonstration. */
 async function visitOf(bookingId: number) {
-  const { tenant, isSuperAdmin, role } = await requireCompanyMember()
+  const { tenant, isSuperAdmin, role } = await requireCompanyMember(ALL_ROLES)
   const booking = await ownedBooking(tenant.id, bookingId)
   return { companyId: tenant.id, timezone: tenant.timezone, isSuperAdmin, role, booking: booking && !booking.isDemo ? booking : null }
 }

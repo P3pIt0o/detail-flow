@@ -4,7 +4,7 @@ import { notFound } from "next/navigation"
 import { ArrowLeft, Calendar, ClipboardCheck, Clock, Mail, MapPin, Navigation, Phone, User } from "lucide-react"
 import { getVisitReport } from "@/lib/visits/store"
 import { buildMapsDirectionsUrl, ADDRESS_INCOMPLETE_LABEL } from "@/lib/notifications/maps"
-import { requireCompanyMember } from "@/lib/admin"
+import { requireCompanyMember, ALL_ROLES } from "@/lib/admin"
 import { getBookingDetail } from "@/lib/admin/queries"
 import { getInvoiceByBookingId } from "@/lib/invoice/queries"
 import { getServices, getVehicleTypes, getOptions } from "@/lib/booking/queries"
@@ -35,13 +35,13 @@ export default async function ReservationDetailPage({
   params: Promise<{ id: string }>
   searchParams: Promise<{ tenant?: string }>
 }) {
-  const { role, isSuperAdmin, tenant: currentTenant } = await requireCompanyMember()
+  const { role, isSuperAdmin, tenant: currentTenant } = await requireCompanyMember(ALL_ROLES)
   const { id } = await params
   const { tenant } = await searchParams
   const numId = Number(id)
   if (!Number.isInteger(numId)) notFound()
 
-  const data = await getBookingDetail(numId)
+  const data = await getBookingDetail(numId, currentTenant.id)
   if (!data) notFound()
   const { booking, items } = data
   const existingInvoice = await getInvoiceByBookingId(booking.id)

@@ -1,7 +1,7 @@
 import { and, eq, gte, lte } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { calendarExternalBlocks } from "@/lib/db/schema"
-import { requireCompanyMember } from "@/lib/admin"
+import { requireCompanyMember, ALL_ROLES } from "@/lib/admin"
 import { getBookingsBetween } from "@/lib/admin/queries"
 import { addDaysIso, addMonthsIso, zonedNow } from "@/lib/admin/agenda"
 import { computeAgendaDays, shortestDurationMin } from "@/lib/admin/agenda-slots"
@@ -35,7 +35,7 @@ async function externalBlocks(companyId: number, from: string, to: string): Prom
 export default async function CalendrierPage({ searchParams }: { searchParams: Promise<{ date?: string | string[] }> }) {
   const requested = parseCalendarDate((await searchParams).date)
   // L103 : entreprise de la session uniquement ; toutes les lectures ci-dessous filtrent par ce companyId.
-  const { tenant } = await requireCompanyMember()
+  const { tenant } = await requireCompanyMember(ALL_ROLES)
   const companyId = tenant.id
   const tz = tenant.timezone || "Europe/Paris"
   const now = zonedNow(tz)

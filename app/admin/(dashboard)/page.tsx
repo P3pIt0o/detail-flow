@@ -4,7 +4,8 @@ import { loadTodayData } from "@/lib/admin/today-query"
 import { humanReservationUrl, humanSiteUrl } from "@/lib/admin/public-link"
 import { firstNameOf } from "@/lib/admin/person-name"
 import { withTenant } from "@/lib/tenant-link"
-import { requireCompanyMember, getCompanyOwnerName, getCompanyMemberContext } from "@/lib/admin"
+import { requireCompanyMember, getCompanyOwnerName, getCompanyMemberContext, ALL_ROLES } from "@/lib/admin"
+import { redirect } from "next/navigation"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { resolveDashboardIntent } from "@/lib/onboarding/intent"
 import type React from "react"
@@ -48,6 +49,11 @@ export default async function DashboardPage({
   searchParams: Promise<{ tenant?: string; start?: string }>
 }) {
   const { tenant, start } = await searchParams
+
+  // L93 : le Collaborateur n'a pas l'accueil entreprise (chiffres, Flow) : il arrive sur l'agenda.
+  // Sans appartenance (null) on laisse la garde ci-dessous trancher ; les gérants ne sont pas redirigés.
+  const early = await getCompanyMemberContext(ALL_ROLES)
+  if (early?.role === "EMPLOYEE" && !early.isSuperAdmin) redirect(withTenant("/admin/calendrier", tenant ?? null))
 
   // Contexte résolu CÔTÉ SERVEUR (jamais depuis le client). Sert à la fois à
   // l'isolation tenant et à l'évaluation des droits via le moteur central.

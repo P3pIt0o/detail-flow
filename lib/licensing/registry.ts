@@ -91,6 +91,8 @@ export const FEATURE_REGISTRY: Record<FeatureKey, FeatureDefinition> = {
   custom_domain: { key: "custom_domain", label: "Domaine personnalisé", generation: "LIFETIME_V1" },
   // L112 — facture électronique.
   e_invoicing: { key: "e_invoicing", label: "Facture électronique", generation: "LIFETIME_V1" },
+  // L93 — comptes collaborateurs (offre Équipe).
+  team_members: { key: "team_members", label: "Comptes collaborateurs", generation: "LIFETIME_V1" },
 }
 
 /* -------------------------- Registre des limites ------------------------- */
@@ -211,7 +213,8 @@ export const BUSINESS_FEATURES: readonly FeatureKey[] = [
  */
 export const ENTERPRISE_FEATURES: readonly FeatureKey[] = [
   ...BUSINESS_FEATURES,
-  // + futures features Entreprise, ajoutées avec leur module (décision explicite).
+  // L93 — comptes collaborateurs ; autres features équipe ajoutées avec leur module.
+  "team_members",
 ]
 
 /** Composition PURE des droits BUSINESS. */
@@ -385,7 +388,10 @@ export function buildPlanMatrix(singleOffer: boolean): Record<LicensePlan, PlanE
     const allIn = singleOffer && ALL_IN_LICENSE_PLANS.includes(plan)
     const base = LEGACY_PLAN_MATRIX[plan]
     result[plan] = {
-      features: allIn ? featuresFrom(ALL_IN_FEATURES) : { ...base.features },
+      // L93 : `team_members` reste réservé à ENTERPRISE (et FOUNDER) même en offre unique.
+      features: allIn
+        ? { ...featuresFrom(ALL_IN_FEATURES), team_members: plan === "ENTERPRISE" }
+        : { ...base.features },
       limits: { ...(allIn ? ALL_IN_LIMITS : base.limits), maxTeamMembers: TEAM_MEMBER_LIMITS[plan] },
     }
   }
