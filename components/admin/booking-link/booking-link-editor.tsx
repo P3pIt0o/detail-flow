@@ -25,6 +25,7 @@ export type BookingLinkCompanyDefaults = {
   logoSrc: string | null
   city: string | null
   placeLabel: string | null
+  placeChips?: string[]
   phone: { display: string; raw: string } | null
   socials: LinkSocial[]
   /** Couleur de l'entreprise (`#rrggbb`) ou null. */
@@ -93,8 +94,8 @@ export function BookingLinkEditor({
   const current: BookingLinkSettings = useMemo(() => ({ ...settings, serviceOrder: order }), [settings, order])
   const byId = useMemo(() => new Map(services.map((s) => [s.id, s])), [services])
   const sections = useMemo(
-    () => groupLinkServices(buildLinkServiceCards(services, vehicleTypes, priceMap, current), categories),
-    [services, vehicleTypes, priceMap, current, categories],
+    () => groupLinkServices(buildLinkServiceCards(services, vehicleTypes, priceMap, current, slug), categories),
+    [services, vehicleTypes, priceMap, current, categories, slug],
   )
 
   const color = settings.primaryColor ?? company.color
@@ -259,7 +260,7 @@ export function BookingLinkEditor({
                         <CheckboxRow
                           checked={settings.popularServiceIds.includes(id)}
                           onChange={(on) => toggleId("popularServiceIds", id, on)}
-                          label="Populaire"
+                          label="Conseillé"
                         />
                         <CheckboxRow
                           checked={visible}
@@ -325,6 +326,7 @@ export function BookingLinkEditor({
               headerText={settings.headerText.trim()}
               city={company.city}
               placeLabel={company.placeLabel}
+              placeChips={company.placeChips}
               phone={settings.showPhone ? company.phone : null}
               socials={settings.showSocials ? company.socials : []}
               sections={sections}

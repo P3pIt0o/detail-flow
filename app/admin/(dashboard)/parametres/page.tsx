@@ -24,6 +24,7 @@ import { listPhotoGalleryItems } from "./photo-gallery-actions"
 import { ReviewsSourceSettings } from "@/components/admin/settings/reviews-source-settings"
 import { listReviews } from "./review-actions"
 import { getReviewsSourceConfig } from "@/lib/reviews/config"
+import { isReviewSummaryShown } from "@/lib/booking-link/review-summary.server"
 import { getGooglePlaceDetails } from "@/lib/reviews/google-places"
 import { AppearanceSettings } from "@/components/admin/settings/appearance-settings"
 import { LocationSettings } from "@/components/admin/settings/location-settings"
@@ -207,6 +208,7 @@ export default async function ParametresPage({
   // Source des avis (manuel/Google) + aperçu de l'établissement Google enregistré.
   // Défensif : sans migration ou hors Google, on reste en manuel sans aperçu.
   const reviewsSourceConfig = await getReviewsSourceConfig(tenant.id)
+  const reviewSummaryShown = await isReviewSummaryShown(tenant.id)
   let googlePlacePreview = null
   if (reviewsSourceConfig.source === "google" && reviewsSourceConfig.googlePlaceId) {
     const res = await getGooglePlaceDetails(reviewsSourceConfig.googlePlaceId)
@@ -597,6 +599,7 @@ export default async function ParametresPage({
                       items={reviewItems}
                       initialSource={reviewsSourceConfig.source}
                       initialPreview={googlePlacePreview}
+                      initialSummaryShown={reviewSummaryShown}
                     />
                   </div>
                 </TabsContent>
