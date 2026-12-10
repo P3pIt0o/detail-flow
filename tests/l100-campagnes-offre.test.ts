@@ -23,16 +23,17 @@ describe("L100 — droit ad_campaigns avec l'offre unique", () => {
 })
 
 describe("L100 — carte et comparateur « DetailFlow »", () => {
-  it("carte : « Campagnes pub » inclus, « Automatisations » bientôt", () => {
+  it("carte : « Campagnes pub » inclus, plus rien « bientôt » sur les automatisations ni les campagnes", () => {
     expect(ALL_IN_PLAN.highlights).toContain("Campagnes pub")
     expect(ALL_IN_PLAN.includedFeatures).toContain("ad_campaigns")
-    expect(ALL_IN_PLAN.upcomingFeatures).toContain("Automatisations")
-    expect(ALL_IN_PLAN.upcomingFeatures.join(" ")).not.toContain("Campagnes pub")
+    const soon = ALL_IN_PLAN.upcomingFeatures.join(" ")
+    expect(soon).not.toContain("Automatisations")
+    expect(soon).not.toContain("Campagnes pub")
+    expect(soon).not.toContain("Marketing avancé")
   })
 
-  it("comparateur : deux lignes séparées", () => {
+  it("comparateur : « Campagnes pub » cochée pour l'offre payante, pas de ligne fusionnée", () => {
     expect(row("Campagnes pub")?.values).toEqual({ starter: false, detailflow: true })
-    expect(row("Automatisations")?.values).toEqual({ starter: false, detailflow: "soon" })
     expect(row("Campagnes pub et automatisations")).toBeUndefined()
   })
 })

@@ -56,9 +56,9 @@ describe("L100 — offres (D11), ancienne grille", () => {
   const COMMERCIAL_PLANS = getCommercialPlans(false)
   const perf = COMMERCIAL_PLANS.find((p) => p.id === "ultime")!
   it("Performance : « Campagnes pub » inclus, « Marketing avancé » retiré des « Prochainement »", () => {
-    expect(perf.highlights.at(-1)).toBe("Campagnes pub")
+    expect(perf.highlights).toContain("Campagnes pub")
     expect(perf.includedFeatures).toContain("ad_campaigns")
-    expect(perf.upcomingFeatures).toEqual(["Automatisations avancées", "Campagnes et relances clients", "Domaine personnalisé"])
+    expect(perf.upcomingFeatures).toEqual(["Domaine personnalisé"])
     for (const k of perf.includedFeatures) expect(buildPlanMatrix(false).BUSINESS.features[k], k).toBe(true)
   })
 
@@ -66,7 +66,7 @@ describe("L100 — offres (D11), ancienne grille", () => {
     const pro = COMMERCIAL_PLANS.find((p) => p.id === "pro")!
     const team = COMMERCIAL_PLANS.find((p) => p.id === "entreprise")!
     expect(pro.includedFeatures).not.toContain("ad_campaigns")
-    expect(team.includedFeatures).toEqual([])
+    expect(team.includedFeatures).toEqual(["client_campaigns"]) // L90 : campagnes clients livrées pour Équipe
     expect(JSON.stringify(COMMERCIAL_PLANS) + JSON.stringify(getLandingFaq(NOW))).not.toContain("Marketing avancé")
   })
 })

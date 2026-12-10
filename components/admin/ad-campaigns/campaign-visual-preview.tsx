@@ -22,8 +22,8 @@ export function CampaignVisualPreview({
     >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={photoUrl} alt="" className="absolute inset-0 size-full object-cover" />
-      <div className="absolute inset-x-0 bottom-0 p-2 text-[11px] leading-tight" style={{ backgroundColor: `${accent}e6` }}>
-        <b className="block text-[13px]">{title}</b>
+      <div className="absolute inset-x-0 bottom-0 p-2 text-sm leading-tight" style={{ backgroundColor: `${accent}e6` }}>
+        <b className="block text-sm">{title}</b>
         dès {price}
         {format === "feed" ? " · " : <br />}
         {zone}

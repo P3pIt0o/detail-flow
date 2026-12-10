@@ -22,13 +22,14 @@ describe("L91 — droit et offres", () => {
     expect(perf.includedFeatures).toContain("automations")
     expect(LABEL).toBe("Automatisations avancées")
     expect(perf.upcomingFeatures).not.toContain(LABEL)
-    expect(perf.upcomingFeatures).toEqual(["Marketing avancé", "Domaine personnalisé"])
+    expect(perf.upcomingFeatures).toEqual(["Domaine personnalisé"])
   })
 
-  it("offre unique : ligne ajoutée aux points forts, inclus ; campagnes pub restent « arrive bientôt »", () => {
+  it("offre unique : ligne ajoutée aux points forts, inclus ; campagnes pub livrées (L100)", () => {
     expect(ALL_IN_PLAN.highlights).toContain("Automatisations avancées : rappels, relances et remerciements")
     expect(ALL_IN_PLAN.includedFeatures).toContain("automations")
-    expect(ALL_IN_PLAN.upcomingFeatures).toContain("Campagnes pub")
+    expect(ALL_IN_PLAN.highlights).toContain("Campagnes pub")
+    expect(ALL_IN_PLAN.upcomingFeatures).not.toContain("Campagnes pub")
     expect(ALL_IN_PLAN.upcomingFeatures).not.toContain(LABEL)
   })
 
@@ -41,9 +42,9 @@ describe("L91 — droit et offres", () => {
   it("FAQ : cohérente, plus « aucune offre » pour les automatisations avancées", () => {
     // Le texte d'avant L112 (retour en arrière) n'est affiché que hors offre unique : on lit sa source.
     const faq = read("components/marketing/v4/faq-data.ts")
-    expect(faq).toContain("automatisations avancées (rappels d'entretien, relances de devis et de clients, remerciements) sont incluses dans l'offre ${performance.name}")
+    expect(faq).toContain("automatisations avancées (rappels d'entretien, relances de devis et de clients, remerciements) et les campagnes pub sont incluses dans l'offre ${performance.name}")
     expect(faq).not.toMatch(/Automatisations avancées, Marketing avancé/)
-    expect(faq).toContain("Marketing avancé et Domaine personnalisé sont en préparation")
+    expect(faq).toContain("Le domaine personnalisé est en préparation")
     // Offre unique (affichée) : la FAQ ne promet rien de faux sur les automatisations.
     const live = getLandingFaq(new Date("2026-12-01T12:00:00Z")).map((f) => f.a).join(" ")
     expect(live).not.toMatch(/Automatisations avancées[^.]*ne sont incluses dans aucune/)

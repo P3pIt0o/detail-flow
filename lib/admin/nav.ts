@@ -373,6 +373,7 @@ const PLUS_HINTS: Readonly<Record<string, string>> = {
   "/admin/boutique": "Les offres de nos partenaires",
   "/admin/referencement": "Être trouvé sur Google",
   "/admin/blog": "Écrire et publier des articles",
+  "/admin/campagnes": "Faire connaître vos prestations avec une publicité",
   "/admin/parametres?tab=reviews": "Demander et afficher des avis",
   "/admin/site-personnalise": "Un site à votre image, fait pour vous",
   "/admin/parametres?tab=payments": "Acomptes et paiement en ligne",
