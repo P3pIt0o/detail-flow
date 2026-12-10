@@ -29,7 +29,11 @@ export default async function CartesCadeauxAdminPage() {
             <strong>Paiement à régulariser</strong> : réservation {i.reference ?? "supprimée"}
             {i.kind === "double_payment"
               ? ", payée en ligne alors qu'elle était déjà réglée par carte cadeau."
-              : `, carte ${i.code ?? "inconnue"} non débitée${i.amountCents ? ` de ${formatPrice(i.amountCents)}` : ""}.`}
+              : i.kind === "paid_after_completion"
+                ? ", payée en ligne après la fin du rendez-vous. Vérifiez que le client n'a pas aussi réglé sur place."
+                : i.kind === "refund_after_completion"
+                  ? `, remboursée après la fin du rendez-vous : la carte ${i.code ?? "inconnue"} n'a pas été recréditée${i.amountCents ? ` (${formatPrice(i.amountCents)})` : ""}.`
+                  : `, carte ${i.code ?? "inconnue"} non débitée${i.amountCents ? ` de ${formatPrice(i.amountCents)}` : ""}.`}
           </p>
         ),
       )}

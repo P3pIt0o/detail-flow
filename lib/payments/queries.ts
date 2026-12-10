@@ -1,7 +1,7 @@
 import "server-only"
 import { db } from "@/lib/db"
 import { payments, paymentEvents, companies, bookings } from "@/lib/db/schema"
-import { and, desc, eq, sql } from "drizzle-orm"
+import { and, desc, eq, notInArray, sql } from "drizzle-orm"
 import { getPaymentProvider } from "./providers"
 import { getDefaultPlatformFeeBps } from "./config"
 import { type PaymentType } from "./types"
@@ -19,6 +19,7 @@ import { canUseFeature } from "@/lib/licensing/enforce"
 import { safeSyncLeadFromBooking } from "@/lib/leads/server"
 import {
   attachRedemptionSession,
+  bookingHasGiftRedemption,
   confirmBookingWithGiftCard,
   getBookingGiftState,
   getBookingGiftSummary,
@@ -270,6 +271,7 @@ export async function createBookingCheckout(input: {
       reference: bookings.reference,
       totalCents: bookings.totalCents,
       depositCents: bookings.depositCents,
+      status: bookings.status,
       currency: companies.currency,
     })
     .from(bookings)
@@ -311,7 +313,8 @@ export async function createBookingCheckout(input: {
   let expireAll = false
   if (input.giftCardCode) {
     const card = await getCardByCode(companyId, input.giftCardCode).catch(() => null)
-    if (!shouldExpireAllPendingSessions(card, new Date())) {
+    // Aucune carte sur une réservation annulée.
+    if (booking.status === "cancelled" || !shouldExpireAllPendingSessions(card, new Date())) {
       return { ok: false, error: GIFT_CARD_GENERIC_ERROR }
     }
     expireAll = true
@@ -555,6 +558,8 @@ export async function settlePaymentPaid(input: {
   paymentIntentId?: string | null
 }): Promise<SettlePaidResult> {
   const { externalId, companyId, bookingId, paymentIntentId } = input
+  // L74 — avec une carte cadeau, une réservation annulée ou terminée garde son statut.
+  const keepClosedStatus = await bookingHasGiftRedemption(companyId, bookingId)
   const settleResult = await db.transaction(async (tx) => {
     const [pay] = await tx
       .select({
@@ -600,7 +605,13 @@ export async function settlePaymentPaid(input: {
       await tx
         .update(bookings)
         .set({ status: "confirmed" })
-        .where(and(eq(bookings.id, bookingId), eq(bookings.companyId, companyId)))
+        .where(
+          and(
+            eq(bookings.id, bookingId),
+            eq(bookings.companyId, companyId),
+            keepClosedStatus ? notInArray(bookings.status, ["cancelled", "completed"]) : undefined,
+          ),
+        )
     }
 
     return { justPaid, amountCents: pay.grossAmountCents, type: pay.type as PaymentType }

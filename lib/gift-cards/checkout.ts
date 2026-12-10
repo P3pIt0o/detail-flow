@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { getCompanyPaymentConfig, getStripeAccountIdForCompany } from "@/lib/payments/queries"
 import { canUseFeature } from "@/lib/licensing/enforce"
+import { usesLegacyBookingWizard } from "@/lib/company/publication-shared"
 import { getPaymentProvider } from "@/lib/payments/providers"
 import {
   GIFT_PURCHASE_KIND,
@@ -38,7 +39,10 @@ import { sendGiftCardEmails } from "./email"
 export async function canOperateGiftCards(companyId: number): Promise<boolean> {
   if (!(await canUseFeature(companyId, "online_payments"))) return false
   const cfg = await getCompanyPaymentConfig(companyId)
-  return Boolean(cfg?.canCollect && cfg.stripeAccountId)
+  if (!cfg?.canCollect || !cfg.stripeAccountId) return false
+  // Tunnels historiques (Spirit ACS, Rozan), masqués du menu : refusés aussi côté serveur.
+  const res = await db.execute(sql`SELECT "customSiteKey" FROM companies WHERE id = ${companyId}`)
+  return !usesLegacyBookingWizard((res.rows[0] as { customSiteKey?: string | null } | undefined)?.customSiteKey)
 }
 
 /** Vrai si le pro vend des cartes ET peut encaisser (affichage du bouton public). */
@@ -69,7 +73,7 @@ export async function startGiftCardPurchase(input: StartGiftPurchaseInput): Prom
   const settings = await getGiftCardSettings(companyId)
   if (!settings.enabled) return { ok: false, error: "Les cartes cadeaux ne sont pas disponibles." }
   const cfg = await getCompanyPaymentConfig(companyId)
-  if (!cfg || !cfg.canCollect || !cfg.stripeAccountId || !(await canUseFeature(companyId, "online_payments"))) {
+  if (!cfg || !cfg.canCollect || !cfg.stripeAccountId || !(await canOperateGiftCards(companyId))) {
     return { ok: false, error: "Les cartes cadeaux ne sont pas disponibles." }
   }
 

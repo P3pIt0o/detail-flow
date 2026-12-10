@@ -701,6 +701,23 @@ export async function releaseRedemptionBySession(companyId: number, externalId: 
 
 export type ConsumeOutcome = "consumed" | "already" | "none" | "orphan" | "double_payment"
 
+/** Statut de la réservation, bornée au tenant (null : introuvable). */
+async function bookingStatus(exec: Pick<Tx, "execute">, companyId: number, bookingId: number): Promise<string | null> {
+  const res = await exec.execute(sql`SELECT status FROM bookings WHERE id = ${bookingId} AND "companyId" = ${companyId}`)
+  const r = res?.rows?.[0] as Row | undefined
+  return r ? String(r.status) : null
+}
+
+/** Vrai si une carte cadeau est liée à cette réservation (tout état), bornée au tenant. */
+export async function bookingHasGiftRedemption(companyId: number, bookingId: number): Promise<boolean> {
+  return tolerateMissingTable(async () => {
+    const res = await db.execute(sql`
+      SELECT 1 FROM gift_card_redemptions WHERE "companyId" = ${companyId} AND "bookingId" = ${bookingId} LIMIT 1
+    `)
+    return res.rows.length > 0
+  }, false)
+}
+
 /**
  * Paiement Stripe confirmé → le hold devient définitif. Idempotent (un rejeu ne
  * décrémente rien). `redemptionId` vient des métadonnées de la session : hold
@@ -715,13 +732,40 @@ export async function consumeRedemptionBySession(input: {
   redemptionId?: number | null
 }): Promise<ConsumeOutcome> {
   return tolerateMissingTable(async (): Promise<ConsumeOutcome> => {
+    const state = await bookingStatus(db, input.companyId, input.bookingId)
+    // Réservation annulée : la carte n'est jamais débitée, son solde réservé est rendu.
+    if (state === "cancelled") {
+      const found = await db.execute(sql`
+        SELECT status, "recreditedAt" FROM gift_card_redemptions
+        WHERE "companyId" = ${input.companyId} AND "bookingId" = ${input.bookingId} AND "externalPaymentId" = ${input.externalId}
+        LIMIT 1
+      `)
+      const row = found.rows[0] as Row | undefined
+      if (row && (row.status === "consumed" || row.recreditedAt != null)) return "already"
+      if (!row && !input.redemptionId) return "none"
+      await releaseRedemptionBySession(input.companyId, input.externalId)
+      return "orphan"
+    }
+    // Paiement arrivé après la fin du rendez-vous : la carte est débitée, le pro est prévenu.
+    const consumed = async (): Promise<ConsumeOutcome> => {
+      if (state === "completed") {
+        await recordGiftCardIncident({
+          companyId: input.companyId,
+          bookingId: input.bookingId,
+          externalId: input.externalId,
+          kind: "paid_after_completion",
+          redemptionId: input.redemptionId,
+        })
+      }
+      return "consumed"
+    }
     const upd = await db.execute(sql`
       UPDATE gift_card_redemptions SET status = 'consumed', "updatedAt" = now()
       WHERE "companyId" = ${input.companyId} AND "bookingId" = ${input.bookingId}
         AND "externalPaymentId" = ${input.externalId} AND status = 'held'
       RETURNING id
     `)
-    if (upd.rows.length > 0) return "consumed"
+    if (upd.rows.length > 0) return consumed()
     const cur = await db.execute(sql`
       SELECT id, status, "cardId", "amountCents", "recreditedAt" FROM gift_card_redemptions
       WHERE "companyId" = ${input.companyId} AND "bookingId" = ${input.bookingId} AND "externalPaymentId" = ${input.externalId}
@@ -740,7 +784,7 @@ export async function consumeRedemptionBySession(input: {
     // Déjà débitée (ou débitée puis recréditée) : un rejeu ne redébite jamais.
     if (r.status === "consumed" || r.recreditedAt != null) return "already"
     try {
-      return await db.transaction(async (tx): Promise<ConsumeOutcome> => {
+      const outcome = await db.transaction(async (tx): Promise<ConsumeOutcome> => {
         // Ligne d'abord (verrou) : deux webhooks simultanés ne débitent qu'une fois.
         const claim = await tx.execute(sql`
           UPDATE gift_card_redemptions SET status = 'consumed', "updatedAt" = now()
@@ -756,6 +800,7 @@ export async function consumeRedemptionBySession(input: {
         if (debit.rows.length === 0) throw new Error("gift_insufficient_balance")
         return "consumed"
       })
+      return outcome === "consumed" ? await consumed() : outcome
     } catch (e) {
       if (isUniqueViolation(e) || (e instanceof Error && e.message === "gift_insufficient_balance")) return "orphan"
       throw e
@@ -836,16 +881,28 @@ export async function recreditGiftCardsForBooking(
   // Test d'existence (et non rattrapage d'erreur) : une erreur annulerait la transaction.
   const exists = await tx.execute(sql`SELECT to_regclass('gift_card_redemptions') IS NOT NULL AS ok`)
   if ((exists?.rows?.[0] as Row | undefined)?.ok !== true) return
-  await tx.execute(sql`
-    WITH rel AS (
-      UPDATE gift_card_redemptions SET status = 'released', "recreditedAt" = now(), "updatedAt" = now()
+  // Rendez-vous terminé : aucun recrédit automatique, signalé dans l'admin du pro.
+  if ((await bookingStatus(tx, companyId, bookingId)) === "completed") {
+    await tx.execute(sql`
+      INSERT INTO gift_card_incidents ("companyId", "bookingId", "cardId", "externalPaymentId", kind, "amountCents")
+      SELECT ${companyId}, ${bookingId}, min("cardId"), ${"completed-refund-" + bookingId}, 'refund_after_completion', sum("amountCents")::integer
+      FROM gift_card_redemptions
       WHERE "companyId" = ${companyId} AND "bookingId" = ${bookingId} AND status = 'consumed' AND "recreditedAt" IS NULL
-      RETURNING "cardId", "amountCents"
-    )
-    UPDATE gift_cards g SET ${creditCardSet(sql`r.total`)}
-    FROM (SELECT "cardId", sum("amountCents")::integer AS total FROM rel GROUP BY "cardId") r
-    WHERE g.id = r."cardId" AND g."companyId" = ${companyId}
-  `)
+      HAVING count(*) > 0
+      ON CONFLICT ("companyId", "externalPaymentId") DO NOTHING
+    `)
+  } else {
+    await tx.execute(sql`
+      WITH rel AS (
+        UPDATE gift_card_redemptions SET status = 'released', "recreditedAt" = now(), "updatedAt" = now()
+        WHERE "companyId" = ${companyId} AND "bookingId" = ${bookingId} AND status = 'consumed' AND "recreditedAt" IS NULL
+        RETURNING "cardId", "amountCents"
+      )
+      UPDATE gift_cards g SET ${creditCardSet(sql`r.total`)}
+      FROM (SELECT "cardId", sum("amountCents")::integer AS total FROM rel GROUP BY "cardId") r
+      WHERE g.id = r."cardId" AND g."companyId" = ${companyId}
+    `)
+  }
   if (opts.releaseHeld) await releaseHeldForBooking(tx as Tx, companyId, bookingId)
 }
 
@@ -880,7 +937,7 @@ export async function recordGiftCardIncident(
         companyId: number
         bookingId: number
         externalId: string
-        kind: "not_debited" | "double_payment"
+        kind: "not_debited" | "double_payment" | "paid_after_completion"
         redemptionId?: number | null
       }
     | {

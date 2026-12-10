@@ -95,7 +95,7 @@ const card = async (companyId = A, cents = 10_000) =>
 beforeAll(async () => {
   pg = new PGlite()
   await pg.exec(`
-    CREATE TABLE companies (id serial PRIMARY KEY, name text, "stripeAccountId" text, currency text DEFAULT 'EUR');
+    CREATE TABLE companies (id serial PRIMARY KEY, name text, "stripeAccountId" text, "customSiteKey" text, currency text DEFAULT 'EUR');
     CREATE TABLE bookings (id serial PRIMARY KEY, "companyId" int REFERENCES companies(id), status text, reference text);
     INSERT INTO companies(name, "stripeAccountId") VALUES ('A', 'acct_1'), ('B', 'acct_2');
   `)
@@ -390,7 +390,7 @@ describe("L74 — M2 : migration absente", () => {
   it("les chemins de paiement continuent comme sans carte cadeau", async () => {
     const saved = holder.pg
     const bare = new PGlite()
-    await bare.exec(`CREATE TABLE companies (id serial PRIMARY KEY, "stripeAccountId" text); CREATE TABLE bookings (id serial PRIMARY KEY, "companyId" int);`)
+    await bare.exec(`CREATE TABLE companies (id serial PRIMARY KEY, "stripeAccountId" text); CREATE TABLE bookings (id serial PRIMARY KEY, "companyId" int, status text);`)
     holder.pg = bare as never
     try {
       expect(await q.getBookingGiftState(A, 1)).toEqual({ held: false, consumed: false })
