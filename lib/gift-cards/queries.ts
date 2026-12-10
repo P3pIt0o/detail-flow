@@ -467,10 +467,12 @@ export async function claimGiftCardResend(companyId: number, cardId: number, now
   if (card.status !== "active" || now.getTime() >= card.expiresAt.getTime()) return { ok: false, reason: "inactive" }
   if (!isValidEmail(card.recipientEmail) && !isValidEmail(card.buyerEmail)) return { ok: false, reason: "no_email" }
   const since = new Date(now.getTime() - GIFT_RESEND_INTERVAL_MINUTES * 60_000)
+  // Le plafond se renouvelle après 24 h sans renvoi (un renvoi légitime tardif n'est jamais bloqué à vie).
+  const dayAgo = new Date(now.getTime() - 24 * 3_600_000)
   const upd = await db.execute(sql`
-    UPDATE gift_cards SET "resendCount" = "resendCount" + 1, "lastResendAt" = ${now}
+    UPDATE gift_cards SET "resendCount" = CASE WHEN "lastResendAt" <= ${dayAgo} THEN 1 ELSE "resendCount" + 1 END, "lastResendAt" = ${now}
     WHERE id = ${cardId} AND "companyId" = ${companyId} AND status = 'active' AND "expiresAt" > ${now}
-      AND "resendCount" < ${GIFT_RESEND_MAX}
+      AND ("resendCount" < ${GIFT_RESEND_MAX} OR "lastResendAt" <= ${dayAgo})
       AND ("lastResendAt" IS NULL OR "lastResendAt" <= ${since})
     RETURNING id
   `)

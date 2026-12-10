@@ -524,6 +524,8 @@ describe("L74 — renvoi de l'e-mail de carte", () => {
     expect(await q.claimGiftCardResend(A, c.id, plus(5))).toEqual({ ok: false, reason: "too_soon" })
     for (let i = 1; i <= 4; i++) expect((await q.claimGiftCardResend(A, c.id, plus(10 * i))).ok).toBe(true)
     expect(await q.claimGiftCardResend(A, c.id, plus(100))).toEqual({ ok: false, reason: "limit" })
+    // plafond renouvelé après 24 h sans renvoi
+    expect((await q.claimGiftCardResend(A, c.id, plus(40 + 24 * 60 + 1))).ok).toBe(true)
   })
 
   it("carte désactivée, expirée ou sans adresse : refusée sans consommer le quota", async () => {
