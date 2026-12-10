@@ -322,7 +322,8 @@ export function VisitFlow(p: {
                 </label>
                 {sendPhotos && p.status === "completed" ? (
                   <p className="text-sm text-muted-foreground">
-                    La visite est déjà terminée : le lien partira avec la demande d&apos;avis, si elle est activée et pas encore envoyée.
+                    La visite est déjà terminée : le lien n&apos;est pas envoyé maintenant. Il ne part qu&apos;avec une demande d&apos;avis, qui n&apos;est pas toujours
+                    envoyée (par exemple si le client en a reçu une récemment).
                   </p>
                 ) : null}
                 {shareError ? (

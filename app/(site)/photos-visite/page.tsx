@@ -37,29 +37,31 @@ export default async function VisitPhotosPage({ searchParams }: { searchParams: 
           <>
             <h1 className="text-center text-2xl font-bold">{businessName}</h1>
             <p className="mt-1 text-center text-sm text-muted-foreground">Votre véhicule : avant / après</p>
-            {(["before", "after"] as const).map((kind) => {
-              const list = photos.filter((p) => p.kind === kind)
-              if (!list.length) return null
-              const label = kind === "before" ? "Avant" : "Après"
-              return (
-                <section key={kind} className="mt-6">
-                  <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">{label}</h2>
-                  <ul className="grid gap-3 sm:grid-cols-2">
-                    {list.map((p) => {
-                      const src = `/api/visit-photo/media?t=${encodeURIComponent(t ?? "")}&p=${encodeURIComponent(p.pathname)}`
-                      return (
-                        <li key={p.pathname}>
-                          <a href={src} className="block">
-                            {/* eslint-disable-next-line @next/next/no-img-element -- photo privée servie par une route vérifiée */}
-                            <img src={src} alt={`Photo ${label.toLowerCase()}`} className="w-full rounded-xl" />
-                          </a>
-                        </li>
-                      )
-                    })}
-                  </ul>
-                </section>
-              )
-            })}
+            <div className="mt-6 grid grid-cols-2 items-start gap-3">
+              {(["before", "after"] as const).map((kind) => {
+                const list = photos.filter((p) => p.kind === kind)
+                if (!list.length) return null
+                const label = kind === "before" ? "Avant" : "Après"
+                return (
+                  <section key={kind}>
+                    <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">{label}</h2>
+                    <ul className="grid gap-3">
+                      {list.map((p) => {
+                        const src = `/api/visit-photo/media?t=${encodeURIComponent(t ?? "")}&p=${encodeURIComponent(p.pathname)}`
+                        return (
+                          <li key={p.pathname}>
+                            <a href={src} className="block">
+                              {/* eslint-disable-next-line @next/next/no-img-element -- photo privée servie par une route vérifiée */}
+                              <img src={src} alt={`Photo ${label.toLowerCase()}`} className="w-full rounded-xl" />
+                            </a>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  </section>
+                )
+              })}
+            </div>
           </>
         )}
       </div>
