@@ -28,6 +28,7 @@ import {
   writeDraft,
   type PaymentMethod,
   type VisitPhotoKind,
+  visitShareNotice,
 } from "@/lib/visits/rules"
 
 export type VisitFlowPhoto = { kind: VisitPhotoKind; pathname: string; url: string }
@@ -120,6 +121,9 @@ export function VisitFlow(p: {
   const [copied, setCopied] = useState(false)
   const [sendPhotos, setSendPhotos] = useState(p.sendPhotos ?? false)
   const [shareError, setShareError] = useState<string | null>(null)
+  // L160 : état à l'ouverture, puis ce qui est parti si la visite est terminée depuis cet écran.
+  const [openedCompleted] = useState(p.status === "completed")
+  const [sentAtFinish, setSentAtFinish] = useState<boolean | null>(null)
   const [pending, startTransition] = useTransition()
   // Garde contre le double appui : posée AVANT la transition, jamais relâchée après un succès.
   const busy = useRef(false)
@@ -229,6 +233,7 @@ export function VisitFlow(p: {
         collect: collect ? { method, amountCents: shownAmount ?? amountCents } : null,
         ...(p.shareReady ? { sendPhotos } : {}),
       })
+      if (p.status !== "completed" && (r.ok || r.completed)) setSentAtFinish(sendPhotos && photos.length > 0)
       if (!r.ok) {
         // La visite a pu être terminée : on rafraîchit pour afficher le vrai état.
         busy.current = false
@@ -252,6 +257,7 @@ export function VisitFlow(p: {
   }
 
   const finished = p.status === "completed" || done !== null
+  const shareNotice = visitShareNotice({ send: sendPhotos, completed: finished, openedCompleted, sentAtFinish })
 
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-4">
@@ -320,12 +326,7 @@ export function VisitFlow(p: {
                   Envoyer l&apos;avant / après au client
                   <Switch checked={sendPhotos} onCheckedChange={(v) => void toggleSend(v)} />
                 </label>
-                {sendPhotos && p.status === "completed" ? (
-                  <p className="text-sm text-muted-foreground">
-                    La visite est déjà terminée : le lien n&apos;est pas envoyé maintenant. Il ne part qu&apos;avec une demande d&apos;avis, qui n&apos;est pas toujours
-                    envoyée (par exemple si le client en a reçu une récemment).
-                  </p>
-                ) : null}
+                {shareNotice ? <p className="text-sm text-muted-foreground">{shareNotice}</p> : null}
                 {shareError ? (
                   <p role="alert" className="text-sm text-destructive">
                     {shareError}

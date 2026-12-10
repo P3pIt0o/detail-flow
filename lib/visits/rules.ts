@@ -40,6 +40,23 @@ export function swipeStep(dx: number): -1 | 0 | 1 {
 }
 
 /**
+ * L160 — message sous l'interrupteur d'envoi, une fois la visite terminée.
+ * `openedCompleted` : visite déjà terminée à l'ouverture de l'écran. `sentAtFinish` : terminée
+ * depuis cet écran, avec (true) ou sans (false) le lien ; null si on ne le sait pas.
+ */
+export function visitShareNotice(s: { send: boolean; completed: boolean; openedCompleted: boolean; sentAtFinish: boolean | null }): string | null {
+  if (!s.send || !s.completed) return null
+  const review = "qu'avec une demande d'avis, qui n'est pas toujours envoyée (par exemple si le client en a reçu une récemment)."
+  if (!s.openedCompleted && s.sentAtFinish === true) {
+    return "Lien vers les photos joint à l'e-mail de fin de prestation (si le client a une adresse e-mail)."
+  }
+  if (!s.openedCompleted && s.sentAtFinish === false) {
+    return `Le lien n'a pas été joint à l'e-mail de fin de prestation, qui n'est pas renvoyé. Il ne peut plus partir ${review}`
+  }
+  return `La visite est déjà terminée : activer maintenant ne renvoie pas l'e-mail de fin de prestation. Si le lien n'y était pas, il ne peut partir ${review}`
+}
+
+/**
  * Chemin d'une photo de visite de CETTE entreprise ; null sinon (autre entreprise,
  * « .. », dossier vide, forme inattendue).
  */

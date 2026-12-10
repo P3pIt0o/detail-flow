@@ -346,7 +346,7 @@ function TimelineStatus({ entry }: { entry: TimelineEntry }) {
 
 function TimelineRow({ entry, tenantParam, tenantSlug }: { entry: TimelineEntry; tenantParam: string | null; tenantSlug: string }) {
   const inner = (
-    <div className="flex items-start justify-between gap-3 rounded-lg border border-border p-3 transition-colors hover:bg-muted/40">
+    <div className="flex items-start justify-between gap-3 p-3">
       <div className="min-w-0 space-y-1">
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-sm font-medium text-foreground">{entry.label}</span>
@@ -362,17 +362,21 @@ function TimelineRow({ entry, tenantParam, tenantSlug }: { entry: TimelineEntry;
       )}
     </div>
   )
-  // Les vignettes restent hors du lien de la ligne (boutons non imbriqués).
+  // Les vignettes sont dans l'encadré mais hors du lien de la ligne (boutons non imbriqués).
   return (
-    <li className="space-y-2">
+    <li className="rounded-lg border border-border transition-colors hover:bg-muted/40">
       {entry.href ? (
-        <Link href={withTenant(entry.href, tenantParam)} className="block">
+        <Link href={withTenant(entry.href, tenantParam)} className="block rounded-lg">
           {inner}
         </Link>
       ) : (
         inner
       )}
-      {entry.photos?.length ? <VisitPhotoGallery photos={visitViews(entry.photos, tenantSlug)} /> : null}
+      {entry.photos?.length ? (
+        <div className="px-3 pb-3">
+          <VisitPhotoGallery photos={visitViews(entry.photos, tenantSlug)} />
+        </div>
+      ) : null}
     </li>
   )
 }

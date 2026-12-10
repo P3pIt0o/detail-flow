@@ -24,6 +24,7 @@ vi.mock("@/lib/visits/store", () => ({
 
 import VisitPhotosPage from "@/app/(site)/photos-visite/page"
 import { VisitFlow } from "@/components/admin/visit/visit-flow"
+import { visitShareNotice } from "@/lib/visits/rules"
 
 describe("L160 — fiche réservation", () => {
   // Page serveur à nombreuses dépendances : on vérifie son texte dans la source.
@@ -44,6 +45,33 @@ describe("L160 — page client", () => {
   })
 })
 
+describe("L160 — message d'envoi selon le moment de la fin de visite", () => {
+  const notice = (over: Partial<Parameters<typeof visitShareNotice>[0]>) =>
+    visitShareNotice({ send: true, completed: true, openedCompleted: false, sentAtFinish: null, ...over })
+
+  it("terminer puis rafraîchir : le lien est annoncé joint, jamais « pas envoyé »", () => {
+    const text = notice({ sentAtFinish: true })
+    expect(text).toContain("joint à l'e-mail de fin de prestation")
+    expect(text).not.toContain("pas")
+  })
+  it("terminée sans lien (envoi activé après coup) : l'e-mail n'est pas renvoyé", () => {
+    expect(notice({ sentAtFinish: false })).toContain("n'a pas été joint")
+  })
+  it("visite rouverte : aucune affirmation sur l'e-mail déjà parti", () => {
+    const text = notice({ openedCompleted: true })
+    expect(text).toContain("ne renvoie pas l'e-mail de fin de prestation")
+    expect(text).not.toContain("n'a pas été joint")
+  })
+  it("interrupteur coupé ou visite non terminée : aucun message", () => {
+    expect(notice({ send: false, sentAtFinish: true })).toBeNull()
+    expect(notice({ completed: false })).toBeNull()
+  })
+  it("l'écran retient l'envoi avant de rafraîchir, aussi quand l'encaissement échoue", () => {
+    const flow = readFileSync("components/admin/visit/visit-flow.tsx", "utf8")
+    expect(flow).toMatch(/if \(p\.status !== "completed" && \(r\.ok \|\| r\.completed\)\) setSentAtFinish\(sendPhotos && photos\.length > 0\)\s+if \(!r\.ok\)/)
+  })
+})
+
 describe("L160 — visite déjà terminée", () => {
   it("aucun envoi promis", () => {
     const html = renderToStaticMarkup(
@@ -54,6 +82,6 @@ describe("L160 — visite déjà terminée", () => {
       }),
     )
     expect(html).not.toContain("le lien partira")
-    expect(html).toContain("pas envoyé maintenant")
+    expect(html).toContain("ne renvoie pas")
   })
 })

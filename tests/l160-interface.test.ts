@@ -82,6 +82,9 @@ describe("L160 — fiche client", () => {
     expect(html).toContain(`/api/admin/visit-photo/media?p=${encodeURIComponent(photo.pathname)}&tenant=atelier-a`)
     expect(html).not.toContain("blob.vercel-storage.com")
   })
+  it("vignettes dans l'encadré de la ligne « Prestation terminée », hors du lien", () => {
+    expect(html).toMatch(/<li class="rounded-lg border [^"]*"><a [^>]*>(?:(?!<\/a>).)*Prestation terminée(?:(?!<\/a>).)*<\/a><div class="px-3 pb-3">/)
+  })
   it("historique du véhicule : compte rendu à côté, plus récente en premier", () => {
     expect(html).toContain("Rayure jante avant gauche")
     const details = html.slice(html.indexOf("<details"))
