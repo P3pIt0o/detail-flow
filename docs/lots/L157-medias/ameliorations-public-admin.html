@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0b0f1a;font-family:Inter,system-ui,sans-serif;color:#F2F5FB;padding:40px;display:flex;gap:48px;align-items:flex-start}
+.col{display:flex;flex-direction:column;gap:14px;align-items:center}
+.lab{font:700 22px Inter;color:#5AA2FF;letter-spacing:.04em}
+.sub{font:500 15px/1.4 Inter;color:#8D97AC;max-width:390px;text-align:center}
+.phone{width:390px;background:#070B16;border:1px solid #1d2436;border-radius:36px;overflow:hidden;position:relative}
+/* ---------- page publique ---------- */
+.cover{height:150px;background:linear-gradient(135deg,#0f2a5c,#1F6BFF 60%,#5AA2FF);position:relative}
+.cover span{position:absolute;right:14px;bottom:10px;font:600 11px Inter;color:#cfe0ff;background:#0008;padding:4px 8px;border-radius:8px}
+.head{padding:0 20px;margin-top:-38px;position:relative}
+.logo{width:76px;height:76px;border-radius:22px;background:linear-gradient(135deg,#1F6BFF,#5AA2FF);border:4px solid #070B16;display:flex;align-items:center;justify-content:center;font:800 32px Inter}
+h1{font:800 28px Inter;margin-top:10px;letter-spacing:-.02em}
+.meta{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.chip{font:600 13px Inter;padding:6px 11px;border-radius:999px;background:#131a2b;color:#B9C2D3;border:1px solid #1f2840}
+.chip.b{color:#5AA2FF;border-color:#24406f}
+.actions{display:flex;gap:10px;margin:16px 0 6px}
+.btn2{flex:1;text-align:center;padding:12px;border-radius:14px;border:1px solid #24406f;color:#5AA2FF;font:700 14px Inter}
+h2{font:800 19px Inter;padding:18px 20px 10px}
+.svc{margin:0 16px 12px;background:#111827;border:1px solid #1d2436;border-radius:20px;padding:16px}
+.svc .top{display:flex;justify-content:space-between;align-items:baseline}
+.svc h3{font:800 18px Inter}
+.price{font:800 18px Inter}.price small{font:500 12px Inter;color:#8D97AC;margin-right:4px}
+.dur{display:inline-block;margin-top:6px;font:600 12px Inter;color:#8D97AC;background:#0b1120;padding:4px 9px;border-radius:8px}
+ul{list-style:none;margin:12px 0 10px}
+li{font:500 14px/1.5 Inter;color:#C9D1E0;padding-left:24px;position:relative}
+li:before{content:"";position:absolute;left:3px;top:5px;width:6px;height:11px;border:solid #5AA2FF;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
+.more{font:600 13px Inter;color:#5AA2FF;margin-bottom:12px;display:block}
+.cta{display:block;text-align:center;background:#1F6BFF;border-radius:14px;padding:14px;font:800 15px Inter}
+.best{float:right;font:700 11px Inter;color:#070B16;background:#5AA2FF;padding:3px 8px;border-radius:7px;margin-left:8px}
+.gal{display:flex;gap:8px;padding:0 16px}
+.gal div{flex:1;height:96px;border-radius:14px;background:linear-gradient(160deg,#1a2238,#0d1322);border:1px dashed #2a3552;display:flex;align-items:center;justify-content:center;font:600 11px Inter;color:#6b7690;text-align:center;padding:6px}
+.foot{text-align:center;font:500 12px Inter;color:#6b7690;padding:18px 0 28px}
+.sticky{position:absolute;left:0;right:0;bottom:0;background:#070B16ee;border-top:1px solid #1d2436;padding:12px 16px 18px}
+.sticky .cta{padding:15px}
+/* ---------- super-admin ---------- */
+.ah{padding:22px 18px 6px}
+.ah h1{font:800 24px Inter;margin:0}
+.kpis{display:flex;gap:8px;padding:12px 18px}
+.kpi{flex:1;background:#111827;border:1px solid #1d2436;border-radius:14px;padding:10px}
+.kpi b{display:block;font:800 22px Inter}.kpi span{font:500 11px Inter;color:#8D97AC}
+.search{margin:6px 18px;background:#111827;border:1px solid #1d2436;border-radius:12px;padding:12px 14px;font:500 14px Inter;color:#6b7690}
+.filters{display:flex;gap:6px;padding:10px 18px;flex-wrap:wrap}
+.f{font:600 12px Inter;padding:6px 10px;border-radius:999px;background:#131a2b;color:#B9C2D3;border:1px solid #1f2840}
+.f.on{background:#1F6BFF;color:#fff;border-color:#1F6BFF}
+.co{margin:8px 14px;background:#111827;border:1px solid #1d2436;border-radius:18px;padding:14px}
+.co .r1{display:flex;gap:12px;align-items:center}
+.av{width:44px;height:44px;border-radius:13px;background:#1F6BFF22;color:#5AA2FF;font:800 17px Inter;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.nm{font:800 17px Inter}.slug{font:500 12px Inter;color:#6b7690}
+.dots{margin-left:auto;font:800 20px Inter;color:#8D97AC;padding:0 4px}
+.tags{display:flex;gap:6px;margin:10px 0;flex-wrap:wrap}
+.t{font:700 11px Inter;padding:4px 8px;border-radius:7px;background:#0b1120;color:#8D97AC}
+.t.g{color:#4ade80;background:#4ade8014}.t.n{color:#5AA2FF;background:#1F6BFF1f}.t.w{color:#fbbf24;background:#fbbf2414}
+.stats{display:flex;justify-content:space-between;font:500 12px Inter;color:#8D97AC;border-top:1px solid #1d2436;padding-top:10px}
+.stats b{display:block;font:700 14px Inter;color:#F2F5FB}
+.hint{margin-top:10px;background:#fbbf2410;border:1px solid #fbbf2433;border-radius:12px;padding:10px;font:500 12.5px/1.4 Inter;color:#fcd98a}
+.row2{display:flex;gap:8px;margin-top:10px}
+.row2 a{flex:1;text-align:center;padding:11px;border-radius:12px;font:700 13px Inter;border:1px solid #24406f;color:#5AA2FF}
+.row2 a.p{background:#1F6BFF;border-color:#1F6BFF;color:#fff}
+.menu{position:absolute;right:26px;top:356px;width:236px;background:#161e31;border:1px solid #2a3552;border-radius:14px;box-shadow:0 18px 40px #000a;padding:6px}
+.menu div{font:600 13px Inter;padding:11px 12px;border-radius:9px;color:#D6DCE8}
+.menu div:first-child{background:#1F6BFF22;color:#5AA2FF}
+.menu .d{color:#f87171}
+</style></head><body>
+
+<div class="col">
+<div class="lab">1. PAGE PUBLIQUE DE RÉSERVATION</div>
+<div class="sub">Ce que voient les clients du detailer (exemple : Thimawash). Le badge « Conseillé » est choisi par le detailer.</div>
+<div class="phone">
+  <div class="cover"><span>Photo de couverture du detailer</span></div>
+  <div class="head">
+    <div class="logo">T</div>
+    <h1>Thimawash</h1>
+    <div class="meta"><span class="chip">Pottes</span><span class="chip b">À domicile</span><span class="chip b">En atelier</span></div>
+    <div class="actions"><span class="btn2">Appeler · +32 492 10 68 26</span></div>
+  </div>
+  <h2>Choisissez votre prestation</h2>
+  <div class="svc">
+    <div class="top"><h3>Lavage Mini</h3><div class="price"><small>dès</small>95 €</div></div>
+    <span class="dur">2 h</span>
+    <ul><li>Nettoyage des jantes</li><li>Lavage de l'extérieur</li><li>Dressing des pneus</li></ul>
+    <span class="more">+ 3 autres inclus</span>
+    <span class="cta">Réserver</span>
+  </div>
+  <div class="svc">
+    <div class="top"><h3>Lavage Premium<span class="best">Conseillé</span></h3><div class="price"><small>dès</small>110 €</div></div>
+    <span class="dur">3 h</span>
+    <ul><li>Tout le Lavage Mini</li><li>Cire de protection et brillance</li><li>Parfum désodorisant</li></ul>
+    <span class="cta">Réserver</span>
+  </div>
+  <h2>Nos réalisations</h2>
+  <div class="gal"><div>Photo avant / après</div><div>Photo avant / après</div><div>Photo avant / après</div></div>
+  <div class="foot">Réservation propulsée par DetailFlow</div>
+  
+</div>
+</div>
+
+<div class="col">
+<div class="lab">2. SUPER-ADMIN : TOUTES LES ENTREPRISES</div>
+<div class="sub">Ta vue : tout tient dans l'écran, une action principale, le reste dans le menu « ⋯ ». Chiffres d'exemple.</div>
+<div class="phone">
+  <div class="ah"><h1>Entreprises</h1></div>
+  <div class="kpis"><div class="kpi"><b>24</b><span>entreprises</span></div><div class="kpi"><b>3</b><span>nouvelles (7 j)</span></div><div class="kpi"><b>5</b><span>sans réservation</span></div></div>
+  <div class="search">Rechercher une entreprise…</div>
+  <div class="filters"><span class="f on">Toutes</span><span class="f">Nouvelles</span><span class="f">Sans réservation</span><span class="f">Payantes</span><span class="f">Lifetime</span></div>
+
+  <div class="co">
+    <div class="r1"><div class="av">VS</div><div><div class="nm">VS detailing</div><div class="slug">vs-detailing</div></div><div class="dots">⋯</div></div>
+    <div class="tags"><span class="t n">Nouveau aujourd'hui</span><span class="t g">Compte activé</span><span class="t">Free · Lifetime</span></div>
+    <div class="stats"><div>Créée le<b>06/12</b></div><div>Réservations<b>0</b></div><div>Site public<b>Widget</b></div></div>
+    <div class="row2"><a class="p">Ouvrir son admin</a><a>Copier le lien</a></div>
+  </div>
+
+  <div class="co">
+    <div class="r1"><div class="av">W</div><div><div class="nm">WaxLab</div><div class="slug">waxlab</div></div><div class="dots">⋯</div></div>
+    <div class="tags"><span class="t g">Compte activé</span><span class="t">Free · Lifetime</span><span class="t w">0 réservation en 2 jours</span></div>
+    <div class="stats"><div>Créée le<b>04/12</b></div><div>Réservations<b>0</b></div><div>Site public<b>Site vitrine</b></div></div>
+    <div class="hint">Prestations pas encore renseignées. Lui proposer de le faire à sa place ?</div>
+    <div class="row2"><a class="p">Envoyer un message</a><a>Copier le lien</a></div>
+  </div>
+
+  <div class="menu"><div>Copier les accès</div><div>Ouvrir sa page de réservation</div><div>Licence et droits</div><div>Réinitialiser le mot de passe</div><div class="d">Désactiver l'entreprise</div></div>
+</div>
+</div>
+</body></html>
