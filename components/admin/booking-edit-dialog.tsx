@@ -192,7 +192,7 @@ export function BookingEditDialog({
               <Input id="edit-name" value={name} onChange={(e) => setName(e.target.value)} />
             </div>
             <div className="space-y-2">
-              <Label htmlFor="edit-email">Email</Label>
+              <Label htmlFor="edit-email">E-mail (facultatif)</Label>
               <Input id="edit-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
             </div>
             <div className="space-y-2">

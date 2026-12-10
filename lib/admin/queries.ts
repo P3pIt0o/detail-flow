@@ -78,9 +78,9 @@ export async function getDashboardStats(companyId?: number) {
       .select({ n: count() })
       .from(bookings)
       .where(and(eq(bookings.companyId, cid), gte(bookings.date, start), lte(bookings.date, end))),
-    // Clients uniques (par email)
+    // Clients uniques (même regroupement que la liste des clients)
     db
-      .select({ n: sql<number>`count(distinct ${bookings.customerEmail})` })
+      .select({ n: sql<number>`count(distinct ${bookingClientKey})` })
       .from(bookings)
       .where(eq(bookings.companyId, cid)),
     // Achats de produits/consommables du mois (même période que le CA).
@@ -601,7 +601,13 @@ export async function getBookingDetail(id: number, companyId?: number) {
 }
 
 /**
- * Clients agrégés par email : nombre de réservations, « Montant réservé » et
+ * L104 — l'e-mail est facultatif : un client = son e-mail, sinon son téléphone
+ * (chiffres seuls), sinon la réservation elle-même (jamais de fusion à l'aveugle).
+ */
+const bookingClientKey = sql`coalesce(nullif(lower(btrim(${bookings.customerEmail})), ''), nullif(regexp_replace(${bookings.customerPhone}, '[^0-9]', '', 'g'), ''), 'rdv-' || ${bookings.id})`
+
+/**
+ * Clients agrégés (voir `bookingClientKey`) : nombre de réservations, « Montant réservé » et
  * réservation représentative servant d'ancrage à la fiche virtuelle.
  *
  * « Montant réservé » = somme des réservations NON annulées et NON marquées
@@ -613,7 +619,7 @@ export async function getClients(companyId?: number) {
   const cid = companyId ?? (await requireAdminCompanyId())
   const rows = await db
     .select({
-      email: bookings.customerEmail,
+      email: sql<string>`max(${bookings.customerEmail})`,
       name: sql<string>`max(${bookings.customerName})`,
       phone: sql<string>`max(${bookings.customerPhone})`,
       bookingsCount: count(),
@@ -623,7 +629,7 @@ export async function getClients(companyId?: number) {
     })
     .from(bookings)
     .where(eq(bookings.companyId, cid))
-    .groupBy(bookings.customerEmail)
+    .groupBy(bookingClientKey)
     .orderBy(desc(sql`max(${bookings.date})`))
   return rows.map((r) => ({
     ...r,
@@ -720,7 +726,7 @@ export async function getMergedClients(companyId?: number): Promise<MergedClient
     let rec = findExisting(email, phone)
     if (!rec) {
       rec = {
-        key: email ? `email-${email}` : phone ? `phone-${phone}` : `booking-${a.email}`,
+        key: email ? `email-${email}` : phone ? `phone-${phone}` : `booking-${a.anchorBookingId}`,
         clientId: null,
         anchorBookingId: a.anchorBookingId,
         name: a.name,

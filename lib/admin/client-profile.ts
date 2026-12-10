@@ -250,6 +250,8 @@ async function buildProfile(input: {
 
   let needsReview = false
   const matchedBookings = companyBookings.filter((b) => {
+    // Sans e-mail ni téléphone, rien ne se rapproche : la fiche garde au moins son rendez-vous d'ancrage.
+    if (b.id === input.anchorBookingId) return true
     const r = classifyMatch(anchor, { email: b.customerEmail, phone: b.customerPhone })
     if (r === "review") needsReview = true
     return r === "match"

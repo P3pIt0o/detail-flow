@@ -77,7 +77,9 @@ export async function updateBookingAction(input: UpdateBookingInput): Promise<Up
   if (!input.startTime || !/^\d{2}:\d{2}$/.test(input.startTime))
     return { ok: false, error: "Créneau invalide.", code: "invalid" }
   if (!input.customer?.name?.trim()) return { ok: false, error: "Nom requis.", code: "invalid" }
-  if (!emailRe.test(input.customer?.email ?? "")) return { ok: false, error: "Email invalide.", code: "invalid" }
+  // L104 : e-mail facultatif, validé seulement s'il est rempli.
+  const email = (input.customer.email ?? "").trim().toLowerCase()
+  if (email && !emailRe.test(email)) return { ok: false, error: "E-mail invalide.", code: "invalid" }
   if (!input.customer?.phone?.trim()) return { ok: false, error: "Téléphone requis.", code: "invalid" }
   if (!input.address?.trim() || input.address.trim().length < 5)
     return { ok: false, error: "Adresse invalide.", code: "invalid" }
@@ -184,7 +186,7 @@ export async function updateBookingAction(input: UpdateBookingInput): Promise<Up
         .update(bookings)
         .set({
           customerName: input.customer.name.trim(),
-          customerEmail: input.customer.email.trim().toLowerCase(),
+          customerEmail: email,
           customerPhone: input.customer.phone.trim(),
           address: travel.address,
           addressLat: travel.lat ? String(travel.lat) : null,

@@ -143,14 +143,17 @@ export async function sendBookingCreatedEmails(bookingId: number): Promise<void>
     if (!loaded) return
     const { data, customerEmail, proEmail } = loaded
 
-    const clientMail = clientConfirmationEmail(data)
-    await sendEmail({
-      to: customerEmail,
-      subject: clientMail.subject,
-      html: clientMail.html,
-      fromName: data.businessName,
-      replyTo: proEmail ?? undefined,
-    })
+    // L104 : l'e-mail du client est facultatif → aucun envoi au client sans adresse.
+    if (isValidEmail(customerEmail)) {
+      const clientMail = clientConfirmationEmail(data)
+      await sendEmail({
+        to: customerEmail,
+        subject: clientMail.subject,
+        html: clientMail.html,
+        fromName: data.businessName,
+        replyTo: proEmail ?? undefined,
+      })
+    }
 
     if (proEmail) {
       const proMail = proNotificationEmail(data)
@@ -159,7 +162,7 @@ export async function sendBookingCreatedEmails(bookingId: number): Promise<void>
         subject: proMail.subject,
         html: proMail.html,
         fromName: data.businessName,
-        replyTo: customerEmail,
+        replyTo: isValidEmail(customerEmail) ? customerEmail : undefined,
       })
     }
   } catch (e) {
@@ -332,6 +335,7 @@ export async function sendStatusChangeEmail(
     const loaded = await loadBookingEmailData(bookingId)
     if (!loaded) return
     const { data, customerEmail, proEmail } = loaded
+    if (!isValidEmail(customerEmail)) return
 
     const mail =
       status === "confirmed"
@@ -364,14 +368,16 @@ export async function sendCustomerCancellationEmails(bookingId: number): Promise
     if (!loaded) return
     const { data, customerEmail, proEmail } = loaded
 
-    const clientMail = statusCancelledEmail(data)
-    await sendEmail({
-      to: customerEmail,
-      subject: clientMail.subject,
-      html: clientMail.html,
-      fromName: data.businessName,
-      replyTo: proEmail ?? undefined,
-    })
+    if (isValidEmail(customerEmail)) {
+      const clientMail = statusCancelledEmail(data)
+      await sendEmail({
+        to: customerEmail,
+        subject: clientMail.subject,
+        html: clientMail.html,
+        fromName: data.businessName,
+        replyTo: proEmail ?? undefined,
+      })
+    }
 
     if (proEmail) {
       const proMail = proCancellationEmail(data)
@@ -380,7 +386,7 @@ export async function sendCustomerCancellationEmails(bookingId: number): Promise
         subject: proMail.subject,
         html: proMail.html,
         fromName: data.businessName,
-        replyTo: customerEmail,
+        replyTo: isValidEmail(customerEmail) ? customerEmail : undefined,
       })
     }
   } catch (e) {
@@ -397,6 +403,7 @@ export async function sendBookingUpdatedEmail(bookingId: number): Promise<void> 
     const loaded = await loadBookingEmailData(bookingId)
     if (!loaded) return
     const { data, customerEmail, proEmail } = loaded
+    if (!isValidEmail(customerEmail)) return
 
     const mail = bookingUpdatedEmail(data)
     await sendEmail({
