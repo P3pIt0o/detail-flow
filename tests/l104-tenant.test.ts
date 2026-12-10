@@ -14,6 +14,7 @@ vi.mock("@/lib/db", () => {
       return q
     }
     q.then = (ok: (rows: unknown[]) => unknown, ko?: (e: unknown) => unknown) => Promise.resolve([]).then(ok, ko)
+    q.catch = (ko: (e: unknown) => unknown) => Promise.resolve([]).catch(ko)
     return q
   }
   return { db: { select: () => chain() }, pool: {} }
@@ -23,6 +24,7 @@ vi.mock("@/lib/admin", () => ({ requireCompanyMember: async () => ({ tenant: { i
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }))
 
 import { dayAgendaAction, previewNewBookingAction } from "@/app/admin/(dashboard)/reservations/nouveau/actions"
+import NewBookingPage from "@/app/admin/(dashboard)/reservations/nouveau/page"
 
 const input = {
   lines: [{ vehicleTypeId: 3, serviceId: 10, optionIds: [], brand: "Audi", model: "A3" }],
@@ -51,6 +53,16 @@ describe("tenant B : toute lecture est bornée à son entreprise, même avec un 
     const q = query(wheres[0])
     expect(q.sql).toContain('"bookings"."companyId" =')
     expect(q.params).toEqual([55, 2])
+  })
+  it("écran « Nouveau RDV » : chaque lecture porte l'entreprise de la session", async () => {
+    await NewBookingPage({ searchParams: Promise.resolve({ client: "7" }) })
+    expect(wheres.length).toBeGreaterThanOrEqual(6)
+    for (const w of wheres) {
+      const q = query(w)
+      // La table `companies` (fuseau) est bornée par son propre identifiant.
+      expect(q.sql).toMatch(/"companyId" =|"companies"\."id" =/)
+      expect(q.params).toContain(2)
+    }
   })
   it("RDV du jour", async () => {
     expect(await dayAgendaAction("2026-12-14")).toEqual({ ok: true, lines: [] })

@@ -3,7 +3,9 @@ import "server-only"
 import { and, eq, inArray } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { getVisitReport } from "@/lib/visits/store"
-import { pickVisitPhotos } from "@/lib/admin/last-service"
+import { homeAddress, pickVisitPhotos } from "@/lib/admin/last-service"
+import { getLocationConfig } from "@/lib/booking/location"
+import { toPublicLocation } from "@/lib/booking/location-shared"
 import {
   bookings,
   bookingItems,
@@ -215,7 +217,7 @@ export async function getClientProfileByBookingId(
       name: linked?.name || booking.customerName,
       email: booking.customerEmail?.trim() || linked?.email?.trim() || null,
       phone: booking.customerPhone?.trim() || linked?.phone?.trim() || null,
-      address: linked?.address ?? booking.address ?? null,
+      address: linked?.address ?? homeAddress(booking.address, toPublicLocation(await getLocationConfig(cid)).workshopAddress),
     },
   })
 }

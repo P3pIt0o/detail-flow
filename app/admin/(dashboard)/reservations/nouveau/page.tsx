@@ -6,16 +6,14 @@ import { requireCompanyMember } from "@/lib/admin"
 import { getOptions, getServicePrices, getServices, getVehicleTypes } from "@/lib/booking/queries"
 import { getLocationConfig } from "@/lib/booking/location"
 import { toPublicLocation } from "@/lib/booking/location-shared"
-import { bookingOnlyClients, buildClientVehicles, type ContactBookingRow, type PastItemRow } from "@/lib/admin/last-service"
+import { bookingOnlyClients, buildClientVehicles, todayIn, type ContactBookingRow, type PastItemRow } from "@/lib/admin/last-service"
+import { getCompanyTimezone } from "@/lib/calendar-sync/store"
 import { classifyMatch, normalizeEmail, normalizePhone } from "@/lib/admin/client-crm"
 import { withTenant } from "@/lib/tenant-link"
 import { NewBookingForm } from "@/components/admin/new-booking-form"
 
 export const metadata = { title: "Nouveau RDV" }
 export const dynamic = "force-dynamic"
-
-/** Date locale (France) : le serveur peut tourner en UTC. */
-const parisToday = () => new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" }).format(new Date())
 
 /**
  * L104 — écran « Nouveau RDV ». Tout est chargé côté serveur, scopé par l'entreprise de la session :
@@ -55,7 +53,8 @@ export default async function NewBookingPage({
     time: pre.time && /^([01]\d|2[0-3]):[0-5]\d$/.test(pre.time) ? pre.time : undefined,
   }
 
-  const [clientRows, vehicleTypes, services, options, prices, items, locationConfig] = await Promise.all([
+  let historyFailed = false
+  const [clientRows, vehicleTypes, services, options, prices, items, locationConfig, timeZone] = await Promise.all([
     db
       .select({ id: clients.id, name: clients.name, phone: clients.phone, email: clients.email, address: clients.address, updatedAt: clients.updatedAt })
       .from(clients)
@@ -85,11 +84,16 @@ export default async function NewBookingPage({
       .from(bookingItems)
       .innerJoin(bookings, eq(bookings.id, bookingItems.bookingId))
       .where(eq(bookings.companyId, companyId))
-      .catch(() => []),
+      .catch((e) => {
+        console.log("[l104] historique:", e instanceof Error ? e.message : e)
+        historyFailed = true
+        return []
+      }),
     getLocationConfig(companyId),
+    getCompanyTimezone(companyId),
   ])
 
-  const date = parisToday()
+  const date = todayIn(timeZone)
   // Prestations sans prix (« sur devis ») non proposées.
   const bookable = services
     .filter((s) => s.basePriceCents > 0 || prices.some((p) => p.serviceId === s.id && p.priceCents > 0))
@@ -167,6 +171,7 @@ export default async function NewBookingPage({
       prices={prices.map((p) => ({ serviceId: p.serviceId, vehicleTypeId: p.vehicleTypeId, priceCents: p.priceCents }))}
       location={toPublicLocation(locationConfig)}
       defaultDate={date}
+      historyFailed={historyFailed}
       tenantParam={tenantParam ?? null}
       initial={{ key: initialKey, date: initial.date, time: initial.time }}
     />

@@ -48,6 +48,7 @@ export function NewBookingForm({
   defaultDate,
   tenantParam,
   initial,
+  historyFailed,
 }: {
   clients: ClientRow[]
   gabarits: { id: number; name: string }[]
@@ -58,6 +59,7 @@ export function NewBookingForm({
   defaultDate: string
   tenantParam: string | null
   initial: { key?: string; date?: string; time?: string }
+  historyFailed?: boolean
 }) {
   const router = useRouter()
   const [pending, startTransition] = useTransition()
@@ -233,6 +235,11 @@ export function NewBookingForm({
           <ArrowLeft className="size-4" aria-hidden="true" /> Retour aux réservations
         </Link>
         <h1 className="text-2xl font-semibold text-foreground">Nouveau RDV</h1>
+        {historyFailed && (
+          <p role="alert" className="text-sm text-destructive">
+            Vos anciennes réservations n&apos;ont pas pu être chargées : véhicules et clients sans fiche manquent. Rechargez la page.
+          </p>
+        )}
       </div>
 
       <div className="space-y-6 lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start lg:gap-6 lg:space-y-0">

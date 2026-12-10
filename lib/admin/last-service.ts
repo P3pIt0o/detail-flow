@@ -91,6 +91,20 @@ export function buildClientVehicles(
   return [...out.values()]
 }
 
+/** Adresse du client : celle de l'atelier (RDV sur place) n'est pas la sienne. */
+export function homeAddress(address: string | null, workshopAddress: string | null): string | null {
+  return address && address !== workshopAddress ? address : null
+}
+
+/** Date du jour (AAAA-MM-JJ) dans le fuseau de l'entreprise ; fuseau invalide → Europe/Paris. */
+export function todayIn(timeZone: string, now: Date = new Date()): string {
+  try {
+    return new Intl.DateTimeFormat("sv-SE", { timeZone }).format(now)
+  } catch {
+    return new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" }).format(now)
+  }
+}
+
 /** Aperçu d'une visite : moitié « avant », moitié « après », complété si un côté manque. */
 export function pickVisitPhotos<T extends { kind: string }>(photos: T[], max = 4): T[] {
   const before = photos.filter((p) => p.kind === "before")

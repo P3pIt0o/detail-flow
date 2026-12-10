@@ -18,7 +18,8 @@ import { canCreateWithinLimit } from "@/lib/licensing/enforce"
 import { buildQuote } from "@/lib/booking/pricing"
 import { computeTravel } from "@/lib/booking/travel"
 import { getAvailability } from "@/lib/booking/availability"
-import { getExternalBusyForDate } from "@/lib/calendar-sync/store"
+import { getCompanyTimezone, getExternalBusyForDate } from "@/lib/calendar-sync/store"
+import { todayIn } from "@/lib/admin/last-service"
 import { getLocationConfig, setBookingLocationType } from "@/lib/booking/location"
 import { toPublicLocation } from "@/lib/booking/location-shared"
 import { BLOCKING_STATUSES, countVehiclesForDate, getBusinessHours, getSettings, getTimeOff, getVehicleTypes } from "@/lib/booking/queries"
@@ -114,7 +115,7 @@ function buildDeps(companyId: number): AdminBookingDeps {
       return buildQuote(selections, await loadSettings(), travel)
     },
     async schedule(cid, date) {
-      const [s, hours, timeOff, active, bookedCount, external] = await Promise.all([
+      const [s, hours, timeOff, active, bookedCount, external, timeZone] = await Promise.all([
         loadSettings(),
         getBusinessHours(cid),
         getTimeOff(cid),
@@ -124,8 +125,9 @@ function buildDeps(companyId: number): AdminBookingDeps {
           .where(and(eq(bookings.companyId, cid), eq(bookings.date, date), inArray(bookings.status, BLOCKING_STATUSES))),
         countVehiclesForDate(date, cid),
         getExternalBusyForDate(cid, date),
+        getCompanyTimezone(cid),
       ])
-      const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Paris" }).format(new Date())
+      const today = todayIn(timeZone)
       return { hours, timeOff, active, bookedCount, external, today, bufferMin: s.bufferMin, maxPerDay: s.maxVehiclesPerDay }
     },
     async save(cid, d) {
