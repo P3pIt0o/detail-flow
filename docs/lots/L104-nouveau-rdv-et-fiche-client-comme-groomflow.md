@@ -15,3 +15,8 @@ Aperçu : Nouveau RDV + fiche client (téléphone).
 
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
+
+## Décision de Clément (10/12 01:09) — tranchée par Apollon par délégation
+**Décision (par délégation) :** l'e-mail reste facultatif, et on ajoute au plan, par la procédure normale sans contourner la garde, `reservations/[id]/actions.ts`, `booking-edit-dialog.tsx`, `lib/admin/queries.ts` et `lib/email/notifications.ts` : accepter un e-mail vide à la modification (validé seulement s'il est rempli) et n'envoyer aucun e-mail sans adresse.
+Dans `getClients`, regrouper par e-mail, sinon téléphone normalisé, sinon id du RDV (comme `today-query.ts:66`), avec des tests « modification sans e-mail », « deux clients sans e-mail restent distincts » et « tenant B ≠ A », sans migration ni réécriture des données.
+Enregistrer ensuite les modifications en attente avec ces corrections dans un commit local sur la branche du lot, puis relancer la vérification et les relectures.
