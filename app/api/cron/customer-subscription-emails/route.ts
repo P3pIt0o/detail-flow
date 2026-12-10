@@ -19,7 +19,8 @@ export const maxDuration = 60
  * si CRON_SECRET n'est pas configuré (lib/cron/auth.ts).
  *
  * L109 : le même passage appelle ensuite les nouveautés DetailFlow (aucun cron
- * ajouté, L81). Hors mercredi/dimanche 10 h–18 h (Paris), elles ne touchent pas
+ * ajouté, L81). Chaque mardi 10 h–18 h (Paris), plus le premier envoi et son ticket
+ * 2/2 (10 h–21 h) ; hors de ces heures, elles ne touchent pas
  * la base. Leur résultat ou leur échec ne change ni l'outbox ni la réponse.
  */
 export async function GET(request: Request) {

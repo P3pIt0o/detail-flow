@@ -27,7 +27,7 @@ describe("L109 — destinataires", () => {
       imported: [],
       blocked: none,
     })
-    expect(recipients).toEqual([{ email: "a@garage.fr", firstName: "Julie", kind: "account", source: null }])
+    expect(recipients).toEqual([{ email: "a@garage.fr", firstName: "Julie", kind: "account", source: null, companyName: null }])
     expect(stats.accounts).toBe(1)
     expect(stats.unverified).toBe(1)
   })

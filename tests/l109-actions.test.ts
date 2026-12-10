@@ -55,7 +55,7 @@ describe("L109 — actions super-admin", () => {
   })
 
   it("activation refusée tant que la configuration manque", async () => {
-    delete process.env.NEWSLETTER_FROM
+    delete process.env.RESEND_WEBHOOK_SECRET
     const a = await actions()
     const r = await a.setNewsletterPausedAction(null, pauseForm("0"))
     expect(r?.ok).toBe(false)

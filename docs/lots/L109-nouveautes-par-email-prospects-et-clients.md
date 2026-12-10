@@ -82,3 +82,16 @@ Elles remplacent ce qui est contraire plus haut.
   10 h). Puis **chaque mardi à 10 h (heure de Paris)**, à partir du mardi 15/12/2026, toujours seulement s'il y a du nouveau. Le mercredi et le
   dimanche sont abandonnés.
 - Clément reçoit une copie de chaque envoi. Bouton « Suspendre » et journal des envois dans le super-admin, comme prévu.
+
+### Décidé par défaut à la reprise (à relire)
+- Ticket « 2/2 » : même campagne, même ligne d'envoi par adresse ; le 2/2 est repris au passage horaire suivant, ≥ 30 min après le 1/2 (migration
+  `scripts/l109-newsletter-tickets-migration.sql`, colonnes `part2SentAt` / `part2MessageId`). Pas de 2/2 pour un désinscrit, un rebond ou une plainte.
+- Comptes plafonnés à 500 par jour (prospects : paliers 20/50/100/200 inchangés), 90 envois au plus par passage (limite de durée de la fonction).
+- Fenêtre : mardi 10 h–18 h ; le premier envoi part n'importe quel jour de 10 h à 20 h 59, son ticket 2/2 jusqu'à 21 h 59, sinon le mardi suivant.
+- Liste du premier envoi = tout `news.ts` daté du 15/11/2026 ou après (L74, L100, L107, L157 ajoutées ; chemins « Plus › … » lus dans `lib/admin/nav.ts` de main :
+  la facture s'y appelle « Devis & factures », d'où l'écart avec l'aperçu). L'aperçu dit « À DIMANCHE PROCHAIN » : le ticket dit « À MARDI PROCHAIN ».
+- Couleurs et nom : `lib/brand.ts` n'existe pas encore sur cette branche ; constante locale dans `template.ts`, à rebrancher après l'intégration de main.
+- Les prospects exigent `NEWSLETTER_FROM` ; sans elle, ils sont écartés (la campagne se ferme sans eux).
+
+## Pour les clients
+Rien à annoncer.

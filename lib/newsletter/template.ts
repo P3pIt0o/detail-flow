@@ -49,11 +49,9 @@ export function escapeHtml(value: string): string {
 
 const oneLine = (s: string) => s.replace(/[\r\n]+/g, " ").trim()
 
-/** Découpe les lignes d'une campagne en tickets de 8 lignes au plus (1 ticket jusqu'à 8, sinon « 1/2 », « 2/2 »…). */
+/** Un ticket jusqu'à 8 lignes ; au-delà, deux tickets « 1/2 » (8 lignes) et « 2/2 » (le reste). */
 export function ticketParts<T>(items: readonly T[]): T[][] {
-  const parts: T[][] = []
-  for (let i = 0; i < items.length; i += MAX_ROWS_PER_TICKET) parts.push(items.slice(i, i + MAX_ROWS_PER_TICKET))
-  return parts
+  return items.length <= MAX_ROWS_PER_TICKET ? [[...items]] : [items.slice(0, MAX_ROWS_PER_TICKET), items.slice(MAX_ROWS_PER_TICKET)]
 }
 
 export function newsletterSubject(items: NewsletterItem[], part?: { index: number; total: number }): string {

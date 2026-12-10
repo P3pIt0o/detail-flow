@@ -28,7 +28,7 @@ export default async function SuperAdminNewsletterPage() {
     problems: config.problems,
     paused: settings.paused,
     pausedReason: settings.reason,
-    nextSend: nextSendLabel(now),
+    nextSend: nextSendLabel(now, true),
     freshCount: pickFreshNews([]).shown.length,
     dailyCap: dailyCap(0),
     stats: null,
@@ -54,6 +54,7 @@ export default async function SuperAdminNewsletterPage() {
       data = {
         ...data,
         freshCount: pickFreshNews(sentIds).shown.length,
+        nextSend: nextSendLabel(now, sentIds.length === 0),
         dailyCap: dailyCap(sendDays),
         stats,
         journal: journalWithPending,
@@ -75,7 +76,8 @@ export default async function SuperAdminNewsletterPage() {
         </Link>
         <h1 className="mt-3 text-2xl font-semibold tracking-tight text-foreground">Nouveautés par e-mail</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Mercredi et dimanche à partir de 10 h (Paris), aux comptes puis aux prospects. Rien de nouveau : aucun e-mail.
+          Chaque mardi à 10 h (Paris), aux comptes puis aux prospects ; premier envoi le jour de l&apos;activation (avant 21 h).
+          Rien de nouveau : aucun e-mail.{config.prospectsNote ? ` ${config.prospectsNote}` : ""}
         </p>
       </div>
       <NewsletterPanel data={data} />
