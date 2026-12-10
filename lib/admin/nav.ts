@@ -113,6 +113,7 @@ function baseAdminNav(opts: { intent: OnboardingIntentValue | null; customSiteKe
     { href: "/admin/prestations", label: "Prestations", icon: "prestations" },
     { href: "/admin/produits", label: "Produits", icon: "produits" },
     { href: "/admin/offres", label: "Offres & réductions", icon: "offres" },
+    { href: "/admin/cartes-cadeaux", label: "Cartes cadeaux", icon: "offres" },
     { href: "/admin/analyse", label: "Analyse", icon: "analyse" },
     webNavItem(opts.intent),
     BOOKING_LINK_NAV_ITEM,
@@ -121,9 +122,10 @@ function baseAdminNav(opts: { intent: OnboardingIntentValue | null; customSiteKe
   ]
 
   // L21 : offres automatiques indisponibles pour les tunnels historiques (Spirit ACS, Rozan).
+  // L74 : même règle pour les cartes cadeaux (pas d'étape de paiement dans ces tunnels).
   // L108 : leur `/r/<slug>` renvoie vers leur page historique → pas de « Mon lien de réservation ».
   const withOffers = usesLegacyBookingWizard(opts.customSiteKey)
-    ? nav.filter((item) => item.href !== "/admin/offres" && item.href !== BOOKING_LINK_NAV_ITEM.href)
+    ? nav.filter((item) => item.href !== "/admin/offres" && item.href !== "/admin/cartes-cadeaux" && item.href !== BOOKING_LINK_NAV_ITEM.href)
     : nav
   if (opts.customSiteKey === "spirit-acs") {
     return withOffers.filter((item) => !SPIRIT_ACS_HIDDEN_NAV.has(item.href))
@@ -167,6 +169,7 @@ const ADMIN_NAV_GROUP_OF: Readonly<Record<string, string>> = {
   "/admin/prestations": "gestion",
   "/admin/produits": "gestion",
   "/admin/offres": "gestion",
+  "/admin/cartes-cadeaux": "gestion",
   "/admin/factures": "gestion",
   "/admin/analyse": "gestion",
   "/admin/mon-agenda": "reglages",
@@ -301,6 +304,8 @@ export function buildPlusGroups(opts: {
         // L111 : toutes formules et tous rôles, seulement s'il existe une offre visible.
         ...(opts.shop === true ? [{ href: "/admin/boutique", label: "Boutique", icon: "shop" as const }] : []),
         ...fromNav("/admin/factures", "Devis & factures"),
+        // L74 : cartes cadeaux, sous « Devis & factures » (masquées pour les tunnels historiques par baseAdminNav).
+        ...fromNav("/admin/cartes-cadeaux"),
         ...(opts.canExport === false
           ? []
           : [{ href: "/admin/export", label: "Export de vos données", icon: "export" as const, download: true }]),
@@ -370,6 +375,7 @@ const PLUS_HINTS: Readonly<Record<string, string>> = {
   "/admin/ma-reservation": "Votre lien de réservation et votre QR code",
   "/admin/mon-lien": "Le lien à partager pour réserver en ligne",
   "/admin/offres": "Codes promo et réductions",
+  "/admin/cartes-cadeaux": "Vendre et suivre vos cartes cadeaux",
   "/admin/boutique": "Les offres de nos partenaires",
   "/admin/referencement": "Être trouvé sur Google",
   "/admin/blog": "Écrire et publier des articles",

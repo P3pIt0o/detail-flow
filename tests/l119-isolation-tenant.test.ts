@@ -73,6 +73,7 @@ vi.mock("@/lib/notifications/runtime", async (orig) => ({
   ...(await orig<typeof import("@/lib/notifications/runtime")>()),
   notificationsRuntimeEnabled: () => true,
 }))
+vi.mock("@/lib/gift-cards/queries", () => ({ getBookingGiftSummary: async () => ({ cents: 0 }) }))
 vi.mock("@/lib/booking/location",() => ({ getBookingLocationType: async () => "client" }))
 vi.mock("@/lib/payments/queries", () => ({ claimPaymentEmail: async () => ({ claimed: false }), markPaymentEmail: async () => {} }))
 vi.mock("@/lib/payments/refunds", () => ({ claimRefundEmail: async () => ({ claimed: false }), markRefundEmail: async () => {} }))

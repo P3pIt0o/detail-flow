@@ -46,6 +46,7 @@ const SCHEMA = `
   CREATE TABLE invoices (id int PRIMARY KEY, "companyId" int, "bookingId" int, "originalInvoiceId" int, "documentType" text DEFAULT 'invoice',
     status text, "currencyCode" text, "serviceDate" date, "issueDate" date, "createdAt" timestamp DEFAULT now(), "totalCents" int, "balanceCents" int DEFAULT 0);
   CREATE TABLE payments (id serial, "companyId" int, "bookingId" int, status text, "grossAmountCents" int, "refundedAmountCents" int DEFAULT 0, "paidAt" timestamp, "refundedAt" timestamp);
+  CREATE TABLE gift_card_redemptions (id serial, "companyId" int, "bookingId" int, "amountCents" int, status text);
   CREATE TABLE custom_requests (id int PRIMARY KEY, "companyId" int, status text, "createdAt" timestamp DEFAULT now());
   CREATE TABLE leads (id serial, "companyId" int, status text, "nextFollowUpAt" timestamp);
   CREATE TABLE maintenance_subscription_requests (id serial, "companyId" int, status text, "expiresAt" timestamp, "createdAt" timestamp DEFAULT now());
