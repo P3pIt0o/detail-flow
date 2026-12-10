@@ -68,3 +68,11 @@ Si une décision métier manque, ne t arrête pas : prends l option la plus logi
 3. **Carte expirée :** elle est refusée, avec le même message neutre que pour un code inconnu. Si la réservation annulée avait consommé la carte avant son expiration, le recrédit se fait quand même, mais la carte reste expirée et inutilisable. Je ne prolonge pas la durée de 12 mois.
 
 **Retard de la branche (444 commits) :** fusionner `main` selon le plan approuvé (étape B2), puis corriger seulement les points BLOQUANT/MAJEUR de la relecture qui contredisent la fiche.
+
+## Résultat du contrôle BDD (06/12 10:54) : à corriger
+```
+  BLOQUANT tests : 1 NOUVEL(S) échec(s)
+  ATTENTION 11 test(s) déjà en échec avant le lot (baseline)
+  échec : tests/l108-relecture-paiement.test.ts › (erreur de chargement du fichier)
+ERREUR : verify L74 en échec : colle la sortie à Claude (rien d'autre n'a été lancé)
+```
