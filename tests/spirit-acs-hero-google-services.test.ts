@@ -169,8 +169,9 @@ describe("Spirit — section « Qui sommes-nous ? » (présentation dirigeant)",
     // (source unique, site-texts.ts), rendus par le composant sans override.
     expect(src).toMatch(/SPIRIT_ABOUT_FALLBACKS/)
     expect(read(`${SPIRIT}/site-texts.ts`)).toMatch(/passionné par l’entretien esthétique/)
-    // Initiales stylisées (aucun faux portrait) — CG sur sa propre ligne.
-    expect(src).toMatch(/>\s*CG\s*</)
+    // Les initiales « CG » ont été remplacées par la photo RÉELLE du dirigeant (aucun portrait généré).
+    expect(src).toMatch(/corentin-gisclon-spirit-acs-detailing-lagny-sur-marne\.webp/)
+    expect(src).toMatch(/alt="Corentin Gisclon, dirigeant de Spirit ACS/)
   })
 
   it("hiérarchie sémantique correcte : un <h2>, aucun <h1> dans la section", () => {

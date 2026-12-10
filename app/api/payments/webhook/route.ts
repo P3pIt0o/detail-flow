@@ -35,6 +35,7 @@ import {
   recordGiftCardIncident,
   releaseRedemptionBySession,
 } from "@/lib/gift-cards/queries"
+import { notifyPushEvent } from "@/lib/push/notify"
 
 /**
  * ============================================================================
@@ -226,6 +227,11 @@ export async function POST(req: NextRequest) {
           } else {
             await sendPaymentReceivedEmails(bookingId, companyId)
           }
+
+          // L123 : notification sur le téléphone du pro, au plus une fois par
+          // réservation (rejeu ignoré). Ne lève jamais ; le .catch garantit
+          // qu'un échec n'empêche pas de marquer l'événement traité.
+          await notifyPushEvent({ kind: "booking_paid", companyId, bookingId }).catch(() => {})
         }
         break
       }

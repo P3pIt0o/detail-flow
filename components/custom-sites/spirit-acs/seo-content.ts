@@ -57,12 +57,12 @@ export const SPIRIT_PAGE_META = {
   home: {
     title: "Detailing automobile à Lagny-sur-Marne | Spirit ACS",
     description:
-      "Spirit ACS, detailing automobile à Lagny-sur-Marne : nettoyage intérieur et extérieur, nettoyage textile, polissage, protection céramique, PPF, personnalisation, entretien régulier et prestations moto. Intervention possible à domicile. Demandez votre devis.",
+      "Spirit ACS, detailing automobile à Lagny-sur-Marne : nettoyage, polissage, protection céramique, PPF et prestations moto. Demandez votre devis dès maintenant.",
   },
   avis: {
     title: "Avis clients Spirit ACS | Detailing à Lagny-sur-Marne",
     description:
-      "Découvrez les avis Google des clients de Spirit ACS pour ses prestations de nettoyage, polissage et detailing automobile à Lagny-sur-Marne.",
+      "Découvrez les avis Google des clients de Spirit ACS pour ses prestations de nettoyage, polissage et detailing automobile à Lagny-sur-Marne en Seine-et-Marne.",
   },
   contact: {
     title: "Contact et devis | Spirit ACS Lagny-sur-Marne",
@@ -119,7 +119,7 @@ export const SPIRIT_PROCESS_STEPS: ProcessStep[] = [
 /* -------------------------------------------------------------------------- */
 
 export const SPIRIT_ZONE_TEXT =
-  "Spirit ACS est basé à Lagny-sur-Marne et se déplace à domicile pour les prestations compatibles, à Lagny-sur-Marne et dans les communes voisines de Seine-et-Marne."
+  "Spirit ACS est basé à Lagny-sur-Marne et se déplace à domicile pour les prestations compatibles, à Lagny-sur-Marne et dans les communes voisines du secteur de Marne-la-Vallée."
 
 /** Précision déplacement pour le nettoyage textile (règle confirmée par Spirit ACS). */
 export const SPIRIT_ZONE_TEXTILE_NOTE =
@@ -129,24 +129,161 @@ export const SPIRIT_ZONE_TEXTILE_NOTE =
 /*  RÉSEAUX SOCIAUX OFFICIELS                                                  */
 /* -------------------------------------------------------------------------- */
 
-/**
- * Profils sociaux officiels de Spirit ACS. Le compte Facebook existe (« Spirit
- * Acs ») mais son URL officielle complète n'a pas été fournie : `facebook`
- * reste donc `null` — on n'invente jamais de lien. Renseigner l'URL réelle ici
- * pour que l'icône Facebook apparaisse automatiquement dans le footer.
- */
+/** Profils sociaux officiels de Spirit ACS (URL Facebook fournie par Corentin le 03/12/2026). */
 export const SPIRIT_SOCIALS: { instagram: string | null; tiktok: string | null; facebook: string | null } = {
   instagram: "https://www.instagram.com/spiritacs?stkn=eDZkZ3BmMjhocTRh",
   tiktok: "https://tiktok.com/@spiritacs",
-  facebook: null,
+  facebook: "https://www.facebook.com/share/19A8aeRPXs/",
 }
 
+/** Horaires officiels (Corentin, 03/12/2026). Forme de `PublicHours` (0 = dimanche), affichage lundi → dimanche. */
+export const SPIRIT_OPENING_HOURS = [
+  { day: 1, label: "Lundi", open: true, from: "09:00", to: "18:00" },
+  { day: 2, label: "Mardi", open: true, from: "09:00", to: "18:00" },
+  { day: 3, label: "Mercredi", open: true, from: "09:00", to: "18:00" },
+  { day: 4, label: "Jeudi", open: true, from: "09:00", to: "18:00" },
+  { day: 5, label: "Vendredi", open: true, from: "09:00", to: "18:00" },
+  { day: 6, label: "Samedi", open: true, from: "10:00", to: "17:00" },
+  { day: 0, label: "Dimanche", open: false, from: null, to: null },
+]
+
+export const SPIRIT_OPENING_NOTE = "Sur rendez-vous"
+
 /**
- * Villes voisines confirmées. VIDE par défaut : aucune ville supplémentaire
- * n'est inventée. À compléter uniquement avec des communes réellement
- * confirmées (idéalement depuis les données du tenant, plus tard).
+ * Communes où Spirit ACS intervient RÉELLEMENT (liste confirmée par Corentin le
+ * 26/11/2026, orthographe officielle). SOURCE UNIQUE : section « Zone
+ * d'intervention » de l'accueil, page /zone-intervention et `areaServed` du
+ * JSON-LD. « Marne-la-Vallée » n'est pas une commune : elle n'apparaît que dans
+ * les textes (« secteur de Marne-la-Vallée »), jamais ici.
  */
-export const SPIRIT_ZONE_CITIES: string[] = []
+export const SPIRIT_CITIES = [
+  "Lagny-sur-Marne",
+  "Chelles",
+  "Jossigny",
+  "Serris",
+  "Crécy-la-Chapelle",
+  "Jablines",
+  "Collégien",
+  "Villevaudé",
+  "Pomponne",
+  "Saint-Thibault-des-Vignes",
+  "Gouvernes",
+  "Conches-sur-Gondoire",
+  "Montévrain",
+  "Bussy-Saint-Georges",
+] as const
+
+export type SpiritCity = (typeof SPIRIT_CITIES)[number]
+
+/* -------------------------------------------------------------------------- */
+/*  PAGES ZONE D'INTERVENTION ET VILLES (L85)                                 */
+/* -------------------------------------------------------------------------- */
+
+/** Chemin de la page « Zone d'intervention ». */
+export const SPIRIT_ZONE_PATH = "/zone-intervention"
+/** Segment d'URL de la page zone (route `[localSlug]`). */
+export const SPIRIT_ZONE_SLUG = "zone-intervention"
+
+export const SPIRIT_ZONE_PAGE = {
+  metaTitle: "Zone d'intervention autour de Lagny-sur-Marne | Spirit ACS",
+  metaDescription:
+    `Découvrez les ${SPIRIT_CITIES.length} communes desservies par Spirit ACS autour de Lagny-sur-Marne, dans le secteur de Marne-la-Vallée, avec les prestations et tarifs de départ.`,
+  h1: "Zone d'intervention de Spirit ACS",
+  intro:
+    "Basé à Lagny-sur-Marne, Spirit ACS se déplace à domicile ou sur votre lieu de travail, pour les prestations compatibles, dans le secteur de Marne-la-Vallée.",
+} as const
+
+/**
+ * Page dédiée à une commune. Aucune information locale inventée : le texte se
+ * différencie seulement par la formulation et les communes voisines (prises
+ * dans `SPIRIT_CITIES`, sans distance ni temps de trajet).
+ */
+export type SpiritCityPage = {
+  /** Segment d'URL sous /detailing (ex. « chelles »). */
+  slug: string
+  city: SpiritCity
+  metaTitle: string
+  metaDescription: string
+  h1: string
+  intro: string
+  /** Communes proches desservies (toutes dans `SPIRIT_CITIES`, jamais la ville elle-même). */
+  nearby: SpiritCity[]
+}
+
+/** Les 5 plus grandes communes uniquement (Lagny-sur-Marne = l'accueil, pas de doublon). */
+export const SPIRIT_CITY_PAGES: SpiritCityPage[] = [
+  {
+    slug: "chelles",
+    city: "Chelles",
+    metaTitle: "Detailing à Chelles à domicile | Spirit ACS",
+    metaDescription:
+      "Detailing à Chelles par Spirit ACS : nettoyage intérieur et extérieur, polissage, protection céramique et PPF, à domicile ou au travail selon la prestation.",
+    h1: "Detailing à Chelles à domicile",
+    intro:
+      "Vous habitez ou travaillez à Chelles ? Spirit ACS vient à vous pour les prestations compatibles : votre véhicule est pris en charge à domicile ou sur votre lieu de travail, selon la demande.",
+    nearby: ["Villevaudé", "Pomponne", "Lagny-sur-Marne"],
+  },
+  {
+    slug: "bussy-saint-georges",
+    city: "Bussy-Saint-Georges",
+    metaTitle: "Detailing à Bussy-Saint-Georges à domicile | Spirit ACS",
+    metaDescription:
+      "Spirit ACS intervient à Bussy-Saint-Georges pour le detailing de votre véhicule : nettoyage, polissage, céramique et rénovation de phares. Demandez un devis.",
+    h1: "Detailing à Bussy-Saint-Georges à domicile",
+    intro:
+      "À Bussy-Saint-Georges, confiez l'entretien esthétique de votre véhicule à Spirit ACS : pour les prestations compatibles, l'intervention se fait chez vous ou à votre travail.",
+    nearby: ["Collégien", "Jossigny", "Conches-sur-Gondoire", "Gouvernes"],
+  },
+  {
+    slug: "serris",
+    city: "Serris",
+    metaTitle: "Detailing à Serris à domicile | Spirit ACS",
+    metaDescription:
+      "Nettoyage auto, polissage et protection de carrosserie à Serris : Spirit ACS étudie votre demande et se déplace chez vous lorsque la prestation le permet.",
+    h1: "Detailing à Serris à domicile",
+    intro:
+      "Nettoyage, polissage ou protection de carrosserie : à Serris, Spirit ACS étudie votre demande puis propose une intervention à domicile ou au travail lorsque la prestation s'y prête.",
+    nearby: ["Montévrain", "Jossigny", "Bussy-Saint-Georges"],
+  },
+  {
+    slug: "montevrain",
+    city: "Montévrain",
+    metaTitle: "Detailing à Montévrain à domicile | Spirit ACS",
+    metaDescription:
+      "Detailing automobile à Montévrain avec Spirit ACS, basé à Lagny-sur-Marne : nettoyage, polissage, protection céramique et prestations moto sur demande.",
+    h1: "Detailing à Montévrain à domicile",
+    intro:
+      "Basé à Lagny-sur-Marne, Spirit ACS intervient aussi à Montévrain. Décrivez votre véhicule et le résultat attendu : la solution adaptée vous est proposée, sur place lorsque c'est possible.",
+    nearby: ["Serris", "Lagny-sur-Marne", "Jossigny", "Conches-sur-Gondoire"],
+  },
+  {
+    slug: "saint-thibault-des-vignes",
+    city: "Saint-Thibault-des-Vignes",
+    // Sans « à domicile » : avec, le titre dépasserait 60 caractères (D4).
+    metaTitle: "Detailing à Saint-Thibault-des-Vignes | Spirit ACS",
+    metaDescription:
+      "Spirit ACS, detailing à Saint-Thibault-des-Vignes : nettoyage, polissage, céramique, PPF et nettoyage textile, avec déplacement possible selon la prestation.",
+    h1: "Detailing à Saint-Thibault-des-Vignes à domicile",
+    intro:
+      "Vous cherchez un spécialiste du detailing à Saint-Thibault-des-Vignes ? Spirit ACS nettoie, rénove et protège votre véhicule, avec un déplacement possible selon la prestation.",
+    nearby: ["Lagny-sur-Marne", "Pomponne", "Gouvernes", "Collégien"],
+  },
+]
+
+/** Chemin d'une page ville. */
+export function spiritCityPath(slug: string): string {
+  return `/detailing/${slug}`
+}
+
+/** Retrouve une page ville par son slug (undefined pour toute autre commune, dont Lagny). */
+export function getSpiritCityPage(slug: string): SpiritCityPage | undefined {
+  return SPIRIT_CITY_PAGES.find((p) => p.slug === slug)
+}
+
+/** Page ville d'une commune, si elle en a une. */
+export function spiritCityPageFor(city: string): SpiritCityPage | undefined {
+  return SPIRIT_CITY_PAGES.find((p) => p.city === city)
+}
 
 /* -------------------------------------------------------------------------- */
 /*  FAQ (accueil) — le contenu du JSON-LD FAQPage doit être IDENTIQUE          */
@@ -213,7 +350,7 @@ export const SPIRIT_FAQ: FaqItem[] = [
   {
     question: "Proposez-vous un entretien régulier du véhicule ?",
     answer:
-      "Oui, avec des formules d'entretien mensuel ou trimestriel à tarif préférentiel pour garder votre véhicule propre toute l'année. Le tarif dépend du type de véhicule et de la fréquence choisie.",
+      "Oui, avec des formules d'entretien mensuel ou bimestriel à tarif préférentiel pour garder votre véhicule propre toute l'année. Le tarif dépend du type de véhicule et de la fréquence choisie.",
   },
 ]
 
@@ -241,6 +378,10 @@ export type ServiceFormula = {
   priceKind: PriceKind
   /** Précision courte et factuelle (optionnelle). */
   note?: string
+  /** Unité du montant (« par mois », « par chaise »), affichée avec le prix « dès ». */
+  priceUnit?: string
+  /** Condition affichée après le nom de la formule dans la liste des prix « dès ». */
+  startingCondition?: string
 }
 
 /** Modes de conversion connus (cf. lib/public-site/types.ts). Copié localement
@@ -339,20 +480,20 @@ export const SPIRIT_SERVICES: ServiceContent[] = [
       "Nettoyage soigné de l'habitacle et de l'extérieur, formules d'entretien régulier, nettoyage moteur et rénovation d'échappement : surfaces, textiles, plastiques, vitres, carrosserie, jantes et finitions.",
     image: "/custom-sites/spirit-acs/nettoyage-interieur-cuir.jpg",
     imageAlt: "Habitacle cuir nettoyé et soigné par Spirit ACS",
-    metaTitle: "Nettoyage automobile intérieur & extérieur à Lagny-sur-Marne | Spirit ACS",
+    metaTitle: "Nettoyage auto à Lagny-sur-Marne | Spirit ACS",
     metaDescription:
-      "Nettoyage automobile intérieur et extérieur, entretien régulier mensuel ou trimestriel, nettoyage moteur et rénovation d'échappement par Spirit ACS à Lagny-sur-Marne.",
+      "Nettoyage automobile intérieur et extérieur, entretien régulier, nettoyage moteur et rénovation d'échappement par Spirit ACS à Lagny-sur-Marne.",
     h1: "Nettoyage automobile intérieur et extérieur",
     breadcrumbLabel: "Nettoyage automobile",
     intro: [
       "Le nettoyage automobile de Spirit ACS traite l'habitacle et l'extérieur du véhicule de façon méthodique. L'objectif est de retrouver des surfaces propres et soignées, en adaptant le soin à l'état du véhicule.",
-      "Cette famille regroupe trois besoins complémentaires : le nettoyage ponctuel intérieur et extérieur, l'entretien régulier (mensuel ou trimestriel) à tarif préférentiel, et les prestations complémentaires de nettoyage moteur et de rénovation d'échappement.",
+      "Cette famille regroupe trois besoins complémentaires : le nettoyage ponctuel intérieur et extérieur, l'entretien régulier (mensuel ou bimestriel) à tarif préférentiel, et les prestations complémentaires de nettoyage moteur et de rénovation d'échappement.",
       "Chaque étape est ajustée après observation du véhicule, qu'il s'agisse d'un entretien récurrent ou d'un nettoyage plus approfondi.",
     ],
     benefits: [
       "Habitacle assaini : textiles, plastiques, vitres et finitions.",
       "Extérieur nettoyé : carrosserie, jantes et détails.",
-      "Entretien régulier mensuel ou trimestriel à tarif préférentiel.",
+      "Entretien régulier mensuel ou bimestriel à tarif préférentiel.",
       "Prestations complémentaires : nettoyage moteur et rénovation d'échappement.",
       "Rendu soigné adapté à l'état du véhicule.",
     ],
@@ -367,18 +508,25 @@ export const SPIRIT_SERVICES: ServiceContent[] = [
     // Grille FUSIONNÉE (ex-pages « entretien régulier » et « moteur & échappement »
     // fusionnées ici lors du regroupement en 6 familles). Les tarifs d'entretien
     // récurrent sont distincts des prestations ponctuelles : les notes précisent
-    // mensuel/trimestriel pour ne jamais mélanger les prix (§7 du cahier des charges).
+    // mensuel/bimestriel pour ne jamais mélanger les prix (§7 du cahier des charges).
     formules: [
-      { label: "Entretien régulier — Citadine", priceCents: 7500, priceKind: "exact", note: "Mensuel 75 € · Trimestriel 95 €." },
-      { label: "Entretien régulier — Berline / Sportive", priceCents: 8000, priceKind: "exact", note: "Mensuel 80 € · Trimestriel 100 €." },
-      { label: "Entretien régulier — SUV", priceCents: 9000, priceKind: "exact", note: "Mensuel 90 € · Trimestriel 110 €." },
-      { label: "Entretien régulier — Monospace 5 places", priceCents: 10000, priceKind: "exact", note: "Mensuel 100 € · Trimestriel 130 €." },
-      { label: "Entretien régulier — Monospace 7 places", priceCents: 11000, priceKind: "exact", note: "Mensuel 110 € · Trimestriel 140 €." },
+      // 01/12/2026 — demande de Spirit ACS : formule complète « Intérieur comme neuf + Extérieur indispensable » (intérieur complet et
+      // extérieur dans le détail), tarifs fermes par type de véhicule, affichés en tête des formules et tarifs.
+      { label: "Formule Intérieur comme neuf + Extérieur indispensable — Citadine", priceCents: 16000, priceKind: "exact", note: "Intérieur complet et extérieur dans le détail." },
+      { label: "Formule Intérieur comme neuf + Extérieur indispensable — Berline / Sportive", priceCents: 18000, priceKind: "exact", note: "Intérieur complet et extérieur dans le détail." },
+      { label: "Formule Intérieur comme neuf + Extérieur indispensable — SUV", priceCents: 20000, priceKind: "exact", note: "Intérieur complet et extérieur dans le détail." },
+      { label: "Formule Intérieur comme neuf + Extérieur indispensable — Monospace", priceCents: 22000, priceKind: "exact", note: "Intérieur complet et extérieur dans le détail." },
+      { label: "Formule Intérieur comme neuf + Extérieur indispensable — Familiale 7 places et pick-up", priceCents: 24000, priceKind: "exact", note: "Intérieur complet et extérieur dans le détail." },
+      { label: "Entretien régulier — Citadine", priceCents: 9000, priceKind: "exact", note: "Mensuel 90 € · Bimestriel 110 €.", priceUnit: "par mois", startingCondition: ", mensuel ; formule complète dès 160 €" },
+      { label: "Entretien régulier — Berline / Sportive", priceCents: 10000, priceKind: "exact", note: "Mensuel 100 € · Bimestriel 120 €.", priceUnit: "par mois" },
+      { label: "Entretien régulier — SUV", priceCents: 11000, priceKind: "exact", note: "Mensuel 110 € · Bimestriel 130 €.", priceUnit: "par mois" },
+      { label: "Entretien régulier — Monospace", priceCents: 12000, priceKind: "exact", note: "Mensuel 120 € · Bimestriel 140 €.", priceUnit: "par mois" },
+      { label: "Entretien régulier — 7 places / Pick-up", priceCents: 13000, priceKind: "exact", note: "Mensuel 130 € · Bimestriel 150 €.", priceUnit: "par mois" },
       { label: "Nettoyage moteur", priceKind: "quote", note: "Sur devis, après analyse du compartiment moteur." },
       { label: "Rénovation d'échappement", priceKind: "quote", note: "Sur devis, selon l'état et le type de véhicule." },
     ],
     priceCaveat:
-      "Le nettoyage ponctuel intérieur et extérieur est établi sur devis selon le périmètre choisi. Les tarifs d'entretien mensuels et trimestriels sont distincts et dépendent du type de véhicule. Le nettoyage moteur et la rénovation d'échappement sont réalisés sur devis après analyse.",
+      "La formule complète Intérieur comme neuf + Extérieur indispensable a un tarif ferme selon le type de véhicule (de 160 € pour une citadine à 240 € pour une familiale 7 places ou un pick-up). Les tarifs d'entretien mensuels et bimestriels sont distincts et dépendent du type de véhicule. Le nettoyage moteur et la rénovation d'échappement sont réalisés sur devis après analyse.",
     ctaLabel: "Réserver cette prestation",
     related: ["polissage-automobile", "protection-ceramique", "renovation-phares"],
     faq: [
@@ -395,12 +543,12 @@ export const SPIRIT_SERVICES: ServiceContent[] = [
       {
         question: "Comment fonctionne l'entretien régulier ?",
         answer:
-          "Spirit ACS entretient votre véhicule à fréquence mensuelle ou trimestrielle, à un tarif préférentiel (à partir de 75 € par mois pour une citadine). Les tarifs mensuels et trimestriels sont distincts et dépendent du type de véhicule.",
+          "Spirit ACS entretient votre véhicule à fréquence mensuelle ou bimestrielle, à un tarif préférentiel (à partir de 90 € par mois pour une citadine). Les tarifs mensuels et bimestriels sont distincts et dépendent du type de véhicule.",
       },
       {
-        question: "Quelle différence entre entretien mensuel et trimestriel ?",
+        question: "Quelle différence entre entretien mensuel et bimestriel ?",
         answer:
-          "L'entretien mensuel intervient chaque mois, l'entretien trimestriel tous les trois mois. Les tarifs sont distincts : par exemple 75 € (mensuel) ou 95 € (trimestriel) pour une citadine.",
+          "L'entretien mensuel intervient chaque mois, l'entretien bimestriel tous les deux mois. Les tarifs sont distincts : par exemple 90 € (mensuel) ou 110 € (bimestriel) pour une citadine.",
       },
       {
         question: "Proposez-vous le nettoyage moteur et la rénovation d'échappement ?",
@@ -508,22 +656,22 @@ export const SPIRIT_SERVICES: ServiceContent[] = [
     priceKind: "from",
     formules: [
       {
-        label: "Cire (~9 à 12 mois)",
+        label: "Cire 1 an",
         priceCents: 12000,
         priceKind: "exact",
       },
       {
-        label: "Céramique CarPro CQ.UK 3.0 (~2 ans)",
-        priceCents: 17000,
+        label: "Céramique CarPro 2 ans",
+        priceCents: 20000,
         priceKind: "exact",
       },
       {
-        label: "Céramique Gyeon (~36 mois)",
+        label: "Céramique Gyeon 36 mois",
         priceCents: 30000,
         priceKind: "exact",
       },
       {
-        label: "Céramique Gtechniq — bicouche, garantie ~5 ans",
+        label: "Céramique bicouche Gtechniq 5 ans",
         priceCents: 35000,
         priceKind: "exact",
       },
@@ -559,7 +707,7 @@ export const SPIRIT_SERVICES: ServiceContent[] = [
     imageAlt: "Avant de Porsche 911 aux surfaces exposées préservées",
     metaTitle: "Protection PPF à Lagny-sur-Marne | Spirit ACS",
     metaDescription:
-      "Pose de film de protection PPF par Spirit ACS à Lagny-sur-Marne : protection transparente des zones sensibles pour limiter les impacts sur les surfaces exposées.",
+      "Pose de film de protection PPF par Spirit ACS à Lagny-sur-Marne : protection transparente des zones sensibles contre les impacts. Demandez un devis.",
     h1: "PPF et personnalisation",
     breadcrumbLabel: "PPF & personnalisation",
     intro: [
@@ -771,7 +919,7 @@ export const SPIRIT_SERVICES: ServiceContent[] = [
       { label: "Canapé 5 places ou canapé d'angle", priceCents: 12000, priceKind: "exact" },
       { label: "Fauteuil", priceCents: 5000, priceKind: "exact" },
       { label: "Chaise", priceCents: 2000, priceKind: "exact" },
-      { label: "À partir de 5 chaises", priceCents: 1500, priceKind: "from", note: "15 € par chaise." },
+      { label: "À partir de 5 chaises", priceCents: 1500, priceKind: "from", note: "15 € par chaise.", priceUnit: "par chaise" },
       { label: "Nettoyage cuir", priceCents: 5000, priceKind: "exact", note: "Hydratation du cuir en complément : sur devis." },
     ],
     priceCaveat:

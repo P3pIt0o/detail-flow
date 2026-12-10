@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, useSyncExternalStore } from "react"
 import { EmbeddedCheckout, EmbeddedCheckoutProvider } from "@stripe/react-stripe-js"
 import { loadStripe, type Stripe } from "@stripe/stripe-js"
+import { usePathname } from "next/navigation"
 import { Loader2, ShieldCheck } from "lucide-react"
 import { giftCardsEnabledForCheckout, startBookingCheckout } from "@/app/(site)/reservation/paiement/checkout-actions"
 import { GiftCardField } from "@/components/booking/gift-card-field"
@@ -103,6 +104,7 @@ export function PaymentCheckout({
     remainingCents: number
     paymentType: "deposit" | "full_payment"
   } | null>(null)
+  const inTunnel = (usePathname() ?? "").startsWith("/r/")
 
   useEffect(() => {
     let cancelled = false
@@ -128,7 +130,8 @@ export function PaymentCheckout({
     setStatus("loading")
     const pk = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY
     ;(async () => {
-      const res = await startBookingCheckout(bookingId, chosenType, giftCode)
+      // L108 : dans le tunnel /r/<slug>, le retour Stripe reste dans le tunnel (drapeau seul, URL construite par le serveur).
+      const res = await startBookingCheckout(bookingId, chosenType, giftCode, inTunnel ? "tunnel" : undefined)
       if (cancelled) return
       if (!res.ok) {
         setError(res.error)
@@ -160,7 +163,7 @@ export function PaymentCheckout({
     return () => {
       cancelled = true
     }
-  }, [bookingId, chosenType, giftCode, onSiteOnly])
+  }, [bookingId, chosenType, giftCode, onSiteOnly, inTunnel])
 
   const fetchClientSecret = useCallback(async () => clientSecret ?? "", [clientSecret])
 

@@ -39,8 +39,8 @@ export type LocalBusinessInput = {
   /** Type Schema.org (défaut « AutoWash »). */
   type?: string
   name: string
-  /** Nom commercial alternatif (ex. sigle « Spirit ACS »). */
-  alternateName?: string | null
+  /** Nom(s) alternatif(s) de l'établissement (raison commerciale, graphie du domaine). */
+  alternateName?: string | string[] | null
   url?: string | null
   telephone?: string | null
   email?: string | null
@@ -49,10 +49,16 @@ export type LocalBusinessInput = {
   address?: PostalAddressInput | null
   openingHours?: OpeningHoursDay[] | null
   areaServed?: string[] | null
+  /** Émet `areaServed` en objets `{ "@type": "City", name }` (opt-in, défaut : chaînes). */
+  areaServedAsCity?: boolean
   sameAs?: string[] | null
   hasMap?: string | null
   /** Fourchette de prix réellement publiée (ex. « 30 € – 160 € »). */
   priceRange?: string | null
+  /** L78 (opt-in) : noms des prestations publiées → `hasOfferCatalog`. Omis par défaut. */
+  services?: string[] | null
+  /** L78 (opt-in) : note réelle des avis (Google ou avis visibles). Omise par défaut. */
+  aggregateRating?: { ratingValue: number; reviewCount: number } | null
 }
 
 /** Jours Schema.org indexés 0 (dimanche) → 6 (samedi). */
@@ -160,6 +166,10 @@ export function buildLocalBusinessJsonLd(input: LocalBusinessInput): Record<stri
   const hours = buildOpeningHours(input.openingHours)
   const area = (input.areaServed ?? []).map((a) => clean(a)).filter((a): a is string => a !== null)
   const sameAs = sanitizeSameAs(input.sameAs)
+  // Une chaîne reste une chaîne ; une liste reste une liste ; rien si vide.
+  const alternateName = Array.isArray(input.alternateName)
+    ? input.alternateName.map((a) => clean(a)).filter((a): a is string => a !== null)
+    : clean(input.alternateName)
   // Téléphone normalisé E.164 pour le JSON-LD, en tenant compte du pays de
   // l'adresse (aucune valeur en dur, aucune écriture en base).
   const telephone = normalizePhoneForJsonLd(input.telephone, input.address?.addressCountry)
@@ -169,7 +179,7 @@ export function buildLocalBusinessJsonLd(input: LocalBusinessInput): Record<stri
     "@type": input.type ?? "AutoWash",
     ...(clean(input.id) ? { "@id": clean(input.id) } : {}),
     name: input.name,
-    ...(clean(input.alternateName) ? { alternateName: clean(input.alternateName) } : {}),
+    ...(alternateName?.length ? { alternateName } : {}),
     ...(clean(input.url) ? { url: clean(input.url) } : {}),
     ...(telephone ? { telephone } : {}),
     ...(clean(input.email) ? { email: clean(input.email) } : {}),
@@ -177,10 +187,82 @@ export function buildLocalBusinessJsonLd(input: LocalBusinessInput): Record<stri
     ...(clean(input.logo) ? { logo: clean(input.logo) } : {}),
     ...(address ? { address } : {}),
     ...(hours.length ? { openingHoursSpecification: hours } : {}),
-    ...(area.length ? { areaServed: area } : {}),
+    ...(area.length
+      ? { areaServed: input.areaServedAsCity ? area.map((name) => ({ "@type": "City", name })) : area }
+      : {}),
     ...(sameAs.length ? { sameAs } : {}),
     ...(clean(input.hasMap) ? { hasMap: clean(input.hasMap) } : {}),
     ...(clean(input.priceRange) ? { priceRange: clean(input.priceRange) } : {}),
+    ...offerCatalog(input.name, input.services),
+    ...aggregateRating(input.aggregateRating),
+  }
+}
+
+function offerCatalog(name: string, services: string[] | null | undefined): Record<string, unknown> {
+  const list = (services ?? []).map((s) => clean(s)).filter((s): s is string => s !== null)
+  if (!list.length) return {}
+  return {
+    hasOfferCatalog: {
+      "@type": "OfferCatalog",
+      name: `Prestations — ${name}`,
+      itemListElement: list.map((s) => ({ "@type": "Offer", itemOffered: { "@type": "Service", name: s } })),
+    },
+  }
+}
+
+function aggregateRating(r: { ratingValue: number; reviewCount: number } | null | undefined): Record<string, unknown> {
+  if (!r || !Number.isFinite(r.ratingValue) || !Number.isInteger(r.reviewCount) || r.reviewCount < 1) return {}
+  if (r.ratingValue < 1 || r.ratingValue > 5) return {}
+  return {
+    aggregateRating: {
+      "@type": "AggregateRating",
+      ratingValue: Math.round(r.ratingValue * 10) / 10,
+      reviewCount: r.reviewCount,
+      bestRating: 5,
+      worstRating: 1,
+    },
+  }
+}
+
+/**
+ * L78 — Sérialise un JSON-LD pour une balise `<script type="application/ld+json">` :
+ * `<`, `>`, `&` et les séparateurs de ligne Unicode sont échappés, donc aucun texte saisi
+ * (titre d'article, nom d'entreprise…) ne peut fermer la balise.
+ */
+export function serializeJsonLd(data: unknown): string {
+  return JSON.stringify(data)
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e")
+    .replace(/&/g, "\\u0026")
+    .replace(new RegExp("\\u2028", "g"), "\\u2028")
+    .replace(new RegExp("\\u2029", "g"), "\\u2029")
+}
+
+/** `BlogPosting` Schema.org (L78, reprise L56) : `url` = URL canonique ABSOLUE du bon domaine. */
+export function buildBlogPostingJsonLd(input: {
+  title: string
+  description: string
+  url: string
+  publishedAt: Date | null
+  updatedAt: Date
+  author: { name: string; url: string }
+  image?: string | null
+  cities?: string[] | null
+}): Record<string, unknown> {
+  const cities = (input.cities ?? []).map((c) => clean(c)).filter((c): c is string => c !== null)
+  return {
+    "@context": "https://schema.org",
+    "@type": "BlogPosting",
+    headline: input.title,
+    description: input.description,
+    mainEntityOfPage: input.url,
+    url: input.url,
+    ...(input.publishedAt ? { datePublished: input.publishedAt.toISOString() } : {}),
+    dateModified: input.updatedAt.toISOString(),
+    author: { "@type": "Organization", name: input.author.name, url: input.author.url },
+    publisher: { "@type": "Organization", name: input.author.name, url: input.author.url },
+    ...(input.image ? { image: input.image } : {}),
+    ...(cities.length ? { contentLocation: cities.map((name) => ({ "@type": "City", name })) } : {}),
   }
 }
 

@@ -1,7 +1,7 @@
 "use client"
 
 import type React from "react"
-import { useActionState, useEffect, useMemo, useRef, useState, useTransition } from "react"
+import { useActionState, useEffect, useRef, useState, useTransition } from "react"
 import { Building2, Check, Loader2, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -69,12 +69,6 @@ export function CreateWorkspaceForm({
     }
   }, [slug])
 
-  const rootHost = useMemo(() => {
-    const raw = process.env.NEXT_PUBLIC_ROOT_DOMAIN ?? ""
-    const clean = raw.replace(/^https?:\/\//i, "").replace(/\/+$/, "").replace(/^www\./, "")
-    return clean ? `www.${clean}` : ""
-  }, [])
-
   const feedback = slugFeedback(check, checking, slug)
   // URL (lien email) prioritaire, sinon état onboarding ; revalidé côté serveur.
   const plan = desiredPlan ?? parseDesiredPlan(onboarding?.desiredPlan)
@@ -128,20 +122,12 @@ export function CreateWorkspaceForm({
               autoComplete="off"
               aria-describedby="slug-help"
             />
-            <p id="slug-help" className="text-xs text-muted-foreground">
-              {rootHost ? (
-                <>
-                  Votre page : <span className="font-mono text-foreground">{rootHost}/?tenant={slug || "…"}</span>
-                </>
-              ) : (
-                <>
-                  Votre page : <span className="font-mono text-foreground">/?tenant={slug || "…"}</span>
-                </>
-              )}
+            <p id="slug-help" className="text-sm text-muted-foreground">
+              Identifiant de votre page : <span className="font-mono text-foreground">{slug || "…"}</span>
             </p>
             {feedback && (
               <p
-                className={`flex items-center gap-1.5 text-xs ${feedback.tone === "ok" ? "text-primary" : feedback.tone === "error" ? "text-destructive" : "text-muted-foreground"}`}
+                className={`flex items-center gap-1.5 text-sm ${feedback.tone === "ok" ? "text-primary" : feedback.tone === "error" ? "text-destructive" : "text-muted-foreground"}`}
                 role="status"
               >
                 {feedback.icon}

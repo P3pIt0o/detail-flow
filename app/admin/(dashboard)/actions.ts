@@ -12,6 +12,7 @@ import { canUseFeature } from "@/lib/licensing/enforce"
 import { safeSyncLeadFromBooking } from "@/lib/leads/server"
 import { recreditGiftCardsForBooking } from "@/lib/gift-cards/queries"
 import { closeBookingGiftSessions } from "@/lib/payments/queries"
+import { consumeForCompletedBooking } from "@/lib/flow/store"
 
 /** Transitions de statut autorisées depuis le dashboard. */
 const ALLOWED: Record<BookingStatus, BookingStatus[]> = {
@@ -72,6 +73,8 @@ export async function updateBookingStatus(
   // déclenchée par la présence de completed_at (jamais par l'heure prévue seule).
   if (next === "completed") {
     await stampBookingCompletedAt(tenant.id, bookingId)
+    // L131 : décompte des produits suivis (non bloquant, une fois par réservation, feature vérifiée dedans).
+    await consumeForCompletedBooking(tenant.id, bookingId)
   } else if (current === "completed" && next !== "completed") {
     await clearBookingCompletedAt(tenant.id, bookingId)
   }

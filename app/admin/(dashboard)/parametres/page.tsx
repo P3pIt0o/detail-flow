@@ -1,8 +1,15 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { ArrowLeft } from "lucide-react"
+import { redirect } from "next/navigation"
+import { getCustomSiteAdminProfile, isSettingsTabHidden } from "@/lib/admin/custom-site-admin-profile"
+import { ArrowLeft, ChevronRight } from "lucide-react"
+import { customDomainsEnabled } from "@/lib/custom-domains/shared"
+import { getCompanyDomain } from "@/lib/custom-domains/store"
 import { requireCompanyMember } from "@/lib/admin"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { TabsContent } from "@/components/ui/tabs"
+import { AdminTabsList, AdminTabsTrigger } from "@/components/admin/admin-tabs"
+import { SettingsTabs } from "@/components/admin/settings/settings-tabs"
+import { HideOnTab } from "@/components/admin/settings/hide-on-tab"
 import { getSettings, getBusinessHours, getTimeOff, getServices } from "@/lib/booking/queries"
 import { getFullSettings } from "@/lib/invoice/queries"
 import { BusinessContact } from "@/components/admin/settings/business-contact"
@@ -17,11 +24,15 @@ import { listPhotoGalleryItems } from "./photo-gallery-actions"
 import { ReviewsSourceSettings } from "@/components/admin/settings/reviews-source-settings"
 import { listReviews } from "./review-actions"
 import { getReviewsSourceConfig } from "@/lib/reviews/config"
+import { isReviewSummaryShown } from "@/lib/booking-link/review-summary.server"
 import { getGooglePlaceDetails } from "@/lib/reviews/google-places"
 import { AppearanceSettings } from "@/components/admin/settings/appearance-settings"
 import { LocationSettings } from "@/components/admin/settings/location-settings"
 import { getLocationConfig, locationColumnsExist } from "@/lib/booking/location"
-import { DEFAULT_LOCATION_CONFIG, sanitizeLocationLabels } from "@/lib/booking/location-shared"
+import { DEFAULT_LOCATION_CONFIG, describeLocation, sanitizeLocationLabels } from "@/lib/booking/location-shared"
+import { LinkActions, LinkDisplay } from "@/components/admin/booking-hub/link-actions"
+import { humanReservationUrl } from "@/lib/admin/public-link"
+import { buildSettingsStatus } from "@/lib/admin/settings-status"
 
 /** Libellés de lieu tels que saisis (vide = texte par défaut affiché en placeholder). */
 function storedLocationLabels(raw: unknown) {
@@ -58,7 +69,15 @@ import { monthlyIncludedSms } from "@/lib/sms/config"
 import { SMS_DEFAULT_TEMPLATE } from "@/lib/sms/config"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { SettingsCategoryGrid } from "@/components/admin/settings/settings-category-grid"
-import { findCategoryByTab, getVisibleSettingsCategories } from "@/lib/admin/settings-nav"
+import { SettingsSearch } from "@/components/admin/settings/settings-search"
+import { SettingsHighlight } from "@/components/admin/settings/settings-highlight"
+import {
+  findCategoryByTab,
+  getBusinessLinks,
+  getSettingsHome,
+  getVisibleSettingsCategories,
+  legacySettingsRedirect,
+} from "@/lib/admin/settings-nav"
 import { resolveDashboardIntent } from "@/lib/onboarding/intent"
 import { withTenant } from "@/lib/tenant-link"
 import { tenantPublicPathUrl } from "@/lib/tenant-shared"
@@ -70,17 +89,30 @@ import { buildWidgetPrimaryAction, resolveDashboardPrimaryMode } from "@/lib/adm
 import { getBookingDistributionMode } from "@/lib/company/booking-distribution"
 import { buildEmbedScriptSnippet } from "@/lib/embed/snippet"
 import { usesLegacyBookingWizard } from "@/lib/company/publication-shared"
+import { DigitalCardSettings } from "@/components/admin/settings/digital-card-settings"
+import { cardLine, resolveDigitalCard } from "@/lib/digital-card"
+import { DeviceNotifications } from "@/components/admin/settings/device-notifications"
+import { CoachSettings } from "@/components/admin/settings/coach-settings"
+import { coachSchemaReady, getMemberRole, getPreferences } from "@/lib/coach/store"
+import { getVapidPublicKey } from "@/lib/push/web-push"
+import { isCompanyMember } from "@/lib/push/store"
 
 export const metadata: Metadata = { title: "Paramètres" }
 
 export default async function ParametresPage({
   searchParams,
 }: {
-  searchParams: Promise<{ tab?: string; tenant?: string; sms_session?: string }>
+  searchParams: Promise<{ tab?: string; tenant?: string; sms_session?: string; bloc?: string }>
 }) {
-  const { tenant, role, isSuperAdmin } = await requireCompanyMember()
+  const { tenant, role, isSuperAdmin, user: currentUser } = await requireCompanyMember()
+  // L123 : un super-admin en assistance (non membre) ne s'abonne pas aux notifications.
+  const canSubscribePush = !isSuperAdmin || (await isCompanyMember(tenant.id, currentUser.id))
   // `tab` (historique) => sous-section ; `tenant` (URL) => isolation en aperçu.
-  const { tab, tenant: tenantParam, sms_session } = await searchParams
+  // `bloc` (recherche) est lu côté navigateur par SettingsHighlight.
+  const { tab, tenant: tenantParam, sms_session, bloc } = await searchParams
+  // Ancien lien de l'acompte (bloc de « planning ») => son nouvel onglet.
+  const moved = legacySettingsRedirect({ tab, bloc, tenant: tenantParam })
+  if (moved) redirect(moved)
   const smsSession = typeof sms_session === "string" && sms_session.startsWith("cs_") ? sms_session : null
 
   // Site Spirit ACS : shell 100 % personnalisé. On masque UNIQUEMENT pour lui les
@@ -88,6 +120,11 @@ export default async function ParametresPage({
   // standard, libellés de boutons Hero, sections « Pourquoi nous choisir » et
   // intro « Prestations » non rendues) et les modules non utilisés (Réservations,
   // Paiements en ligne, Codes promo). Les autres tenants restent inchangés.
+  // L102 : un onglet masqué par le profil du site sur mesure renvoie à l'accueil.
+  if (isSettingsTabHidden(tenant.customSiteKey, tab)) {
+    redirect(withTenant("/admin/parametres", tenantParam ?? null))
+  }
+  const adminProfile = getCustomSiteAdminProfile(tenant.customSiteKey)
   const isSpiritSite = tenant.customSiteKey === "spirit-acs"
   // Éditeur « Textes du site » réservé aux administrateurs (OWNER/ADMIN) ou au
   // super-admin plateforme. Un EMPLOYEE voit un message, sans faire échouer la
@@ -109,9 +146,18 @@ export default async function ParametresPage({
   // Catégorie active déduite de l'onglet historique, en respectant le masquage
   // tenant : un ?tab= inconnu OU masqué (Spirit / booking_only) renvoie null => grille.
   const activeCategory = findCategoryByTab(tab, tenant.customSiteKey, dashboardIntent)
-  const activeTab = activeCategory && tab ? tab : undefined
-  const CategoryIcon = activeCategory?.icon
-  const visibleSubTabs = activeCategory?.subTabs ?? []
+  // L110 : « Conseil du jour » masqué tant que la migration n'est pas appliquée ;
+  // réglages de la personne connectée (super-admin non membre : rien d'enregistrable).
+  const coach =
+    activeCategory?.id === "communications" && (await coachSchemaReady())
+      ? await (async () => {
+          const memberRole = await getMemberRole(tenant.id, currentUser.id)
+          if (memberRole === null) return null
+          return { prefs: await getPreferences(tenant.id, currentUser.id), isEmployee: memberRole === "EMPLOYEE" }
+        })().catch(() => null)
+      : null
+  const activeTab = activeCategory && tab && (tab !== "conseils" || coach) ? tab : undefined
+  const visibleSubTabs = (activeCategory?.subTabs ?? []).filter((t) => t.value !== "conseils" || coach)
 
   // Attribution mensuelle SMS incluse (idempotente) : un nouvel abonné PRO n'attend pas le cron.
   try {
@@ -134,10 +180,10 @@ export default async function ParametresPage({
     promoCodesList,
     servicesList,
   ] = await Promise.all([
-    getSettings(),
-    getBusinessHours(),
-    getTimeOff(),
-    getFullSettings(),
+    getSettings(tenant.id),
+    getBusinessHours(tenant.id),
+    getTimeOff(tenant.id),
+    getFullSettings(tenant.id),
     listGalleryItems(),
     listPhotoGalleryItems(),
     listReviews(),
@@ -151,8 +197,9 @@ export default async function ParametresPage({
     getServices(tenant.id),
   ])
 
+  // Lieu : écran « Mon entreprise » et ligne d'état de l'accueil.
   const [locationConfig, locationAvailable] =
-    activeCategory?.id === "reservations"
+    !activeCategory || activeCategory.id === "entreprise"
       ? await Promise.all([getLocationConfig(tenant.id), locationColumnsExist()])
       : [null, false]
 
@@ -162,6 +209,7 @@ export default async function ParametresPage({
   // Source des avis (manuel/Google) + aperçu de l'établissement Google enregistré.
   // Défensif : sans migration ou hors Google, on reste en manuel sans aperçu.
   const reviewsSourceConfig = await getReviewsSourceConfig(tenant.id)
+  const reviewSummaryShown = await isReviewSummaryShown(tenant.id)
   let googlePlacePreview = null
   if (reviewsSourceConfig.source === "google" && reviewsSourceConfig.googlePlaceId) {
     const res = await getGooglePlaceDetails(reviewsSourceConfig.googlePlaceId)
@@ -194,11 +242,13 @@ export default async function ParametresPage({
 
   // Config paiements du tenant (commission résolue côté serveur : override → global).
   const paymentConfig = await getTenantPaymentConfig(tenant.id)
+  const canOnlinePayments = await canUseFeature(tenant.id, "online_payments")
 
   // Réservation en ligne : uniquement pour les tenants en mode widget, à partir
   // du tenant authentifié (NULL / link => rien ne change).
   const rootDomain = process.env.NEXT_PUBLIC_ROOT_DOMAIN
   const onlineBooking =
+    !adminProfile.hideShareActions &&
     resolveDashboardPrimaryMode(await getBookingDistributionMode(tenant.id)) === "widget"
       ? buildWidgetPrimaryAction({
           slug: tenant.slug,
@@ -206,6 +256,21 @@ export default async function ParametresPage({
           scriptSnippet: buildEmbedScriptSnippet(tenant.slug, rootDomain),
           rootDomain,
         })
+      : null
+
+  // L92 : ligne « Mon domaine » (interrupteur allumé uniquement : sinon aucune requête).
+  // Propriétaire/administrateur, hors sites sur mesure et mode « widget seul ».
+  const domainLine =
+    customDomainsEnabled() &&
+    !activeCategory &&
+    (isSuperAdmin || role === "OWNER" || role === "ADMIN") &&
+    !tenant.customSiteKey?.trim() &&
+    (await getBookingDistributionMode(tenant.id)) !== "widget"
+      ? await getCompanyDomain(tenant.id)
+          .then((row) =>
+            row?.status === "ACTIVE" ? "Actif" : row?.status === "PENDING" ? "En attente" : "Non configuré",
+          )
+          .catch(() => "Non configuré")
       : null
 
   const revolutUrl = process.env.REVOLUT_PAYMENT_URL ?? null
@@ -232,17 +297,63 @@ export default async function ParametresPage({
     frBusinessCategory: fullSettings?.frBusinessCategory,
   })
 
+  // Accueil : entrées visibles et leur état, à partir des seules lectures du tenant connecté.
+  const home = getSettingsHome(tenant.customSiteKey, dashboardIntent)
+  const homeStatus = buildSettingsStatus({
+    businessName: settings.businessName,
+    businessEmail: settings.businessEmail,
+    businessPhone: settings.businessPhone,
+    locationSummary: describeLocation(locationConfig ?? DEFAULT_LOCATION_CONFIG),
+    servicesCount: servicesList.length,
+    openDaysCount: hours.filter((h) => h.isOpen).length,
+    vacationMode: settings.vacationMode,
+    depositType: settings.depositType,
+    depositValue: settings.depositValue,
+    paymentsEnabled: paymentConfig.paymentsEnabled,
+    paymentsReady: paymentConfig.chargesEnabled,
+    paymentMode: paymentConfig.paymentMode,
+    onlinePaymentsAllowed: canOnlinePayments,
+    billingComplete: billingSetup.allMandatoryDone,
+    smsAllowed: smsFeatureEnabled,
+    smsEnabled: settings.smsRemindersEnabled,
+    smsOffsetHours: settings.smsReminderOffsetHours,
+    smsBalance: smsBalance.balance,
+    customSiteKey: tenant.customSiteKey,
+    onboardingIntent: dashboardIntent,
+  })
+
+  const planningProps = {
+    maxVehiclesPerDay: settings.maxVehiclesPerDay,
+    slotIntervalMin: settings.slotIntervalMin,
+    bufferMin: settings.bufferMin,
+    minNoticeHours: settings.minNoticeHours,
+    depositType: (settings.depositType === "fixed" ? "fixed" : settings.depositType === "none" ? "none" : "percent") as
+      | "none"
+      | "fixed"
+      | "percent",
+    depositValue: settings.depositValue,
+    depositMethods: (fullSettings?.depositMethods ?? "").split(",").filter(Boolean),
+    depositInstructions: fullSettings?.depositInstructions ?? "",
+    vacationMode: settings.vacationMode,
+    vacationMessage: settings.vacationMessage ?? "",
+  }
+
+  // Lien et QR code de la page de réservation (Spirit ACS fonctionne sur devis ;
+  // L116 : masqués aussi quand le profil du site sur mesure masque le partage).
+  const reservationUrl =
+    isSpiritSite || adminProfile.hideShareActions ? null : humanReservationUrl(tenant.slug, rootDomain)
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-balance">Paramètres</h1>
-        <p className="text-sm text-muted-foreground text-pretty">
-          Personnalisez DetailFlow selon le fonctionnement de votre entreprise.
-        </p>
-      </div>
-
       {!activeCategory ? (
         <>
+          <h1 className="text-2xl font-bold tracking-tight text-balance">Paramètres</h1>
+          <SettingsSearch
+            tenantParam={tenantParam ?? null}
+            customSiteKey={tenant.customSiteKey ?? null}
+            onboardingIntent={dashboardIntent}
+            adCampaigns={await canUseFeature(tenant.id, "ad_campaigns")}
+          />
           {onlineBooking ? (
             <OnlineBookingSettings bookingUrl={onlineBooking.bookingUrl} scriptSnippet={onlineBooking.scriptSnippet} />
           ) : null}
@@ -256,12 +367,26 @@ export default async function ParametresPage({
               <span className="block text-muted-foreground">Vendez des cartes cadeaux, suivez leur solde, ajoutez une carte vendue en main propre.</span>
             </Link>
           )}
-          {/* Accueil : 6 cartes (grille sur ordinateur, liste verticale sur mobile). */}
+          {/* Accueil : une ligne par entrée avec son état, puis « Mon compte ». */}
           <SettingsCategoryGrid
-            categories={visibleCategories}
+            main={home.main}
+            account={home.account}
+            status={homeStatus}
             tenantParam={tenantParam ?? null}
-            billingPercent={billingSetup.percent}
           />
+          {domainLine ? (
+            <Link
+              href={withTenant("/admin/parametres/domaine", tenantParam ?? null)}
+              className="group flex min-h-14 items-center gap-3 border-y border-border py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:max-w-[calc(50%-1.25rem)]"
+            >
+              <div className="min-w-0 flex-1">
+                <h2 className="text-base font-semibold text-foreground">Mon domaine</h2>
+                <p className="text-sm text-muted-foreground text-pretty">Votre page à votre propre adresse.</p>
+              </div>
+              <span className="text-sm text-muted-foreground">{domainLine}</span>
+              <ChevronRight className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+            </Link>
+          ) : null}
         </>
       ) : (
         <div className="space-y-6">
@@ -274,78 +399,102 @@ export default async function ParametresPage({
               <ArrowLeft className="size-4" aria-hidden="true" />
               Retour aux paramètres
             </Link>
-            <div className="flex items-start gap-3">
-              <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                {CategoryIcon && <CategoryIcon className="size-5" aria-hidden="true" />}
-              </div>
-              <div>
-                <h2 className="text-xl font-bold tracking-tight text-foreground">{activeCategory.label}</h2>
-                <p className="text-sm text-muted-foreground text-pretty">{activeCategory.description}</p>
-              </div>
-            </div>
+            <h1 className="text-2xl font-bold tracking-tight text-balance text-foreground">{activeCategory.label}</h1>
           </div>
 
-          <Tabs defaultValue={activeTab} className="w-full">
+          {/* L124 : absent de l'onglet carte digitale, qui a son propre lien et son QR code. */}
+          {activeCategory.id === "site" && reservationUrl ? (
+            <HideOnTab tab="digital-card" defaultTab={activeTab}>
+              <section id="reglage-lien" aria-label="Lien et QR code" className="max-w-2xl space-y-3 border-b border-border pb-6">
+                <h3 className="text-base font-semibold text-foreground">Votre lien de réservation</h3>
+                <p className="text-sm text-muted-foreground text-pretty">
+                  Vos clients réservent depuis ce lien ou en scannant le QR code.
+                </p>
+                <LinkDisplay url={reservationUrl} />
+                <LinkActions url={reservationUrl} />
+              </section>
+            </HideOnTab>
+          ) : null}
+
+          {/* Onglet piloté par l'adresse : un résultat de recherche cliqué depuis
+              cette page change toujours d'onglet, même après un clic sur une pastille. */}
+          <SettingsTabs defaultTab={activeTab} tabs={visibleSubTabs.map((t) => t.value)} className="w-full">
             {/* Navigation secondaire légère, uniquement si plusieurs sous-sections.
-                Les pastilles passent à la ligne : aucune barre coupée sur mobile. */}
+                Une seule ligne : on glisse au doigt, l'onglet actif est ramené en vue (L113). */}
             {visibleSubTabs.length > 1 && (
-              <TabsList className="flex h-auto flex-wrap justify-start gap-1 p-1">
+              <AdminTabsList>
                 {visibleSubTabs.map((t) => (
-                  <TabsTrigger key={t.value} value={t.value} className="flex-none px-3 py-1.5">
+                  <AdminTabsTrigger key={t.value} value={t.value}>
                     {t.label}
-                  </TabsTrigger>
+                  </AdminTabsTrigger>
                 ))}
-              </TabsList>
+              </AdminTabsList>
             )}
 
             {/* ENTREPRISE */}
             {activeCategory.id === "entreprise" && (
-              <TabsContent value="business" className="mt-6">
-                <BusinessContact
-                  businessName={settings.businessName ?? ""}
-                  businessEmail={settings.businessEmail ?? ""}
-                  businessPhone={settings.businessPhone ?? ""}
-                />
-              </TabsContent>
+              <>
+                <TabsContent value="business" className="mt-6">
+                  <div id="reglage-business">
+                    <BusinessContact
+                      businessName={settings.businessName ?? ""}
+                      businessEmail={settings.businessEmail ?? ""}
+                      businessPhone={settings.businessPhone ?? ""}
+                    />
+                  </div>
+                  {/* Logo et SIREN/TVA se règlent là où ils servent : liens directs. */}
+                  <ul className="mt-8 max-w-2xl border-t border-border">
+                    {getBusinessLinks(tenant.customSiteKey, dashboardIntent).map((l) => (
+                      <li key={l.href}>
+                        <Link
+                          href={withTenant(l.href, tenantParam ?? null)}
+                          className="flex min-h-11 items-center border-b border-border py-2 text-sm font-medium text-foreground hover:text-primary"
+                        >
+                          {l.label}
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </TabsContent>
+                {!isSpiritSite && (
+                  <TabsContent value="travel" className="mt-6">
+                    <div id="reglage-travel">
+                      <LocationSettings
+                        initial={locationConfig ?? DEFAULT_LOCATION_CONFIG}
+                        initialLabels={storedLocationLabels((tenant.siteContent as { locationLabels?: unknown } | null)?.locationLabels)}
+                        available={locationAvailable}
+                        travel={{
+                          businessAddress: settings.businessAddress ?? "",
+                          freeDistanceKm: Number.parseFloat(settings.freeDistanceKm),
+                          pricePerKmCents: settings.pricePerKmCents,
+                          maxDistanceKm: Number.parseFloat(settings.maxDistanceKm),
+                          roundTrip: settings.roundTrip,
+                          hasCoords: Boolean(settings.businessLat && settings.businessLng),
+                        }}
+                      />
+                    </div>
+                  </TabsContent>
+                )}
+              </>
             )}
 
-            {/* RÉSERVATIONS */}
+            {/* DISPONIBILITÉS */}
             {activeCategory.id === "reservations" && (
               <>
                 <TabsContent value="hours" className="mt-6">
-                  <HoursSettings hours={hours} />
+                  <div id="reglage-hours">
+                    <HoursSettings hours={hours} />
+                  </div>
                 </TabsContent>
                 <TabsContent value="timeoff" className="mt-6">
-                  <TimeOffSettings periods={timeOff} />
+                  <div id="reglage-timeoff">
+                    <TimeOffSettings periods={timeOff} />
+                  </div>
                 </TabsContent>
                 <TabsContent value="planning" className="mt-6">
-                  <PlanningSettings
-                    maxVehiclesPerDay={settings.maxVehiclesPerDay}
-                    slotIntervalMin={settings.slotIntervalMin}
-                    bufferMin={settings.bufferMin}
-                    minNoticeHours={settings.minNoticeHours}
-                    depositType={settings.depositType === "fixed" ? "fixed" : settings.depositType === "none" ? "none" : "percent"}
-                    depositValue={settings.depositValue}
-                    depositMethods={(fullSettings?.depositMethods ?? "").split(",").filter(Boolean)}
-                    depositInstructions={fullSettings?.depositInstructions ?? ""}
-                    vacationMode={settings.vacationMode}
-                    vacationMessage={settings.vacationMessage ?? ""}
-                  />
-                </TabsContent>
-                <TabsContent value="travel" className="mt-6">
-                  <LocationSettings
-                    initial={locationConfig ?? DEFAULT_LOCATION_CONFIG}
-                    initialLabels={storedLocationLabels((tenant.siteContent as { locationLabels?: unknown } | null)?.locationLabels)}
-                    available={locationAvailable}
-                    travel={{
-                      businessAddress: settings.businessAddress ?? "",
-                      freeDistanceKm: Number.parseFloat(settings.freeDistanceKm),
-                      pricePerKmCents: settings.pricePerKmCents,
-                      maxDistanceKm: Number.parseFloat(settings.maxDistanceKm),
-                      roundTrip: settings.roundTrip,
-                      hasCoords: Boolean(settings.businessLat && settings.businessLng),
-                    }}
-                  />
+                  <div id="reglage-planning">
+                  <PlanningSettings section="planning" {...planningProps} />
+                  </div>
                 </TabsContent>
               </>
             )}
@@ -354,6 +503,7 @@ export default async function ParametresPage({
             {activeCategory.id === "site" && (
               <>
                 <TabsContent value="site" className="mt-6">
+                  <div id="reglage-site">
                   {isSpiritSite ? (
                     <>
                       <div className="mb-6 rounded-2xl border border-border bg-muted/30 p-4">
@@ -396,7 +546,15 @@ export default async function ParametresPage({
                     </>
                   ) : (
                     <>
+                      {adminProfile.hideStandardSiteContent ? (
+                        <p className="mb-6 rounded-2xl border border-border bg-muted/30 p-4 text-sm text-muted-foreground text-pretty">
+                          Votre site est sur mesure : seuls les réglages qu&apos;il utilise sont affichés ici. Le logo et
+                          les réseaux sociaux servent aussi à Google.
+                        </p>
+                      ) : null}
                       <SiteBranding
+                        hideHeroCard={adminProfile.hideStandardSiteContent}
+                        customSiteWording={adminProfile.hideStandardSiteContent}
                         logoPathname={tenant.logoUrl ?? null}
                         cgv={tenant.cgv ?? ""}
                         socialLinks={(tenant.socialLinks as Record<string, string> | null) ?? null}
@@ -408,61 +566,96 @@ export default async function ParametresPage({
                           heroCtaSecondary: tenant.heroCtaSecondary ?? "",
                         }}
                       />
-                      <div className="mt-10 border-t border-border pt-8">
-                        <h2 className="mb-1 text-lg font-semibold text-foreground">Autres sections du site</h2>
-                        <PublicSiteContent content={resolveSiteContent(tenant.siteContent)} />
-                      </div>
-                      <div className="mt-10 border-t border-border pt-8">
-                        <SectionOrderSettings
-                          items={resolveSectionOrder(tenant.siteContent).map((key) => ({
-                            key,
-                            label: HOME_SECTION_LABELS[key],
-                          }))}
-                        />
-                      </div>
+                      {adminProfile.hideStandardSiteContent ? null : (
+                        <>
+                          <div className="mt-10 border-t border-border pt-8">
+                            <h2 className="mb-1 text-lg font-semibold text-foreground">Autres sections du site</h2>
+                            <PublicSiteContent content={resolveSiteContent(tenant.siteContent)} />
+                          </div>
+                          <div className="mt-10 border-t border-border pt-8">
+                            <SectionOrderSettings
+                              items={resolveSectionOrder(tenant.siteContent).map((key) => ({
+                                key,
+                                label: HOME_SECTION_LABELS[key],
+                              }))}
+                            />
+                          </div>
+                        </>
+                      )}
                     </>
                   )}
+                  </div>
                 </TabsContent>
                 {!isSpiritSite && (
                   <TabsContent value="appearance" className="mt-6">
-                    <AppearanceSettings
-                      brandPrimary={tenant.brandPrimary ?? null}
-                      brandSecondary={tenant.brandSecondary ?? null}
-                    />
+                    <div id="reglage-appearance">
+                      <AppearanceSettings
+                        brandPrimary={tenant.brandPrimary ?? null}
+                        brandSecondary={tenant.brandSecondary ?? null}
+                        customSiteWording={adminProfile.hideStandardSiteContent}
+                      />
+                    </div>
                   </TabsContent>
                 )}
-                <TabsContent value="gallery" className="mt-6 space-y-10">
-                  <GallerySettings items={galleryItems} slug={tenant.slug} companyId={tenant.id} />
-                  <div className="border-t border-border pt-8">
-                    <PhotoGallerySettings items={photoGalleryItems} slug={tenant.slug} companyId={tenant.id} />
+                <TabsContent value="gallery" className="mt-6">
+                  <div id="reglage-gallery" className="space-y-10">
+                    <GallerySettings items={galleryItems} slug={tenant.slug} companyId={tenant.id} />
+                    <div className="border-t border-border pt-8">
+                      <PhotoGallerySettings items={photoGalleryItems} slug={tenant.slug} companyId={tenant.id} />
+                    </div>
                   </div>
                 </TabsContent>
                 <TabsContent value="reviews" className="mt-6">
-                  <ReviewsSourceSettings
-                    items={reviewItems}
-                    initialSource={reviewsSourceConfig.source}
-                    initialPreview={googlePlacePreview}
-                  />
+                  <div id="reglage-reviews">
+                    <ReviewsSourceSettings
+                      items={reviewItems}
+                      initialSource={reviewsSourceConfig.source}
+                      initialPreview={googlePlacePreview}
+                      initialSummaryShown={reviewSummaryShown}
+                    />
+                  </div>
                 </TabsContent>
                 {!isSpiritSite && (
                   <TabsContent value="custom-requests" className="mt-6">
-                    <CustomRequestsSettings
-                      config={resolveCustomRequestsConfig((tenant.siteContent as { customRequests?: unknown } | null)?.customRequests)}
-                      requestPageUrl={
-                        dashboardIntent === "booking_only"
-                          ? tenantPublicPathUrl("/demande", tenant.slug, process.env.NEXT_PUBLIC_ROOT_DOMAIN)
-                          : null
-                      }
-                    />
+                    <div id="reglage-custom-requests">
+                      <CustomRequestsSettings
+                        config={resolveCustomRequestsConfig((tenant.siteContent as { customRequests?: unknown } | null)?.customRequests)}
+                        requestPageUrl={
+                          dashboardIntent === "booking_only"
+                            ? tenantPublicPathUrl("/demande", tenant.slug, process.env.NEXT_PUBLIC_ROOT_DOMAIN)
+                            : null
+                        }
+                      />
+                    </div>
                   </TabsContent>
                 )}
+                <TabsContent value="digital-card" className="mt-6">
+                  <div id="reglage-digital-card">
+                    <DigitalCardSettings
+                      initial={resolveDigitalCard((tenant.siteContent as { digitalCard?: unknown } | null)?.digitalCard, tenant.brandPrimary)}
+                      name={settings.businessName?.trim() || tenant.name}
+                      line={cardLine(resolveSiteContent(tenant.siteContent).footer.tagline, tenant.city)}
+                      logoSrc={tenant.logoUrl ? `/api/company-logo?company=${encodeURIComponent(tenant.slug)}` : null}
+                      cardUrl={tenantPublicPathUrl("/carte", tenant.slug, rootDomain)}
+                      slug={tenant.slug}
+                    />
+                  </div>
+                </TabsContent>
               </>
             )}
 
-            {/* PAIEMENTS ET FACTURATION */}
+            {/* PAIEMENTS ET FACTURES */}
             {activeCategory.id === "billing" && (
               <>
+                {!isSpiritSite && (
+                  <TabsContent value="deposit" className="mt-6">
+                    <div id="reglage-deposit">
+                      <PlanningSettings section="deposit" {...planningProps} />
+                    </div>
+                  </TabsContent>
+                )}
                 <TabsContent value="payments" className="mt-6">
+                  <div id="reglage-payments">
                   <PaymentsSettings
                     connected={paymentConfig.connected}
                     chargesEnabled={paymentConfig.chargesEnabled}
@@ -479,8 +672,10 @@ export default async function ParametresPage({
                           : "non configuré"
                     }
                   />
+                  </div>
                 </TabsContent>
-                <TabsContent value="invoicing" className="mt-6 space-y-6">
+                <TabsContent value="invoicing" className="mt-6">
+                  <div id="reglage-invoicing" className="space-y-6">
                   {/* Carte d'avancement de la configuration de facturation, calculée à
                       partir des données RÉELLES du profil (aucune case cochée à la main). */}
                   <BillingSetupCard data={billingSetup} />
@@ -515,10 +710,15 @@ export default async function ParametresPage({
                     invoiceLogoPathname={fullSettings?.invoiceLogoPathname ?? null}
                     sellerCountry={(tenant.country ?? "FR").toUpperCase()}
                     sellerVatStatus={fullSettings?.vatStatus ?? "unknown"}
+                    canExportJournal={isSuperAdmin || role === "OWNER" || role === "ADMIN"}
+                    tenantParam={tenantParam ?? null}
                   />
+                  </div>
                 </TabsContent>
                 <TabsContent value="promo" className="mt-6">
-                  <PromoSettings codes={promoCodesList} services={promoServiceOptions} />
+                  <div id="reglage-promo">
+                    <PromoSettings codes={promoCodesList} services={promoServiceOptions} />
+                  </div>
                 </TabsContent>
               </>
             )}
@@ -526,10 +726,11 @@ export default async function ParametresPage({
             {/* COMMUNICATIONS */}
             {activeCategory.id === "communications" && (
               <TabsContent value="sms" className="mt-6">
+                <div id="reglage-sms">
                 <SmsSettings
                   featureEnabled={smsFeatureEnabled}
                   balance={smsBalance.balance}
-                  monthlyIncluded={monthlyIncludedSms(tenant.licensePlan)}
+                  monthlyIncluded={monthlyIncludedSms(tenant.licensePlan, tenant.billingMode)}
                   checkoutReturn={smsCheckoutReturn}
                   betaBonusGranted={Boolean(smsCreditRow[0]?.betaBonusGrantedAt)}
                   enabled={settings.smsRemindersEnabled}
@@ -539,10 +740,13 @@ export default async function ParametresPage({
                   revolutUrl={revolutUrl}
                   revolutQrSrc={revolutQrSrc}
                 />
+                </div>
               </TabsContent>
             )}
             {activeCategory.id === "communications" && (
               <TabsContent value="notifications" className="mt-6">
+                <div id="reglage-notifications" className="space-y-4">
+                <DeviceNotifications publicKey={getVapidPublicKey()} canSubscribe={canSubscribePush} />
                 <NotificationsSettings
                   canReminders={canEmailReminders}
                   canReviews={canReviewRequests}
@@ -556,6 +760,15 @@ export default async function ParametresPage({
                   reviewRequestLink={lotDSettings.reviewRequestLink}
                   resolvedReviewLink={resolvedReviewLink}
                 />
+                </div>
+              </TabsContent>
+            )}
+
+            {activeCategory.id === "communications" && coach && (
+              <TabsContent value="conseils" className="mt-6">
+                <div id="reglage-conseils">
+                  <CoachSettings initial={coach.prefs} isEmployee={coach.isEmployee} />
+                </div>
               </TabsContent>
             )}
 
@@ -563,10 +776,12 @@ export default async function ParametresPage({
             {activeCategory.id === "account" && (
               <>
                 <TabsContent value="security" className="mt-6">
-                  <SecuritySettings />
+                  <div id="reglage-security">
+                    <SecuritySettings />
+                  </div>
                 </TabsContent>
                 <TabsContent value="data" className="mt-6">
-                  <div className="max-w-2xl space-y-4 rounded-2xl border border-border bg-card p-6">
+                  <div id="reglage-data" className="max-w-2xl space-y-4 rounded-2xl border border-border bg-card p-6">
                     <div>
                       <h2 className="text-lg font-semibold">Vos données vous appartiennent</h2>
                       <p className="mt-1 text-sm leading-relaxed text-muted-foreground text-pretty">
@@ -584,11 +799,14 @@ export default async function ParametresPage({
                   </div>
                 </TabsContent>
                 <TabsContent value="support" className="mt-6">
-                  <SupportForm />
+                  <div id="reglage-support">
+                    <SupportForm />
+                  </div>
                 </TabsContent>
               </>
             )}
-          </Tabs>
+          </SettingsTabs>
+          <SettingsHighlight />
         </div>
       )}
     </div>

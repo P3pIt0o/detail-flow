@@ -34,6 +34,7 @@ import {
   isUsableCard,
   normalizeGiftCode,
 } from "@/lib/gift-cards/logic"
+import { checkoutReturnPath } from "@/lib/booking-link/tunnel"
 
 async function absoluteUrl(path: string): Promise<string> {
   const h = await headers()
@@ -57,6 +58,8 @@ export async function startBookingCheckout(
   bookingId: number,
   chosenType?: "deposit" | "full_payment",
   giftCardCode?: string,
+  /** L108 : drapeau « tunnel » (retour sous /r/<slug>). Jamais une URL : le chemin est construit ici. */
+  returnTo?: "tunnel",
 ): Promise<StartCheckoutResult> {
   const tenant = await resolveRequestTenant()
   if (!tenant) return { ok: false, error: "Tenant introuvable." }
@@ -83,8 +86,11 @@ export async function startBookingCheckout(
   // un companyId/slug fourni par le navigateur). Sur un vrai sous-domaine, le
   // paramètre est simplement redondant et sans effet. Le placeholder
   // {CHECKOUT_SESSION_ID} reste intact (withTenant n'encode que la valeur tenant).
+  // L108 : en tunnel, retour sous `/r/<slug du tenant résolu>` ; toute autre valeur → retour standard.
   const returnUrl = await absoluteUrl(
-    withTenant(`/reservation/paiement/${bookingId}/retour?session_id={CHECKOUT_SESSION_ID}`, tenant.slug),
+    returnTo === "tunnel"
+      ? checkoutReturnPath(returnTo, tenant.slug, bookingId)
+      : withTenant(`/reservation/paiement/${bookingId}/retour?session_id={CHECKOUT_SESSION_ID}`, tenant.slug),
   )
   // L74 — carte cadeau : le code n'est tenté qu'après limitation anti-devinette.
   // D2 : décocher la vente ne bloque pas les cartes déjà vendues ou ajoutées à la main.

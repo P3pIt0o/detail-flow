@@ -27,6 +27,8 @@ type FooterProps = {
   footerTagline?: string
   /** Affiche la signature discrète « Propulsé par DetailFlow » (opt-in par tenant). */
   showPoweredBy?: boolean
+  /** L78 : lien « Blog » seulement s'il y a au moins un article publié. */
+  showBlog?: boolean
 }
 
 export function Footer({
@@ -38,12 +40,17 @@ export function Footer({
   footerText,
   footerTagline,
   showPoweredBy = false,
+  showBlog = false,
 }: FooterProps = {}) {
+  const navItems: { href: string; label: string }[] = [...siteConfig.nav]
+  if (showBlog) navItems.splice(Math.max(navItems.findIndex((i) => i.href === "/contact"), 0), 0, { href: "/blog", label: "Blog" })
   const year = new Date().getFullYear()
   // Site tenant → liens du tenant uniquement ; racine DetailFlow → liens statiques.
   const socialSource = socialLinks ?? (tenantSlug ? {} : siteConfig.social)
   const socials = Object.entries(socialSource).filter(([, url]) => Boolean(url))
-  const displayName = brandName || siteConfig.brand.name
+  // Le slogan DetailFlow n'apparaît que hors contexte tenant.
+  const tagline = footerTagline || (brandName || tenantSlug ? "" : siteConfig.brand.tagline)
+  const displayName =brandName || siteConfig.brand.name
 
   return (
     <footer className="border-t border-border/60 bg-card/40">
@@ -52,9 +59,9 @@ export function Footer({
           {/* Marque */}
           <div className="lg:col-span-1">
             <Logo brandName={brandName} logoSrc={logoSrc} href={withTenant("/", tenantSlug)} />
-            <p className="mt-4 max-w-xs text-sm leading-relaxed text-muted-foreground">
-              {footerTagline || siteConfig.brand.tagline}
-            </p>
+            {tagline && (
+              <p className="mt-4 max-w-xs text-sm leading-relaxed text-muted-foreground">{tagline}</p>
+            )}
             {footerText && (
               <p className="mt-2 max-w-xs text-sm leading-relaxed text-muted-foreground">{footerText}</p>
             )}
@@ -84,7 +91,7 @@ export function Footer({
           <nav aria-label="Pied de page — pages">
             <h2 className="text-sm font-semibold text-foreground">Navigation</h2>
             <ul className="mt-4 space-y-3">
-              {siteConfig.nav.map((item) => (
+              {navItems.map((item) => (
                 <li key={item.href}>
                   <Link href={withTenant(item.href, tenantSlug)} className="text-sm text-muted-foreground transition-colors hover:text-foreground">
                     {item.label}

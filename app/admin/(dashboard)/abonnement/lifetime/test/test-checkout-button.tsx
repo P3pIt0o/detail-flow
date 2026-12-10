@@ -23,7 +23,7 @@ export function LifetimeTestCheckoutButton() {
   return (
     <div className="flex flex-col gap-3">
       <Button type="button" onClick={handleClick} disabled={isPending} className="self-start">
-        {isPending ? "Initialisation…" : "Lancer le Checkout TEST — 1 290 €"}
+        {isPending ? "Initialisation…" : "Lancer le paiement TEST — 1 290 €"}
       </Button>
       {error ? (
         <p role="alert" className="text-sm leading-relaxed text-destructive">
