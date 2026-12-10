@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { describe, expect, it, vi } from "vitest"
 import { createAdminBooking, prepareAdminBooking, scheduleWarnings, type AdminBookingDeps } from "@/lib/booking/admin-booking"
-import { bookingOnlyClients } from "@/lib/admin/last-service"
+import { bookingOnlyClients, pickVisitPhotos } from "@/lib/admin/last-service"
 
 const read = (p: string) => readFileSync(p, "utf8")
 const line = { vehicleTypeId: 3, serviceId: 10, optionIds: [], brand: "Audi", model: "A3" }
@@ -89,6 +89,26 @@ describe("avertissements ajoutés", () => {
   it("date passée", () => {
     expect(scheduleWarnings({ ...ctx, today: "2026-12-15" }, s).join(" ")).toContain("déjà passée")
     expect(scheduleWarnings({ ...ctx, today: "2026-12-14" }, s)).toEqual([])
+  })
+})
+
+describe("seconde relecture", () => {
+  const ph = (kind: string, n: number) => Array.from({ length: n }, (_, i) => ({ kind, pathname: `${kind}-${i}` }))
+  it("dernière visite : des « après » restent visibles, et un côté absent est complété", () => {
+    expect(pickVisitPhotos([...ph("before", 6), ...ph("after", 3)]).map((p) => p.pathname)).toEqual(["before-0", "before-1", "after-0", "after-1"])
+    expect(pickVisitPhotos([...ph("before", 6), ...ph("after", 1)]).map((p) => p.pathname)).toEqual(["before-0", "before-1", "before-2", "after-0"])
+    expect(pickVisitPhotos(ph("after", 6))).toHaveLength(4)
+    expect(pickVisitPhotos([])).toEqual([])
+  })
+  it("fiche client : véhicules avant l'historique sur téléphone", () => {
+    expect(read("components/admin/client-profile-view.tsx")).toContain("order-first space-y-6 lg:order-none")
+  })
+  it("barre du bas : total dès le chargement, bouton pleine largeur, raison dessous", () => {
+    const form = read("components/admin/new-booking-form.tsx")
+    expect(form).toContain("formatPrice(preview?.totalCents ?? 0)")
+    const button = form.indexOf('"Créer le RDV"}')
+    expect(form.slice(button - 400, button)).toContain("w-full")
+    expect(form.indexOf("{missing}</p>")).toBeGreaterThan(button)
   })
 })
 

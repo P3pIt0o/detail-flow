@@ -3,6 +3,7 @@ import "server-only"
 import { and, eq, inArray } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { getVisitReport } from "@/lib/visits/store"
+import { pickVisitPhotos } from "@/lib/admin/last-service"
 import {
   bookings,
   bookingItems,
@@ -506,7 +507,7 @@ async function buildProfile(input: {
       day: isoDay(lastDone.date) ?? "",
       vehicle: vehicleByBooking.get(lastDone.id) ?? null,
       serviceName: items.find((it) => it.bookingId === lastDone.id)?.serviceName ?? null,
-      photos: (report?.photos ?? []).slice(0, 4),
+      photos: pickVisitPhotos(report?.photos ?? []),
     }
   }
 

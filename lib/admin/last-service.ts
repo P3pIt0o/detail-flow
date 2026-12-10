@@ -91,6 +91,14 @@ export function buildClientVehicles(
   return [...out.values()]
 }
 
+/** Aperçu d'une visite : moitié « avant », moitié « après », complété si un côté manque. */
+export function pickVisitPhotos<T extends { kind: string }>(photos: T[], max = 4): T[] {
+  const before = photos.filter((p) => p.kind === "before")
+  const after = photos.filter((p) => p.kind !== "before")
+  const nAfter = Math.min(after.length, Math.max(max / 2, max - before.length))
+  return [...before.slice(0, max - nAfter), ...after.slice(0, nAfter)]
+}
+
 export type ContactBookingRow = {
   bookingId: number
   date: string

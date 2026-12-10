@@ -261,7 +261,8 @@ export function ClientProfileView({
           <QuoteAttachmentsGallery tenantSlug={tenantSlug} attachments={profile.photos} />
         </div>
 
-        <div className="space-y-6">
+        {/* Sur téléphone : véhicules juste après les compteurs, avant l'historique. */}
+        <div className="order-first space-y-6 lg:order-none">
           {/* Véhicules connus (lecture seule, reconstruits des snapshots) */}
           <section className="rounded-xl border border-border bg-card p-5">
             <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-muted-foreground">

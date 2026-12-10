@@ -127,7 +127,12 @@ export default async function NewBookingPage({
       phone: c.phone,
       email: c.email,
       address: c.address,
-      recency: c.updatedAt ? new Date(c.updatedAt).toISOString().slice(0, 10) : "",
+      // Créer un RDV ne modifie pas la fiche : sa dernière réservation compte aussi.
+      recency: [
+        c.updatedAt ? new Date(c.updatedAt).toISOString().slice(0, 10) : "",
+        ...(byEmail.get(normalizeEmail(c.email) ?? "") ?? []).map((r) => r.date),
+        ...(byPhone.get(normalizePhone(c.phone) ?? "") ?? []).map((r) => r.date),
+      ].reduce((a, b) => (b > a && b <= date ? b : a)),
     })),
     ...fromBookings.map((c) => ({
       key: `b:${c.bookingId}`,

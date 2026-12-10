@@ -475,26 +475,23 @@ export function NewBookingForm({
             </div>
           )}
           {(error || message) && <p role="alert" className="text-xs text-destructive">{error ?? message}</p>}
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0 text-sm">
-              {preview ? (
-                <>
-                  <p className="font-semibold text-foreground">Total {formatPrice(preview.totalCents)}</p>
-                  <p className="text-xs text-muted-foreground">{time} · {formatDuration(preview.totalDurationMin)} · fin vers {preview.endTime}</p>
-                </>
-              ) : (
-                <p className="text-xs text-muted-foreground">{missing ?? "Calcul du prix…"}</p>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={submit}
-              disabled={Boolean(missing) || pending || !preview || (hasWarnings && !confirmWarnings)}
-              className="inline-flex min-h-12 shrink-0 items-center rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground disabled:opacity-40"
-            >
-              {pending ? "Création…" : "Créer le RDV"}
-            </button>
+          <div className="text-center text-sm">
+            {preview || missing ? (
+              <p className="font-semibold text-foreground">Total {formatPrice(preview?.totalCents ?? 0)}</p>
+            ) : (
+              <p className="text-xs text-muted-foreground">Calcul du prix…</p>
+            )}
+            {preview && <p className="text-xs text-muted-foreground">{time} · {formatDuration(preview.totalDurationMin)} · fin vers {preview.endTime}</p>}
           </div>
+          <button
+            type="button"
+            onClick={submit}
+            disabled={Boolean(missing) || pending || !preview || (hasWarnings && !confirmWarnings)}
+            className="inline-flex min-h-12 w-full items-center justify-center rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground disabled:opacity-40"
+          >
+            {pending ? "Création…" : "Créer le RDV"}
+          </button>
+          {missing && <p className="text-center text-xs text-muted-foreground">{missing}</p>}
         </div>
       </div>
       </div>

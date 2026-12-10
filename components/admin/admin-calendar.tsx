@@ -238,7 +238,7 @@ function MonthView({
                 <Link
                   href={withTenant(`/admin/reservations/nouveau?date=${iso}`, tenantParam)}
                   aria-label={`Nouveau RDV le ${date.toLocaleDateString("fr-FR", { day: "numeric", month: "long" })}`}
-                  className="inline-flex size-6 items-center justify-center rounded text-primary hover:bg-muted"
+                  className="relative inline-flex size-6 items-center justify-center rounded text-primary before:absolute before:-inset-2 hover:bg-muted"
                 >
                   <Plus className="size-3.5" aria-hidden="true" />
                 </Link>
