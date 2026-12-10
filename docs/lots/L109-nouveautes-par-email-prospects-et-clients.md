@@ -51,15 +51,34 @@ régression du lot (schéma ou import modifié) à corriger.
 3. **Lots pas encore fusionnés** : seuls les lots fusionnés sur main apparaissent dans l'e-mail et sur /nouveautes. La section « Pour les clients »
    ajoutée aux fiches non fusionnées sert seulement le jour de leur fusion ; aucune nouveauté n'est annoncée avant d'être en ligne.
 
-## Pour les clients
-Rien à annoncer.
+## Reprise du 05/12 (Clément : « que les mails des mises à jour partent automatiquement, maintenant »)
+- Lot prioritaire. Si le plan n'existe pas : rédige `.lot-state/L109.plan.md` à partir de cette fiche, puis `plan-ready L109` ; l'approbation est
+  automatique (feu vert). Ne t'arrête pas en attendant une approbation qui n'existe pas encore : écris d'abord le plan.
+- Si le code existe déjà sur la branche : garde-le, intègre main (`git merge origin/main`, en gardant tout ce que main a reçu), corrige les points
+  restants des revues, verify, revues en delta, done.
+- La migration `scripts/l109-newsletter-migration.sql` est appliquée en production par Claude (avec sauvegarde) au moment de la fusion.
+- Le rapport final donne à Clément la liste exacte des enregistrements DNS (SPF, DKIM, DMARC) du sous-domaine d'envoi et le nom de la variable
+  `NEWSLETTER_FROM` à créer dans Vercel : tant que ce n'est pas fait, l'envoi reste désactivé avec un message clair.
 
-## Délégation de Clément (26/11)
-Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
-
-## Décision de Clément (06/12 12:36) — tranchée par Apollon par délégation
-La fiche L109 (décisions du 28/11) et le plan approuvé tranchent déjà les trois points, donc ne les rouvrez pas.
-
-1. **Ordre du premier e-mail :** gardez L82, L123, L115, L75, dans cet ordre. Ce sont les quatre nouveautés fusionnées les plus utiles des 30 derniers jours. L'aperçu `L109.apercu.html` doit afficher exactement cette liste.
-2. **Seuil de plaintes :** arrêt automatique au-delà de 0,1 %. Le code doit comparer avec `>` et non `>=`. Il n'y a pas de minimum d'envois : 1 plainte pour 1 000 envois ne suspend pas, 1 pour 999 suspend.
-3. **Fiches sans section « Pour les clients » :** seuls les lots fusionnés sur main sont annoncés. Les fiches sans la section ne sont pas annoncées et on ne leur ajoute rien. Le test des fiches exige la section seulement pour L109, L113 et les lots ≥ L151, hors les sous-lots L1251, L1263 et L1391 à L1393. La fiche L109 doit contenir « Rien à annoncer. ».
+## Décisions (10/12/2026, 20 h — Clément a validé le modèle)
+Elles remplacent ce qui est contraire plus haut.
+- **Modèle validé : le « ticket »** (aperçu : `docs/lots/apercus/L109-ticket-nouveautes.html`, rendu `L109-ticket-nouveautes.png`). Fond bleu nuit, bords
+  dentelés, police à chasse fixe pour le corps (repli `"Courier New", monospace`), logo DetailFlow, en-tête « RELEVÉ N° xxx », date, « De la part de :
+  DetailFlow », « Pour : <entreprise> ». Une ligne par nouveauté : numéro sur fond bleu, nom de la rubrique, étiquette NOUVEAU ou AMÉLIORÉ, phrase
+  « ce que vous pouvez faire » + « Inclus », 2 lignes « ce que ça change pour vous », ligne « Où : Plus › … », lien d'action. Bloc TOTAL
+  (« N nouveautés », « Montant à payer : 0 €, tout est inclus dans votre abonnement »), un seul bouton « Ouvrir mon espace DetailFlow », désinscription
+  en un clic. Couleurs et nom via `lib/brand.ts`. Aucune image lourde (icônes en SVG simple ou rien si le client e-mail ne les affiche pas), version
+  texte brut incluse, vouvoiement, aucun emoji, aucune mention d'IA.
+- **Premier envoi : toutes les nouveautés récentes**, pas seulement 4. Toutes les fonctionnalités utiles aux pros fusionnées sur main depuis le
+  15/11/2026 (au moins : campagnes pub L100, factures conformes L107, résumé des avis L157, cartes cadeaux L74 si fusionnée, et les autres lots
+  visibles côté pro de cette période). Si la liste dépasse 8 lignes, **deux tickets** (deux e-mails le même soir, à 30 minutes d'écart, « 1/2 » et
+  « 2/2 »). Ensuite, uniquement ce qui a été fusionné depuis l'envoi précédent.
+- **Destinataires du premier envoi : les comptes DetailFlow** (propriétaires des entreprises inscrites, actives ou non, e-mail valide, non
+  désinscrits). Les prospects (import CSV, bêta) restent prévus mais ne partent pas tant que leur liste n'est pas importée.
+- **Adresse d'envoi** : `NEWSLETTER_FROM` si elle existe ; sinon, **pour les seuls comptes DetailFlow** (relation client, faible volume),
+  `nouveautes@` sur le domaine d'envoi déjà vérifié chez Resend (celui d'`EMAIL_FROM`). Les prospects exigent `NEWSLETTER_FROM` (sous-domaine dédié).
+  Ne pas bloquer le premier envoi sur un DNS à ajouter.
+- **Calendrier** : premier envoi **dès que le lot est fusionné et la migration appliquée** (le soir même si c'est avant 21 h, sinon le lendemain à
+  10 h). Puis **chaque mardi à 10 h (heure de Paris)**, à partir du mardi 15/12/2026, toujours seulement s'il y a du nouveau. Le mercredi et le
+  dimanche sont abandonnés.
+- Clément reçoit une copie de chaque envoi. Bouton « Suspendre » et journal des envois dans le super-admin, comme prévu.
