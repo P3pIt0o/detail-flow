@@ -112,6 +112,11 @@ describe("L74 — réservation annulée", () => {
     expect(await outcome()).toBe("orphan")
     expect(await outcome()).toBe("orphan")
     expect(await balance(card.id)).toBe(10_000)
+    expect(await q.isBookingCancelled(A, bk)).toBe(true)
+    expect(await q.isBookingCancelled(2, bk)).toBe(false)
+    await q.recordGiftCardIncident({ companyId: A, bookingId: bk, externalId: "cs_cancel", kind: "not_debited" })
+    expect((await q.listOpenGiftCardIncidents(A)).find((i) => i.bookingId === bk)?.bookingStatus).toBe("cancelled")
+    expect(await q.listOpenGiftCardIncidents(2)).toEqual([])
   })
 
   it("code saisi sur une réservation annulée : refus, aucune session Stripe", async () => {

@@ -4,6 +4,39 @@
  * la carte est un moyen de paiement appliqué APRÈS le total.
  */
 
+import { formatPrice } from "@/lib/format"
+
+/** Texte d'un signalement affiché au pro (aucun remboursement automatique). */
+export function giftIncidentMessage(i: {
+  kind: string
+  reference: string | null
+  code: string | null
+  amountCents: number | null
+  bookingStatus: string | null
+}): { title: "À vérifier" | "Paiement à régulariser"; text: string } {
+  const booking = `réservation ${i.reference ?? "supprimée"}`
+  const amount = i.amountCents ? formatPrice(i.amountCents) : null
+  if (i.kind === "refund_after_completion") {
+    return {
+      title: "À vérifier",
+      text: `${booking} terminée, paiement en ligne remboursé. La part réglée par carte${amount ? ` (${amount})` : ""} n'a pas été recréditée.`,
+    }
+  }
+  if (i.kind === "not_debited" && i.bookingStatus === "cancelled") {
+    return {
+      title: "À vérifier",
+      text: `${booking} annulée, un paiement en ligne a quand même été encaissé. La carte cadeau n'a pas été débitée. Vérifiez ce paiement dans Stripe.`,
+    }
+  }
+  const text =
+    i.kind === "double_payment"
+      ? `${booking}, payée en ligne alors qu'elle était déjà réglée par carte cadeau.`
+      : i.kind === "paid_after_completion"
+        ? `${booking}, payée en ligne après la fin du rendez-vous. Vérifiez que le client n'a pas aussi réglé sur place.`
+        : `${booking}, carte ${i.code ?? "inconnue"} non débitée${amount ? ` de ${amount}` : ""}.`
+  return { title: "Paiement à régulariser", text }
+}
+
 /** Alphabet sans caractères ambigus (0/O, 1/I/L) : 31 symboles (≈ 5 bits chacun). */
 export const GIFT_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789"
 export const GIFT_CODE_PREFIX = "CADEAU"

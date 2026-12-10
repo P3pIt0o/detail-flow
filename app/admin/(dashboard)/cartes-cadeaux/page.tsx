@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { requireCompanyMember } from "@/lib/admin"
 import { GiftCardsManager } from "@/components/admin/gift-cards-manager"
+import { giftIncidentMessage } from "@/lib/gift-cards/logic"
 import { listOpenGiftCardIncidents } from "@/lib/gift-cards/queries"
 import { formatPrice } from "@/lib/format"
 import { getGiftCardsAdminData } from "./actions"
@@ -26,14 +27,7 @@ export default async function CartesCadeauxAdminPage() {
           </p>
         ) : (
           <p key={i.id} role="alert" className="rounded-xl border border-amber-600 bg-amber-500/10 px-4 py-3 text-sm">
-            <strong>Paiement à régulariser</strong> : réservation {i.reference ?? "supprimée"}
-            {i.kind === "double_payment"
-              ? ", payée en ligne alors qu'elle était déjà réglée par carte cadeau."
-              : i.kind === "paid_after_completion"
-                ? ", payée en ligne après la fin du rendez-vous. Vérifiez que le client n'a pas aussi réglé sur place."
-                : i.kind === "refund_after_completion"
-                  ? `, remboursée après la fin du rendez-vous : la carte ${i.code ?? "inconnue"} n'a pas été recréditée${i.amountCents ? ` (${formatPrice(i.amountCents)})` : ""}.`
-                  : `, carte ${i.code ?? "inconnue"} non débitée${i.amountCents ? ` de ${formatPrice(i.amountCents)}` : ""}.`}
+            <strong>{giftIncidentMessage(i).title}</strong> : {giftIncidentMessage(i).text}
           </p>
         ),
       )}

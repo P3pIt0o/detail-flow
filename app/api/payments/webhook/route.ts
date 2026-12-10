@@ -31,6 +31,7 @@ import {
 import {
   applyGiftPurchaseRefund,
   consumeRedemptionBySession,
+  isBookingCancelled,
   recordGiftCardIncident,
   releaseRedemptionBySession,
 } from "@/lib/gift-cards/queries"
@@ -219,7 +220,12 @@ export async function POST(req: NextRequest) {
           // état DURABLE par destinataire (payments.meta). Ainsi : "sent" n'est
           // jamais renvoyé, "failed" est retenté au rejeu, deux webhooks
           // concurrents ne dupliquent pas (claim atomique). Non bloquant.
-          await sendPaymentReceivedEmails(bookingId, companyId)
+          // L74 — carte non débitée parce que le rendez-vous est annulé : pro seul.
+          if (giftOutcome === "orphan" && (await isBookingCancelled(companyId, bookingId))) {
+            await sendPaymentReceivedEmails(bookingId, companyId, { skipClient: true })
+          } else {
+            await sendPaymentReceivedEmails(bookingId, companyId)
+          }
         }
         break
       }

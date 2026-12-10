@@ -708,6 +708,11 @@ async function bookingStatus(exec: Pick<Tx, "execute">, companyId: number, booki
   return r ? String(r.status) : null
 }
 
+/** Vrai si la réservation du tenant est annulée. */
+export async function isBookingCancelled(companyId: number, bookingId: number): Promise<boolean> {
+  return (await bookingStatus(db, companyId, bookingId)) === "cancelled"
+}
+
 /** Vrai si une carte cadeau est liée à cette réservation (tout état), bornée au tenant. */
 export async function bookingHasGiftRedemption(companyId: number, bookingId: number): Promise<boolean> {
   return tolerateMissingTable(async () => {
@@ -1033,12 +1038,13 @@ export type GiftCardIncident = {
   code: string | null
   kind: string
   amountCents: number | null
+  bookingStatus: string | null
 }
 
 export async function listOpenGiftCardIncidents(companyId: number): Promise<GiftCardIncident[]> {
   return tolerateMissingTable(async () => {
     const res = await db.execute(sql`
-      SELECT i.id, i."bookingId", b.reference, c.code, i.kind, i."amountCents"
+      SELECT i.id, i."bookingId", b.reference, b.status AS "bookingStatus", c.code, i.kind, i."amountCents"
       FROM gift_card_incidents i
       LEFT JOIN bookings b ON b.id = i."bookingId" AND b."companyId" = i."companyId"
       LEFT JOIN gift_cards c ON c.id = i."cardId" AND c."companyId" = i."companyId"
@@ -1052,6 +1058,7 @@ export async function listOpenGiftCardIncidents(companyId: number): Promise<Gift
       code: (r.code as string | null) ?? null,
       kind: String(r.kind),
       amountCents: r.amountCents == null ? null : Number(r.amountCents),
+      bookingStatus: (r.bookingStatus as string | null) ?? null,
     }))
   }, [])
 }

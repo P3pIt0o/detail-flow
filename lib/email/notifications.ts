@@ -332,8 +332,10 @@ async function dispatchPaymentEmail(
 export async function sendPaymentReceivedEmails(
   bookingId: number,
   companyId: number,
+  // L74 — réservation annulée : le client ne doit pas lire « rendez-vous confirmé ».
+  options: { skipClient?: boolean } = {},
 ): Promise<void> {
-  await dispatchPaymentEmail(bookingId, companyId, "client")
+  if (!options.skipClient) await dispatchPaymentEmail(bookingId, companyId, "client")
   await dispatchPaymentEmail(bookingId, companyId, "pro")
 }
 
