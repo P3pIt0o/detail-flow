@@ -43,13 +43,13 @@ function makeDeps(over: Partial<AdminBookingDeps> = {}) {
 describe("atelier + déplacement : le pro choisit le lieu", () => {
   it("à l'atelier : aucune adresse exigée, aucun frais", async () => {
     const { deps, saved } = makeDeps()
-    const r = await createAdminBooking(deps, 1, { ...base, address: "", locationType: "workshop" })
+    const r = await createAdminBooking(deps, 1, { ...base, address: "", locationType: "workshop", expectedTotalCents: 8000 })
     expect(r.ok).toBe(true)
     expect(saved[0]).toMatchObject({ atWorkshop: true, travelFeeCents: 0, totalCents: 8000 })
   })
   it("chez le client : frais de déplacement", async () => {
     const { deps, saved } = makeDeps()
-    await createAdminBooking(deps, 1, { ...base, locationType: "client" })
+    await createAdminBooking(deps, 1, { ...base, locationType: "client", expectedTotalCents: 8500 })
     expect(saved[0]).toMatchObject({ atWorkshop: false, travelFeeCents: 500 })
   })
 })
@@ -57,7 +57,7 @@ describe("atelier + déplacement : le pro choisit le lieu", () => {
 describe("client connu seulement par ses réservations", () => {
   it("RDV créé sans nouvelle fiche, sans compter dans la limite du forfait", async () => {
     const { deps, saved } = makeDeps()
-    const r = await createAdminBooking(deps, 1, { ...base, client: { bookingId: 55 } })
+    const r = await createAdminBooking(deps, 1, { ...base, client: { bookingId: 55 }, expectedTotalCents: 8500 })
     expect(r.ok).toBe(true)
     expect(saved[0]).toMatchObject({ clientId: null, newClient: null, customerName: "Léa", customerEmail: "lea@x.fr" })
     expect(deps.canAddClient).not.toHaveBeenCalled()

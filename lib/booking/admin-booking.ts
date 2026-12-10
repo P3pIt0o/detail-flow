@@ -42,6 +42,9 @@ export type AdminBookingInput = {
   notes: string | null
   sendEmail: boolean
   confirmWarnings: boolean
+  /** Total et avertissements que le professionnel avait sous les yeux : comparés au calcul de la création. */
+  expectedTotalCents: number | null
+  confirmedWarnings: string[]
 }
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -109,6 +112,8 @@ export function validateAdminBookingInput(raw: unknown): Parsed {
       notes: str(r.notes).slice(0, 1000) || null,
       sendEmail: r.sendEmail === true,
       confirmWarnings: r.confirmWarnings === true,
+      expectedTotalCents: Number.isInteger(r.expectedTotalCents) ? (r.expectedTotalCents as number) : null,
+      confirmedWarnings: Array.isArray(r.confirmedWarnings) ? r.confirmedWarnings.filter((w): w is string => typeof w === "string") : [],
     },
   }
 }
@@ -460,7 +465,7 @@ export function missingForBooking(s: BookingFormState): string | null {
 
 export type CreateAdminBookingResult =
   | { ok: true; bookingId: number; reference: string }
-  | { ok: false; error: string; warnings?: string[]; duplicate?: DuplicateClient }
+  | { ok: false; error: string; warnings?: string[]; duplicate?: DuplicateClient; preview?: AdminBookingPreview }
 
 export async function createAdminBooking(deps: AdminBookingDeps, companyId: number, raw: unknown): Promise<CreateAdminBookingResult> {
   const prep = await prepareAdminBooking(deps, companyId, raw)
@@ -471,9 +476,12 @@ export async function createAdminBooking(deps: AdminBookingDeps, companyId: numb
     return { ok: false, error: `Cette fiche client existe déjà : ${preview.duplicate.name}. Choisissez sa fiche.`, duplicate: preview.duplicate }
   }
   if (draft.newClient && !(await deps.canAddClient(companyId))) return { ok: false, error: CLIENT_LIMIT }
-  // Contrôle refait ici : un avertissement non confirmé n'enregistre rien.
-  if (preview.warnings.length && !input.confirmWarnings) {
-    return { ok: false, error: "Vérifiez les avertissements puis confirmez.", warnings: preview.warnings }
+  // Contrôles refaits ici : un total jamais affiché ou un avertissement non confirmé n'enregistre rien.
+  if (input.expectedTotalCents !== preview.totalCents) {
+    return { ok: false, error: "Le total a changé : vérifiez le nouveau montant puis validez à nouveau.", warnings: preview.warnings, preview }
+  }
+  if (preview.warnings.length && !(input.confirmWarnings && preview.warnings.every((w) => input.confirmedWarnings.includes(w)))) {
+    return { ok: false, error: "Vérifiez les avertissements puis confirmez.", warnings: preview.warnings, preview }
   }
 
   const saved = await deps.save(companyId, draft)

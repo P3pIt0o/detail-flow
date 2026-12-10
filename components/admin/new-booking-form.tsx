@@ -210,13 +210,16 @@ export function NewBookingForm({
   function submit() {
     setError(null)
     startTransition(async () => {
-      const r = await createNewBookingAction({ ...input(), confirmWarnings })
+      const r = await createNewBookingAction({ ...input(), expectedTotalCents: preview?.totalCents, confirmedWarnings: warnings })
       if (r.ok) {
         router.push(withTenant(`/admin/reservations/${r.bookingId}`, tenantParam))
         return
       }
       setError(r.error)
       setWarnings(r.warnings ?? [])
+      setConfirmWarnings(false)
+      // Total ou avertissements changés depuis l'aperçu : on réaffiche le calcul du serveur.
+      if (r.preview) setPreview(r.preview)
     })
   }
 
@@ -226,7 +229,12 @@ export function NewBookingForm({
   const taken = new Set((agenda ?? []).map((a) => a.startTime).filter((t) => slots !== null && !freeSet.has(t)))
   const gridTimes = [...new Set([...(slots ?? []), ...taken])].sort()
   const shownWarnings = hasWarnings ? warnings : (preview?.warnings ?? [])
-  const priceOf = (l: Line) => (l.serviceId && l.gabaritId ? prices.find((p) => p.serviceId === l.serviceId && p.vehicleTypeId === l.gabaritId)?.priceCents : undefined)
+  // Même repli que le moteur de prix : tarif du gabarit, sinon prix de base de la prestation.
+  const priceOf = (l: Line) => {
+    if (!l.serviceId || !l.gabaritId) return undefined
+    const cents = prices.find((p) => p.serviceId === l.serviceId && p.vehicleTypeId === l.gabaritId)?.priceCents ?? services.find((s) => s.id === l.serviceId)?.basePriceCents
+    return cents && cents > 0 ? cents : undefined
+  }
 
   return (
     <div className="mx-auto max-w-2xl space-y-6 pb-40 lg:max-w-5xl lg:pb-8">

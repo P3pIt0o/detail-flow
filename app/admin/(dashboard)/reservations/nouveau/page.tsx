@@ -167,7 +167,7 @@ export default async function NewBookingPage({
       clients={choices}
       gabarits={vehicleTypes.map((v) => ({ id: v.id, name: v.name }))}
       services={bookable}
-      options={options.filter((o) => o.priceCents > 0).map((o) => ({ id: o.id, name: o.name, priceCents: o.priceCents }))}
+      options={options.map((o) => ({ id: o.id, name: o.name, priceCents: o.priceCents }))}
       prices={prices.map((p) => ({ serviceId: p.serviceId, vehicleTypeId: p.vehicleTypeId, priceCents: p.priceCents }))}
       location={toPublicLocation(locationConfig)}
       defaultDate={date}

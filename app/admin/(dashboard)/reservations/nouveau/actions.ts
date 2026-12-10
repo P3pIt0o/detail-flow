@@ -48,6 +48,9 @@ export type NewBookingFormInput = {
   notes?: string
   sendEmail: boolean
   confirmWarnings: boolean
+  /** Ce que l'écran affichait au moment de la validation. */
+  expectedTotalCents?: number
+  confirmedWarnings?: string[]
 }
 
 const INACTIVE = "Votre compte n'est pas actif : réglez votre abonnement pour créer un RDV."

@@ -234,7 +234,7 @@ async function dispatchPaymentEmail(
       subject: mail.subject,
       html: mail.html,
       fromName: data.businessName,
-      replyTo: recipient === "client" ? proEmail ?? undefined : customerEmail,
+      replyTo: recipient === "client" ? proEmail ?? undefined : customerEmail || undefined,
     })
 
     // On ne marque "sent" QUE si le fournisseur a accepté. skip (clé Resend

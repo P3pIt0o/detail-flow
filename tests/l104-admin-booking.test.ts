@@ -11,7 +11,7 @@ import {
 } from "@/lib/booking/admin-booking"
 
 const line = { vehicleTypeId: 3, serviceId: 10, optionIds: [], brand: "Audi", model: "A3", plate: "AB-123-CD" }
-const base = { client: { id: 7 }, lines: [line], date: "2026-12-14", startTime: "10:00", address: "12 rue des Lilas, 01630 Challex" }
+const base = { client: { id: 7 }, lines: [line], date: "2026-12-14", startTime: "10:00", address: "12 rue des Lilas, 01630 Challex", expectedTotalCents: 8500 }
 
 function makeDeps(over: Partial<AdminBookingDeps> = {}): AdminBookingDeps & { saved: unknown[] } {
   const saved: unknown[] = []
@@ -82,7 +82,7 @@ describe("création", () => {
     const r1 = await createAdminBooking(deps, 1, night)
     expect(r1.ok).toBe(false)
     expect(deps.saved).toHaveLength(0)
-    const r2 = await createAdminBooking(deps, 1, { ...night, confirmWarnings: true })
+    const r2 = await createAdminBooking(deps, 1, { ...night, confirmWarnings: true, confirmedWarnings: r1.ok ? [] : r1.warnings })
     expect(r2.ok).toBe(true)
     expect(deps.saved).toHaveLength(1)
   })
