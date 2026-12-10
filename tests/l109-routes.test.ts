@@ -26,6 +26,7 @@ beforeEach(() => {
   unsubscribeAddress.mockResolvedValue(undefined)
   store.recordWebhookEvent.mockResolvedValue(true)
   store.complaintStats.mockResolvedValue({ sent: 2000, complaints: 1 })
+  store.markDeliveryByMessageId.mockResolvedValue(true)
 })
 
 describe("L109 — désinscription", () => {
@@ -176,6 +177,14 @@ describe("L109 — webhook Resend", () => {
     store.complaintStats.mockResolvedValueOnce({ sent: 20, complaints: 1 })
     expect(await handleResendEvent("e7", JSON.parse(complained), store)).toBe("suspended")
     expect(store.pause).toHaveBeenCalledTimes(1)
+  })
+
+  it("plainte sans livraison de campagne (e-mail de réservation) → adresse bloquée, envois non suspendus", async () => {
+    store.markDeliveryByMessageId.mockResolvedValueOnce(false)
+    store.complaintStats.mockResolvedValue({ sent: 20, complaints: 1 })
+    expect(await handleResendEvent("e8", JSON.parse(complained), store)).toBe("blocked")
+    expect(store.blockEmail).toHaveBeenCalledWith("julie@garage.fr", "complained")
+    expect(store.pause).not.toHaveBeenCalled()
   })
 
   it("échec d'un effet → événement oublié pour être retraité", async () => {

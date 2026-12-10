@@ -132,8 +132,9 @@ export function buildAudience(input: {
 
   // 2. Prospects : l'import prime sur le bêta pour le pays, l'accord et le prénom.
   const prospects = new Map<string, { firstName: string | null; country: string | null; consent: boolean; source: string }>()
+  // Un prospect qui a refusé le reste, même s'il figure aussi dans un CSV.
+  const declined = new Set(input.betaLeads.filter((l) => l.status === "declined").map((l) => normalizeEmail(l.email)))
   for (const l of input.betaLeads) {
-    if (l.status === "declined") continue
     const email = normalizeEmail(l.email)
     if (!EMAIL_RX.test(email) || prospects.has(email)) continue
     prospects.set(email, {
@@ -155,7 +156,7 @@ export function buildAudience(input: {
     })
   }
   for (const [email, p] of prospects) {
-    if (seen.has(email)) continue
+    if (seen.has(email) || declined.has(email)) continue
     seen.add(email)
     if (isBlocked(email)) continue
     const verdict = prospectVerdict(p.country, p.consent)

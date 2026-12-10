@@ -84,7 +84,8 @@ export async function handleResendEvent(eventId: string, event: ResendEvent, sto
     }
     // Plainte : blocage définitif, puis contrôle du taux sur 30 jours.
     for (const e of emails) await store.blockEmail(e, "complained")
-    if (messageId) await store.markDeliveryByMessageId(messageId, "complained")
+    // Le webhook couvre tout le compte Resend : une plainte sur un autre e-mail ne suspend pas la newsletter.
+    if (!messageId || !(await store.markDeliveryByMessageId(messageId, "complained"))) return "blocked"
     const stats = await store.complaintStats(30)
     if (stats.sent > 0 && stats.complaints / stats.sent > COMPLAINT_RATE_LIMIT) {
       await store.pause(`Arrêt automatique : ${stats.complaints} plainte(s) pour ${stats.sent} envois sur 30 jours`)

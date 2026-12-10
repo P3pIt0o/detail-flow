@@ -85,6 +85,21 @@ describe("L109 — destinataires", () => {
     expect(recipients[0].source).toBe("demande d'accès bêta")
   })
 
+  it("prospect bêta « declined » présent dans un CSV (même avec accord) → jamais envoyé", () => {
+    const { recipients, stats } = buildAudience({
+      accounts: [],
+      betaLeads: [
+        lead("Refus@Garage.fr", null, "declined"),
+        lead("double@garage.fr", null, "new"),
+        lead("double@garage.fr", null, "declined"),
+      ],
+      imported: [imp("refus@garage.fr", "FR", true), imp("double@garage.fr", "FR", true)],
+      blocked: none,
+    })
+    expect(recipients).toEqual([])
+    expect(stats.prospects).toBe(0)
+  })
+
   it("devinette du pays des prospects bêta", () => {
     expect(guessLeadCountry("a@b.ch", null)).toBe("CH")
     expect(guessLeadCountry("a@gmail.com", "0041 79 000")).toBe("CH")
