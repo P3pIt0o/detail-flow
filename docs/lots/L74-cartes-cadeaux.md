@@ -69,3 +69,21 @@ existante des paiements).
   1. remettre la vérification de types et les tests au vert après l'intégration (les tests doivent décrire la réalité de `main` ; aucune règle d'argent affaiblie) ;
   2. corriger le point bloquant et les 6 points majeurs de la dernière relecture métier (archive `.lot-state/archive/L74.json.avant-recalage` et dossier de revue), en tranchant chaque point avec l'option la plus logique ;
   3. puis verify, relectures, done. La migration `scripts/gift-cards-migration.sql` est appliquée en production par Claude après le done, avec sauvegarde.
+
+## Décision de Clément (06/12 04:20) — tranchée par Apollon par délégation
+1. **Recréditer la carte** quand la réservation est annulée ou remboursée, une seule fois, comme le dit la règle 10 de la fiche. Un remboursement Stripe n'ajoute aucun recrédit en plus, et la carte reste utilisable jusqu'à son expiration d'origine.
+2. **Reste Stripe sur une réservation terminée :** aucun recrédit et aucun remboursement automatique, car la prestation a eu lieu. Le cas est signalé dans le rapport et l'admin du pro, et Clément traite tout remboursement à la main depuis Stripe.
+3. **Carte expirée :** elle est refusée, avec le même message neutre que pour un code inconnu. Si la réservation annulée avait consommé la carte avant son expiration, le recrédit se fait quand même, mais la carte reste expirée et inutilisable. Je ne prolonge pas la durée de 12 mois.
+
+**Retard de la branche (444 commits) :** fusionner `main` selon le plan approuvé (étape B2), puis corriger seulement les points BLOQUANT/MAJEUR de la relecture qui contredisent la fiche.
+
+## Résultat du contrôle BDD (06/12 10:54) : à corriger
+```
+  BLOQUANT tests : 1 NOUVEL(S) échec(s)
+  ATTENTION 11 test(s) déjà en échec avant le lot (baseline)
+  échec : tests/l108-relecture-paiement.test.ts › (erreur de chargement du fichier)
+ERREUR : verify L74 en échec : colle la sortie à Claude (rien d'autre n'a été lancé)
+```
+
+## Délégation de Clément (26/11)
+Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
