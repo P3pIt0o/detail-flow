@@ -22,6 +22,16 @@ import { getVapidPublicKey } from "@/lib/push/web-push"
 import { isCompanyMember } from "@/lib/push/store"
 import { hasVisibleOffers } from "@/lib/shop/store"
 import { shopToday } from "@/lib/shop/types"
+import { LaunchOfferDialog } from "@/components/admin/launch-offer-dialog"
+import { loadAllInOfferDisplay } from "@/lib/billing/saas-admin"
+import type { SubscriptionCheckoutStripeClient } from "@/lib/billing/subscription-checkout"
+import { getStripe } from "@/lib/payments/stripe-client"
+import { buildLaunchOfferFromDisplay, shouldShowLaunchOffer } from "@/lib/billing/launch-offer"
+import type { LaunchOfferView } from "@/lib/billing/launch-offer"
+import { findLaunchOfferCompany, isLaunchOfferDismissed } from "@/lib/billing/launch-offer-store"
+import { createPgSubscriptionStore } from "@/lib/billing/subscription-server"
+import { OFFRE_UNIQUE } from "@/lib/pricing/offer-mode"
+import { isLaunchPeriod } from "@/lib/pricing/plans"
 
 export const metadata = {
   title: "Espace pro",
@@ -93,6 +103,33 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // L123 : un super-admin en assistance (non membre) ne s'abonne pas aux notifications.
   const canSubscribePush = !ctx.isSuperAdmin || (await isCompanyMember(ctx.tenant.id, ctx.user.id))
 
+  // L158 : fenêtre « offre de lancement » (non abonnés, pendant le lancement, une seule fois). Ne lève jamais :
+  // toute erreur de lecture est avalée pour ne pas casser l'espace admin.
+  let launchOffer: LaunchOfferView | null = null
+  try {
+    const now = new Date()
+    if (OFFRE_UNIQUE && isLaunchPeriod(now) && canSubscribePush) {
+      // Jamais une entreprise que le Checkout refuserait (abonnée, Lifetime, Fondateur).
+      const company = await findLaunchOfferCompany(ctx.tenant.id, createPgSubscriptionStore())
+      if (company) {
+        const dismissed = await isLaunchOfferDismissed(ctx.tenant.id, ctx.user.id)
+        // `company` n'est renvoyée que sans abonnement : `hasSubscription` est donc faux ici.
+        if (shouldShowLaunchOffer({ now, singleOffer: OFFRE_UNIQUE, isMember: true, hasSubscription: false, dismissed })) {
+          // Même éligibilité que le Checkout (règle L138) : jamais de prix promis qui ne serait pas facturé.
+          const display = await loadAllInOfferDisplay(
+            process.env,
+            company,
+            () => getStripe() as unknown as SubscriptionCheckoutStripeClient,
+            now,
+          )
+          launchOffer = buildLaunchOfferFromDisplay(display)
+        }
+      }
+    }
+  } catch (error) {
+    console.error("[offre-lancement] lecture impossible", error instanceof Error ? error.message : error)
+  }
+
   return (
     <AdminShell
       widgetAction={widgetAction}
@@ -121,6 +158,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       }
     >
       {children}
+      {launchOffer ? <LaunchOfferDialog offer={launchOffer} isOwner={ctx.role === "OWNER"} /> : null}
     </AdminShell>
   )
 }

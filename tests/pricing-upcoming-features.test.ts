@@ -22,8 +22,8 @@ const row = (label: string) => rows.find((r) => r.label === label)
 const FAQ = getLandingFaq(new Date("2026-12-01T12:00:00Z"))
 const ALL_PLANS = [...LEGACY_COMMERCIAL_PLANS, ...COMMERCIAL_PLANS]
 
-// L100 : « Marketing avancé » livré sous le nom « Campagnes pub » (retiré des « Prochainement »).
-const P6 = ["Automatisations avancées", "Campagnes et relances clients", "Domaine personnalisé"]
+// L90, L91 et L100 : « Campagnes et relances clients », « Automatisations avancées » et « Marketing avancé » (Campagnes pub) sont livrés.
+const P6 = ["Domaine personnalisé"]
 const P11 =
   "Ces fonctionnalités sont en préparation. Elles ne sont pas incluses actuellement dans l'offre Performance. Leur disponibilité sera annoncée ultérieurement."
 
@@ -35,8 +35,8 @@ describe("L13 — A1 : fonctions futures séparées des droits", () => {
     }
   })
 
-  it("Performance ne promet plus automations ni marketing", () => {
-    expect(byId.ultime.includedFeatures).not.toContain("automations")
+  it("Performance inclut automations (L91) mais ne promet toujours pas marketing", () => {
+    expect(byId.ultime.includedFeatures).toContain("automations")
     expect(byId.ultime.includedFeatures).not.toContain("marketing")
   })
 
@@ -48,8 +48,8 @@ describe("L13 — A1 : fonctions futures séparées des droits", () => {
   it("PLAN_MATRIX figée (L138 : offre unique)", () => {
     const hash = createHash("sha256").update(JSON.stringify(PLAN_MATRIX)).digest("hex")
     // L112/L138 : PRO, BUSINESS et ENTERPRISE reçoivent tous les droits ; maxTeamMembers ajouté.
-    // L100 : ajout de ad_campaigns.
-    expect(hash).toBe("c17f3a94f0018abd8ba42ee0c7b6544c68e9872c24d91695ca736ea35c7c6756")
+    // L90 + L100 : droits `client_campaigns` et `ad_campaigns` dans la matrice.
+    expect(hash).toBe("ee852ec527ab85c2553771f666a580e974a7841c090e53b66df472f940a73735")
   })
 })
 
@@ -79,7 +79,6 @@ describe("L13 — A5 : annonces identiques partout", () => {
     expect(byId.entreprise.upcomingFeatures).toEqual([
       "Comptes et agendas par collaborateur",
       "Rendez-vous simultanés",
-      "Campagnes et relances clients",
       "Domaine personnalisé",
     ])
     expect(byId.starter.upcomingFeatures).toEqual([])
@@ -87,7 +86,7 @@ describe("L13 — A5 : annonces identiques partout", () => {
   })
 
   it("comparateur : non livré en « soon », jamais coché ; livré sur main coché", () => {
-    for (const label of ["Facture électronique", "Cartes cadeaux", "Automatisations","Blog et référencement", "Équipe jusqu'à 3 personnes"]) {
+    for (const label of ["Facture électronique", "Cartes cadeaux", "Blog et référencement", "Équipe jusqu'à 3 personnes"]) {
       expect(row(label)?.values, label).toEqual({ starter: false, detailflow: "soon" })
     }
     expect(row("Domaine personnalisé")?.values).toEqual({ starter: false, detailflow: true })
@@ -145,6 +144,8 @@ describe("L13 — N1 : anciens points forts, valeurs issues des règles existant
       "Statistiques avancées et répartition du chiffre d'affaires",
       // L100 — « Marketing avancé » livré sous ce nom.
       "Campagnes pub",
+      // L90 : fonction livrée, adossée à `client_campaigns`.
+      "Campagnes et relances clients",
     ])
     expect(byId.ultime.description).toBe(
       "Développez votre activité avec une gestion avancée de vos clients, de vos prospects et de votre rentabilité.",

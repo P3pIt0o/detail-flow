@@ -619,3 +619,40 @@ describe("L130 — garde-fous", () => {
     expect(code).toMatch(/CREATE UNIQUE INDEX IF NOT EXISTS "flow_messages_company_event_idx"/)
   })
 })
+
+describe("L153 — une relance au rythme jamais partie ne prive pas le client de la relance d'entretien", () => {
+  const rhythm = (status: string, reason: string | null, dueBy = "2026-12-20") =>
+    pg.query(
+      `INSERT INTO flow_messages ("companyId", event_key, kind, status, reason, contact, payload, created_at)
+       VALUES (1, 'rhythm:paul', 'followup', $1, $2, 'paul@mail.fr', $3::jsonb, '2026-11-29')`,
+      [status, reason, JSON.stringify({ rhythm: true, dueBy })],
+    )
+  const paul = async () => (await messages(A, "followup")).filter((m) => m.contact === "paul@mail.fr")
+  const run = () => runFlowAutomations(NOW, { fetchImpl: weatherFetch() })
+
+  it.each([
+    ["dismissed", "expired", "2026-11-30"],
+    ["dismissed", "recent_followup", "2026-12-20"],
+    ["proposed", null, "2026-11-30"],
+  ])("%s (%s, jusqu'au %s) : la relance d'entretien est préparée", async (status, reason, dueBy) => {
+    await rhythm(status as string, reason, dueBy as string)
+    await run()
+    expect(await paul()).toHaveLength(2)
+  })
+
+  it.each([
+    ["dismissed", "declined"],
+    ["proposed", null],
+  ])("%s (%s) encore valable ou refusée par le pro : pas de deuxième relance", async (status, reason) => {
+    await rhythm(status as string, reason)
+    await run()
+    expect(await paul()).toHaveLength(1)
+  })
+
+  it("envoi automatique L130 : l'entretien part, la proposition au rythme en attente est retirée", async () => {
+    await pg.exec(`INSERT INTO flow_automation_settings ("companyId", followups_auto_send) VALUES (1, true)`)
+    await rhythm("proposed", null)
+    await run()
+    expect((await paul()).map((m) => [m.status, m.reason])).toEqual([["dismissed", "replaced"], ["sent", null]])
+  })
+})

@@ -169,7 +169,7 @@ describe("L125 — plan de la semaine", () => {
     const at = (days: number) => new Date(NOW.getTime() + days * 86_400_000)
     const cases = [
       ["done", 7],
-      ["later", 1],
+      ["later", 3],
       ["dismissed", 14],
     ] as const
     for (const [state, days] of cases) {

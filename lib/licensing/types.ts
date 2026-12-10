@@ -44,6 +44,9 @@ export const FEATURE_KEYS = [
   // L100 — Campagnes pub (préparer, lancer à la main sur Meta, mesurer).
   // Accordé via BUSINESS_FEATURES (BUSINESS, ENTERPRISE, FOUNDER).
   "ad_campaigns",
+  // L90 — campagnes e-mail / SMS vers ses clients. Accordé à BUSINESS/ENTERPRISE
+  // (FOUNDER par génération). Envoi SMS : exige AUSSI `sms`.
+  "client_campaigns",
   // L125 — assistant Flow. Ouvert à TOUS les plans pour l'instant (décision de
   // Clément, 29/11) ; une formule « avec Flow » pourra le restreindre plus tard.
   "flow",

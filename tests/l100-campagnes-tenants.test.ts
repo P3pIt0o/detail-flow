@@ -46,13 +46,13 @@ import {
   loadCampaignSetup,
   recordCampaignBooking,
   recordCampaignClick,
-} from "@/lib/campaigns/store"
+} from "@/lib/ad-campaigns/store"
 import { POST as trackPost } from "@/app/api/track/route"
-import { resetCampaignClickDedupe } from "@/lib/campaigns/click-dedupe"
+import { resetCampaignClickDedupe } from "@/lib/ad-campaigns/click-dedupe"
 import CampaignsPage from "@/app/admin/(dashboard)/campagnes/page"
 import NewCampaignPage from "@/app/admin/(dashboard)/campagnes/nouvelle/page"
 import CampaignPage from "@/app/admin/(dashboard)/campagnes/[id]/page"
-import { CampaignsLocked } from "@/components/admin/campaigns/campaigns-states"
+import { CampaignsLocked } from "@/components/admin/ad-campaigns/campaigns-states"
 
 const migration = readFileSync(join(process.cwd(), "scripts/l100-campagnes-pub-migration.sql"), "utf8")
 const A = 1

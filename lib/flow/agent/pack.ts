@@ -42,7 +42,7 @@ export type MissionTexts = {
   answerLabels: Record<MissionAnswer, string>
 }
 /** Vraies données des 30 derniers jours ; `followupCents` null : montant inconnu, jamais estimé. */
-export type ResultCounts = { followupBookings: number; followupCents: number | null; savedFromRain: number; partners: number; partnerMeetings: number; priceChanges: number }
+export type ResultCounts = { followupBookings: number; followupCents: number | null; savedFromRain: number; partners: number; partnerMeetings: number; priceChanges: number; gapBookings?: number; gapCents?: number; productSavingCents?: number }
 export type ResultTexts = {
   title: string
   lines: (c: ResultCounts) => string[]

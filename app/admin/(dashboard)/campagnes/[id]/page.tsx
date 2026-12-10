@@ -10,13 +10,13 @@ import {
   getCampaignMeasure,
   loadCampaignAccent,
   zoneOf,
-} from "@/lib/campaigns/store"
-import { campaignLink, campaignTitle, formatEuros, shortDate, spendTargetWeek, zoneLabel } from "@/lib/campaigns/model"
+} from "@/lib/ad-campaigns/store"
+import { campaignLink, campaignTitle, formatEuros, shortDate, spendTargetWeek, zoneLabel } from "@/lib/ad-campaigns/model"
 import { withTenant } from "@/lib/tenant-link"
-import { CampaignsInitializing, CampaignsLocked } from "@/components/admin/campaigns/campaigns-states"
-import { CampaignLaunchGuide } from "@/components/admin/campaigns/campaign-launch-guide"
-import { CampaignSpendForm } from "@/components/admin/campaigns/campaign-spend-form"
-import { CampaignDeleteButton } from "@/components/admin/campaigns/campaign-delete-button"
+import { CampaignsInitializing, CampaignsLocked } from "@/components/admin/ad-campaigns/campaigns-states"
+import { CampaignLaunchGuide } from "@/components/admin/ad-campaigns/campaign-launch-guide"
+import { CampaignSpendForm } from "@/components/admin/ad-campaigns/campaign-spend-form"
+import { CampaignDeleteButton } from "@/components/admin/ad-campaigns/campaign-delete-button"
 
 export const metadata: Metadata = { title: "Campagne · DetailFlow" }
 

@@ -104,6 +104,21 @@ export async function setAutoPublish(companyId: number, value: boolean): Promise
   return rows.length > 0
 }
 
+/**
+ * L156 — Instagram quitte « Tout seul » : les publications créées PAR FLOW et pas encore parues sont annulées
+ * (celles programmées par le pro restent). Table absente : rien à annuler.
+ */
+export async function cancelFlowPosts(companyId: number): Promise<void> {
+  try {
+    await db
+      .update(flowSocialPosts)
+      .set({ status: "cancelled", updatedAt: new Date() })
+      .where(and(eq(flowSocialPosts.companyId, companyId), eq(flowSocialPosts.createdByUserId, "flow"), eq(flowSocialPosts.status, "scheduled")))
+  } catch (err) {
+    if (!isMissingTable(err)) throw err
+  }
+}
+
 /** Déconnexion : jeton supprimé, publications programmées annulées (de CETTE entreprise seulement). */
 export async function disconnectAccount(companyId: number): Promise<void> {
   const now = new Date()

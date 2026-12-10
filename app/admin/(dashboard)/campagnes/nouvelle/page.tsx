@@ -1,10 +1,10 @@
 import type { Metadata } from "next"
 import { requireCompanyMember } from "@/lib/admin"
 import { canUseFeature } from "@/lib/licensing/enforce"
-import { loadCampaignSetup } from "@/lib/campaigns/store"
+import { loadCampaignSetup } from "@/lib/ad-campaigns/store"
 import { withTenant } from "@/lib/tenant-link"
-import { CampaignsLocked } from "@/components/admin/campaigns/campaigns-states"
-import { CampaignWizard } from "@/components/admin/campaigns/campaign-wizard"
+import { CampaignsLocked } from "@/components/admin/ad-campaigns/campaigns-states"
+import { CampaignWizard } from "@/components/admin/ad-campaigns/campaign-wizard"
 
 export const metadata: Metadata = { title: "Préparer une campagne · DetailFlow" }
 

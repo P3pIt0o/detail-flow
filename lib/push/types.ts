@@ -4,7 +4,7 @@
  * partagé entre le serveur et le navigateur.
  */
 
-export const PUSH_EVENT_TYPES = ["booking_created", "booking_cancelled", "custom_request", "payment_received"] as const
+export const PUSH_EVENT_TYPES = ["booking_created", "booking_cancelled", "custom_request", "payment_received", "flow_proposals"] as const
 export type PushEventType = (typeof PUSH_EVENT_TYPES)[number]
 
 export const PUSH_EVENT_LABELS: Record<PushEventType, string> = {
@@ -12,6 +12,7 @@ export const PUSH_EVENT_LABELS: Record<PushEventType, string> = {
   booking_cancelled: "Annulation",
   custom_request: "Demande spéciale",
   payment_received: "Paiement reçu",
+  flow_proposals: "Propositions de Flow",
 }
 
 /** Événements métier émis par le serveur. */

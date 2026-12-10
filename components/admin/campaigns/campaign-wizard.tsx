@@ -1,282 +1,354 @@
 "use client"
 
-import { useMemo, useState, useTransition } from "react"
+import { useEffect, useState, useTransition } from "react"
 import Link from "next/link"
-import { useRouter } from "next/navigation"
-import { createCampaignAction } from "@/app/admin/(dashboard)/campagnes/actions"
+import { Button, buttonVariants } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
+import { Textarea } from "@/components/ui/textarea"
 import {
-  CAMPAIGN_PHOTO_COUNT,
-  adTextTemplates,
-  chosenAdText,
-  formatEuros,
-  parseEurosToCents,
-  parseZone,
-  zoneLabel,
-  type CampaignZone,
-} from "@/lib/campaigns/model"
-import { withTenant } from "@/lib/tenant-link"
-import { CampaignVisualPreview } from "./campaign-visual-preview"
+  CAMPAIGN_HOURLY_LIMIT,
+  DEFAULT_TEMPLATES,
+  SEGMENT_LABELS,
+  SMS_END_HOUR,
+  SMS_START_HOUR,
+  channelForContinue,
+  estimatedSendLabel,
+  personalize,
+  smsSegmentCount,
+  type CampaignChannel,
+  type CampaignSegment,
+} from "@/lib/campaigns/core"
+import { createCampaignAction, previewCampaignAction } from "@/app/admin/(dashboard)/clients/campagnes/actions"
+import type { PreviewResult } from "@/lib/campaigns/engine"
 
-type Service = { id: number; name: string; fromPriceCents: number }
-type Photo = { id: number; url: string; alt: string }
+type Props = {
+  services: { id: number; name: string }[]
+  smsAllowed: boolean
+  historyHref: string
+  smsSettingsHref: string
+  /** Plafond horaire des e-mails réellement appliqué (calculé par le serveur). */
+  emailHourlyLimit: number
+}
 
-const btn =
-  "inline-flex min-h-11 items-center justify-center rounded-lg bg-primary px-4 text-sm font-semibold text-primary-foreground hover:bg-primary/90 disabled:opacity-50"
-const btnGhost =
-  "inline-flex min-h-11 items-center justify-center rounded-lg border border-border px-4 text-sm font-medium text-foreground hover:bg-muted"
-const input =
-  "mt-1 w-full rounded-lg border border-border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+const SEGMENT_ORDER: CampaignSegment[] = ["inactive_3m", "inactive_6m", "inactive_12m", "service", "all"]
+const EXAMPLE_NAME = "Camille"
 
-/**
- * L100 — Préparer une campagne en 4 écrans : offre → zone → visuels → texte.
- * Rien n'est enregistré avant « Créer la campagne » ; tout est revérifié côté serveur.
- */
-export function CampaignWizard({
-  services,
-  photos,
-  defaultRadiusKm,
-  defaultCenter,
-  accent,
-  tenant,
-}: {
-  services: Service[]
-  photos: Photo[]
-  defaultRadiusKm: number
-  defaultCenter: string
-  accent: string
-  tenant: string | null
-}) {
-  const router = useRouter()
+function Choice({ selected, onClick, children, disabled }: { selected: boolean; onClick: () => void; children: React.ReactNode; disabled?: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      aria-pressed={selected}
+      className={`w-full rounded-xl border bg-card p-3 text-left text-sm transition disabled:cursor-not-allowed disabled:opacity-50 ${
+        selected ? "border-primary font-semibold ring-2 ring-primary/25" : "border-border hover:border-primary/50"
+      }`}
+    >
+      {children}
+    </button>
+  )
+}
+
+function Steps({ step }: { step: number }) {
+  return (
+    <div className="my-3 flex gap-1.5" aria-label={`Étape ${step} sur 3`}>
+      {[1, 2, 3].map((i) => (
+        <span key={i} className={`h-1 flex-1 rounded-full ${i <= step ? "bg-primary" : "bg-border"}`} />
+      ))}
+    </div>
+  )
+}
+
+function Row({ label, value }: { label: string; value: React.ReactNode }) {
+  return (
+    <div className="flex justify-between gap-2 py-0.5 text-sm">
+      <span className="text-muted-foreground">{label}</span>
+      <b>{value}</b>
+    </div>
+  )
+}
+
+export function CampaignWizard({ services, smsAllowed, historyHref, smsSettingsHref, emailHourlyLimit }: Props) {
   const [step, setStep] = useState(1)
-  const [serviceId, setServiceId] = useState<number | null>(services[0]?.id ?? null)
-  const [margin, setMargin] = useState("")
-  const [zoneMode, setZoneMode] = useState<"radius" | "communes">("radius")
-  const [radiusKm, setRadiusKm] = useState(defaultRadiusKm ? String(defaultRadiusKm) : "")
-  const [center, setCenter] = useState(defaultCenter)
-  const [communes, setCommunes] = useState("")
-  const [photoIds, setPhotoIds] = useState<number[]>([])
-  const [savedText, setSavedText] = useState<{ basis: string; text: string } | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [segment, setSegment] = useState<CampaignSegment>("inactive_6m")
+  const [serviceId, setServiceId] = useState<string>(services[0] ? String(services[0].id) : "")
+  const [channel, setChannel] = useState<CampaignChannel>("email")
+  const [subject, setSubject] = useState(DEFAULT_TEMPLATES.email.subject)
+  const [body, setBody] = useState(DEFAULT_TEMPLATES.email.body)
+  const [sendMode, setSendMode] = useState<"now" | "later">("now")
+  const [scheduledLocal, setScheduledLocal] = useState("")
+  const [smsConsent, setSmsConsent] = useState(false)
+  const [preview, setPreview] = useState<PreviewResult | null>(null)
+  // Destinataires de l'autre canal (étape 1) : un fichier sans e-mail reste joignable par SMS.
+  const [otherCount, setOtherCount] = useState<number | null>(null)
+  const [error, setError] = useState<{ message: string; missingCredits?: number } | null>(null)
+  const [done, setDone] = useState<{ recipients: number; scheduled: boolean } | null>(null)
   const [pending, startTransition] = useTransition()
 
-  const service = services.find((s) => s.id === serviceId) ?? null
-  const zone: CampaignZone | null = useMemo(
-    () => parseZone({ mode: zoneMode, radiusKm: Number(radiusKm), center, communes }),
-    [zoneMode, radiusKm, center, communes],
-  )
-  const templates = service && zone ? adTextTemplates({ serviceName: service.name, fromPriceCents: service.fromPriceCents, zone }) : []
-  const basis = `${serviceId}|${zone ? zoneLabel(zone) : ""}`
-  const text = chosenAdText(savedText, basis, templates[0] ?? "")
-  const setAdText = (value: string) => setSavedText({ basis, text: value })
-  const marginCents = parseEurosToCents(margin)
-  const firstPhoto = photos.find((p) => p.id === photoIds[0])
+  const draft = { segment, serviceId, channel, subject, body, sendMode, scheduledLocal, smsConsent: channel === "sms" && smsConsent }
 
-  const canNext =
-    (step === 1 && service != null && marginCents != null && marginCents > 0) ||
-    (step === 2 && zone != null) ||
-    (step === 3 && photoIds.length === CAMPAIGN_PHOTO_COUNT)
+  // Nombre de destinataires recalculé côté serveur quand le public ou le canal change.
+  useEffect(() => {
+    if (step === 2) return
+    let cancelled = false
+    startTransition(async () => {
+      // Étape 1 : le comptage ne doit pas échouer sur un message en cours d'écriture.
+      const counted = step === 1 ? { ...draft, ...DEFAULT_TEMPLATES[channel] } : draft
+      const r = await previewCampaignAction({ ...counted, sendMode: "now" })
+      if (!cancelled) setPreview(r)
+      if (step !== 1 || !smsAllowed) return
+      const other: CampaignChannel = channel === "email" ? "sms" : "email"
+      const o = await previewCampaignAction({ ...draft, ...DEFAULT_TEMPLATES[other], channel: other, sendMode: "now" })
+      if (!cancelled) setOtherCount(o.ok ? o.recipients : null)
+    })
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [segment, serviceId, channel, step])
 
-  function togglePhoto(id: number) {
-    setPhotoIds((cur) =>
-      cur.includes(id) ? cur.filter((x) => x !== id) : cur.length < CAMPAIGN_PHOTO_COUNT ? [...cur, id] : cur,
-    )
+  function switchChannel(next: CampaignChannel) {
+    if (next === channel) return
+    // Le modèle suit le canal tant que le texte n'a pas été modifié.
+    if (body === DEFAULT_TEMPLATES[channel].body) setBody(DEFAULT_TEMPLATES[next].body)
+    setChannel(next)
+    setError(null)
   }
 
   function submit() {
     setError(null)
     startTransition(async () => {
-      const res = await createCampaignAction({
-        serviceId,
-        margin,
-        zone: { mode: zoneMode, radiusKm: Number(radiusKm), center, communes },
-        photoIds,
-        adText: text,
-      })
-      if (res.ok && res.id) router.push(withTenant(`/admin/campagnes/${res.id}`, tenant))
-      else if (!res.ok) setError(res.error)
+      const r = await createCampaignAction(draft)
+      if (r.ok) setDone({ recipients: r.recipients, scheduled: r.scheduled })
+      else setError({ message: r.error, missingCredits: r.missingCredits })
     })
   }
 
-  const steps = (
-    <div className="flex gap-1" aria-label={`Étape ${step} sur 4`}>
-      {[1, 2, 3, 4].map((i) => (
-        <i key={i} className={`h-1 flex-1 rounded ${i <= step ? "bg-primary" : "bg-muted"}`} />
-      ))}
-    </div>
-  )
+  const count = preview?.ok ? preview.recipients : null
+  const smsExample = channel === "sms" && preview?.ok ? preview.example : null
+  const nextChannel = channelForContinue(channel, count, otherCount)
+  const hourlyLimit = channel === "email" ? emailHourlyLimit : CAMPAIGN_HOURLY_LIMIT
 
-  const nav = (
-    <div className="flex flex-wrap gap-2 pt-2">
-      {step > 1 ? (
-        <button type="button" className={btnGhost} onClick={() => setStep(step - 1)}>
-          Retour
-        </button>
-      ) : null}
-      {step < 4 ? (
-        <button type="button" className={btn} disabled={!canNext} onClick={() => setStep(step + 1)}>
-          Continuer
-        </button>
-      ) : (
-        <button type="button" className={btn} disabled={pending || !text.trim()} onClick={submit}>
-          {pending ? "Création…" : "Créer la campagne"}
-        </button>
-      )}
-    </div>
-  )
+  if (done) {
+    return (
+      <div className="space-y-3">
+        <h1 className="text-2xl font-semibold">Campagne enregistrée</h1>
+        <p className="rounded-xl border border-border bg-card p-4 text-sm">
+          {done.scheduled
+            ? `La campagne partira à la date choisie, vers ${done.recipients} client${done.recipients > 1 ? "s" : ""}${channel === "sms" ? " (les SMS partent entre 8 h et 20 h, hors dimanche)" : ""}.`
+            : channel === "sms"
+              ? `Envoi enregistré vers ${done.recipients} client${done.recipients > 1 ? "s" : ""} : les SMS partent entre 8 h et 20 h, hors dimanche, ${hourlyLimit} par heure maximum.`
+              : `Envoi enregistré vers ${done.recipients} client${done.recipients > 1 ? "s" : ""} : les messages partent progressivement, ${hourlyLimit} par heure maximum.`}
+        </p>
+        <Link href={historyHref} className={buttonVariants({ className: "w-full" })}>
+          Voir l&apos;historique
+        </Link>
+      </div>
+    )
+  }
 
   return (
-    <div className="flex max-w-4xl flex-col gap-4">
-      {steps}
-
-      {step === 1 ? (
-        <section className="flex max-w-md flex-col gap-3">
-          <div>
-            <h2 className="text-xl font-bold text-foreground">Votre offre d&apos;appel</h2>
-            <p className="text-sm text-muted-foreground">Une prestation de votre catalogue.</p>
+    <div>
+      {step === 1 && (
+        <section>
+          <h1 className="text-2xl font-semibold">À qui ?</h1>
+          <Steps step={1} />
+          <div className="space-y-2">
+            {SEGMENT_ORDER.map((s) => (
+              <Choice key={s} selected={segment === s} onClick={() => setSegment(s)} disabled={s === "service" && services.length === 0}>
+                {SEGMENT_LABELS[s]}
+              </Choice>
+            ))}
           </div>
-          {services.length === 0 ? (
-            <p className="rounded-xl border border-border bg-card p-3 text-sm">
-              Aucune prestation visible avec un prix.{" "}
-              <Link href={withTenant("/admin/prestations", tenant)} className="font-medium text-primary underline">
-                Ajouter une prestation
-              </Link>
-            </p>
-          ) : (
-            <ul className="flex flex-col gap-2">
-              {services.map((s) => (
-                <li key={s.id}>
-                  <button
-                    type="button"
-                    onClick={() => setServiceId(s.id)}
-                    className={`w-full rounded-xl border bg-card p-3 text-left ${s.id === serviceId ? "border-2 border-primary" : "border-border"}`}
-                  >
-                    <b className="text-foreground">{s.name}</b>
-                    <span className="block text-sm text-muted-foreground">dès {formatEuros(s.fromPriceCents)}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+          {segment === "service" && (
+            <div className="mt-3 space-y-1">
+              <Label htmlFor="campaign-service">Prestation</Label>
+              <select
+                id="campaign-service"
+                value={serviceId}
+                onChange={(e) => setServiceId(e.target.value)}
+                className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
+              >
+                {services.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </div>
           )}
-          <label className="text-sm text-muted-foreground">
-            Ce qu&apos;une réservation vous rapporte (marge, en €)
-            <input className={input} inputMode="decimal" value={margin} onChange={(e) => setMargin(e.target.value)} />
-          </label>
+          <p className="mt-3 rounded-xl border border-border bg-card p-3 text-sm text-muted-foreground" aria-live="polite">
+            {preview && !preview.ok ? (
+              preview.error
+            ) : count === null ? (
+              "Calcul des destinataires…"
+            ) : (
+              <>
+                {count} destinataire{count > 1 ? "s" : ""} par {channel === "sms" ? "SMS" : "e-mail"}
+                {smsAllowed && otherCount !== null ? ` · ${otherCount} par ${channel === "sms" ? "e-mail" : "SMS"}` : ""}
+                .
+                <br />
+                Désinscrits (campagnes ou relances Flow) exclus.
+                {preview?.ok && preview.excludedUnsubscribed > 0 ? ` (${preview.excludedUnsubscribed})` : ""}
+                <br />
+                Seuls les clients ayant déjà réservé sont contactés.
+              </>
+            )}
+          </p>
+          <Button
+            className="mt-4 w-full"
+            onClick={() => {
+              if (!nextChannel) return
+              switchChannel(nextChannel)
+              setStep(2)
+            }}
+            disabled={!nextChannel || pending}
+          >
+            Continuer
+          </Button>
         </section>
-      ) : null}
+      )}
 
-      {step === 2 ? (
-        <section className="flex max-w-md flex-col gap-3">
-          <h2 className="text-xl font-bold text-foreground">Votre zone</h2>
-          <div className="flex gap-2">
-            <button type="button" className={zoneMode === "radius" ? btn : btnGhost} onClick={() => setZoneMode("radius")}>
-              Rayon
-            </button>
-            <button type="button" className={zoneMode === "communes" ? btn : btnGhost} onClick={() => setZoneMode("communes")}>
-              Communes
-            </button>
+      {step === 2 && (
+        <section>
+          <h1 className="text-2xl font-semibold">Quoi ?</h1>
+          <Steps step={2} />
+          <div className="grid grid-cols-2 gap-2">
+            <Choice selected={channel === "email"} onClick={() => switchChannel("email")}>
+              E-mail
+            </Choice>
+            <Choice selected={channel === "sms"} onClick={() => switchChannel("sms")} disabled={!smsAllowed}>
+              SMS
+            </Choice>
           </div>
-          {zoneMode === "radius" ? (
-            <>
-              <label className="text-sm text-muted-foreground">
-                Rayon (km), repris de votre lieu d&apos;intervention
-                <input className={input} inputMode="numeric" value={radiusKm} onChange={(e) => setRadiusKm(e.target.value)} />
-              </label>
-              <label className="text-sm text-muted-foreground">
-                Autour de
-                <input className={input} value={center} onChange={(e) => setCenter(e.target.value)} />
-              </label>
-            </>
-          ) : (
-            <label className="text-sm text-muted-foreground">
-              Communes (séparées par des virgules)
-              <input className={input} value={communes} onChange={(e) => setCommunes(e.target.value)} />
+          {!smsAllowed && <p className="mt-1 text-xs text-muted-foreground">Les SMS ne sont pas inclus dans votre offre.</p>}
+          {channel === "email" && (
+            <div className="mt-3 space-y-1">
+              <Label htmlFor="campaign-subject">Objet</Label>
+              <Input id="campaign-subject" value={subject} maxLength={120} onChange={(e) => setSubject(e.target.value)} />
+            </div>
+          )}
+          <div className="mt-3 space-y-1">
+            <Label htmlFor="campaign-body">Message</Label>
+            <Textarea
+              id="campaign-body"
+              rows={channel === "sms" ? 4 : 7}
+              value={body}
+              maxLength={channel === "sms" ? 480 : 3000}
+              onChange={(e) => setBody(e.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">« {"{prénom}"} » est remplacé par le prénom de chaque client.</p>
+          </div>
+          <div className="mt-3 rounded-xl border border-border bg-card p-3 text-sm">
+            <div className="mb-1 text-xs text-muted-foreground">Aperçu (exemple)</div>
+            <p className="whitespace-pre-line">{personalize(body, EXAMPLE_NAME)}</p>
+            {channel === "email" ? (
+              <>
+                <span className="mt-3 inline-block rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">Réserver</span>
+                <div className="mt-2 text-xs text-muted-foreground underline">Se désinscrire</div>
+              </>
+            ) : (
+              <div className="mt-2 text-xs text-muted-foreground">
+                Réserver : lien personnel
+                <br />
+                Se désinscrire : lien personnel
+              </div>
+            )}
+          </div>
+          <p className="mt-2 text-xs text-muted-foreground">Le lien de désinscription est ajouté automatiquement et ne peut pas être retiré.</p>
+          <div className="mt-4 grid grid-cols-2 gap-2">
+            <Button variant="outline" onClick={() => setStep(1)}>
+              Retour
+            </Button>
+            <Button onClick={() => setStep(3)} disabled={!body.trim() || (channel === "email" && !subject.trim())}>
+              Continuer
+            </Button>
+          </div>
+        </section>
+      )}
+
+      {step === 3 && (
+        <section>
+          <h1 className="text-2xl font-semibold">Quand ?</h1>
+          <Steps step={3} />
+          <div className="space-y-2">
+            <Choice selected={sendMode === "now"} onClick={() => setSendMode("now")}>
+              Maintenant
+            </Choice>
+            <Choice selected={sendMode === "later"} onClick={() => setSendMode("later")}>
+              À une date
+            </Choice>
+          </div>
+          {sendMode === "later" && (
+            <div className="mt-3 space-y-1">
+              <Label htmlFor="campaign-date">Date et heure</Label>
+              <Input id="campaign-date" type="datetime-local" value={scheduledLocal} onChange={(e) => setScheduledLocal(e.target.value)} />
+            </div>
+          )}
+          <div className="mt-3 rounded-xl border border-border bg-card p-3">
+            <Row label="Destinataires" value={count ?? "…"} />
+            <Row label="Canal" value={channel === "sms" ? "SMS" : "E-mail"} />
+            {count ? <Row label="Durée estimée" value={estimatedSendLabel(count, channel, hourlyLimit)} /> : null}
+            {channel === "sms" && preview?.ok && (
+              <>
+                <Row label="Crédits nécessaires" value={preview.creditsNeeded} />
+                <Row label="Votre solde" value={preview.balance ?? 0} />
+              </>
+            )}
+          </div>
+          {smsExample && (
+            <p className="mt-2 text-xs text-muted-foreground">
+              Un SMS fait {smsSegmentCount(smsExample)} crédit{smsSegmentCount(smsExample) > 1 ? "s" : ""} (liens de réservation et de désinscription compris).
+            </p>
+          )}
+          <p className="mt-3 rounded-xl border border-border bg-card p-3 text-sm text-muted-foreground">
+            {hourlyLimit} messages par heure maximum. L&apos;envoi peut durer plus longtemps que prévu.
+            {channel === "sms" ? ` SMS envoyés de ${SMS_START_HOUR} h à ${SMS_END_HOUR} h, jamais le dimanche.` : ""}
+          </p>
+          {channel === "sms" && (
+            <label className="mt-3 flex items-start gap-2 rounded-xl border border-border bg-card p-3 text-sm">
+              <input
+                type="checkbox"
+                className="mt-0.5 h-4 w-4"
+                checked={smsConsent}
+                onChange={(e) => setSmsConsent(e.target.checked)}
+              />
+              <span>Je confirme que ces clients ont accepté de recevoir mes messages.</span>
             </label>
           )}
-        </section>
-      ) : null}
-
-      {step === 3 ? (
-        <section className="flex flex-col gap-3">
-          <h2 className="text-xl font-bold text-foreground">Choisissez {CAMPAIGN_PHOTO_COUNT} photos</h2>
-          {photos.length < CAMPAIGN_PHOTO_COUNT ? (
-            <p className="max-w-md rounded-xl border border-border bg-card p-3 text-sm">
-              Il faut au moins {CAMPAIGN_PHOTO_COUNT} photos publiées dans votre galerie.{" "}
-              <Link href={withTenant("/admin/parametres?tab=gallery", tenant)} className="font-medium text-primary underline">
-                Ajouter des photos
-              </Link>
-            </p>
-          ) : null}
-          <div className="flex flex-col gap-6 lg:flex-row">
-            <div className="grid max-w-[520px] grid-cols-3 content-start gap-1.5">
-              {photos.map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => togglePhoto(p.id)}
-                  aria-pressed={photoIds.includes(p.id)}
-                  className={`overflow-hidden rounded-lg ${photoIds.includes(p.id) ? "ring-2 ring-primary" : ""}`}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={p.url} alt={p.alt} className="aspect-square w-full object-cover" />
-                </button>
-              ))}
+          {error && (
+            <div className="mt-3 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800" role="alert">
+              {error.message}
             </div>
-            {firstPhoto && service && zone ? (
-              <div className="flex flex-col gap-2">
-                <h3 className="text-sm font-semibold text-foreground">Aperçu généré</h3>
-                <div className="flex gap-2">
-                  <CampaignVisualPreview
-                    photoUrl={firstPhoto.url}
-                    title={service.name}
-                    price={formatEuros(service.fromPriceCents)}
-                    zone={zoneLabel(zone)}
-                    accent={accent}
-                    format="feed"
-                    className="w-[180px]"
-                  />
-                  <CampaignVisualPreview
-                    photoUrl={firstPhoto.url}
-                    title={service.name}
-                    price={formatEuros(service.fromPriceCents)}
-                    zone={zoneLabel(zone)}
-                    accent={accent}
-                    format="story"
-                    className="w-[126px]"
-                  />
-                </div>
-              </div>
-            ) : null}
-          </div>
-          <p className="text-xs text-muted-foreground">4:5 (fil) et 9:16 (stories), aux couleurs de votre page.</p>
+          )}
+          {error?.missingCredits ? (
+            <div className="mt-3 grid gap-2">
+              <Link href={smsSettingsHref} className={buttonVariants()}>
+                Acheter des SMS
+              </Link>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  switchChannel("email")
+                  setStep(2)
+                }}
+              >
+                Passer par e-mail
+              </Button>
+            </div>
+          ) : (
+            <div className="mt-4 grid grid-cols-2 gap-2">
+              <Button variant="outline" onClick={() => setStep(2)} disabled={pending}>
+                Retour
+              </Button>
+              <Button onClick={submit} disabled={pending || !count || (sendMode === "later" && !scheduledLocal) || (channel === "sms" && !smsConsent)}>
+                {pending ? "Envoi…" : sendMode === "later" ? "Programmer" : "Envoyer la campagne"}
+              </Button>
+            </div>
+          )}
         </section>
-      ) : null}
-
-      {step === 4 ? (
-        <section className="flex max-w-md flex-col gap-2">
-          <h2 className="text-xl font-bold text-foreground">Votre texte</h2>
-          {templates.map((t) => (
-            <button
-              key={t}
-              type="button"
-              onClick={() => setAdText(t)}
-              className={`rounded-xl border bg-card p-3 text-left text-sm text-foreground ${t === text ? "border-2 border-primary" : "border-border"}`}
-            >
-              {t}
-            </button>
-          ))}
-          <label className="text-sm text-muted-foreground">
-            Texte modifiable
-            <textarea className={input} rows={4} maxLength={600} value={text} onChange={(e) => setAdText(e.target.value)} />
-          </label>
-          {error ? (
-            <p role="alert" className="text-sm text-destructive">
-              {error}
-            </p>
-          ) : null}
-        </section>
-      ) : null}
-
-      {nav}
+      )}
     </div>
   )
 }

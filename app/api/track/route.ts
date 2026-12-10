@@ -1,8 +1,8 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { getCurrentTenant, isCurrentTenantPreviewer } from "@/lib/tenant"
 import { recordPageView, recordBookingClick } from "@/lib/analytics/queries"
-import { recordCampaignClick } from "@/lib/campaigns/store"
-import { shouldCountCampaignClick, dedupeSourceFromHeaders } from "@/lib/campaigns/click-dedupe"
+import { recordCampaignClick } from "@/lib/ad-campaigns/store"
+import { shouldCountCampaignClick, dedupeSourceFromHeaders } from "@/lib/ad-campaigns/click-dedupe"
 
 export const runtime = "nodejs"
 // Route purement analytique : jamais mise en cache.

@@ -89,6 +89,7 @@ const SNAPSHOT: Record<Exclude<LicensePlan, "ENTERPRISE">, readonly FeatureKey[]
     "customer_subscriptions",
     // L100 — Campagnes pub (décision du 27/11 : « Marketing avancé » de Performance).
     "ad_campaigns",
+    "client_campaigns",
     "flow",
     // L92 : domaine personnalisé.
     "custom_domain",

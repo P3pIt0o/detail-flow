@@ -1,5 +1,5 @@
 {
-  "kitVersion": "2.1.8",
+  "kitVersion": "2.1.10",
   "repo": "P3pIt0o/detail-flow",
   "protectedBranches": [
     "main",
@@ -14,7 +14,7 @@
   ],
   "lotBranchPattern": "^lot/(L[0-9]+)-[a-z0-9-]+$",
   "maxFixLoops": 2,
-  "maxReReviews": 1,
+  "maxReReviews": 3,
   "vitestConfigSha256": "0ee9b54ce72e3e2f20d80dfb2c783b3ad53c20f90dea54d8fd937bbc57380cd4",
   "guardDir": "~/.config/detailflow-guard",
   "risk": {

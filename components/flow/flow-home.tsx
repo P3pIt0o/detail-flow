@@ -3,8 +3,8 @@
 import Link from "next/link"
 import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
-import { Loader2 } from "lucide-react"
-import { btnPrimary } from "@/components/admin/booking-hub/styles"
+import { ChevronRight, Loader2 } from "lucide-react"
+import { btnOutline, btnPrimary } from "@/components/admin/booking-hub/styles"
 import { cn } from "@/lib/utils"
 import { withTenant } from "@/lib/tenant-link"
 import { getFlowPack } from "@/lib/flow/packs"
@@ -12,6 +12,7 @@ import type { FlowHomeItem, FlowJournalLine } from "@/lib/flow/home"
 import { markFlowActionAction, snoozeFlowHomeAction } from "@/app/admin/(dashboard)/flow/actions"
 import { answerFlowProposalAction } from "@/app/admin/(dashboard)/flow/automatisations/actions"
 import { FlowActionButton } from "./flow-plan"
+import { FlowIconTile, FlowSheet, MessageBox } from "./flow-ui"
 
 const btn = "min-h-11 flex-1 whitespace-nowrap sm:flex-none"
 const btnLater =
@@ -106,6 +107,90 @@ export function FlowHomeActions({
         ))}
       </ul>
     </div>
+  )
+}
+
+const ideaRow = "flex min-h-14 w-full items-center gap-3 py-2 text-left text-foreground"
+
+/** L151 — « Idées de Flow » : une ligne par idée (icône, titre, chevron), sans phrase sous chacune. */
+export function FlowIdeas({
+  items,
+  tenant,
+  onAuthorize,
+}: {
+  items: FlowHomeItem[]
+  tenant: string | null
+  onAuthorize: () => void
+}) {
+  const [openKey, setOpenKey] = useState<string | null>(null)
+  const [sending, startSend] = useTransition()
+  const router = useRouter()
+  if (items.length === 0) return null
+  const body = (item: FlowHomeItem) => (
+    <>
+      <FlowIconTile actionKey={item.kind === "plan" ? item.action.key : item.key} className="size-9 rounded-lg" />
+      <span className="min-w-0 flex-1 text-base">{item.title}</span>
+      <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+    </>
+  )
+  return (
+    <section aria-labelledby="flow-ideas" className="flex flex-col">
+      <h2 id="flow-ideas" className="text-base font-semibold text-foreground">
+        {getFlowPack().home.page.ideas}
+      </h2>
+      <ul className="flex flex-col divide-y divide-border border-b border-border">
+        {items.map((item) => {
+          const href = item.kind === "plan" ? item.action.href : item.kind === "link" ? item.href : null
+          const action = item.kind === "plan" ? item.action : null
+          return (
+            <li key={item.key}>
+              {href ? (
+                <Link href={href.startsWith("/") ? withTenant(href, tenant) : href} className={ideaRow}>
+                  {body(item)}
+                </Link>
+              ) : action && !action.allowed ? (
+                <button type="button" onClick={onAuthorize} className={ideaRow}>
+                  {body(item)}
+                </button>
+              ) : (
+                <button type="button" onClick={() => setOpenKey(item.key)} className={ideaRow}>
+                  {body(item)}
+                </button>
+              )}
+              <FlowSheet open={openKey === item.key} onClose={() => setOpenKey(null)} label={item.title}>
+                <div className="flex flex-col gap-3 pr-8">
+                  <p className="text-lg font-semibold text-foreground text-balance">{item.title}</p>
+                  {item.detail ? <p className="text-sm text-muted-foreground">{item.detail}</p> : null}
+                  {action?.mapsUrl ? (
+                    <a href={action.mapsUrl} target="_blank" rel="noopener noreferrer" className={btnOutline}>
+                      Voir sur la carte
+                    </a>
+                  ) : null}
+                  {action?.message ? <MessageBox message={action.message} /> : null}
+                  {item.kind === "proposal" ? (
+                    <button
+                      type="button"
+                      disabled={sending}
+                      onClick={() => {
+                        const p = item
+                        startSend(async () => {
+                          await answerFlowProposalAction(p.proposalId, true)
+                          setOpenKey(null)
+                          router.refresh()
+                        })
+                      }}
+                      className={cn(btnPrimary, btn)}
+                    >
+                      {item.cta}
+                    </button>
+                  ) : null}
+                </div>
+              </FlowSheet>
+            </li>
+          )
+        })}
+      </ul>
+    </section>
   )
 }
 

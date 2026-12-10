@@ -4,7 +4,7 @@ import {
   CLICK_DEDUPE_WINDOW_MS,
   resetCampaignClickDedupe,
   shouldCountCampaignClick,
-} from "@/lib/campaigns/click-dedupe"
+} from "@/lib/ad-campaigns/click-dedupe"
 
 describe("L100 — compteur public : dédoublonnage par IP et par code (30 min)", () => {
   beforeEach(() => resetCampaignClickDedupe())

@@ -37,10 +37,10 @@ const plan = buildWeekPlan(answered, ctx, getFlowPack(), NOW)
 const html = (el: ReturnType<typeof createElement>) => renderToStaticMarkup(el)
 
 describe("L125 — écrans Flow", () => {
-  it("plan : boutons Faite / Me le reproposer demain / Pas pour moi ; « Autoriser Flow » si le domaine est refusé", () => {
+  it("plan : boutons Faite / Pas maintenant / Pas pour moi ; « Autoriser Flow » si le domaine est refusé", () => {
     const out = html(createElement(FlowPlan, { actions: plan, tenant: null, onAuthorize: () => {} }))
     expect(out).toContain("Faite")
-    expect(out).toContain("Me le reproposer demain")
+    expect(out).toContain("Pas maintenant")
     expect(out).toContain("Pas pour moi")
     expect(plan.find((a) => a.key === "empty_day")?.allowed).toBe(false)
     expect(out).toContain("Autoriser Flow à préparer le message")
@@ -57,13 +57,13 @@ describe("L125 — écrans Flow", () => {
   })
 
   it("page Flow : réglages (réponses, autorisations, aide spontanée activée)", () => {
-    const out = html(createElement(FlowPageView, { profile: answered, plan, tenant: null }))
-    expect(out).toContain("Cette semaine")
+    const out = html(createElement(FlowPageView, { profile: answered }))
+    expect(out).toContain("Autres réglages")
     expect(out).toContain("Mes réponses au questionnaire")
     expect(out).toContain("Ce que Flow a le droit de faire")
     expect(out).toContain("Flow propose son aide de lui-même")
     expect(out).toContain('aria-checked="true"')
-    const off = html(createElement(FlowPageView, { profile: { ...answered, helpEnabled: false }, plan, tenant: null }))
+    const off = html(createElement(FlowPageView, { profile: { ...answered, helpEnabled: false } }))
     expect(off).toContain("Désactivée")
   })
 

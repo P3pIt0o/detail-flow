@@ -9,14 +9,14 @@
 import { revalidatePath } from "next/cache"
 import { requireCompanyMember } from "@/lib/admin"
 import { canUseFeature, FEATURE_LOCKED_MESSAGE } from "@/lib/licensing/enforce"
-import { parseEurosToCents, parseZone } from "@/lib/campaigns/model"
+import { parseEurosToCents, parseZone } from "@/lib/ad-campaigns/model"
 import {
   CampaignsSchemaNotReadyError,
   createCampaign,
   deleteCampaign,
   markCampaignLaunched,
   saveWeekSpend,
-} from "@/lib/campaigns/store"
+} from "@/lib/ad-campaigns/store"
 
 export type CampaignActionResult = { ok: true; id?: number } | { ok: false; error: string }
 

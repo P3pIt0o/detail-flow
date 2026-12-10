@@ -2,8 +2,8 @@
 import { describe, it, expect } from "vitest"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import { chosenAdText, spendTargetWeek, weeklyAdvice, weekRange, zoneLabel } from "@/lib/campaigns/model"
-import { layoutVisual } from "@/lib/campaigns/visuals"
+import { chosenAdText, spendTargetWeek, weeklyAdvice, weekRange, zoneLabel } from "@/lib/ad-campaigns/model"
+import { layoutVisual } from "@/lib/ad-campaigns/visuals"
 
 const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8")
 /** Mesure factice : chaque caractère vaut la moitié de la taille de police. */

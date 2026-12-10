@@ -10,6 +10,7 @@ import { firstNameOf, prospectView, rankCategories } from "@/lib/flow/angles"
 import { PROSPECT_ERRORS, placesMaxPerDay } from "@/lib/flow/prospects"
 import { listFlowProspects, loadProspectSetup, prospectsReady, remainingSearches } from "@/lib/flow/prospects-store"
 import { FlowBadge } from "@/components/flow/flow-ui"
+import { FlowTabs } from "@/components/flow/flow-tabs"
 import { ProspectsFinder } from "@/components/flow/prospects-finder"
 
 export const metadata: Metadata = { title: "Trouver des prospects" }
@@ -55,6 +56,7 @@ export default async function FlowProspectsPage({ searchParams }: { searchParams
 
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 lg:max-w-4xl">
+      <FlowTabs active="pros" tenant={tenant ?? null} managers={ctx.isSuperAdmin || ctx.role === "OWNER" || ctx.role === "ADMIN"} />
       <ProspectsFinder
         categories={rankCategories(texts, setup.catalog, setup.mobile).map(({ category }) => ({
           id: category.id,

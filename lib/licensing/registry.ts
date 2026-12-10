@@ -83,6 +83,8 @@ export const FEATURE_REGISTRY: Record<FeatureKey, FeatureDefinition> = {
   },
   // L100 — Campagnes pub (phase 1, sans connexion à Meta).
   ad_campaigns: { key: "ad_campaigns", label: "Campagnes pub", generation: "LIFETIME_V1" },
+  // L90 — campagnes et relances clients (Performance / Équipe).
+  client_campaigns: { key: "client_campaigns", label: "Campagnes et relances clients", generation: "LIFETIME_V1" },
   // L125 — assistant Flow (ouvert à tous les plans, voir PLAN_MATRIX).
   flow: { key: "flow", label: "Assistant Flow", generation: "LIFETIME_V1" },
   // L92 — domaine personnalisé (BUSINESS, ENTERPRISE ; voir PLAN_MATRIX).
@@ -190,6 +192,8 @@ export const BUSINESS_FEATURES: readonly FeatureKey[] = [
   "customer_subscriptions",
   // L100 — Campagnes pub (« Marketing avancé » de Performance, décision du 27/11).
   "ad_campaigns",
+  // L90 — campagnes et relances clients (offre Performance).
+  "client_campaigns",
   // L125 — assistant Flow : ouvert à tous les plans.
   "flow",
   // L92 — domaine personnalisé : Performance (BUSINESS) et Équipe (ENTERPRISE, par héritage).

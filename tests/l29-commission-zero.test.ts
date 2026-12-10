@@ -163,6 +163,7 @@ describe("L29 — A13 : textes (L112 : offre unique ; l'ancienne grille reste v�
       "Gestion des prospects (CRM)",
       "Statistiques avancées et répartition du chiffre d'affaires",
       "Campagnes pub",
+      "Campagnes et relances clients",
     ])
   })
 

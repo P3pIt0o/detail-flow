@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flow remplit les jours creux</title>
+<style>
+:root{--bg:#0A0E16;--panel:#111723;--line:#1C2433;--text:#F2F5FA;--muted:#97A1B3;--primary:#1F7BFF;--page:#05070B}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--page);font-family:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,sans-serif;color:var(--text);padding:24px 16px 48px}
+.intro{max-width:1220px;margin:0 auto 20px}
+.intro h1{font-size:22px}
+.intro p{font-size:15px;opacity:.75;margin-top:4px;max-width:80ch;line-height:1.5}
+.screens{display:flex;flex-wrap:wrap;gap:28px;justify-content:center;max-width:1220px;margin:0 auto}
+.screen{width:375px;max-width:100%}
+.screen>h2{font-size:14px;font-weight:600;color:var(--muted);margin:0 0 10px 4px}
+.phone{position:relative;height:800px;background:var(--bg);border-radius:34px;overflow:hidden;border:1px solid #232a38}
+.top{display:flex;align-items:center;justify-content:space-between;padding:16px 18px;border-bottom:1px solid var(--line)}
+.top b{font-size:15px}
+.body{padding:18px}
+.ic{width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;flex:none}
+.ic svg{width:21px;height:21px;fill:none;stroke-width:2}
+.h1{font-size:22px;font-weight:800;margin-top:10px;line-height:1.25}
+.sub{font-size:15px;color:var(--muted);margin-top:6px;line-height:1.45}
+.lbl{font-size:13px;font-weight:700;color:var(--muted);margin:20px 0 8px}
+.opts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.opt{min-height:48px;border-radius:12px;border:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:15px;font-weight:700}
+.opt.on{border-color:var(--primary);background:rgba(31,123,255,.12);color:#8DB9FF}
+.row{display:flex;justify-content:space-between;align-items:center;min-height:52px;border-bottom:1px solid var(--line);font-size:15px}
+.row u{text-decoration:none;color:var(--primary);font-weight:600}
+.sw{width:46px;height:28px;border-radius:14px;background:var(--primary);position:relative}
+.sw::after{content:"";position:absolute;top:3px;right:3px;width:22px;height:22px;border-radius:50%;background:#fff}
+.btn{min-height:52px;border-radius:14px;background:var(--primary);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:16px;margin-top:18px}
+.fine{font-size:13px;color:var(--muted);margin-top:10px;line-height:1.45}
+.sms{background:#1B2230;border-radius:18px 18px 18px 4px;padding:12px 14px;font-size:15px;line-height:1.45;margin-top:14px}
+.client{background:#F6F7F9;color:#141821}
+.client .top{border-color:#E3E6EB}
+.banner{margin:16px;border-radius:16px;background:#FFF4E0;border:1px solid #F5C77A;padding:14px}
+.banner b{font-size:17px;display:block}
+.banner span{font-size:14px;color:#6B5A3A}
+.line{display:flex;justify-content:space-between;margin:10px 16px;font-size:15px}
+.line s{color:#8A93A3;margin-right:8px}
+.slot{display:inline-flex;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid #D7DCE3;align-items:center;margin:4px;font-size:15px;background:#fff}
+.slot.on{background:#1F7BFF;color:#fff;border-color:#1F7BFF}
+.cbtn{margin:14px 16px 0;min-height:52px;border-radius:14px;background:#141821;color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700}
+.tile{background:var(--panel);border-radius:16px;padding:14px;margin-top:12px}
+.tile b{font-size:26px;font-weight:800;display:block}
+.tile span{font-size:14px;color:var(--muted)}
+.feed{margin-top:14px}
+.ev{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
+.ev .dot{width:10px;height:10px;border-radius:50%;margin-top:6px;flex:none}
+.ev p{font-size:15px;line-height:1.4}
+.ev small{display:block;font-size:13px;color:var(--muted);margin-top:2px}
+.notes{max-width:1220px;margin:28px auto 0;background:#111723;border-radius:16px;padding:20px 22px}
+.notes h3{font-size:16px;margin-bottom:8px}
+.notes ul{padding-left:18px}
+.notes li{font-size:15px;line-height:1.5;margin:4px 0}
+</style>
+</head>
+<body>
+<div class="intro">
+  <h1>Flow remplit les jours creux tout seul, client par client</h1>
+  <p>Le detailer règle une seule fois jusqu'où Flow peut aller. Ensuite Flow repère les jours vides, choisit les clients qui ont l'habitude de revenir, leur propose leur prestation habituelle à un prix réduit avec de vrais créneaux, et rend compte. Noms, prix et chiffres : exemples.</p>
+</div>
+<div class="screens">
+
+<section class="screen">
+  <h2>1. Réglé une seule fois par le detailer</h2>
+  <div class="phone">
+    <div class="top"><b>Ce que Flow fait pour moi</b><span></span></div>
+    <div class="body">
+      <span class="ic" style="background:rgba(245,158,11,.16)"><svg viewBox="0 0 24 24" stroke="#FBBF24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></span>
+      <div class="h1">Remplir mes jours creux</div>
+      <div class="sub">Quand une journée reste vide, Flow propose à vos clients habituels leur prestation habituelle à un prix réduit.</div>
+      <div class="lbl">Réduction maximale que Flow peut offrir</div>
+      <div class="opts"><span class="opt">5 €</span><span class="opt on">10 €</span><span class="opt">20 €</span></div>
+      <div class="row" style="margin-top:12px"><span>Flow s'en occupe seul</span><span class="sw"></span></div>
+      <div class="row"><span>Offres par semaine, au plus</span><u>2</u></div>
+      <div class="row"><span>Un même client, au plus</span><u>1 fois par mois</u></div>
+      <div class="btn">Enregistrer</div>
+      <div class="fine">Flow ne descend jamais sous le prix que vous avez fixé moins cette réduction. Vous pouvez tout arrêter d'un toucher.</div>
+    </div>
+  </div>
+</section>
+
+<section class="screen">
+  <h2>2. Ce que reçoit Marc, et ce qu'il voit en ouvrant le lien</h2>
+  <div class="phone client">
+    <div class="top"><b>Durant Detailing</b><span></span></div>
+    <div style="padding:0 16px">
+      <div class="sms" style="background:#E9ECF1;color:#141821">Bonjour Marc, votre lavage complet de la Clio, à 79 € au lieu de 89 € mardi 8 décembre. Il me reste 11:00 ou 14:00. Réservez ici : durant.detailflow.fr/o/7KQ</div>
+    </div>
+    <div class="banner"><b>Votre prestation habituelle, −10 €</b><span>Offre personnelle valable mardi 8 décembre.</span></div>
+    <div class="line"><span>Lavage complet · Clio</span><span><s>89 €</s><b>79 €</b></span></div>
+    <div style="margin:6px 12px"><span class="slot on">11:00</span><span class="slot">14:00</span></div>
+    <div class="cbtn">Réserver mardi à 11:00</div>
+    <div style="margin:12px 16px;font-size:13px;color:#5B6576">Prestation, véhicule et réduction déjà remplis : une seule touche pour réserver.</div>
+  </div>
+</section>
+
+<section class="screen">
+  <h2>3. Flow rend compte et apprend</h2>
+  <div class="phone">
+    <div class="top"><b>DetailFlow</b><span></span></div>
+    <div class="body">
+      <div style="font-size:26px;font-weight:800">Flow</div>
+      <div class="tile"><b>+158 €</b><span>rapportés cette semaine par les offres de jours creux</span></div>
+      <div class="lbl">Ce que Flow a fait</div>
+      <div class="feed">
+        <div class="ev"><span class="dot" style="background:#22C55E"></span><p>Marc a réservé mardi à 11:00<small>Lavage complet, 79 € · il y a 2 h</small></p></div>
+        <div class="ev"><span class="dot" style="background:#22C55E"></span><p>Sophie a réservé mardi à 14:00<small>Intérieur, 79 € · il y a 5 h</small></p></div>
+        <div class="ev"><span class="dot" style="background:#1F7BFF"></span><p>Mardi 8 était vide : offre envoyée à 6 clients habituels<small>Hier à 18:00</small></p></div>
+        <div class="ev"><span class="dot" style="background:#8B5CF6"></span><p>Prochaine fois, Flow écrit plus tôt : vos clients réservent surtout la veille au soir<small>Appris de vos 3 dernières offres</small></p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+</div>
+<div class="notes">
+  <h3>Le « cerveau » de Flow pour les jours creux</h3>
+  <ul>
+    <li>Pour chaque client, Flow connaît sa prestation la plus réservée, son véhicule, son rythme habituel et le dernier passage.</li>
+    <li>Quand un jour reste vide, il choisit d'abord les clients dont le prochain passage approche, leur propose leur prestation à leur prix moins la réduction autorisée, avec 2 vrais créneaux libres.</li>
+    <li>Tout se fait seul si le detailer l'a choisi, dans ses limites : réduction maximale, nombre d'offres par semaine, un même client au plus une fois par mois.</li>
+    <li>Flow mesure ce qui marche (qui réserve, à quelle heure le message est le plus efficace) et ajuste la fois suivante ; il le dit en clair dans son journal.</li>
+  </ul>
+</div>
+</body>
+</html>

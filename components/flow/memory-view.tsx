@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { btnOutline, btnPrimary } from "@/components/admin/booking-hub/styles"
+import { useConfirm } from "@/components/ui/confirm-dialog"
 import { removeRuleAction, restoreTopicAction, saveNotesAction } from "@/app/admin/(dashboard)/flow/point-actions"
 
 const card = "flex flex-col gap-2 rounded-2xl border border-border bg-card p-4"
@@ -27,6 +28,12 @@ export function MemoryView({
   const [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState(notes)
+  const [ask, confirmDialog] = useConfirm()
+
+  async function removeRule(rule: { id: string; text: string }) {
+    if (!(await ask({ title: "Retirer cette règle ?", description: rule.text, confirmLabel: "Retirer" }))) return
+    run(() => removeRuleAction(rule.id))
+  }
 
   const run = (fn: () => Promise<{ ok: boolean; error?: string }>, after?: () => void) => {
     setError(null)
@@ -54,7 +61,7 @@ export function MemoryView({
         {rules.map((r) => (
           <div key={r.id} className={line}>
             <span className="text-foreground">{r.text}</span>
-            <button type="button" disabled={pending} onClick={() => run(() => removeRuleAction(r.id))} className="min-h-11 font-semibold text-primary">
+            <button type="button" disabled={pending} onClick={() => void removeRule(r)} className="min-h-11 font-semibold text-primary">
               Retirer
             </button>
           </div>
@@ -111,6 +118,7 @@ export function MemoryView({
           {error}
         </p>
       ) : null}
+      {confirmDialog}
     </div>
   )
 }

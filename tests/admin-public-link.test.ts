@@ -39,9 +39,9 @@ describe("resolvePublicLink — lien public du dashboard Admin", () => {
     expect(resolvePublicLink({ ...base, slug: "mon-garage", status: "ARCHIVED" })).toBeNull()
   })
 
-  it("booking_only sans domaine custom → /reservation?tenant=<slug>", () => {
+  it("booking_only sans domaine custom → lien de réservation /r/<slug> (L108)", () => {
     const link = resolvePublicLink({ ...base, slug: "mon-garage", intent: "booking_only" })
-    expect(link).toEqual({ url: "https://www.detailflow.fr/reservation?tenant=mon-garage", kind: "reservation" })
+    expect(link).toEqual({ url: "https://www.detailflow.fr/r/mon-garage", kind: "reservation" })
     expect(link?.url).not.toContain("/p/")
   })
 

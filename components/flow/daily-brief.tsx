@@ -9,7 +9,15 @@ import { cn } from "@/lib/utils"
 import { withTenant } from "@/lib/tenant-link"
 import type { DailyPoint, DailyProposal } from "@/lib/flow/daily/types"
 import type { TopicAnswer } from "@/lib/flow/memory/model"
-import { answerProposalAction, sendFreeTextAction, updateDailySettingsAction } from "@/app/admin/(dashboard)/flow/point-actions"
+import {
+  answerProposalAction,
+  gapDeclineAction,
+  gapSendAction,
+  gapSettingsAction,
+  sendFreeTextAction,
+  updateDailySettingsAction,
+} from "@/app/admin/(dashboard)/flow/point-actions"
+import type { GapView } from "@/lib/flow/gaps/run"
 import { FlowBadge, MessageBox, flowCardClass } from "./flow-ui"
 
 export type DailyTextsProps = {
@@ -235,6 +243,188 @@ export function DailyBrief({
         </>
       ) : null}
       <FreeText question={texts.openQuestion} />
+    </section>
+  )
+}
+
+const MODE_LABELS = { auto: "Flow s'en occupe seul", ask: "Me demande avant", off: "Arrêté" } as const
+const euros = (cents: number) => `${cents % 100 ? (cents / 100).toFixed(2).replace(".", ",") : cents / 100} €`
+
+/**
+ * L152 — « Remplir mes jours creux » : réglages (réduction maximale, mode, offres par semaine), proposition
+ * en attente (Envoyer / Pas maintenant) et compte rendu. Toutes les valeurs sont revalidées côté serveur.
+ */
+export function GapCard({
+  view,
+  maxChoices,
+  perWeekChoices,
+  settingsOnly = false,
+  hideJournal = false,
+}: {
+  /** L153 — sur l'écran des réglages, le journal unique remplace celui de la carte. */
+  hideJournal?: boolean
+  view: GapView
+  maxChoices: readonly number[]
+  perWeekChoices: readonly number[]
+  /** L156 — dans la ligne « Offres jours creux » : montants et fréquence (le choix et la proposition sont ailleurs). */
+  settingsOnly?: boolean
+}) {
+  const router = useRouter()
+  const [pending, start] = useTransition()
+  const [error, setError] = useState<string | null>(null)
+  const [info, setInfo] = useState<string | null>(null)
+  const { settings, proposal, summary, journal } = view
+  const select = "min-h-11 rounded-lg border border-border bg-background px-2"
+
+  function run(fn: () => Promise<{ ok: true; message?: string } | { ok: false; error: string }>) {
+    setError(null)
+    setInfo(null)
+    start(async () => {
+      const res = await fn()
+      if (!res.ok) return setError(res.error)
+      if (res.message) setInfo(res.message)
+      router.refresh()
+    })
+  }
+
+  // Écran 3 de la maquette : le compte rendu passe avant les réglages.
+  const report = summary.sent > 0 ? (
+    <div className="flex flex-col gap-1">
+      {summary.weekRevenueCents > 0 ? (
+        <div className="rounded-xl border border-border bg-background p-3">
+          <p className="text-2xl font-bold text-foreground">+{euros(summary.weekRevenueCents)}</p>
+          <p className="text-sm text-muted-foreground">rapportés cette semaine par les offres de jours creux</p>
+        </div>
+      ) : (
+        <p className="font-bold text-foreground">Aucune réservation cette semaine via les offres de jours creux</p>
+      )}
+      {hideJournal ? null : <h3 className="mt-2 text-sm font-bold text-muted-foreground">Ce que Flow a fait</h3>}
+      {(hideJournal ? [] : journal).map((j) => (
+        <p key={`${j.date}-${j.text}`} className="text-muted-foreground">
+          {j.text}
+          {j.detail ? <small className="block">{j.detail}</small> : null}
+        </p>
+      ))}
+      <p className="text-sm text-foreground">{summary.sentence}</p>
+      {summary.learned ? <p className="text-sm text-muted-foreground">Appris de vos {summary.sent} dernières offres</p> : null}
+    </div>
+  ) : null
+
+  return (
+    <section aria-label="Remplir mes jours creux" className={cn(!settingsOnly && flowCardClass, "flex flex-col gap-3")}>
+      {settingsOnly ? null : (
+        <>
+          <FlowBadge>Flow · jours creux</FlowBadge>
+          <h2 className="text-xl font-bold tracking-tight text-foreground">Remplir mes jours creux</h2>
+          <p className="text-muted-foreground">
+            Quand un jour reste à moitié vide, Flow propose à vos clients habituels leur prestation habituelle, à prix réduit. Vous gardez la main sur le montant.
+          </p>
+          {report}
+        </>
+      )}
+      <div className="flex flex-col gap-2">
+        {settingsOnly ? null : (
+          <label className="flex min-h-11 items-center justify-between gap-3">
+            <span>Flow s&apos;en occupe</span>
+            <select className={select} value={settings.mode} disabled={pending} onChange={(e) => run(() => gapSettingsAction({ mode: e.target.value }))}>
+              {(Object.keys(MODE_LABELS) as Array<keyof typeof MODE_LABELS>).map((m) => (
+                <option key={m} value={m}>
+                  {MODE_LABELS[m]}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <div role="group" aria-label="Réduction maximale" className="flex min-h-11 flex-wrap items-center justify-between gap-3">
+          <span>Réduction maximale</span>
+          <span className="flex flex-wrap gap-2">
+            {maxChoices.map((c) => (
+              <button
+                key={c}
+                type="button"
+                aria-pressed={settings.maxCents === c}
+                disabled={pending}
+                onClick={() => run(() => gapSettingsAction({ maxCents: c }))}
+                className={cn("min-h-11 rounded-full border px-4 font-semibold", settings.maxCents === c ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-foreground")}
+              >
+                {euros(c)}
+              </button>
+            ))}
+          </span>
+          <form
+            key={settings.maxCents}
+            className="flex w-full items-center justify-end gap-2"
+            onSubmit={(e) => {
+              e.preventDefault()
+              const amount = Number(new FormData(e.currentTarget).get("amount"))
+              run(() => gapSettingsAction({ maxCents: amount * 100 }))
+            }}
+          >
+            <label className="flex items-center gap-2">
+              Autre montant
+              <input
+                name="amount"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={999}
+                step={1}
+                required
+                defaultValue={maxChoices.includes(settings.maxCents) ? "" : settings.maxCents / 100}
+                className={cn(select, "w-20")}
+              />
+              €
+            </label>
+            <button type="submit" disabled={pending} className="min-h-11 rounded-full border border-border bg-background px-4 font-semibold text-foreground">
+              Valider
+            </button>
+          </form>
+        </div>
+        <label className="flex min-h-11 items-center justify-between gap-3">
+          <span>Offres par semaine, au plus</span>
+          <select className={select} value={settings.perWeek} disabled={pending} onChange={(e) => run(() => gapSettingsAction({ perWeek: Number(e.target.value) }))}>
+            {perWeekChoices.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="text-sm text-muted-foreground">Un même client reçoit au plus une offre par mois.</p>
+        <p className="text-sm text-muted-foreground">Flow ne descend jamais sous le prix que vous avez fixé moins cette réduction. Vous pouvez tout arrêter d&apos;un toucher.</p>
+      </div>
+      {view.blocked ? (
+        <p role="status" className="rounded-xl border border-border bg-muted p-3 text-sm text-foreground">
+          {view.blocked}
+        </p>
+      ) : null}
+      {proposal && !settingsOnly ? (
+        <div className="flex flex-col gap-2 rounded-xl border border-border bg-background p-3">
+          <p className="font-bold text-foreground">
+            Le {proposal.label} a encore de la place : proposer {euros(proposal.discountCents)} de réduction à {proposal.count} client{proposal.count > 1 ? "s" : ""} ?
+          </p>
+          <p className="text-sm text-muted-foreground">Exemple de message :</p>
+          <MessageBox message={proposal.example} />
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" disabled={pending} onClick={() => run(() => gapSendAction(proposal.id))} className={btnPrimary}>
+              Envoyer
+            </button>
+            <button type="button" disabled={pending} onClick={() => run(() => gapDeclineAction(proposal.id))} className={btnOutline}>
+              Pas maintenant
+            </button>
+          </div>
+        </div>
+      ) : null}
+      {info ? (
+        <p aria-live="polite" className="text-sm text-foreground">
+          {info}
+        </p>
+      ) : null}
+      {error ? (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
     </section>
   )
 }

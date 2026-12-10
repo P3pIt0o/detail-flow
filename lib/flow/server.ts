@@ -6,7 +6,7 @@ import { todayInTimezone } from "@/lib/admin/queries"
 import { isMissingRelationError } from "@/lib/leads/server"
 import { FLOW_ACTION_KEYS, type FlowActionKey } from "./pack"
 import { getFlowPack } from "./packs"
-import { buildWeekPlan, type FlowContext, type FlowPlanAction } from "./plan"
+import { buildWeekPlan, withoutReviewed, type FlowContext, type FlowPlanAction } from "./plan"
 import { contextFromRaw, flowCountsSql, flowDataSql, profileFromRaw, type FlowCountsRaw, type FlowRaw } from "./query"
 import {
   defaultProfile,
@@ -89,7 +89,17 @@ export async function rememberFlowEntry(
   state: FlowActionState,
   now = new Date(),
 ): Promise<boolean> {
-  const entry = rememberAction({}, key, state, now)
+  // L151 : « pas maintenant » d'affilée allonge le délai ; on relit le report précédent (même tenant).
+  const prev = state === "later" ? ((await getFlowProfile(companyId))?.actions ?? {}) : {}
+  return writeEntry(companyId, { [key]: rememberAction(prev, key, state, now)[key] }, now)
+}
+
+/** L151 — date et événement du dernier passage d'un type de proposition en tête (`front:<type>`). */
+export async function rememberFlowFront(companyId: number, type: string, ev: string, now = new Date()): Promise<boolean> {
+  return writeEntry(companyId, { [`front:${type}`]: { state: "done", at: now.toISOString(), ev } }, now)
+}
+
+async function writeEntry(companyId: number, entry: Record<string, unknown>, now: Date): Promise<boolean> {
   const { stage, blockers, channels, permissions } = defaultProfile()
   try {
     await db
@@ -119,7 +129,7 @@ export type FlowPageData = {
 /** Données de la page /admin/flow : UNE requête, filtrée par companyId. */
 export async function loadFlowPage(
   companyId: number,
-  o: { timezone: string | null | undefined; fallbackName: string; now?: Date },
+  o: { timezone: string | null | undefined; fallbackName: string; now?: Date; reviewed?: ReadonlySet<string> },
 ): Promise<FlowPageData | null> {
   const now = o.now ?? new Date()
   let tz = o.timezone || "Europe/Paris"
@@ -141,7 +151,8 @@ export async function loadFlowPage(
     throw err
   }
   const profile = profileFromRaw(row.flow)
-  const context = contextFromRaw(row.flow, row.counts, today, o.fallbackName)
+  // L151 : l'avis n'est proposé qu'aux clients qui n'ont pas déjà reçu de demande.
+  const context = withoutReviewed(contextFromRaw(row.flow, row.counts, today, o.fallbackName), o.reviewed ?? new Set())
   const plan = buildWeekPlan(profile ?? defaultProfile(), context, getFlowPack(), now)
   return { profile, context, plan }
 }

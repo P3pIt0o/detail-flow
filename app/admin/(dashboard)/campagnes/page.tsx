@@ -2,11 +2,11 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { requireCompanyMember } from "@/lib/admin"
 import { canUseFeature } from "@/lib/licensing/enforce"
-import { CampaignsSchemaNotReadyError, listCampaigns, zoneOf, type CampaignListItem } from "@/lib/campaigns/store"
-import { campaignTitle, shortDate } from "@/lib/campaigns/model"
+import { CampaignsSchemaNotReadyError, listCampaigns, zoneOf, type CampaignListItem } from "@/lib/ad-campaigns/store"
+import { campaignTitle, shortDate } from "@/lib/ad-campaigns/model"
 import { businessToday } from "@/lib/analytics/periods"
 import { withTenant } from "@/lib/tenant-link"
-import { CampaignsInitializing, CampaignsLocked } from "@/components/admin/campaigns/campaigns-states"
+import { CampaignsInitializing, CampaignsLocked } from "@/components/admin/ad-campaigns/campaigns-states"
 
 export const metadata: Metadata = {
   title: "Campagnes pub · DetailFlow",

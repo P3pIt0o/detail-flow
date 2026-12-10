@@ -5,6 +5,8 @@ import { detailingPack } from "./detailing"
 import { detailingBilans } from "./detailing/bilans"
 import detailingGuide from "./detailing/guide.json"
 import type { FlowGuide, GuideData } from "../guide"
+import type { FlowTipsPack } from "../tips/model"
+import { detailingTips } from "./detailing/tips"
 import { detailingDaily, detailingDebrief, detailingPractices } from "./detailing/daily"
 
 /**
@@ -41,6 +43,13 @@ export function getFlowBilanPack(): typeof detailingBilans {
 
 export function getFlowPractices(): typeof detailingPractices {
   return DAILY[FLOW_PACK_ID].practices
+}
+
+/** L155 — astuces du terrain du même pack métier ; pack sans astuces → `null` (rien d'affiché). */
+const TIPS: Record<string, FlowTipsPack> = { detailing: detailingTips }
+
+export function getFlowTipsPack(): FlowTipsPack | null {
+  return TIPS[FLOW_PACK_ID] ?? null
 }
 
 /** L143 — guide du même pack métier ; pack sans guide → `data` null (« Le guide arrive bientôt »). */

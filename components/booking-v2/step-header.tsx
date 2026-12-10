@@ -31,19 +31,44 @@ function Stepper({ current }: { current: number }) {
   )
 }
 
+/** L108 : barre de progression nommée du tunnel (« 1. Véhicule · 2. Coordonnées · 3. Date et heure »). */
+function LabeledProgress({ current, labels }: { current: number; labels: readonly string[] }) {
+  return (
+    <ol className="mb-6 flex gap-2" aria-label="Progression">
+      {labels.map((label, i) => (
+        <li
+          key={label}
+          aria-current={i === current ? "step" : undefined}
+          className={cn(
+            "flex-1 border-t-4 pt-1.5 text-xs",
+            i <= current ? "border-primary font-semibold text-foreground" : "border-border text-muted-foreground",
+          )}
+        >
+          {i + 1}. {label}
+        </li>
+      ))}
+    </ol>
+  )
+}
+
 export function StepHeader({
   step,
   badge,
   title,
   subtitle,
   onBack,
+  labels,
 }: {
   step: number
-  badge: string
-  title: string
-  subtitle: string
+  badge?: string
+  title?: string
+  subtitle?: string
   onBack?: () => void
+  /** L108 : étapes nommées (tunnel) ; sinon pastilles numérotées sur 4 étapes. */
+  labels?: readonly string[]
 }) {
+  // Tunnel : la progression vient en premier ; ni badge ni second `h1` (la page porte déjà la prestation).
+  const tunnel = Boolean(labels)
   return (
     <header>
       {onBack && (
@@ -58,13 +83,18 @@ export function StepHeader({
           </button>
         </div>
       )}
-      <p className="mb-1.5 text-xs font-semibold tracking-wide text-primary">{badge}</p>
-      <h1 className="mb-1.5 text-balance text-2xl font-bold leading-tight text-foreground">{title}</h1>
-      <p className="mb-5 text-pretty text-sm leading-relaxed text-muted-foreground">{subtitle}</p>
+      {!tunnel && (
+        <>
+          <p className="mb-1.5 text-xs font-semibold tracking-wide text-primary">{badge}</p>
+          <h1 className="mb-1.5 text-balance text-2xl font-bold leading-tight text-foreground">{title}</h1>
+          <p className="mb-5 text-pretty text-sm leading-relaxed text-muted-foreground">{subtitle}</p>
+        </>
+      )}
       <p className="sr-only">
-        Étape {step + 1} sur {BOOKING_V2_STEP_COUNT}
+        Étape {step + 1} sur {labels ? labels.length : BOOKING_V2_STEP_COUNT}
       </p>
-      <Stepper current={step} />
+      {labels ? <LabeledProgress current={step} labels={labels} /> : <Stepper current={step} />}
+      {tunnel && title && <h2 className="mb-4 text-balance text-xl font-bold leading-tight text-foreground">{title}</h2>}
     </header>
   )
 }

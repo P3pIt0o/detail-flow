@@ -43,6 +43,7 @@ import {
   type SubscriptionContractSummary,
 } from "./contract-summary"
 import type { CustomerSubscriptionEmailType } from "./email-outbox"
+import { clientEmailLayout, detailRows, htmlBlock } from "@/lib/email/client-layout"
 
 /**
  * Rendu des emails abonnements. Toutes les valeurs tenant/client passent par
@@ -62,6 +63,12 @@ export type EmailContext = {
   ctaUrl?: string | null
   timeZone?: string
   payload?: Record<string, unknown>
+  /** L119 : adresse réellement utilisée en replyTo (« Répondez à cet e-mail »). */
+  replyEmail?: string | null
+  /** L119 : URL absolue du logo du detailer (companyLogoEmailUrl), e-mails client seulement. */
+  logoUrl?: string | null
+  /** L119 : téléphone du detailer, e-mails client seulement. */
+  businessPhone?: string | null
 }
 
 type Rendered = { subject: string; html: string }
@@ -79,7 +86,41 @@ function rowsHtml(rows: Row[]): string {
     .join("")
 }
 
-function layout(input: { title: string; intro?: string[]; rows?: Row[]; rowsTitle?: string; cta?: { label: string; url: string } | null; after?: string[]; businessName: string }): string {
+type LayoutInput = {
+  title: string
+  intro?: string[]
+  rows?: Row[]
+  rowsTitle?: string
+  cta?: { label: string; url: string } | null
+  after?: string[]
+  businessName: string
+  /** L119 : e-mail destiné au client final → gabarit commun DetailFlow. */
+  client?: boolean
+  customerName?: string | null
+  replyEmail?: string | null
+  logoUrl?: string | null
+  businessPhone?: string | null
+}
+
+/** L119 : e-mails CLIENT au gabarit commun ; les URLs restent filtrées par safeHref. */
+function clientLayout(input: LayoutInput): string {
+  const ctaUrl = input.cta && safeHref(input.cta.url) !== "#" ? input.cta.url : null
+  const rowsTitle = input.rowsTitle
+    ? htmlBlock(`<strong style="font-size:12px;letter-spacing:.04em;text-transform:uppercase;">${escapeHtml(input.rowsTitle)}</strong>`)
+    : ""
+  return clientEmailLayout({
+    identity: { businessName: input.businessName, replyEmail: input.replyEmail, logoUrl: input.logoUrl, businessPhone: input.businessPhone },
+    customerName: input.customerName,
+    title: input.title,
+    introHtml: (input.intro ?? []).map(escapeHtml),
+    blocks: input.rows?.length ? [rowsTitle, detailRows(input.rows)] : [],
+    primary: input.cta && ctaUrl ? { label: input.cta.label, url: ctaUrl } : null,
+    afterHtml: (input.after ?? []).map(escapeHtml),
+  })
+}
+
+function layout(input: LayoutInput): string {
+  if (input.client) return clientLayout(input)
   const p = (t: string) => `<p style="margin:0 0 12px;line-height:1.5">${escapeHtml(t)}</p>`
   return `<!doctype html><html lang="fr"><body style="margin:0;background:#f5f5f4;font-family:Arial,Helvetica,sans-serif;color:#111">
 <div style="max-width:560px;margin:0 auto;padding:24px"><div style="background:#fff;border-radius:8px;padding:24px">
@@ -134,7 +175,10 @@ export function renderCustomerSubscriptionEmail(type: CustomerSubscriptionEmailT
   const pl = ctx.payload ?? {}
   const cur = s?.price.currency ?? "eur"
   const manage = ctx.manageUrl ? { label: "Gérer mon abonnement", url: ctx.manageUrl } : null
-  const base = { businessName: ctx.businessName }
+  // L119 : les e-mails « *_pro » vont au professionnel (inchangés) ; les autres au client.
+  const base = String(type).endsWith("_pro")
+    ? { businessName: ctx.businessName }
+    : { businessName: ctx.businessName, client: true, customerName: ctx.customerName, replyEmail: ctx.replyEmail, logoUrl: ctx.logoUrl, businessPhone: ctx.businessPhone }
   const contract = s ? contractRows(s, ctx) : []
 
   const r = ctx.requestSummary

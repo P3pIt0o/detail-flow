@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
-import { campaignAdvice } from "@/lib/campaigns/model"
+import { campaignAdvice } from "@/lib/ad-campaigns/model"
 import { buildPlanMatrix } from "@/lib/licensing/registry"
 import { ALL_IN_PLAN } from "@/lib/pricing/plans"
 import { COMPARE_CATEGORIES } from "@/components/marketing/v4/pricing-data"

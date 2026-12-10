@@ -21,7 +21,7 @@ import {
   weekIndexOf,
   weekRange,
   zoneLabel,
-} from "@/lib/campaigns/model"
+} from "@/lib/ad-campaigns/model"
 import { FEATURE_REGISTRY, PLAN_MATRIX, buildPlanMatrix } from "@/lib/licensing/registry"
 import { resolveFeature, type LicenseContext } from "@/lib/licensing/resolver"
 import type { LicensePlan } from "@/lib/licensing/types"

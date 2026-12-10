@@ -82,7 +82,9 @@ export function ConditionsContent() {
         <h2>4. Services gratuits et payants</h2>
         <p>
           La formule gratuite est accessible sans engagement. Les formules payantes sont facturées selon la périodicité
-          indiquée lors de la souscription. Aucun abonnement payant n&apos;est déclenché sans acceptation explicite de
+          indiquée lors de la souscription. En cas de résiliation d&apos;un abonnement annuel en cours d&apos;année,
+          aucun remboursement au prorata n&apos;est effectué ; l&apos;accès reste ouvert jusqu&apos;à la fin de la
+          période payée. Aucun abonnement payant n&apos;est déclenché sans acceptation explicite de
           l&apos;offre correspondante par l&apos;Utilisateur.
         </p>
 

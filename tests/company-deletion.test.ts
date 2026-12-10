@@ -42,7 +42,7 @@ vi.mock("@vercel/blob", () => ({
 }))
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }))
 
-const { deleteCompanyCompletely } = await import("@/lib/company/provision")
+const { deleteCompanyCompletely, ISSUED_INVOICES_DELETE_REFUSED } = await import("@/lib/company/provision")
 
 const RUN = Boolean(process.env.DATABASE_URL)
 const d = RUN ? describe : describe.skip
@@ -160,14 +160,14 @@ beforeAll(async () => {
   ctx.bookingItemId = bi.id
   await db.insert(bookingItemOptions).values({ bookingItemId: bi.id, optionName: "Cuir", priceCents: 2000 })
 
-  // Facture + lignes + paiement + événement (avec pathnames Blob).
+  // Facture BROUILLON + lignes + paiement + événement (avec pathnames Blob).
+  // L326 : une facture émise (numérotée) interdit la suppression (test dédié ci-dessous).
   const [inv] = await db
     .insert(invoices)
     .values({
       companyId: ctx.aId,
       bookingId: bk.id,
-      number: `FAC-${RUN_ID}`,
-      status: "issued",
+      status: "draft",
       customerName: "Client",
       issuerLogoPathname: "invoice-logo/issuer-a.png",
       pdfPathname: "invoices/a.pdf",
@@ -195,6 +195,18 @@ async function countWhere(table: string, column: string, value: number): Promise
 }
 
 d("Suppression définitive d'une entreprise", () => {
+  it("L326 : refusée tant que l'entreprise a une facture émise (conservation 10 ans)", async () => {
+    const [issued] = await db
+      .insert(invoices)
+      .values({ companyId: ctx.aId, number: `FAC-${RUN_ID}`, status: "issued", customerName: "Client" })
+      .returning({ id: invoices.id })
+    await expect(deleteCompanyCompletely(ctx.aId)).rejects.toThrow(ISSUED_INVOICES_DELETE_REFUSED)
+    expect(await countWhere("invoices", "companyId", ctx.aId)).toBe(2)
+    expect(delMock).not.toHaveBeenCalled()
+    // Nettoyage SQL direct du seul cas de test, pour la suppression complète ci-dessous.
+    await pool.query("DELETE FROM invoices WHERE id = $1", [issued.id])
+  })
+
   it("supprime toutes les données liées, sans orphelin, et préserve l'isolation", async () => {
     const result = await deleteCompanyCompletely(ctx.aId)
 
