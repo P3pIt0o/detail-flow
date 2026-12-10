@@ -2,6 +2,14 @@ import { describe, it, expect } from "vitest"
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { buildTodayModel, type TodayData } from "@/lib/admin/today"
+import { computeExpiry, isUsableCard } from "@/lib/gift-cards/logic"
+
+describe("L74 — carte expirée (décision du 06/12)", () => {
+  it("un solde recrédité ne réactive pas une carte expirée : 12 mois jamais prolongés", () => {
+    const expiresAt = computeExpiry(new Date("2025-01-15T10:00:00Z"))
+    expect(isUsableCard({ status: "active", balanceCents: 5000, expiresAt }, new Date("2026-12-10T10:00:00Z"))).toBe(false)
+  })
+})
 
 const read = (f: string) => readFileSync(resolve(process.cwd(), f), "utf8")
 
