@@ -11,6 +11,7 @@ import type { BookingStatus } from "@/lib/booking/status"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { safeSyncLeadFromBooking } from "@/lib/leads/server"
 import { recreditGiftCardsForBooking } from "@/lib/gift-cards/queries"
+import { closeBookingGiftSessions } from "@/lib/payments/queries"
 
 /** Transitions de statut autorisées depuis le dashboard. */
 const ALLOWED: Record<BookingStatus, BookingStatus[]> = {
@@ -59,6 +60,8 @@ export async function updateBookingStatus(
       await applyStatus(tx)
       await recreditGiftCardsForBooking(tx, tenant.id, bookingId)
     })
+    // L74 — aucune session avec carte ne reste payable après l'annulation.
+    await closeBookingGiftSessions(tenant.id, bookingId)
   } else {
     await applyStatus(db)
   }

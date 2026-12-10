@@ -79,6 +79,23 @@ async function expireHeldGiftSessions(
   return [...sessionIds]
 }
 
+/**
+ * L74 — réservation annulée, supprimée ou revue à la baisse : les sessions encore
+ * payables sont expirées et le solde réservé rendu. Sans carte liée : rien (règle
+ * 14). Jamais bloquant : un paiement déjà en cours est traité par le webhook.
+ */
+export async function closeBookingGiftSessions(companyId: number, bookingId: number): Promise<void> {
+  try {
+    if (!(await bookingHasGiftRedemption(companyId, bookingId))) return
+    const cfg = await getCompanyPaymentConfig(companyId)
+    if (!cfg?.stripeAccountId) return
+    const expired = await expireHeldGiftSessions(companyId, bookingId, cfg.stripeAccountId, true)
+    if (expired) await releaseHeldRedemptionsForBooking(companyId, bookingId, expired)
+  } catch (e) {
+    console.log("[v0] closeBookingGiftSessions:", (e as Error).message)
+  }
+}
+
 /* -------------------------------------------------------------------------- */
 /*  Configuration paiement d'un tenant                                        */
 /* -------------------------------------------------------------------------- */

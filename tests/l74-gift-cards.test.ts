@@ -313,11 +313,22 @@ describe("L74 — corrections de revue", () => {
     expect(q).toMatch(/status IN \('pending_deposit', 'confirmed'\)/)
   })
 
-  it("étape paiement : Stripe s'ouvre sans étape intermédiaire, lien carte cadeau sous le paiement", () => {
+  it("étape paiement : champ carte visible AVANT le paiement, sans étape intermédiaire", () => {
     const pc = read("components/booking/payment-checkout.tsx")
     const field = read("components/booking/gift-card-field.tsx")
     expect(pc).not.toMatch(/Continuer sans carte/)
-    expect(field).not.toMatch(/Continuer sans carte/)
-    expect(field).toMatch(/J&apos;ai une carte cadeau/)
+    expect(field).not.toMatch(/Continuer sans carte|setOpen/)
+    expect(pc.indexOf("<GiftCardField")).toBeLessThan(pc.indexOf('id="checkout"'))
+  })
+
+  it("récapitulatif aussi au choix acompte/total, et page retour avec total et payé en ligne", () => {
+    expect(read("app/(site)/reservation/paiement/[bookingId]/page.tsx")).toMatch(/<ChoiceSummary/)
+    const retour = read("app/(site)/reservation/paiement/[bookingId]/retour/page.tsx")
+    expect(retour).toContain("Payé en ligne")
+    expect(retour).toContain("formatPrice(info.totalCents)")
+  })
+
+  it("Paramètres : pas de lien cartes cadeaux pour les tunnels historiques", () => {
+    expect(read("app/admin/(dashboard)/parametres/page.tsx")).toMatch(/usesLegacyBookingWizard\(tenant\.customSiteKey\)/)
   })
 })

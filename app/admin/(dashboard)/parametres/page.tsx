@@ -69,6 +69,7 @@ import { OnlineBookingSettings } from "@/components/admin/settings/online-bookin
 import { buildWidgetPrimaryAction, resolveDashboardPrimaryMode } from "@/lib/admin/primary-action"
 import { getBookingDistributionMode } from "@/lib/company/booking-distribution"
 import { buildEmbedScriptSnippet } from "@/lib/embed/snippet"
+import { usesLegacyBookingWizard } from "@/lib/company/publication-shared"
 
 export const metadata: Metadata = { title: "Paramètres" }
 
@@ -246,13 +247,15 @@ export default async function ParametresPage({
             <OnlineBookingSettings bookingUrl={onlineBooking.bookingUrl} scriptSnippet={onlineBooking.scriptSnippet} />
           ) : null}
           {/* L74 — accès aux cartes cadeaux (réglages, liste, ajout manuel). */}
-          <Link
-            href={withTenant("/admin/cartes-cadeaux", tenantParam ?? null)}
-            className="block rounded-xl border border-border bg-card p-4 text-sm transition-colors hover:bg-muted/50"
-          >
-            <span className="font-semibold text-card-foreground">Cartes cadeaux</span>
-            <span className="block text-muted-foreground">Vendez des cartes cadeaux, suivez leur solde, ajoutez une carte vendue en main propre.</span>
-          </Link>
+          {usesLegacyBookingWizard(tenant.customSiteKey) ? null : (
+            <Link
+              href={withTenant("/admin/cartes-cadeaux", tenantParam ?? null)}
+              className="block rounded-xl border border-border bg-card p-4 text-sm transition-colors hover:bg-muted/50"
+            >
+              <span className="font-semibold text-card-foreground">Cartes cadeaux</span>
+              <span className="block text-muted-foreground">Vendez des cartes cadeaux, suivez leur solde, ajoutez une carte vendue en main propre.</span>
+            </Link>
+          )}
           {/* Accueil : 6 cartes (grille sur ordinateur, liste verticale sur mobile). */}
           <SettingsCategoryGrid
             categories={visibleCategories}

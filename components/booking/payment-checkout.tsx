@@ -62,12 +62,23 @@ export function DueSummary({ label, amountCents }: { label: string; amountCents:
   )
 }
 
+/** Mode « choice » : l'invite au choix, puis les lignes de la carte une fois appliquée. */
+export function ChoiceSummary() {
+  const gift = useAppliedGift()
+  if (gift) return <DueSummary label="À payer maintenant" amountCents={gift.stripeCents} />
+  return (
+    <p className="mt-1 border-t border-border pt-3 text-sm text-muted-foreground">
+      Choisissez ci-dessous de régler l&apos;acompte ou la totalité.
+    </p>
+  )
+}
+
 /**
  * Checkout embarqué Stripe pour régler une réservation. En mode Connect,
  * Stripe.js doit être chargé pour le compte connecté du professionnel.
  * Aucune donnée bancaire ne transite par DetailFlow : Stripe gère la saisie.
  * L74 : le paiement s'ouvre IMMÉDIATEMENT ; si des cartes cadeaux sont
- * utilisables, un lien « J'ai une carte cadeau » est proposé SOUS le paiement
+ * utilisables, le champ « Carte cadeau » est visible AVANT le paiement
  * (appliquer une carte relance un paiement pour le reste à payer).
  * `onSiteOnly` : rien à encaisser en ligne, seule la carte cadeau est proposée.
  */
@@ -222,6 +233,18 @@ export function PaymentCheckout({
 
   return (
     <div className="space-y-3">
+      {giftEnabled ? (
+        <GiftCardField
+          bookingId={bookingId}
+          chosenType={chosenType}
+          appliedCode={giftCode}
+          onApply={(code, coveredCents, stripeCents, remainingCents) => {
+            publishGift({ code, coveredCents, stripeCents, remainingCents })
+            setGiftCode(code)
+          }}
+          onRemove={removeGift}
+        />
+      ) : null}
       {onSiteOnly ? null : (
         <>
           <p className="flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
@@ -237,18 +260,6 @@ export function PaymentCheckout({
           </div>
         </>
       )}
-      {giftEnabled ? (
-        <GiftCardField
-          bookingId={bookingId}
-          chosenType={chosenType}
-          appliedCode={giftCode}
-          onApply={(code, coveredCents, stripeCents, remainingCents) => {
-            publishGift({ code, coveredCents, stripeCents, remainingCents })
-            setGiftCode(code)
-          }}
-          onRemove={removeGift}
-        />
-      ) : null}
     </div>
   )
 }

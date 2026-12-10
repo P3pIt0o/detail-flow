@@ -27,7 +27,8 @@ import { db } from "@/lib/db"
 import { bookings, bookingItems, bookingItemOptions } from "@/lib/db/schema"
 import { requireCompanyMember, requireCompanyRole } from "@/lib/admin"
 import { requestRefund } from "@/lib/payments/refunds"
-import { recreditGiftCardsForBooking } from "@/lib/gift-cards/queries"
+import { recreditGiftCardsForBooking, recreditGiftExcessForBooking } from "@/lib/gift-cards/queries"
+import { closeBookingGiftSessions } from "@/lib/payments/queries"
 import { getSettings, getActiveBookingsForDate, countVehiclesForDate } from "@/lib/booking/queries"
 import { buildQuote } from "@/lib/booking/pricing"
 import { computeTravel } from "@/lib/booking/travel"
@@ -206,6 +207,11 @@ export async function updateBookingAction(input: UpdateBookingInput): Promise<Up
         })
         .where(eq(bookings.id, input.bookingId))
 
+      // L74 — total baissé après débit d'une carte : l'excédent revient sur la carte.
+      if (quote.totalCents < existing.totalCents) {
+        await recreditGiftExcessForBooking(tx, companyId, input.bookingId, quote.totalCents)
+      }
+
       // Remplacement des lignes véhicules + options (approche simple et fiable,
       // identique au principe déjà utilisé pour les factures brouillon).
       const oldItems = await tx
@@ -266,6 +272,9 @@ export async function updateBookingAction(input: UpdateBookingInput): Promise<Up
     return { ok: false, error: "Une erreur est survenue. Merci de réessayer.", code: "invalid" }
   }
 
+  // L74 — un paiement ouvert avec carte porte sur l'ancien total : il est fermé.
+  if (quote.totalCents < existing.totalCents) await closeBookingGiftSessions(companyId, input.bookingId)
+
   // Email de modification : non bloquant, jamais de rollback en cas d'échec.
   if (significantChange) {
     await sendBookingUpdatedEmail(input.bookingId)
@@ -304,6 +313,9 @@ export async function deleteBookingAction(bookingId: number): Promise<DeleteBook
   if (!existing || existing.companyId !== companyId) {
     return { ok: false, error: "Réservation introuvable." }
   }
+
+  // L74 — avant la cascade : aucune session avec carte ne doit rester payable.
+  await closeBookingGiftSessions(companyId, bookingId)
 
   try {
     await db.transaction(async (tx) => {

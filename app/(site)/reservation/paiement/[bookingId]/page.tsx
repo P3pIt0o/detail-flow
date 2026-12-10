@@ -5,7 +5,7 @@ import { resolveRequestTenant } from "@/lib/tenant"
 import { getBookingByReference } from "@/lib/booking/queries"
 import { getCompanyPaymentConfig } from "@/lib/payments/queries"
 import { formatPrice, formatDateLong } from "@/lib/format"
-import { DueSummary, PaymentCheckout } from "@/components/booking/payment-checkout"
+import { ChoiceSummary, DueSummary, PaymentCheckout } from "@/components/booking/payment-checkout"
 import { PaymentModeChoice } from "@/components/booking/payment-mode-choice"
 import { STRIPE_MIN_CENTS } from "@/lib/payments/mode"
 
@@ -131,9 +131,7 @@ export default async function PaiementPage({
                 amountCents={amountCents}
               />
             ) : (
-              <p className="mt-1 border-t border-border pt-3 text-sm text-muted-foreground">
-                Choisissez ci-dessous de régler l&apos;acompte ou la totalité.
-              </p>
+              <ChoiceSummary />
             )}
           </dl>
         </div>

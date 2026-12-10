@@ -906,6 +906,57 @@ export async function recreditGiftCardsForBooking(
   if (opts.releaseHeld) await releaseHeldForBooking(tx as Tx, companyId, bookingId)
 }
 
+/**
+ * Total baissé après le débit (réservation ni terminée ni annulée) : l'excédent
+ * (carte + en ligne net − nouveau total, plafonné à la part carte) revient sur la
+ * carte, dans la transaction de l'appelant. La part carte étant réduite d'autant,
+ * un second passage ne rend rien.
+ */
+export async function recreditGiftExcessForBooking(
+  tx: Pick<Tx, "execute">,
+  companyId: number,
+  bookingId: number,
+  newTotalCents: number,
+): Promise<void> {
+  const exists = await tx.execute(sql`SELECT to_regclass('gift_card_redemptions') IS NOT NULL AS ok`)
+  if ((exists?.rows?.[0] as Row | undefined)?.ok !== true) return
+  const state = await bookingStatus(tx, companyId, bookingId)
+  if (state == null || state === "completed" || state === "cancelled") return
+  const sel = await tx.execute(sql`
+    SELECT id, "cardId", "amountCents" FROM gift_card_redemptions
+    WHERE "companyId" = ${companyId} AND "bookingId" = ${bookingId} AND status = 'consumed' AND "recreditedAt" IS NULL
+    ORDER BY id DESC FOR UPDATE
+  `)
+  const rows = sel.rows as Row[]
+  if (rows.length === 0) return
+  const paid = await tx.execute(sql`
+    SELECT coalesce(sum("grossAmountCents" - "refundedAmountCents"), 0)::integer AS n FROM payments
+    WHERE "companyId" = ${companyId} AND "bookingId" = ${bookingId} AND status IN ('paid', 'partially_refunded')
+  `)
+  const gift = rows.reduce((s, r) => s + Number(r.amountCents), 0)
+  const online = Number((paid.rows[0] as Row | undefined)?.n ?? 0)
+  let excess = Math.min(gift, gift + online - newTotalCents)
+  for (const r of rows) {
+    if (excess <= 0) return
+    const amount = Number(r.amountCents)
+    const take = Math.min(excess, amount)
+    excess -= take
+    // Montant nul interdit en base : une utilisation rendue en entier est libérée.
+    await tx.execute(
+      take === amount
+        ? sql`UPDATE gift_card_redemptions SET status = 'released', "recreditedAt" = now(), "updatedAt" = now()
+              WHERE id = ${Number(r.id)} AND "companyId" = ${companyId}`
+        : sql`UPDATE gift_card_redemptions SET "amountCents" = ${amount - take}, "updatedAt" = now()
+              WHERE id = ${Number(r.id)} AND "companyId" = ${companyId}`,
+    )
+    const credit = creditCardSet(sql`${take}::integer`)
+    await tx.execute(sql`
+      UPDATE gift_cards g SET ${credit}
+      WHERE g.id = ${Number(r.cardId)} AND g."companyId" = ${companyId}
+    `)
+  }
+}
+
 /* -------------------------------------------------------------------------- */
 /*  Incidents « paiement à régulariser »                                      */
 /* -------------------------------------------------------------------------- */
@@ -966,8 +1017,10 @@ export async function recordGiftCardIncident(
     }
     await db.execute(sql`
       INSERT INTO gift_card_incidents ("companyId", "bookingId", "cardId", "externalPaymentId", kind, "amountCents")
-      VALUES (${input.companyId}, ${input.bookingId}, ${cardId}, ${input.externalId},
-        ${input.kind}, ${amountCents})
+      -- Réservation supprimée entre-temps : signalement sans lien (pas d'échec de clé étrangère).
+      VALUES (${input.companyId},
+        (SELECT id FROM bookings WHERE id = ${input.bookingId} AND "companyId" = ${input.companyId}),
+        ${cardId}, ${input.externalId}, ${input.kind}, ${amountCents})
       ON CONFLICT ("companyId", "externalPaymentId") DO NOTHING
     `)
   }, undefined)

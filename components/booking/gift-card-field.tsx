@@ -6,7 +6,7 @@ import { formatPrice } from "@/lib/format"
 import { previewGiftCard } from "@/app/(site)/reservation/paiement/checkout-actions"
 
 /**
- * Lien « J'ai une carte cadeau » placé SOUS le paiement. Le code est d'abord
+ * Champ « Carte cadeau » placé AVANT le paiement. Le code est d'abord
  * VÉRIFIÉ (aperçu de la couverture) ; la réservation du solde et le montant
  * Stripe sont décidés côté serveur quand le paiement est relancé.
  */
@@ -24,7 +24,6 @@ export function GiftCardField({
   onApply: (code: string, coveredCents: number, stripeCents: number, remainingCents: number) => void
   onRemove: () => void
 }) {
-  const [open, setOpen] = useState(false)
   const [code, setCode] = useState("")
   const [error, setError] = useState<string | null>(null)
   const [preview, setPreview] = useState<{
@@ -65,7 +64,6 @@ export function GiftCardField({
           onClick={() => {
             setPreview(null)
             setCode("")
-            setOpen(false)
             onRemove()
           }}
           className="text-muted-foreground underline-offset-4 hover:underline"
@@ -76,25 +74,10 @@ export function GiftCardField({
     )
   }
 
-  if (!open) {
-    return (
-      <div className="text-center">
-        <button
-          type="button"
-          onClick={() => setOpen(true)}
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-primary underline-offset-4 hover:underline"
-        >
-          <Gift className="size-4" aria-hidden="true" />
-          J&apos;ai une carte cadeau
-        </button>
-      </div>
-    )
-  }
-
   return (
     <div className="space-y-2 rounded-xl border border-border bg-card p-4">
       <label htmlFor="gift-code" className="text-sm text-muted-foreground">
-        Code de la carte cadeau
+        Carte cadeau
       </label>
       <div className="flex gap-2">
         <input

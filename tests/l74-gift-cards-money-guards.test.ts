@@ -40,7 +40,7 @@ vi.mock("@/lib/gift-cards/email", () => ({ sendGiftCardEmails: async () => true,
 
 import * as q from "@/lib/gift-cards/queries"
 import { canOperateGiftCards } from "@/lib/gift-cards/checkout"
-import { createBookingCheckout, settlePaymentPaid } from "@/lib/payments/queries"
+import { closeBookingGiftSessions, createBookingCheckout, settlePaymentPaid } from "@/lib/payments/queries"
 import { buildCheckoutIdempotencyKey } from "@/lib/payments/platform-fee-ledger-logic"
 
 const A = 1
@@ -62,6 +62,7 @@ const createTable = (table: PgTable) => {
   const cols = cfg.columns.map((c) => {
     const type = c.getSQLType()
     if (c.name === "id") return `id serial PRIMARY KEY`
+    if (c.name === "refundedAmountCents") return `"${c.name}" integer NOT NULL DEFAULT 0`
     return `"${c.name}" ${c.name === "createdAt" || c.name === "updatedAt" ? "timestamp DEFAULT now()" : type}`
   })
   return `CREATE TABLE ${cfg.name} (${cols.join(", ")});`
@@ -175,6 +176,75 @@ describe("L74 — règle 14 : sans carte, paiement inchangé", () => {
     ).toEqual({ status: "pending", grossAmountCents: 3000, platformFeeAmountCents: 90 })
     await settlePaymentPaid({ externalId: "cs_plain", companyId: A, bookingId: bk })
     expect(await status(bk)).toBe("confirmed")
+  })
+})
+
+type TestTx = Parameters<typeof q.recreditGiftExcessForBooking>[0]
+const inTx = <T>(fn: (tx: TestTx) => Promise<T>) =>
+  (holder.db as ReturnType<typeof drizzle>).transaction((tx) => fn(tx as unknown as TestTx))
+
+describe("L74 — total baissé après débit", () => {
+  it("l'excédent revient sur la carte, une seule fois, borné au tenant", async () => {
+    const bk = await newBooking("confirmed")
+    const { card } = await withHold(bk, "cs_lower")
+    await q.consumeRedemptionBySession({ companyId: A, bookingId: bk, externalId: "cs_lower" })
+    await inTx((tx) => q.recreditGiftExcessForBooking(tx, 2, bk, 0))
+    expect(await balance(card.id)).toBe(8000)
+    await inTx((tx) => q.recreditGiftExcessForBooking(tx, A, bk, 1500))
+    await inTx((tx) => q.recreditGiftExcessForBooking(tx, A, bk, 1500))
+    expect(await balance(card.id)).toBe(8500)
+    expect((await q.getBookingGiftSummary(A, bk)).cents).toBe(1500)
+    await inTx((tx) => q.recreditGiftExcessForBooking(tx, A, bk, 0))
+    expect(await balance(card.id)).toBe(10_000)
+    expect((await q.getBookingGiftSummary(A, bk)).cents).toBe(0)
+  })
+
+  it("compte le paiement en ligne net des remboursements", async () => {
+    const bk = await newBooking("confirmed")
+    const { card } = await withHold(bk, "cs_online")
+    await q.consumeRedemptionBySession({ companyId: A, bookingId: bk, externalId: "cs_online" })
+    await pg.query(
+      `UPDATE payments SET status = 'paid', "refundedAmountCents" = 200 WHERE "externalPaymentId" = 'cs_online'`,
+    )
+    // Dû 25 € : 8 € nets en ligne + 20 € par carte → 3 € de trop.
+    await inTx((tx) => q.recreditGiftExcessForBooking(tx, A, bk, 2500))
+    expect(await balance(card.id)).toBe(8300)
+  })
+
+  it("rendez-vous terminé : rien", async () => {
+    const bk = await newBooking("completed")
+    const { card } = await withHold(bk, "cs_lower_done")
+    await q.consumeRedemptionBySession({ companyId: A, bookingId: bk, externalId: "cs_lower_done" })
+    await inTx((tx) => q.recreditGiftExcessForBooking(tx, A, bk, 0))
+    expect(await balance(card.id)).toBe(8000)
+  })
+})
+
+describe("L74 — annulation avec paiement ouvert", () => {
+  it("session expirée chez Stripe et solde rendu", async () => {
+    const bk = await newBooking("cancelled")
+    const { card } = await withHold(bk, "cs_open")
+    mocks.expire.mockClear()
+    await closeBookingGiftSessions(A, bk)
+    expect(mocks.expire).toHaveBeenCalledWith("cs_open", {}, { stripeAccount: "acct_1" })
+    expect(await balance(card.id)).toBe(10_000)
+  })
+
+  it("sans carte ou autre pro : aucune session touchée (règle 14)", async () => {
+    const plain = await newBooking("cancelled")
+    const withCard = await newBooking("cancelled")
+    await withHold(withCard, "cs_foreign")
+    mocks.expire.mockClear()
+    await closeBookingGiftSessions(A, plain)
+    await closeBookingGiftSessions(2, withCard)
+    expect(mocks.expire).not.toHaveBeenCalled()
+  })
+
+  it("réservation supprimée : le signalement reste enregistrable", async () => {
+    await q.recordGiftCardIncident({ companyId: A, bookingId: 999_999, externalId: "cs_gone", kind: "not_debited" })
+    expect(
+      await one(`SELECT "bookingId", kind FROM gift_card_incidents WHERE "externalPaymentId" = 'cs_gone'`),
+    ).toEqual({ bookingId: null, kind: "not_debited" })
   })
 })
 

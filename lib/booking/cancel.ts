@@ -5,6 +5,7 @@ import { bookings } from "@/lib/db/schema"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { safeSyncLeadFromBooking } from "@/lib/leads/server"
 import { recreditGiftCardsForBooking } from "@/lib/gift-cards/queries"
+import { closeBookingGiftSessions } from "@/lib/payments/queries"
 
 /**
  * ============================================================================
@@ -101,6 +102,9 @@ export async function cancelBookingByToken(
   })
 
   if (!updated.length) return { ok: false, code: "not_found" }
+
+  // L74 — aucune session avec carte ne reste payable après l'annulation.
+  await closeBookingGiftSessions(companyId, existing.id)
 
   // CRM prospects (non bloquant, feature-gated) : une annulation ne marque
   // jamais LOST automatiquement (voir nextStatusFromBooking). Toute erreur est
