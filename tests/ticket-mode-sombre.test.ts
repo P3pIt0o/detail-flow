@@ -27,7 +27,7 @@ describe("Ticket lisible en mode sombre (Gmail, Apple Mail)", () => {
       expect(inner.startsWith(`<span style="color:${color}">`)).toBe(true)
     }
     expect(n).toBeGreaterThan(5)
-    expect(m.html).toContain('<span style="color:#A9B7D0">Le montant est déduit au rendez-vous.</span>')
+    expect(m.html).toContain('<span style="color:#C8D4EA">Le montant est déduit au rendez-vous.</span>')
   })
 
   it("le fond du ticket est aussi posé en bgcolor", () => {

@@ -36,7 +36,7 @@ export type NewsletterRenderInput = {
 
 // À rebrancher sur lib/brand.ts après l'intégration de main (absent de cette branche).
 const BRAND = { name: siteConfig.brand.name, bg: "#0B1220", edge: "#03060D", accent: "#3B82FF" }
-const MONO = `"DejaVu Sans Mono","Courier New",monospace`
+const MONO = `'DejaVu Sans Mono','Courier New',monospace`
 
 export function escapeHtml(value: string): string {
   return value
@@ -99,6 +99,7 @@ export function renderNewsletter(input: NewsletterRenderInput): { subject: strin
   const footer = legalFooterLine()
   const openUrl = account ? `${base}/admin/login` : `${base}/nouveautes`
   const openLabel = account ? "OUVRIR MON ESPACE DETAILFLOW" : "VOIR LES NOUVEAUTÉS"
+  const openButton = account ? `Ouvrir mon espace ${BRAND.name}` : "Voir les nouveautés"
   const newCount = input.items.filter((i) => i.kind !== "improved").length
   const upCount = input.items.length - newCount
   const summary = [
@@ -119,43 +120,78 @@ export function renderNewsletter(input: NewsletterRenderInput): { subject: strin
     where: i.where ? oneLine(i.where) : null,
     url: `${base}${i.href && i.href.startsWith("/") ? i.href : "/nouveautes"}`,
     cta: oneLine(i.cta ?? "En savoir plus").toUpperCase(),
+    ctaLabel: oneLine(i.cta ?? "En savoir plus"),
+    ctaShort: "Voir",
   }))
 
-  const cut = `<tr><td style="padding:18px 0 0;border-top:1px dashed #2A3956;font-size:0;line-height:0">&nbsp;</td></tr>`
-  const block = rows
-    .map(
-      (r) => `<tr><td style="padding:0 0 24px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-<tr><td style="padding:0 0 12px;font:700 12px ${MONO};letter-spacing:.14em;color:#ffffff"><span style="background:${BRAND.accent};color:#ffffff;padding:2px 8px">${r.num}</span>&nbsp; ${escapeHtml(r.section)}</td><td align="right" style="padding:0 0 12px;font:10px ${MONO};letter-spacing:.1em"><span style="border:1px solid ${r.improved ? "#1F6B4B" : "#2E5BB8"};color:${r.improved ? "#5FD3A0" : "#7FB0FF"};padding:2px 6px">${r.label}</span></td></tr>
-<tr><td style="font:700 14px ${MONO};color:#ffffff">${escapeHtml(r.title)}</td><td align="right" style="font:14px ${MONO};color:#DCE6F7">Inclus</td></tr>
-<tr><td colspan="2" style="padding:8px 0 6px;font:12.5px/1.75 ${MONO};letter-spacing:.02em;color:#A9B7D0">${escapeHtml(r.body)}</td></tr>${
-        r.where
-          ? `\n<tr><td colspan="2" style="padding:0 0 8px;font:11.5px ${MONO};color:#7F8FAD">Où : <span style="color:#C8D4EA">${escapeHtml(r.where)}</span></td></tr>`
-          : ""
+  const SANS = "Helvetica,Arial,sans-serif"
+  const INK = BRAND.bg
+  const GREY = "#4B5563"
+  const SOFT = "#5B667A"
+  const BLUE = "#1F6BFF"
+  const featured = !part || part.index === 1 ? rows[0] : null
+  const listRows = featured ? rows.slice(1) : rows
+  const cut = `<tr><td style="padding:20px 0 0;border-top:2px dashed #D5DCE6;font-size:0;line-height:0">&nbsp;</td></tr>`
+  const whereLine = (r: (typeof rows)[number], cta: string) =>
+    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="padding:8px 0 0;font:12.5px ${SANS};color:${SOFT}">${
+      r.where ? `Où : <span style="color:${INK};font-weight:600">${escapeHtml(r.where)}</span>` : "&nbsp;"
+    }</td><td align="right" style="padding:8px 0 0;white-space:nowrap"><a href="${escapeHtml(r.url)}" style="font:700 13px ${SANS};color:${BLUE};text-decoration:none">${escapeHtml(cta)} →</a></td></tr></table>`
+  const tag = (r: (typeof rows)[number]) =>
+    `<span style="font:700 10.5px ${MONO};letter-spacing:.1em;padding:3px 6px;background:${r.improved ? "#E6F6EE" : "#EAF1FF"};color:${r.improved ? "#14804A" : BLUE}">${r.label}</span>`
+  const featuredBlock = featured
+    ? `<tr><td style="padding:0 0 6px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${INK};border-radius:14px"><tr><td style="padding:18px 18px 16px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+<tr><td style="font:700 11px ${MONO};letter-spacing:.14em;color:#7FB0FF"><span style="background:${BRAND.accent};color:#ffffff;padding:2px 7px">${featured.num}</span>&nbsp; À ESSAYER EN PREMIER · ${featured.label}</td></tr>
+<tr><td style="padding:10px 0 6px;font:800 21px/1.2 ${SANS};color:#ffffff">${escapeHtml(featured.title)}</td></tr>
+<tr><td style="font:14.5px/1.5 ${SANS};color:#C8D4EA">${escapeHtml(featured.body)}</td></tr>${
+        featured.where ? `\n<tr><td style="padding:8px 0 0;font:12.5px ${SANS};color:#9FB0CE">Où : <span style="color:#ffffff;font-weight:600">${escapeHtml(featured.where)}</span></td></tr>` : ""
       }
-<tr><td colspan="2"><a href="${escapeHtml(r.url)}" style="font:12.5px ${MONO};letter-spacing:.1em;color:#ffffff;text-decoration:underline">→ ${escapeHtml(r.cta)}</a></td></tr>
-</table></td></tr>`,
+<tr><td style="padding:14px 0 0"><a href="${escapeHtml(featured.url)}" style="display:block;text-align:center;background:${BLUE};color:#ffffff;font:700 15px ${SANS};padding:13px;border-radius:10px;text-decoration:none">${escapeHtml(featured.ctaLabel)}</a></td></tr>
+</table></td></tr></table></td></tr>`
+    : ""
+  const block = listRows
+    .map(
+      (r, i) => `<tr><td style="padding:16px 0;${i < listRows.length - 1 ? "border-bottom:1px solid #EEF1F5" : ""}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+<td width="42" valign="top" style="padding:2px 0 0"><span style="display:inline-block;width:30px;line-height:30px;text-align:center;background:#EAF1FF;color:${BLUE};font:700 14px ${MONO}">${r.num}</span></td>
+<td valign="top"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+<tr><td style="font:700 16.5px/1.3 ${SANS};color:${INK}">${escapeHtml(r.title)}</td><td align="right" valign="top" style="padding:2px 0 0 8px;white-space:nowrap">${tag(r)}</td></tr>
+<tr><td colspan="2" style="padding:4px 0 0;font:14.5px/1.5 ${SANS};color:${GREY}">${escapeHtml(r.body)}</td></tr>
+<tr><td colspan="2">${whereLine(r, r.ctaShort)}</td></tr>
+</table></td></tr></table></td></tr>`,
     )
     .join("\n")
+  const count = `${input.items.length} nouveauté${input.items.length > 1 ? "s" : ""}`
+  const headline = `${count}${part ? ` (${part.index}/${part.total})` : ""}, <span style="color:${BLUE}">0 € de plus</span>${account ? " sur votre abonnement." : "."}`
+  const totRow = (label: string, value: string) =>
+    `<tr><td style="padding:3px 0;font:12.5px ${MONO};color:${SOFT}">${label}</td><td align="right" style="padding:3px 0;font:12.5px ${MONO};color:${SOFT}">${value}</td></tr>`
 
   const html = keepColorsInDarkMode(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><style>:root{color-scheme:light dark;supported-color-schemes:light dark}</style><title>${escapeHtml(subject)}</title></head>
-<body style="margin:0;padding:0;background:${BRAND.edge};color:#DCE6F7;font-family:${MONO}">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${BRAND.edge}"><tr><td align="center" style="padding:24px 8px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:420px;background:${BRAND.bg};border-top:2px dashed #2A3956;border-bottom:2px dashed #2A3956"><tr><td style="padding:34px 26px 30px">
+<body style="margin:0;padding:0;background:${INK};color:${INK};font-family:${SANS}">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${INK}"><tr><td align="center" style="padding:26px 12px 30px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:440px">
+<tr><td align="center" style="font:800 26px ${SANS};letter-spacing:-.5px;color:#ffffff">${escapeHtml(BRAND.name)}<span style="color:${BRAND.accent}">.</span></td></tr>
+<tr><td align="center" style="padding:8px 0 18px;font:13px ${MONO};letter-spacing:.12em;color:#9FB0CE">VOS NOUVEAUTÉS DE LA SEMAINE</td></tr>
+<tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff"><tr><td style="padding:24px 22px 22px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-<tr><td align="center" style="font:800 26px Arial,Helvetica,sans-serif;color:#ffffff">Detail<span style="color:${BRAND.accent}">Flow</span></td></tr>
-<tr><td align="center" style="padding:10px 0 22px;font:13px/1.6 ${MONO};color:#C8D4EA">Les nouveautés de votre espace<br>qui se lisent en un coup d'œil${part ? `<br>Relevé ${part.index}/${part.total}` : ""}</td></tr>
-<tr><td style="font:11.5px/2 ${MONO};letter-spacing:.08em;color:#9FB0CE">RELEVÉ N° ${number} &nbsp;·&nbsp; ${escapeHtml(when)}<br>DE LA PART DE : ${escapeHtml(BRAND.name.toUpperCase())}<br>POUR : ${escapeHtml(forWho.toUpperCase())}</td></tr>
+<tr><td style="font:12px/1.8 ${MONO};letter-spacing:.06em;color:${SOFT}">RELEVÉ N° ${number} &nbsp;·&nbsp; ${escapeHtml(when)}<br>DE LA PART DE : ${escapeHtml(BRAND.name.toUpperCase())}<br>POUR : ${escapeHtml(forWho.toUpperCase())}</td></tr>
+<tr><td style="padding:16px 0 8px;font:800 26px/1.15 ${SANS};letter-spacing:-.5px;color:${INK}">${headline}</td></tr>
+<tr><td style="font:15px/1.5 ${SANS};color:${GREY}">Ce qui a changé dans votre espace : ${escapeHtml(summary)}.</td></tr>
 ${cut}
-<tr><td style="font-size:0;line-height:18px">&nbsp;</td></tr>
+${featuredBlock}
 ${block}
 ${cut}
-<tr><td style="padding:18px 0 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td style="font:800 19px/1.3 Arial,Helvetica,sans-serif;color:#ffffff">TOTAL${part ? ` ${part.index}/${part.total}` : " CETTE<br>SEMAINE"}</td><td align="right"><span style="background:${BRAND.accent};color:#ffffff;font:700 16px ${MONO};padding:4px 10px">${input.items.length} nouveauté${input.items.length > 1 ? "s" : ""}</span></td></tr></table></td></tr>
-<tr><td style="padding:8px 0 0;font:11.5px/1.7 ${MONO};color:#9FB0CE">${escapeHtml(summary)}.<br>${escapeHtml(pay)}</td></tr>
-<tr><td style="padding:22px 0 8px"><a href="${escapeHtml(openUrl)}" style="display:block;text-align:center;background:#ffffff;color:${BRAND.bg};font:800 14px Arial,Helvetica,sans-serif;padding:14px;text-decoration:none;letter-spacing:.02em">${openLabel}</a></td></tr>
-${cut}
-<tr><td align="center" style="padding:18px 0 0;font:11.5px/2 ${MONO};letter-spacing:.18em;color:#9FB0CE">MERCI DE TRAVAILLER AVEC NOUS<br>À MARDI PROCHAIN</td></tr>
-<tr><td align="center" style="padding:12px 0 0;font:10.5px/1.7 ${MONO};color:#7686A3">Une question ? Répondez à cet e-mail.<br>${escapeHtml(reason)}<br><a href="${escapeHtml(input.unsubscribeUrl)}" style="color:#9FB0CE">Me désinscrire en un clic</a><br>${escapeHtml(footer)}</td></tr>
-</table></td></tr></table></td></tr></table></body></html>`)
+<tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+${totRow("Nouvelles fonctions", String(newCount))}
+${totRow("Améliorations", String(upCount))}
+${totRow("Prix des nouveautés", "Inclus")}
+<tr><td style="padding:10px 0 0;font:800 18px ${SANS};color:${INK}">Total</td><td align="right" style="padding:10px 0 0"><span style="background:${INK};color:#ffffff;padding:3px 10px;font:800 16px ${MONO}">0,00 €</span></td></tr>
+</table></td></tr>
+<tr><td style="padding:8px 0 0;font:12px/1.6 ${SANS};color:${SOFT}">${escapeHtml(pay)}</td></tr>
+<tr><td style="padding:18px 0 6px"><a href="${escapeHtml(openUrl)}" style="display:block;text-align:center;background:${INK};color:#ffffff;font:700 15px ${SANS};padding:14px;border-radius:10px;text-decoration:none">${escapeHtml(openButton)}</a></td></tr>
+<tr><td align="center" style="padding:16px 0 0;font:12px/1.9 ${MONO};letter-spacing:.14em;color:${SOFT}">MERCI DE TRAVAILLER AVEC NOUS<br>À MARDI PROCHAIN</td></tr>
+</table></td></tr></table></td></tr>
+<tr><td align="center" style="padding:18px 0 0;font:11.5px/1.7 ${SANS};color:#9FB0CE">Une question ? Répondez à cet e-mail.<br>${escapeHtml(reason)}<br><a href="${escapeHtml(input.unsubscribeUrl)}" style="color:#C8D4EA">Me désinscrire en un clic</a><br>${escapeHtml(footer)}</td></tr>
+</table></td></tr></table></body></html>`)
 
   const text = [
     `${BRAND.name.toUpperCase()}${part ? ` — relevé ${part.index}/${part.total}` : ""}`,
