@@ -362,7 +362,7 @@ export async function runNewsletterTick(deps: TickDeps): Promise<TickResult> {
       kind: r.kind,
       source: r.source,
       unsubscribeUrl,
-      companyName: r.companyName,
+      companyName: r.companyName ?? null,
       now,
     })
     let result: NewsletterSendResult
@@ -438,7 +438,7 @@ export async function runNewsletterTick(deps: TickDeps): Promise<TickResult> {
         kind: r.kind,
         source: r.source,
         unsubscribeUrl,
-        companyName: r.companyName,
+        companyName: r.companyName ?? null,
         now,
       })
       let result: NewsletterSendResult

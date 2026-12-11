@@ -39,4 +39,4 @@ Choix du conseil (jamais deux fois, pas deux thèmes identiques d'affilée, stoc
 rebond = aucun envoi, idempotence du cron, campagne envoyée une seule fois, chaque fonction Flow citée existe (test qui vérifie le chemin d'écran).
 
 ## Pour les clients
-- Chaque jeudi, un conseil de terrain par e-mail, et ce que Flow fait à votre place sur ce sujet.
+Rien à annoncer.

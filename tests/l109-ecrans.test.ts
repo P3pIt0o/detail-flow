@@ -5,6 +5,8 @@ import { describe, expect, it, vi } from "vitest"
 vi.mock("@/app/super-admin/nouveautes/actions", () => ({
   importNewsletterContactsAction: vi.fn(),
   setNewsletterPausedAction: vi.fn(),
+  createCampaignAction: vi.fn(),
+  cancelCampaignAction: vi.fn(),
 }))
 
 import NouveautesPage from "@/app/marketing/nouveautes/page"
