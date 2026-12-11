@@ -13,6 +13,7 @@ import {
   businessHoursFixedStarts,
 } from "@/lib/booking/slot-times"
 import { geocodeAddress } from "@/lib/booking/travel"
+import { setShareDefault } from "@/lib/visits/store"
 import { DEPOSIT_METHODS, type DepositMethod } from "@/lib/booking/types"
 import { getCountryProfile, SUPPORTED_COUNTRIES } from "@/lib/billing/country-profiles"
 
@@ -310,6 +311,16 @@ export async function savePlanning(input: {
     .where(eq(settings.companyId, tenant.id))
   revalidate()
   return { ok: true }
+}
+
+/* ------------------------------- Fin de visite ------------------------------- */
+
+/** L160 — état par défaut de « Envoyer l'avant / après au client » (entreprise de la session). */
+export async function saveVisitPhotosDefault(form: FormData): Promise<void> {
+  const { tenant } = await requireCompanyMember()
+  await ensureSettingsRow(tenant.id)
+  await setShareDefault(tenant.id, form.get("send") === "on")
+  revalidate()
 }
 
 /* ------------------------------- Acompte ------------------------------- */

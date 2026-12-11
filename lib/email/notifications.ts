@@ -26,6 +26,7 @@ import {
 import { claimPaymentEmail, markPaymentEmail, type PaymentEmailRecipient } from "@/lib/payments/queries"
 import { claimRefundEmail, markRefundEmail } from "@/lib/payments/refunds"
 import { getBookingLocationType } from "@/lib/booking/location"
+import { visitShareLink } from "@/lib/visits/share"
 import { isHttpsUrl, isValidNotificationEmail, notificationsRuntimeEnabled } from "@/lib/notifications/runtime"
 
 /** Validation minimale d'une adresse email (avant tout appel au fournisseur). */
@@ -58,7 +59,7 @@ function logPayEmail(
 /** Charge une réservation + ses lignes + les réglages, prêts pour un email. */
 async function loadBookingEmailData(
   bookingId: number,
-): Promise<{ data: BookingEmailData; customerEmail: string; proEmail: string | null } | null> {
+): Promise<{ data: BookingEmailData; customerEmail: string; proEmail: string | null; companyId: number; slug: string | null } | null> {
   const rows = await db.select().from(bookings).where(eq(bookings.id, bookingId)).limit(1)
   const booking = rows[0]
   if (!booking) return null
@@ -152,7 +153,7 @@ async function loadBookingEmailData(
     logoUrl: companyLogoEmailUrl(slug, Boolean(companyRows[0]?.logoUrl), rootDomain),
   }
 
-  return { data, customerEmail: booking.customerEmail, proEmail: s?.businessEmail ?? null }
+  return { data, customerEmail: booking.customerEmail, proEmail: s?.businessEmail ?? null, companyId: booking.companyId, slug }
 }
 
 /**
@@ -397,6 +398,8 @@ export async function sendStatusChangeEmail(
     const loaded = await loadBookingEmailData(bookingId)
     if (!loaded) return
     const { data, customerEmail, proEmail } = loaded
+    // L160 : avant / après seulement si le detailer a activé l'envoi pour cette visite.
+    if (status === "completed") data.photosUrl = await visitShareLink(loaded.companyId, bookingId, loaded.slug)
 
     const mail =
       status === "confirmed"
@@ -543,6 +546,7 @@ export async function sendReviewRequestEmail(
     const { data, customerEmail, proEmail } = loaded
     if (!isValidNotificationEmail(customerEmail)) return { state: "invalid", reason: "invalid_recipient" }
 
+    data.photosUrl = await visitShareLink(loaded.companyId, bookingId, loaded.slug)
     const mail = reviewRequestEmail(data, { reviewUrl: opts.reviewUrl, optOutUrl: opts.optOutUrl })
     const res = await sendEmail({
       to: customerEmail.trim(),

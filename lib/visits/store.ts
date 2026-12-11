@@ -3,6 +3,7 @@ import { and, eq, inArray, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { bookings, visitReports } from "@/lib/db/schema"
 import { isMissingRelationError } from "@/lib/leads/server"
+import { isUndefinedColumnError } from "@/lib/booking/slot-times"
 import { MAX_PHOTOS_PER_VISIT, type VisitPhoto } from "@/lib/visits/rules"
 
 /**
@@ -25,7 +26,7 @@ async function tolerant<T>(fallback: T, run: () => Promise<T>): Promise<T> {
   try {
     return await run()
   } catch (err) {
-    if (isMissingRelationError(err)) return fallback
+    if (isMissingRelationError(err) || isUndefinedColumnError(err)) return fallback
     throw err
   }
 }
@@ -187,5 +188,84 @@ export async function collectVisitPhotoPathnames(companyId: number): Promise<str
       .from(visitReports)
       .where(eq(visitReports.companyId, companyId))
     return rows.flatMap((r) => asPhotos(r.photos).map((p) => p.pathname))
+  })
+}
+
+/** L160 — comptes rendus de plusieurs visites de CETTE entreprise (fiche client). */
+export async function visitReportsFor(companyId: number, bookingIds: number[]): Promise<Map<number, VisitReport>> {
+  const out = new Map<number, VisitReport>()
+  if (!bookingIds.length) return out
+  return tolerant(out, async () => {
+    const rows = await db
+      .select({ bookingId: visitReports.bookingId, note: visitReports.note, photos: visitReports.photos })
+      .from(visitReports)
+      .where(and(eq(visitReports.companyId, companyId), inArray(visitReports.bookingId, bookingIds)))
+    for (const r of rows) out.set(r.bookingId, { note: r.note, photos: asPhotos(r.photos) })
+    return out
+  })
+}
+
+/*
+ * L160 — envoi au client. Les deux colonnes sont lues/écrites en SQL ciblé, hors schéma
+ * Drizzle : sans la migration, les réglages et comptes rendus existants continuent de
+ * fonctionner et RIEN n'est partagé.
+ */
+const rowsOf = <T>(res: unknown) => ((res as { rows?: T[] }).rows ?? []) as T[]
+
+/** La migration L160 est appliquée. */
+export async function visitShareReady(): Promise<boolean> {
+  return tolerant(false, async () => {
+    await db.execute(sql`select v.send_to_client, s.visit_photos_send_default from visit_reports v, settings s limit 0`)
+    return true
+  })
+}
+
+/** Choix enregistré pour la visite ; null : aucun choix (rien n'est envoyé). */
+export async function getVisitShareChoice(companyId: number, bookingId: number): Promise<boolean | null> {
+  return tolerant(null, async () => {
+    const res = await db.execute(
+      sql`select send_to_client as send from visit_reports where "companyId" = ${companyId} and "bookingId" = ${bookingId} limit 1`,
+    )
+    return rowsOf<{ send: boolean | null }>(res)[0]?.send ?? null
+  })
+}
+
+/** L'appelant a déjà vérifié que la réservation appartient à l'entreprise. */
+export async function setVisitShareChoice(companyId: number, bookingId: number, send: boolean): Promise<boolean> {
+  return tolerant(false, async () => {
+    await db.execute(sql`
+      insert into visit_reports ("companyId", "bookingId", send_to_client) values (${companyId}, ${bookingId}, ${send})
+      on conflict ("companyId", "bookingId") do update set send_to_client = excluded.send_to_client, updated_at = now()`)
+    return true
+  })
+}
+
+export async function getShareDefault(companyId: number): Promise<boolean> {
+  return tolerant(false, async () => {
+    const res = await db.execute(sql`select visit_photos_send_default as send from settings where "companyId" = ${companyId} limit 1`)
+    return rowsOf<{ send: boolean }>(res)[0]?.send === true
+  })
+}
+
+export async function setShareDefault(companyId: number, send: boolean): Promise<boolean> {
+  return tolerant(false, async () => {
+    await db.execute(sql`update settings set visit_photos_send_default = ${send} where "companyId" = ${companyId}`)
+    return true
+  })
+}
+
+/**
+ * Photos visibles par le client : visite TERMINÉE de l'entreprise, hors démonstration,
+ * envoi explicitement activé. Sinon liste vide.
+ */
+export async function sharedVisitPhotos(companyId: number, bookingId: number): Promise<VisitPhoto[]> {
+  return tolerant([] as VisitPhoto[], async () => {
+    const res = await db.execute(sql`
+      select v.photos from visit_reports v
+      join bookings b on b.id = v."bookingId" and b."companyId" = v."companyId"
+      where v."companyId" = ${companyId} and v."bookingId" = ${bookingId} and v.send_to_client = true
+        and b.status = 'completed' and b."isDemoData" = false
+      limit 1`)
+    return asPhotos(rowsOf<{ photos: unknown }>(res)[0]?.photos)
   })
 }

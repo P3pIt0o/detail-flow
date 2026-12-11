@@ -7,6 +7,8 @@ export const VISIT_PHOTO_KINDS = ["before", "after"] as const
 export type VisitPhotoKind = (typeof VISIT_PHOTO_KINDS)[number]
 export type VisitPhoto = { kind: VisitPhotoKind; pathname: string }
 
+/** L160 — durée de validité du lien de photos envoyé au client. */
+export const SHARE_TTL_DAYS = 30
 /** Photos gardées par visite (avant + après). */
 export const MAX_PHOTOS_PER_VISIT = 12
 export const MAX_NOTE_LENGTH = 4000
@@ -29,6 +31,29 @@ export function isPaymentMethod(v: unknown): v is PaymentMethod {
 /** Dossier Blob d'une visite : propre à l'entreprise ET à la réservation. */
 export function visitPhotoPrefix(companyId: number, bookingId: number): string {
   return `visit-photos/company-${companyId}/booking-${bookingId}/`
+}
+
+/** L160 — galerie : sens d'un glissement horizontal (px). Vers la gauche = photo suivante. */
+export function swipeStep(dx: number): -1 | 0 | 1 {
+  if (Math.abs(dx) < 40) return 0
+  return dx < 0 ? 1 : -1
+}
+
+/**
+ * L160 — message sous l'interrupteur d'envoi, une fois la visite terminée.
+ * `openedCompleted` : visite déjà terminée à l'ouverture de l'écran. `sentAtFinish` : terminée
+ * depuis cet écran, avec (true) ou sans (false) le lien ; null si on ne le sait pas.
+ */
+export function visitShareNotice(s: { send: boolean; completed: boolean; openedCompleted: boolean; sentAtFinish: boolean | null }): string | null {
+  if (!s.send || !s.completed) return null
+  const review = "qu'avec une demande d'avis, qui n'est pas toujours envoyée (par exemple si le client en a reçu une récemment)."
+  if (!s.openedCompleted && s.sentAtFinish === true) {
+    return "Lien vers les photos joint à l'e-mail de fin de prestation (si le client a une adresse e-mail)."
+  }
+  if (!s.openedCompleted && s.sentAtFinish === false) {
+    return `Le lien n'a pas été joint à l'e-mail de fin de prestation, qui n'est pas renvoyé. Il ne peut plus partir ${review}`
+  }
+  return `La visite est déjà terminée : activer maintenant ne renvoie pas l'e-mail de fin de prestation. Si le lien n'y était pas, il ne peut partir ${review}`
 }
 
 /**

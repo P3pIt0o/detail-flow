@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from "react"
 import { ChevronLeft, ChevronRight, Loader2 } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { formatDateLong } from "@/lib/format"
-import { getAvailabilityAction } from "@/app/(site)/reservation/actions"
+import { findFirstAvailableDateAction, getAvailabilityAction } from "@/app/(site)/reservation/actions"
 
 type Props = {
   date: string | null
@@ -28,6 +28,18 @@ function toDateStr(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
 }
 
+/** L160 — « Réservable à partir du <jour> » quand la date choisie est avant le délai minimum. */
+export async function bookableFromLine(
+  tooSoon: boolean | undefined,
+  findFirst: () => Promise<string | null | { rateLimited: true }>,
+): Promise<string | null> {
+  if (!tooSoon) return null
+  const first = await findFirst().catch(() => null)
+  if (typeof first !== "string") return null
+  const day = new Date(`${first}T00:00:00`).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })
+  return `Réservable à partir du ${day}`
+}
+
 export function StepDateTime({
   date,
   startTime,
@@ -41,16 +53,38 @@ export function StepDateTime({
   const [slots, setSlots] = useState<string[]>([])
   const [reason, setReason] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
+  const [tooSoon, setTooSoon] = useState(false)
+  const [bookableFrom, setBookableFrom] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!tooSoon) return
+    let stale = false
+    bookableFromLine(true, () => findFirstAvailableDateAction(durationMin, vehicleCount)).then((line) => {
+      if (!stale) setBookableFrom(line)
+    })
+    return () => {
+      stale = true
+    }
+  }, [tooSoon, durationMin, vehicleCount])
 
   const loadSlots = useCallback(
     async (d: string) => {
       setLoading(true)
       setReason(null)
+      setTooSoon(false)
       try {
         const res = await getAvailabilityAction(d, durationMin, vehicleCount)
         setSlots(res.slots)
+        setTooSoon(Boolean(res.tooSoon))
         if (!res.available)
-          setReason(res.publicLabel ?? (res.reason ? REASON_LABELS[res.reason] : "Aucun créneau disponible."))
+          setReason(
+            res.publicLabel ??
+              (res.tooSoon
+                ? "Trop proche : cette date est avant le délai minimum de réservation."
+                : res.reason
+                  ? REASON_LABELS[res.reason]
+                  : "Aucun créneau disponible."),
+          )
       } catch {
         setReason("Erreur de chargement des créneaux.")
         setSlots([])
@@ -137,6 +171,7 @@ export function StepDateTime({
             )
           })}
         </div>
+        {tooSoon && bookableFrom && <p className="mt-3 text-sm text-muted-foreground">{bookableFrom}</p>}
       </div>
 
       {/* Créneaux */}

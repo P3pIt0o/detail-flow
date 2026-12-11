@@ -12,6 +12,8 @@ import { SettingsTabs } from "@/components/admin/settings/settings-tabs"
 import { HideOnTab } from "@/components/admin/settings/hide-on-tab"
 import { getSettings, getBusinessHours, getTimeOff, getServices } from "@/lib/booking/queries"
 import { getFullSettings } from "@/lib/invoice/queries"
+import { getShareDefault, visitShareReady } from "@/lib/visits/store"
+import { saveVisitPhotosDefault } from "./actions"
 import { BusinessContact } from "@/components/admin/settings/business-contact"
 import { SiteBranding } from "@/components/admin/settings/site-branding"
 import { PublicSiteContent } from "@/components/admin/settings/public-site-content"
@@ -322,6 +324,10 @@ export default async function ParametresPage({
     onboardingIntent: dashboardIntent,
   })
 
+  // L160 — null : migration non appliquée, réglage masqué.
+  const visitPhotosDefault =
+    activeCategory?.id === "reservations" && (await visitShareReady()) ? await getShareDefault(tenant.id) : null
+
   const planningProps = {
     maxVehiclesPerDay: settings.maxVehiclesPerDay,
     slotIntervalMin: settings.slotIntervalMin,
@@ -495,6 +501,28 @@ export default async function ParametresPage({
                   <div id="reglage-planning">
                   <PlanningSettings section="planning" {...planningProps} />
                   </div>
+                  {visitPhotosDefault !== null && (
+                    <form action={saveVisitPhotosDefault} className="mt-6 rounded-xl border border-border bg-card p-5">
+                      <h2 className="text-sm font-semibold text-foreground">Fin de visite</h2>
+                      <label className="mt-2 flex min-h-11 items-center gap-3 text-sm text-foreground">
+                        <input
+                          key={String(visitPhotosDefault)}
+                          type="checkbox"
+                          name="send"
+                          defaultChecked={visitPhotosDefault}
+                          className="size-5 shrink-0 accent-primary"
+                        />
+                        Activer par défaut « Envoyer l&apos;avant / après au client »
+                      </label>
+                      <p className="text-sm text-muted-foreground">Vous gardez le choix à chaque visite. Il s&apos;applique quand vous terminez depuis « Fin de visite ».</p>
+                      <button
+                        type="submit"
+                        className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+                      >
+                        Enregistrer
+                      </button>
+                    </form>
+                  )}
                 </TabsContent>
               </>
             )}

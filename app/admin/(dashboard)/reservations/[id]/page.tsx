@@ -212,7 +212,7 @@ export default async function ReservationDetailPage({
           {/* Notes internes */}
           <BookingNotes bookingId={booking.id} initialNotes={booking.notes ?? ""} />
 
-          {/* L105 — compte rendu de fin de visite (interne, jamais envoyé au client) */}
+          {/* L105 — compte rendu de fin de visite (interne ; L160 : photos envoyées seulement sur activation) */}
           {report && (report.note || report.photos.length > 0) && (
             <section className="rounded-xl border border-border bg-card p-5">
               <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
@@ -230,7 +230,9 @@ export default async function ReservationDetailPage({
                   </Link>
                 </p>
               )}
-              <p className="mt-2 text-xs text-muted-foreground">Interne : jamais envoyé au client.</p>
+              <p className="mt-2 text-xs text-muted-foreground">
+                Compte rendu interne. Les photos ne sont envoyées au client que si vous activez l&apos;envoi.
+              </p>
             </section>
           )}
         </div>
