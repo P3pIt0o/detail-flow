@@ -71,6 +71,8 @@ const SNAPSHOT: Record<Exclude<LicensePlan, "ENTERPRISE">, readonly FeatureKey[]
     "profitability_analysis",
     "email_reminders",
     "review_requests",
+    // L121 — prospection pro (offre payante).
+    "pro_prospecting",
   ],
   BUSINESS: [
     "website",
@@ -93,6 +95,7 @@ const SNAPSHOT: Record<Exclude<LicensePlan, "ENTERPRISE">, readonly FeatureKey[]
     "flow",
     // L92 : domaine personnalisé.
     "custom_domain",
+    "pro_prospecting",
   ],
   // FOUNDER = toutes les features de sa génération (aujourd'hui : toutes).
   FOUNDER: [...FEATURE_KEYS],

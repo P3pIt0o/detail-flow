@@ -55,6 +55,9 @@ export const FEATURE_KEYS = [
   "custom_domain",
   // L112 — facture électronique. Droit réservé à l'offre payante.
   "e_invoicing",
+  // L121 — prospection de clients pros (recherche, suivi, relance après devis).
+  // Offres payantes : PRO, BUSINESS, ENTERPRISE (FOUNDER dérivé).
+  "pro_prospecting",
 ] as const
 export type FeatureKey = (typeof FEATURE_KEYS)[number]
 
