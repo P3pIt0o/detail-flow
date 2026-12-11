@@ -7,6 +7,7 @@ const sendEmail = vi.fn()
 const sendReminderEmail = vi.fn()
 const sendSms = vi.fn()
 const cleanupOrphanQuotePhotos = vi.fn()
+const runScheduledNewsletter = vi.fn()
 
 vi.mock("@/lib/db", () => ({ db: { __db: true } }))
 vi.mock("@/lib/customer-subscriptions/notifications", () => ({ drainCustomerSubscriptionOutbox: drain }))
@@ -14,6 +15,8 @@ vi.mock("@/lib/email/send", () => ({ sendEmail }))
 vi.mock("@/lib/email/notifications", () => ({ sendReminderEmail }))
 vi.mock("@/lib/sms/send", () => ({ sendSms }))
 vi.mock("@/lib/quote-photos/server", () => ({ cleanupOrphanQuotePhotos }))
+// L109 : la newsletter est appelée par ce passage horaire ; simulée ici.
+vi.mock("@/lib/newsletter/campaign", () => ({ runScheduledNewsletter }))
 
 const URL = "https://www.detailflow.fr/api/cron/customer-subscription-emails"
 const call = async (headers: Record<string, string> = {}) => {
@@ -26,6 +29,7 @@ describe("cron /api/cron/customer-subscription-emails", () => {
   beforeEach(() => {
     vi.clearAllMocks()
     drain.mockResolvedValue({ sent: 2, failed: 1, skipped: 3 })
+    runScheduledNewsletter.mockResolvedValue({ status: "skipped", reason: "hors-fenetre" })
   })
   afterEach(() => {
     if (original === undefined) delete process.env.CRON_SECRET
@@ -76,7 +80,7 @@ describe("cron /api/cron/customer-subscription-emails", () => {
     expect(cleanupOrphanQuotePhotos).not.toHaveBeenCalled()
     const src = readFileSync(join(process.cwd(), "app/api/cron/customer-subscription-emails/route.ts"), "utf8")
     const imports = src.split("\n").filter((line) => line.startsWith("import "))
-    expect(imports).toHaveLength(5)
+    expect(imports).toHaveLength(6)
     for (const line of imports) expect(line).not.toMatch(/bookings|sms|stripe|quote-photos|reminder|schema/i)
   })
 
@@ -86,6 +90,22 @@ describe("cron /api/cron/customer-subscription-emails", () => {
     const res = await call({ authorization: "Bearer s3cret" })
     expect(res.status).toBe(500)
     expect(await res.json()).toEqual({ ok: false })
+  })
+
+  it("L109 : échec de la newsletter → réponse et drain inchangés", async () => {
+    process.env.CRON_SECRET = "s3cret"
+    runScheduledNewsletter.mockRejectedValueOnce(new Error("newsletter down"))
+    const res = await call({ authorization: "Bearer s3cret" })
+    expect(res.status).toBe(200)
+    expect(await res.json()).toEqual({ ok: true, sent: 2, failed: 1, skipped: 3 })
+    expect(drain).toHaveBeenCalledTimes(1)
+    expect(runScheduledNewsletter).toHaveBeenCalledTimes(1)
+  })
+
+  it("L109 : non autorisé → newsletter non appelée", async () => {
+    process.env.CRON_SECRET = "s3cret"
+    await call({ authorization: "Bearer wrong" })
+    expect(runScheduledNewsletter).not.toHaveBeenCalled()
   })
 
   it("vercel.json conserve le cron reminders quotidien et ajoute le cron emails horaire", () => {

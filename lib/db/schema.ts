@@ -1695,6 +1695,91 @@ export const platformSettings = pgTable("platform_settings", {
   updatedAt: timestamp("updatedAt").notNull().defaultNow(),
 })
 
+/* -------------------------------------------------------------------------- */
+/*  L109 — « Les nouveautés DetailFlow » par e-mail (tables de PLATEFORME,     */
+/*  sans companyId, accessibles au seul super-admin et aux tâches serveur).    */
+/*  Migration : scripts/l109-newsletter-migration.sql                         */
+/* -------------------------------------------------------------------------- */
+
+/** Prospects importés en CSV depuis le super-admin. E-mail en minuscules. */
+export const newsletterContacts = pgTable("newsletter_contacts", {
+  id: serial("id").primaryKey(),
+  email: text("email").notNull().unique(),
+  firstName: text("firstName"),
+  company: text("company"),
+  // Code pays ISO à 2 lettres (FR, CH…) ; null = inconnu (aucun envoi).
+  country: text("country"),
+  consent: boolean("consent").notNull().default(false),
+  source: text("source"),
+  createdAt: timestamp("createdAt").notNull().defaultNow(),
+  updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+})
+
+/** Adresses à ne plus jamais contacter : unsubscribed | bounced | complained. Survit aux réimports. */
+export const newsletterBlocklist = pgTable("newsletter_blocklist", {
+  email: text("email").primaryKey(),
+  reason: text("reason").notNull(),
+  createdAt: timestamp("createdAt").notNull().defaultNow(),
+})
+
+/** Une campagne au maximum par date d'envoi (heure de Paris). status : sending | done. */
+export const newsletterCampaigns = pgTable("newsletter_campaigns", {
+  id: serial("id").primaryKey(),
+  sendDate: date("sendDate", { mode: "string" }).notNull().unique(),
+  subject: text("subject").notNull(),
+  // Toutes les nouveautés marquées envoyées par cette campagne.
+  newsIds: jsonb("newsIds").notNull(),
+  // Nouveautés affichées dans l'e-mail (figées à la création).
+  items: jsonb("items").notNull(),
+  status: text("status").notNull().default("sending"),
+  createdAt: timestamp("createdAt").notNull().defaultNow(),
+  completedAt: timestamp("completedAt"),
+})
+
+/** Un envoi au maximum par campagne et par adresse. status : sending | sent | failed | complained. */
+export const newsletterDeliveries = pgTable(
+  "newsletter_deliveries",
+  {
+    id: serial("id").primaryKey(),
+    campaignId: integer("campaignId")
+      .notNull()
+      .references(() => newsletterCampaigns.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    // Jour d'envoi (heure de Paris) : sert aux paliers de montée en charge.
+    dayKey: date("dayKey", { mode: "string" }).notNull(),
+    status: text("status").notNull().default("sending"),
+    messageId: text("messageId"),
+    // Ticket « 2/2 » (migration scripts/l109-newsletter-tickets-migration.sql) : réservé puis identifiant Resend.
+    part2SentAt: timestamp("part2SentAt"),
+    part2MessageId: text("part2MessageId"),
+    openedAt: timestamp("openedAt"),
+    unsubscribedAt: timestamp("unsubscribedAt"),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    uniqCampaignEmail: unique("newsletter_deliveries_campaign_email_unique").on(t.campaignId, t.email),
+    byDay: index("newsletter_deliveries_dayKey_idx").on(t.dayKey),
+    byMessage: index("newsletter_deliveries_messageId_idx").on(t.messageId),
+    byEmail: index("newsletter_deliveries_email_idx").on(t.email),
+  }),
+)
+
+/** Réglage unique (id = 1). Envois SUSPENDUS par défaut jusqu'au clic « Activer ». */
+export const newsletterSettings = pgTable("newsletter_settings", {
+  id: integer("id").primaryKey().default(1),
+  paused: boolean("paused").notNull().default(true),
+  pausedReason: text("pausedReason"),
+  updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+})
+
+/** Événements webhook Resend déjà traités (identifiant svix-id) : rejouer = sans effet. */
+export const newsletterWebhookEvents = pgTable("newsletter_webhook_events", {
+  id: text("id").primaryKey(),
+  type: text("type").notNull(),
+  createdAt: timestamp("createdAt").notNull().defaultNow(),
+})
+
 /**
  * Un paiement en ligne rattaché à une réservation. Le taux de commission
  * réellement appliqué est FIGÉ ici au moment de la transaction (jamais
