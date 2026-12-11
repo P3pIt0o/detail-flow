@@ -39,7 +39,7 @@ Choix du conseil (jamais deux fois, pas deux thèmes identiques d'affilée, stoc
 rebond = aucun envoi, idempotence du cron, campagne envoyée une seule fois, chaque fonction Flow citée existe (test qui vérifie le chemin d'écran).
 
 ## Pour les clients
-- Chaque semaine, dans votre ticket du mardi, un conseil de terrain et ce que Flow fait à votre place sur ce sujet.
+- Chaque jeudi, un conseil de terrain par e-mail, et ce que Flow fait à votre place sur ce sujet.
 
 ## Décision du 11/12/2026, 11 h 20 (remplace ce qui est contraire ci-dessus)
 Clément veut **un seul ticket DetailFlow par semaine** : le conseil n'a plus d'envoi séparé le jeudi. Le conseil de la semaine devient la section
@@ -47,5 +47,15 @@ Clément veut **un seul ticket DetailFlow par semaine** : le conseil n'a plus d'
 ticket part même sans nouveauté. Garder le stock de 12 semaines, la règle « Flow s'occupe de ça » (comptes seulement) et les tests ; supprimer l'envoi
 du jeudi. L174 ajoute les inscrits publics (detailflow.fr/ticket).
 
-## Délégation de Clément (26/11)
-Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
+## Décisions (11/12/2026, 23 h 50 — contrôle, après 3 vérifications en échec)
+Les 8 échecs de la dernière vérification sont tous dans 3 fichiers de tests sur PostgreSQL en mémoire (PGlite) qui ne font pas partie du lot :
+`tests/cleanyzer-catalog-import.test.ts`, `tests/l19-migration.test.ts`, `tests/publication-migration.test.ts`. Ils passent sur `main` (L67 fusionné
+avec tous les tests). Avant tout autre travail :
+1. Lance ces 3 fichiers seuls (`pnpm exec vitest run <fichier>`), sur la branche du lot.
+2. S'ils échouent : la cause est dans ton lot. Compare avec `main` ce que ton lot change dans ce qu'ils chargent (`scripts/*.sql`,
+   `scripts/cleanyzer-catalog-import.mjs`, `vitest.config.*`, `package.json`, `pnpm-lock.yaml`, fichiers de configuration ou de setup des tests) et corrige
+   ton code. Ne modifie ni n'affaiblis aucun de ces 3 tests.
+3. S'ils passent seuls : c'est la charge du PC pendant la vérification complète. Ne change rien à ces tests ; écris-le dans le rapport et arrête la passe.
+4. Committe la modification restée non committée (sauf `docs/lots/*-medias`, ignorés par git).
+5. Les 2 alertes « update sans filtre companyId » sur `newsletterScheduledCampaigns` : si la table est propre à la plateforme (sans `companyId`), dis-le
+   en commentaire au-dessus de la requête ; sinon ajoute le filtre.

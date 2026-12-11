@@ -146,6 +146,7 @@ export const newsletterStore: NewsletterStore & WebhookStore = {
   },
 
   async markScheduledSent(id) {
+    // Table propre à la plateforme (newsletter DetailFlow, sans companyId) : pas de filtre tenant.
     await db
       .update(newsletterScheduledCampaigns)
       .set({ status: "sent" })
@@ -448,6 +449,7 @@ export async function createScheduledCampaign(input: CampaignInput): Promise<voi
 
 /** Annule une campagne tant qu'elle n'est pas partie ; false si déjà envoyée ou annulée. */
 export async function cancelScheduledCampaign(id: number): Promise<boolean> {
+  // Table propre à la plateforme (newsletter DetailFlow, sans companyId) : pas de filtre tenant.
   const rows = await db
     .update(newsletterScheduledCampaigns)
     .set({ status: "cancelled" })
