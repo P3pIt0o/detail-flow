@@ -25,3 +25,6 @@ Risque : FAIBLE (métadonnées seulement, sans migration, sans paiement, sans en
 - [ ] C6 Pas plus de tests en échec ni d'erreurs TypeScript qu'avant.
 ## Après fusion (Clément)
 Vérifier sur cleanyzer.fr (réservation et prestations) avec un outil d'aperçu de partage, puis vérifier aussi spiritacs.com et detailflow.fr (une page chacun).
+
+## Délégation de Clément (26/11)
+Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
