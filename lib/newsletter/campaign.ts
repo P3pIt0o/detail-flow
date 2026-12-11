@@ -274,8 +274,8 @@ export async function runNewsletterTick(deps: TickDeps): Promise<TickResult> {
         kind: "campagne",
         adviceId: `S${due.id}`,
       })
-      // Créée (ou déjà créée par un passage coupé) : la campagne planifiée ne repart jamais.
-      await store.markScheduledSent?.(due.id)
+      // Créée : la campagne planifiée ne repart jamais. Si une campagne existe déjà à cette date (null), elle reste « planifiée ».
+      if (campaign) await store.markScheduledSent?.(due.id)
     } else {
       const fresh = pickFreshNews(sentNewsIds, deps.news ?? NEWS)
       // Le mardi, le ticket part même sans nouveauté (conseil seul) ; stock de conseils vide ou non relu : pas de conseil

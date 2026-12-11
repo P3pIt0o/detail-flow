@@ -11,8 +11,8 @@
     "id": "C02", "categorie": "business", "theme": "devis-rapide",
     "titre": "Un devis envoyé vite est un devis signé",
     "texte": "Le client qui demande un prix contacte souvent deux ou trois professionnels. Celui qui répond le premier, clairement, part avec l'avantage. Répondez le jour même, même pour dire quand vous chiffrerez.",
-    "flowTitre": "Les demandes arrivent classées",
-    "flowTexte": "Chaque demande de devis arrive dans votre espace. Vous y répondez depuis un seul écran.",
+    "flowTitre": "Vos demandes dans votre espace",
+    "flowTexte": "Retrouvez les demandes de vos clients dans votre espace.",
     "where": "Plus › Demandes", "href": "/admin/demandes", "cta": "Voir mes demandes", "valide": false
   },
   {
@@ -35,15 +35,15 @@
     "id": "C05", "categorie": "business", "theme": "facturer-sur-place",
     "titre": "Facturez le jour de la prestation",
     "texte": "Une facture envoyée trois semaines après se règle trois semaines après. Émise sur place ou le soir même, elle part quand la satisfaction du client est à son maximum.",
-    "flowTitre": "La facture se prépare avec vos données",
-    "flowTexte": "Vos factures sont créées depuis votre espace avec les informations déjà saisies, puis envoyées au client.",
+    "flowTitre": "Vos factures au même endroit",
+    "flowTexte": "Créez et retrouvez vos factures depuis votre espace.",
     "where": "Plus › Factures", "href": "/admin/factures", "cta": "Voir mes factures", "valide": false
   },
   {
     "id": "C06", "categorie": "organisation", "theme": "fiche-client",
     "titre": "Notez ce que chaque client vous a dit",
     "texte": "Le véhicule, la couleur de la peinture, la demande particulière, le sujet de discussion : retrouver ces détails au rendez-vous suivant donne l'image d'un professionnel qui s'investit.",
-    "flowTitre": "Une fiche pour chaque client",
+    "flowTitre": "Vos clients au même endroit",
     "flowTexte": "Retrouvez vos clients et leurs rendez-vous au même endroit.",
     "where": "Plus › Clients", "href": "/admin/clients", "cta": "Ouvrir mes clients", "valide": false
   },
@@ -51,8 +51,8 @@
     "id": "C07", "categorie": "technique", "theme": "eclairage-controle",
     "titre": "Contrôlez la peinture sous un bon éclairage",
     "texte": "Les défauts se voient sous une lampe dédiée, pas à la lumière du garage. Contrôlez avant, pendant et après le polissage : vous évitez de reprendre une pièce chez le client.",
-    "flowTitre": "Vos rendez-vous bien préparés",
-    "flowTexte": "Le détail de chaque rendez-vous reste consultable : ce qui était prévu, sur quel véhicule, à quelle heure.",
+    "flowTitre": "Vos rendez-vous dans votre espace",
+    "flowTexte": "Retrouvez vos rendez-vous dans votre espace.",
     "where": "Plus › Réservations", "href": "/admin/reservations", "cta": "Voir mes rendez-vous", "valide": false
   },
   {
@@ -68,7 +68,7 @@
     "titre": "Un seul agenda pour tout",
     "texte": "Entre l'agenda du téléphone, le carnet et les messages, un rendez-vous finit par être oublié ou doublé. Choisissez un endroit unique et gardez-le à jour.",
     "flowTitre": "Votre agenda relié",
-    "flowTexte": "Vos rendez-vous s'affichent dans l'agenda de votre téléphone, et vos moments occupés bloquent les créneaux.",
+    "flowTexte": "Reliez votre agenda depuis votre espace.",
     "where": "Plus › Mon agenda", "href": "/admin/mon-agenda", "cta": "Relier mon agenda", "valide": false
   },
   {
@@ -83,8 +83,8 @@
     "id": "C11", "categorie": "business", "theme": "analyse-prestations",
     "titre": "Regardez ce qui se vend vraiment",
     "texte": "Toutes les prestations ne rapportent pas autant. Repérez celles que vos clients choisissent le plus et celles qui vous prennent beaucoup de temps pour peu de résultat, puis ajustez votre carte.",
-    "flowTitre": "Vos résultats sans tableur",
-    "flowTexte": "L'analyse de votre activité montre vos réservations et vos prestations les plus demandées.",
+    "flowTitre": "Votre activité en chiffres",
+    "flowTexte": "Consultez l'analyse de votre activité dans votre espace.",
     "where": "Plus › Analyse", "href": "/admin/analyse", "cta": "Voir mon analyse", "valide": false
   },
   {

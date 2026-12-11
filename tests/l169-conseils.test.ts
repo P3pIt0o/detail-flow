@@ -400,6 +400,14 @@ describe("L169 — campagne", () => {
     expect(sent).toHaveLength(2)
   })
 
+  it("campagne non créée (date déjà prise) : reste planifiée, rien n'est marqué envoyé", async () => {
+    const { state, store } = fakeStore({ sentNews: ["L1"], scheduled: [camp], audience: { accounts: accounts(1) } })
+    const r = await tick(SAT_11H, { ...store, createCampaign: async () => null })
+    expect(r).toMatchObject({ status: "skipped" })
+    expect(state.scheduledSent).toEqual([])
+    expect(sent).toHaveLength(0)
+  })
+
   it("pas d'envoi un autre jour ni hors 10 h–18 h", async () => {
     const { store } = fakeStore({ sentNews: ["L1"], scheduled: [camp], audience: { accounts: accounts(1) } })
     expect(await tick(new Date("2026-12-04T10:00:00Z"), store)).toMatchObject({ status: "skipped" })
@@ -441,6 +449,11 @@ describe("L169 — rendu du ticket", () => {
     const p = renderNewsletter({ ...base, kind: "prospect" })
     expect(p.html).toContain("ASTUCE TERRAIN")
     expect(p.html).not.toContain("FLOW S'OCCUPE DE ÇA")
+    // Fin de ticket « Flow » : comptes seulement.
+    expect(m.html).toContain("Temps passé de votre côté : 0 min")
+    expect(m.text).toContain("FLOW VOUS FAIT GAGNER TANT DE TEMPS")
+    expect(p.html).not.toContain("FLOW VOUS FAIT GAGNER TANT DE TEMPS")
+    expect(m.html).toContain("Le conseil de la semaine")
   })
   it("campagne : lien https gardé, interne préfixé", () => {
     const a = renderTicket({ type: "campagne", item: campaignToItem({ subject: "S", body: "B", ctaLabel: "Go", ctaHref: "https://detailflow.fr/x" }), subject: "S", unsubscribeUrl: "u" })

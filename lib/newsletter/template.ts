@@ -178,7 +178,7 @@ export function renderNewsletter(input: NewsletterRenderInput): { subject: strin
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:420px;background:${BRAND.bg};border-top:2px dashed #2A3956;border-bottom:2px dashed #2A3956"><tr><td style="padding:34px 26px 30px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
 <tr><td align="center" style="font:800 26px Arial,Helvetica,sans-serif;color:#ffffff">Detail<span style="color:${BRAND.accent}">Flow</span></td></tr>
-<tr><td align="center" style="padding:10px 0 22px;font:13px/1.6 ${MONO};color:#C8D4EA">Les nouveautés de votre espace<br>qui se lisent en un coup d'œil${part ? `<br>Relevé ${part.index}/${part.total}` : ""}</td></tr>
+<tr><td align="center" style="padding:10px 0 22px;font:13px/1.6 ${MONO};color:#C8D4EA">${input.items.length ? "Les nouveautés de votre espace" : "Le conseil de la semaine"}<br>${input.items.length ? "qui se lisent en un coup d'œil" : "pour gagner du temps"}${part ? `<br>Relevé ${part.index}/${part.total}` : ""}</td></tr>
 <tr><td style="font:11.5px/2 ${MONO};letter-spacing:.08em;color:#9FB0CE">RELEVÉ N° ${number} &nbsp;·&nbsp; ${escapeHtml(when)}<br>DE LA PART DE : ${escapeHtml(BRAND.name.toUpperCase())}<br>POUR : ${escapeHtml(forWho.toUpperCase())}</td></tr>
 ${cut}
 <tr><td style="font-size:0;line-height:18px">&nbsp;</td></tr>
@@ -188,7 +188,7 @@ ${input.items.length ? `<tr><td style="padding:18px 0 0"><table role="presentati
 <tr><td style="padding:8px 0 0;font:11.5px/1.7 ${MONO};color:#9FB0CE">${escapeHtml(summary)}.<br>${escapeHtml(pay)}</td></tr>` : ""}
 <tr><td style="padding:22px 0 8px"><a href="${escapeHtml(openUrl)}" style="display:block;text-align:center;background:#ffffff;color:${BRAND.bg};font:800 14px Arial,Helvetica,sans-serif;padding:14px;text-decoration:none;letter-spacing:.02em">${openLabel}</a></td></tr>
 ${cut}
-<tr><td align="center" style="padding:18px 0 0;font:11.5px/2 ${MONO};letter-spacing:.18em;color:#9FB0CE">MERCI DE TRAVAILLER AVEC NOUS<br>À MARDI PROCHAIN</td></tr>
+${adviceFlow ? `<tr><td align="center" style="padding:18px 0 0;font:11.5px/2 ${MONO};letter-spacing:.1em;color:#C8D4EA">Temps passé de votre côté : 0 min<br>FLOW VOUS FAIT GAGNER TANT DE TEMPS</td></tr>\n` : ""}<tr><td align="center" style="padding:18px 0 0;font:11.5px/2 ${MONO};letter-spacing:.18em;color:#9FB0CE">MERCI DE TRAVAILLER AVEC NOUS<br>À MARDI PROCHAIN</td></tr>
 <tr><td align="center" style="padding:12px 0 0;font:10.5px/1.7 ${MONO};color:#7686A3">Une question ? Répondez à cet e-mail.<br>${escapeHtml(reason)}<br><a href="${escapeHtml(input.unsubscribeUrl)}" style="color:#9FB0CE">Me désinscrire en un clic</a><br>${escapeHtml(footer)}</td></tr>
 </table></td></tr></table></td></tr></table></body></html>`
 
@@ -225,6 +225,7 @@ ${cut}
     ...(input.items.length ? [`TOTAL : ${input.items.length} nouveauté${input.items.length > 1 ? "s" : ""}`, `${summary}.`, pay, ""] : []),
     `${openLabel} : ${openUrl}`,
     "",
+    ...(adviceFlow ? ["Temps passé de votre côté : 0 min", "FLOW VOUS FAIT GAGNER TANT DE TEMPS", ""] : []),
     "MERCI DE TRAVAILLER AVEC NOUS — À MARDI PROCHAIN",
     "",
     "--",
