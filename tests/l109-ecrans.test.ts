@@ -17,7 +17,7 @@ const data = (other = 0): NewsletterPanelData => ({
   problems: [],
   paused: true,
   pausedReason: null,
-  nextSend: "mercredi, 10 h",
+  nextSend: "mardi, 10 h",
   freshCount: 4,
   dailyCap: 20,
   stats: {
