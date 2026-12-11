@@ -35,7 +35,7 @@ export default async function SuperAdminNewsletterPage() {
     dailyCap: dailyCap(0),
     stats: null,
     journal: [],
-    advice: { stock: adviceStock([]), next: null, nextSend: "jeudi, 10 h" },
+    advice: { stock: adviceStock([]), next: null, nextSend: "mardi, 10 h" },
     scheduled: [],
   }
 
@@ -68,7 +68,7 @@ export default async function SuperAdminNewsletterPage() {
         advice: {
           stock: adviceStock(adviceIds),
           next: next ? { id: next.id, titre: next.titre, texte: next.texte, flowTitre: next.flowTitre } : null,
-          nextSend: "jeudi, 10 h",
+          nextSend: "mardi, 10 h",
         },
         scheduled,
       }
@@ -90,8 +90,8 @@ export default async function SuperAdminNewsletterPage() {
         <h1 className="mt-3 text-2xl font-semibold tracking-tight text-foreground">Nouveautés par e-mail</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Chaque mardi à 10 h (Paris), aux comptes puis aux prospects ; premier envoi le jour de l&apos;activation (avant 21 h).
-          Rien de nouveau : aucun e-mail. Chaque jeudi, le conseil de la semaine (aux comptes) ; au plus deux e-mails collectifs
-          par semaine et par adresse.{config.prospectsNote ? ` ${config.prospectsNote}` : ""}
+          Un seul ticket par semaine : le conseil de la semaine puis les nouveautés, même sans nouveauté. Au plus deux e-mails
+          collectifs par semaine et par adresse.{config.prospectsNote ? ` ${config.prospectsNote}` : ""}
         </p>
       </div>
       <NewsletterPanel data={data} />

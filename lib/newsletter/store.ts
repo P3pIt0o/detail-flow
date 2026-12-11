@@ -36,7 +36,7 @@ const toCampaign = (r: typeof newsletterCampaigns.$inferSelect): CampaignRow => 
   newsIds: Array.isArray(r.newsIds) ? (r.newsIds as string[]) : [],
   items: Array.isArray(r.items) ? (r.items as NewsletterItem[]) : [],
   status: r.status === "done" ? "done" : "sending",
-  kind: (r.kind === "conseil" || r.kind === "campagne" ? r.kind : "nouveautes") as CampaignKind,
+  kind: (r.kind === "campagne" ? r.kind : "nouveautes") as CampaignKind,
   adviceId: r.adviceId ?? null,
 })
 
@@ -130,7 +130,7 @@ export const newsletterStore: NewsletterStore & WebhookStore = {
     const rows = await db
       .select({ adviceId: newsletterCampaigns.adviceId })
       .from(newsletterCampaigns)
-      .where(eq(newsletterCampaigns.kind, "conseil"))
+      .where(eq(newsletterCampaigns.kind, "nouveautes"))
       .orderBy(asc(newsletterCampaigns.sendDate))
     return rows.flatMap((r) => (r.adviceId ? [r.adviceId] : []))
   },

@@ -29,6 +29,13 @@ export type NewsItem = {
 /** Ordre : la plus récente en premier ; à date égale, l'ordre de la liste fait foi. */
 export const NEWS: readonly NewsItem[] = [
   {
+    id: "L169",
+    date: "2026-12-11",
+    title: "Un conseil de terrain chaque semaine",
+    body: "Votre ticket du mardi s'ouvre sur un conseil de terrain et sur ce que Flow fait à votre place sur ce sujet.",
+    kind: "new",
+  },
+  {
     id: "L160",
     date: "2026-12-11",
     title: "Les photos de vos véhicules, gardées et partagées",

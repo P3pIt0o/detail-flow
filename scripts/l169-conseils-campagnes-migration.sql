@@ -1,5 +1,5 @@
 -- ============================================================================
---  L169 — « Le conseil de la semaine » (jeudi) et e-mails de campagne
+--  L169 — « Le conseil de la semaine » (ticket du mardi) et e-mails de campagne
 -- ----------------------------------------------------------------------------
 --  Additive et idempotente (IF NOT EXISTS) : deux colonnes sur newsletter_campaigns
 --  (kind, adviceId) et une nouvelle table newsletter_scheduled_campaigns.

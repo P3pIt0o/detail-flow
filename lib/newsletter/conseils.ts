@@ -1,5 +1,5 @@
 /**
- * L169 — « Le conseil de la semaine » (jeudi) et e-mails de Campagne (date choisie).
+ * L169 — « Le conseil de la semaine » (section « 01 ASTUCE TERRAIN » du ticket du mardi) et e-mails de Campagne (date choisie).
  * Le pack est relu par Clément : une entrée n'est envoyée que si `valide` est true.
  */
 
@@ -39,10 +39,6 @@ export function adviceStock(sentIds: readonly string[], entries: readonly Advice
   return entries.filter((e) => e.valide && !sent.has(e.id)).length
 }
 
-export function adviceSubject(a: AdviceEntry): string {
-  return `Le conseil de la semaine : ${a.titre}`.replace(/[\r\n]+/g, " ").trim()
-}
-
 export function adviceToItem(a: AdviceEntry): NewsletterItem {
   return {
     title: a.titre,
@@ -60,7 +56,7 @@ export type CampaignInput = { subject: string; body: string; ctaLabel: string; c
 
 export const CAMPAIGN_LIMITS = { subject: 150, body: 2000, ctaLabel: 60, ctaHref: 500 } as const
 
-/** Jours réservés : le mardi aux nouveautés, le jeudi au conseil (une seule campagne par date en base). */
+/** Jour réservé : le mardi au ticket de la semaine (une seule campagne par date en base). */
 function weekdayOf(isoDay: string): number {
   return new Date(`${isoDay}T12:00:00Z`).getUTCDay()
 }
@@ -96,7 +92,7 @@ export function validateCampaignInput(
   }
   if (sendOn <= today) return { ok: false, error: "La date d'envoi doit être dans le futur." }
   const wd = weekdayOf(sendOn)
-  if (wd === 2 || wd === 4) return { ok: false, error: "Le mardi est réservé aux nouveautés et le jeudi au conseil de la semaine : choisissez un autre jour." }
+  if (wd === 2) return { ok: false, error: "Le mardi est réservé au ticket de la semaine (conseil et nouveautés) : choisissez un autre jour." }
   return { ok: true, value: { subject, body, ctaLabel, ctaHref, sendOn } }
 }
 
