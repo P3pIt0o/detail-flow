@@ -53,3 +53,6 @@ Copier dans le pack métier `lib/flow/packs/detailing/` (réutiliser les copies 
 
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
+
+## Pour les clients
+Chaque semaine, une astuce de terrain dans Flow, et le bon conseil au bon moment après une visite.

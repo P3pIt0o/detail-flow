@@ -79,3 +79,6 @@ Si une décision métier manque, ne t arrête pas : prends l option la plus logi
 16. Une relance en file bloquée (réservation fermée, plafond, agenda plein) passe après les autres messages.
 17. Le délai de 30 jours entre offre de jour creux et relance au rythme se compte depuis l'envoi.
 18. Réglages Flow, lignes de limites : elles ajoutent à l'aperçu initial le préfixe « Au rythme du client : » (relances) et le montant de la réduction (jours creux et relances), pour que le pro le voie avant de passer en « Automatique ». Aperçu mis à jour ; à confirmer par Clément à la relecture.
+
+## Pour les clients
+Rien à annoncer.

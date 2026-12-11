@@ -30,6 +30,7 @@ const COLUMNS = [
 
 /** Liens légaux publics (routes résolues via la réécriture marketing). */
 const LEGAL_LINKS = [
+  { href: "/nouveautes", label: "Nouveautés" },
   { href: "/mentions-legales", label: "Mentions légales" },
   { href: "/conditions", label: "Conditions générales" },
   { href: "/confidentialite", label: "Politique de confidentialité" },

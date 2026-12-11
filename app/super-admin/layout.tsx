@@ -41,6 +41,12 @@ export default async function SuperAdminLayout({ children }: { children: React.R
               Paiements
             </Link>
             <Link
+              href="/super-admin/nouveautes"
+              className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+            >
+              Nouveautés
+            </Link>
+            <Link
               href="/super-admin/acquisition"
               className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground group-has-[[data-page=acquisition]]/sa:text-foreground"
             >
