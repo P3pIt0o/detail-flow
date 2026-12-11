@@ -23,8 +23,3 @@ Enregistrer ensuite les modifications en attente avec ces corrections dans un co
 
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
-
-## Décidé par défaut (revue métier, boucle 2)
-- Sur ordinateur, le récapitulatif reste une colonne « Récapitulatif » à droite (sticky) : l'aperçu validé liste cette colonne ; « colonne centrée » désigne le formulaire. Mobile : barre fixe en bas.
-- Total sans calcul : affiché « — » (jamais « 0,00 € »).
-- Aucune heure présélectionnée (prudence : pas d'horaire inventé).
