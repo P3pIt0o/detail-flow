@@ -1526,6 +1526,22 @@ export const newsletterCampaigns = pgTable("newsletter_campaigns", {
   status: text("status").notNull().default("sending"),
   createdAt: timestamp("createdAt").notNull().defaultNow(),
   completedAt: timestamp("completedAt"),
+  // L169 (scripts/l169-conseils-campagnes-migration.sql) : nouveautes (mardi) | conseil (jeudi) | campagne.
+  kind: text("kind").notNull().default("nouveautes"),
+  // Conseil : identifiant du pack ; campagne : « S<id> » de newsletter_scheduled_campaigns.
+  adviceId: text("adviceId"),
+})
+
+/** L169 — Campagnes saisies par le super-admin, envoyées une seule fois à `sendOn`. status : scheduled | sent | cancelled. */
+export const newsletterScheduledCampaigns = pgTable("newsletter_scheduled_campaigns", {
+  id: serial("id").primaryKey(),
+  subject: text("subject").notNull(),
+  body: text("body").notNull(),
+  ctaLabel: text("ctaLabel").notNull(),
+  ctaHref: text("ctaHref").notNull(),
+  sendOn: date("sendOn", { mode: "string" }).notNull(),
+  status: text("status").notNull().default("scheduled"),
+  createdAt: timestamp("createdAt").notNull().defaultNow(),
 })
 
 /** Un envoi au maximum par campagne et par adresse. status : sending | sent | failed | complained. */

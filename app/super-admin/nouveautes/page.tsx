@@ -5,9 +5,11 @@ import { dailyCap, nextSendLabel } from "@/lib/newsletter/campaign"
 import { pickFreshNews } from "@/lib/newsletter/news"
 import { buildAudience } from "@/lib/newsletter/recipients"
 import { newsletterConfig } from "@/lib/newsletter/send"
+import { adviceStock, pickAdvice } from "@/lib/newsletter/conseils"
 import {
   countSendDaysSoFar,
   listNewsletterJournal,
+  listScheduledCampaigns,
   newsletterStore,
   readNewsletterSettings,
 } from "@/lib/newsletter/store"
@@ -33,16 +35,21 @@ export default async function SuperAdminNewsletterPage() {
     dailyCap: dailyCap(0),
     stats: null,
     journal: [],
+    advice: { stock: adviceStock([]), next: null, nextSend: "jeudi, 10 h" },
+    scheduled: [],
   }
 
   if (settings.available) {
     try {
-      const [audience, sentIds, journal, sendDays] = await Promise.all([
+      const [audience, sentIds, journal, sendDays, adviceIds, scheduled] = await Promise.all([
         newsletterStore.loadAudience(),
         newsletterStore.listSentNewsIds(),
         listNewsletterJournal(),
         countSendDaysSoFar(),
+        newsletterStore.listSentAdviceIds!(),
+        listScheduledCampaigns(),
       ])
+      const next = pickAdvice(adviceIds)
       const { recipients, stats } = buildAudience(audience)
       const journalWithPending = await Promise.all(
         journal.map(async (j) => {
@@ -58,6 +65,12 @@ export default async function SuperAdminNewsletterPage() {
         dailyCap: dailyCap(sendDays),
         stats,
         journal: journalWithPending,
+        advice: {
+          stock: adviceStock(adviceIds),
+          next: next ? { id: next.id, titre: next.titre, texte: next.texte, flowTitre: next.flowTitre } : null,
+          nextSend: "jeudi, 10 h",
+        },
+        scheduled,
       }
     } catch {
       data = { ...data, migrationApplied: false }
@@ -77,7 +90,8 @@ export default async function SuperAdminNewsletterPage() {
         <h1 className="mt-3 text-2xl font-semibold tracking-tight text-foreground">Nouveautés par e-mail</h1>
         <p className="mt-1 text-sm text-muted-foreground">
           Chaque mardi à 10 h (Paris), aux comptes puis aux prospects ; premier envoi le jour de l&apos;activation (avant 21 h).
-          Rien de nouveau : aucun e-mail.{config.prospectsNote ? ` ${config.prospectsNote}` : ""}
+          Rien de nouveau : aucun e-mail. Chaque jeudi, le conseil de la semaine (aux comptes) ; au plus deux e-mails collectifs
+          par semaine et par adresse.{config.prospectsNote ? ` ${config.prospectsNote}` : ""}
         </p>
       </div>
       <NewsletterPanel data={data} />

@@ -1,5 +1,5 @@
 import "server-only"
-import { and, asc, desc, eq, gte, inArray, isNull, lt, ne, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, gte, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
 import {
   betaLeads,
@@ -9,11 +9,13 @@ import {
   newsletterCampaigns,
   newsletterContacts,
   newsletterDeliveries,
+  newsletterScheduledCampaigns,
   newsletterSettings,
   newsletterWebhookEvents,
   user,
 } from "@/lib/db/schema"
-import type { CampaignRow, NewsletterStore } from "./campaign"
+import type { CampaignKind, CampaignRow, NewsletterStore, ScheduledCampaign } from "./campaign"
+import type { CampaignInput } from "./conseils"
 import type { ImportedContact } from "./csv"
 import { newsIdsInEmail } from "./news"
 import type { BlockReason } from "./recipients"
@@ -34,6 +36,8 @@ const toCampaign = (r: typeof newsletterCampaigns.$inferSelect): CampaignRow => 
   newsIds: Array.isArray(r.newsIds) ? (r.newsIds as string[]) : [],
   items: Array.isArray(r.items) ? (r.items as NewsletterItem[]) : [],
   status: r.status === "done" ? "done" : "sending",
+  kind: (r.kind === "conseil" || r.kind === "campagne" ? r.kind : "nouveautes") as CampaignKind,
+  adviceId: r.adviceId ?? null,
 })
 
 export const newsletterStore: NewsletterStore & WebhookStore = {
@@ -98,17 +102,70 @@ export const newsletterStore: NewsletterStore & WebhookStore = {
   },
 
   async listSentNewsIds() {
-    const rows = await db.select({ newsIds: newsletterCampaigns.newsIds }).from(newsletterCampaigns)
+    // Seules les campagnes « nouveautés » marquent des nouveautés envoyées.
+    const rows = await db
+      .select({ newsIds: newsletterCampaigns.newsIds })
+      .from(newsletterCampaigns)
+      .where(eq(newsletterCampaigns.kind, "nouveautes"))
     return rows.flatMap((r) => (Array.isArray(r.newsIds) ? (r.newsIds as string[]) : []))
   },
 
   async createCampaign(input) {
     const [row] = await db
       .insert(newsletterCampaigns)
-      .values({ sendDate: input.sendDate, subject: input.subject, newsIds: input.newsIds, items: input.items })
+      .values({
+        sendDate: input.sendDate,
+        subject: input.subject,
+        newsIds: input.newsIds,
+        items: input.items,
+        kind: input.kind ?? "nouveautes",
+        adviceId: input.adviceId ?? null,
+      })
       .onConflictDoNothing({ target: newsletterCampaigns.sendDate })
       .returning()
     return row ? toCampaign(row) : null
+  },
+
+  async listSentAdviceIds() {
+    const rows = await db
+      .select({ adviceId: newsletterCampaigns.adviceId })
+      .from(newsletterCampaigns)
+      .where(eq(newsletterCampaigns.kind, "conseil"))
+      .orderBy(asc(newsletterCampaigns.sendDate))
+    return rows.flatMap((r) => (r.adviceId ? [r.adviceId] : []))
+  },
+
+  async findDueScheduled(dayKey): Promise<ScheduledCampaign | null> {
+    const [row] = await db
+      .select()
+      .from(newsletterScheduledCampaigns)
+      .where(and(eq(newsletterScheduledCampaigns.sendOn, dayKey), eq(newsletterScheduledCampaigns.status, "scheduled")))
+      .orderBy(asc(newsletterScheduledCampaigns.id))
+      .limit(1)
+    return row ?? null
+  },
+
+  async markScheduledSent(id) {
+    await db
+      .update(newsletterScheduledCampaigns)
+      .set({ status: "sent" })
+      .where(and(eq(newsletterScheduledCampaigns.id, id), eq(newsletterScheduledCampaigns.status, "scheduled")))
+  },
+
+  async weekSendCounts(fromDay, toDay, excludeCampaignId) {
+    const rows = await db
+      .select({ email: newsletterDeliveries.email, n: sql<number>`count(*)::int` })
+      .from(newsletterDeliveries)
+      .where(
+        and(
+          gte(newsletterDeliveries.dayKey, fromDay),
+          lte(newsletterDeliveries.dayKey, toDay),
+          ne(newsletterDeliveries.status, "failed"),
+          ne(newsletterDeliveries.campaignId, excludeCampaignId),
+        ),
+      )
+      .groupBy(newsletterDeliveries.email)
+    return new Map(rows.map((r) => [r.email, r.n]))
   },
 
   async completeCampaign(id) {
@@ -344,6 +401,8 @@ export type JournalRow = {
   id: number
   sendDate: string
   newsIds: string[]
+  kind: string
+  subject: string
   status: string
   sent: number
   failed: number
@@ -357,6 +416,8 @@ export async function listNewsletterJournal(limit = 20): Promise<JournalRow[]> {
       id: newsletterCampaigns.id,
       sendDate: newsletterCampaigns.sendDate,
       newsIds: newsletterCampaigns.newsIds,
+      kind: newsletterCampaigns.kind,
+      subject: newsletterCampaigns.subject,
       items: newsletterCampaigns.items,
       status: newsletterCampaigns.status,
       sent: sql<number>`count(${newsletterDeliveries.id}) filter (where ${newsletterDeliveries.status} in ('sent','complained'))::int`,
@@ -373,6 +434,26 @@ export async function listNewsletterJournal(limit = 20): Promise<JournalRow[]> {
     ...r,
     newsIds: newsIdsInEmail(Array.isArray(r.newsIds) ? (r.newsIds as string[]) : [], Array.isArray(items) ? items.length : 0),
   }))
+}
+
+/* L169 — Campagnes planifiées (super-admin uniquement, voir app/super-admin/nouveautes/actions.ts). */
+
+export async function listScheduledCampaigns(): Promise<(CampaignInput & { id: number; status: string })[]> {
+  return db.select().from(newsletterScheduledCampaigns).orderBy(desc(newsletterScheduledCampaigns.sendOn)).limit(20)
+}
+
+export async function createScheduledCampaign(input: CampaignInput): Promise<void> {
+  await db.insert(newsletterScheduledCampaigns).values(input)
+}
+
+/** Annule une campagne tant qu'elle n'est pas partie ; false si déjà envoyée ou annulée. */
+export async function cancelScheduledCampaign(id: number): Promise<boolean> {
+  const rows = await db
+    .update(newsletterScheduledCampaigns)
+    .set({ status: "cancelled" })
+    .where(and(eq(newsletterScheduledCampaigns.id, id), eq(newsletterScheduledCampaigns.status, "scheduled")))
+    .returning({ id: newsletterScheduledCampaigns.id })
+  return rows.length > 0
 }
 
 export async function countSendDaysSoFar(): Promise<number> {

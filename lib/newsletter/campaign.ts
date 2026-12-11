@@ -11,7 +11,8 @@
 import { createHash } from "node:crypto"
 import { pickFreshNews, NEWS, type NewsItem } from "./news"
 import { buildAudience, type AccountInput, type BetaLeadInput, type BlockReason, type ImportedInput } from "./recipients"
-import { renderNewsletter, siteBaseUrl, ticketParts, type NewsletterItem } from "./template"
+import { renderNewsletter, renderTicket, siteBaseUrl, ticketParts, type NewsletterItem } from "./template"
+import { ADVICE_PACK, adviceSubject, adviceToItem, campaignToItem, pickAdvice, type AdviceEntry } from "./conseils"
 import { newsletterSubject } from "./template"
 import type { NewsletterConfig, NewsletterSender, NewsletterSendResult } from "./send"
 import { createUnsubscribeToken, normalizeEmail } from "./token"
@@ -38,7 +39,15 @@ export type CampaignRow = {
   newsIds: string[]
   items: NewsletterItem[]
   status: "sending" | "done"
+  /** L169 : absent = nouveautés (mardi). */
+  kind?: CampaignKind
+  /** L169 : conseil = identifiant du pack ; campagne = « S<id> » de la campagne planifiée. */
+  adviceId?: string | null
 }
+
+export type CampaignKind = "nouveautes" | "conseil" | "campagne"
+
+export type ScheduledCampaign = { id: number; subject: string; body: string; ctaLabel: string; ctaHref: string; sendOn: string }
 
 export type Audience = {
   accounts: AccountInput[]
@@ -61,7 +70,21 @@ export interface NewsletterStore {
   listOpenCampaigns(): Promise<CampaignRow[]>
   listSentNewsIds(): Promise<string[]>
   /** Insère la campagne du jour ; null si une campagne existe déjà pour cette date (contrainte unique). */
-  createCampaign(input: { sendDate: string; subject: string; newsIds: string[]; items: NewsletterItem[] }): Promise<CampaignRow | null>
+  createCampaign(input: {
+    sendDate: string
+    subject: string
+    newsIds: string[]
+    items: NewsletterItem[]
+    kind?: CampaignKind
+    adviceId?: string
+  }): Promise<CampaignRow | null>
+  /** L169 (facultatifs pour les tests L109 ; toujours fournis par store.ts). Conseils déjà envoyés, du plus ancien au plus récent. */
+  listSentAdviceIds?(): Promise<string[]>
+  /** Campagne planifiée à envoyer ce jour (statut « scheduled »). */
+  findDueScheduled?(dayKey: string): Promise<ScheduledCampaign | null>
+  markScheduledSent?(id: number): Promise<void>
+  /** Envois collectifs (livraisons non échouées, hors campagne `excludeCampaignId`) par adresse, du lundi au dimanche. */
+  weekSendCounts?(fromDay: string, toDay: string, excludeCampaignId: number): Promise<Map<string, number>>
   completeCampaign(id: number): Promise<void>
   loadAudience(): Promise<Audience>
   listCampaignEmails(campaignId: number): Promise<Set<string>>
@@ -121,6 +144,23 @@ export function isSendWindow(now: Date): boolean {
   return (SEND_WEEKDAYS as readonly number[]).includes(c.weekday) && c.hour >= FIRST_HOUR && c.hour <= LAST_HOUR
 }
 
+/** L169 — Fenêtre du conseil de la semaine : jeudi de 10 h à 18 h 59 (heure de Paris). */
+export function isAdviceWindow(now: Date): boolean {
+  const c = parisClock(now)
+  return c.weekday === 4 && c.hour >= FIRST_HOUR && c.hour <= LAST_HOUR
+}
+
+/** L169 — Au plus 2 e-mails collectifs par semaine (lundi–dimanche, Paris) et par adresse. */
+export const MAX_WEEKLY_COLLECTIVE = 2
+
+/** Lundi et dimanche (AAAA-MM-JJ) de la semaine du jour donné. */
+export function weekBounds(dayKey: string): { from: string; to: string } {
+  const d = new Date(`${dayKey}T12:00:00Z`)
+  const back = (d.getUTCDay() + 6) % 7
+  const iso = (offset: number) => new Date(d.getTime() + offset * 86_400_000).toISOString().slice(0, 10)
+  return { from: iso(-back), to: iso(6 - back) }
+}
+
 /** Heures où un passage peut agir (régulier, premier envoi ou ticket 2/2) ; le passage tranche ensuite. */
 export function isCandidateWindow(now: Date): boolean {
   const c = parisClock(now)
@@ -163,7 +203,7 @@ export function unsubscribeUrlFor(email: string, baseUrl = siteBaseUrl()): strin
 }
 
 export type TickResult =
-  | { status: "skipped"; reason: "hors-fenetre" | "non-configure" | "suspendu" | "plafond-atteint" | "rien-de-nouveau" | "deja-envoye-aujourdhui" | "campagne-du-jour-terminee" }
+  | { status: "skipped"; reason: "hors-fenetre" | "non-configure" | "suspendu" | "plafond-atteint" | "rien-de-nouveau" | "deja-envoye-aujourdhui" | "campagne-du-jour-terminee" | "plus-de-conseil" }
   | { status: "sent"; campaignId: number; sent: number; failed: number; completed: boolean; paused: boolean; part2Sent: number }
 
 export type TickDeps = {
@@ -172,6 +212,8 @@ export type TickDeps = {
   sender: NewsletterSender
   config: NewsletterConfig
   news?: readonly NewsItem[]
+  /** L169 : pack de conseils (tests). */
+  advice?: readonly AdviceEntry[]
   /** Adresses qui reçoivent une copie de chaque campagne (SUPER_ADMIN_EMAILS). */
   copyTo?: string[]
   /** Délai minimal entre deux envois (limite de débit du service d'e-mails) ; 0 dans les tests. */
@@ -208,11 +250,17 @@ export async function runNewsletterTick(deps: TickDeps): Promise<TickResult> {
   if (settings.paused) return { status: "skipped", reason: "suspendu" }
 
   let campaign: CampaignRow | null = (await store.listOpenCampaigns())[0] ?? null
-  if (!regular) {
-    // Hors mardi : seulement le premier envoi (avant 21 h) ou la suite d'une campagne ouverte le jour même (ticket 2/2).
+  // L169 : jeudi 10 h–18 h = conseil de la semaine (seulement une fois les nouveautés lancées : le premier envoi garde la priorité).
+  const sentNewsIds = campaign ? [] : await store.listSentNewsIds()
+  const adviceDay = !campaign && isAdviceWindow(now) && sentNewsIds.length > 0
+  // L169 : autre jour, 10 h–18 h : campagne planifiée à cette date (jamais le mardi ni le jeudi, voir validateCampaignInput).
+  const dayWindow = clock.hour >= FIRST_HOUR && clock.hour <= LAST_HOUR
+  const due = !campaign && !regular && !adviceDay && dayWindow ? ((await store.findDueScheduled?.(clock.dayKey)) ?? null) : null
+  if (!regular && !adviceDay && !due) {
+    // Hors mardi/jeudi : seulement le premier envoi (avant 21 h) ou la suite d'une campagne ouverte le jour même (ticket 2/2).
     const allowed = campaign
-      ? campaign.sendDate === clock.dayKey
-      : clock.hour <= FIRST_SEND_LAST_HOUR && (await store.listSentNewsIds()).length === 0
+      ? campaign.sendDate === clock.dayKey || isAdviceWindow(now)
+      : clock.hour <= FIRST_SEND_LAST_HOUR && sentNewsIds.length === 0
     if (!allowed) return { status: "skipped", reason: "hors-fenetre" }
   }
 
@@ -225,34 +273,64 @@ export async function runNewsletterTick(deps: TickDeps): Promise<TickResult> {
   // 2. Le reste d'une campagne précédente part avant toute nouvelle campagne.
   if (!campaign) {
     if (sentToday > 0) return { status: "skipped", reason: "deja-envoye-aujourdhui" }
-    const fresh = pickFreshNews(await store.listSentNewsIds(), deps.news ?? NEWS)
-    if (!fresh.shown.length) return { status: "skipped", reason: "rien-de-nouveau" }
-    const items: NewsletterItem[] = fresh.shown.map((n) => ({
-      title: n.title,
-      body: n.body,
-      section: n.section,
-      kind: n.kind,
-      where: n.where,
-      href: n.href,
-      cta: n.cta,
-    }))
-    campaign = await store.createCampaign({
-      sendDate: clock.dayKey,
-      subject: newsletterSubject(items),
-      newsIds: fresh.all.map((n) => n.id),
-      items,
-    })
+    if (adviceDay) {
+      const advice = pickAdvice((await store.listSentAdviceIds?.()) ?? [], deps.advice ?? ADVICE_PACK)
+      // Stock vide ou non relu : aucun envoi (l'alerte est affichée dans Super-admin › Nouveautés).
+      if (!advice) return { status: "skipped", reason: "plus-de-conseil" }
+      campaign = await store.createCampaign({
+        sendDate: clock.dayKey,
+        subject: adviceSubject(advice),
+        newsIds: [],
+        items: [adviceToItem(advice)],
+        kind: "conseil",
+        adviceId: advice.id,
+      })
+    } else if (due) {
+      campaign = await store.createCampaign({
+        sendDate: clock.dayKey,
+        subject: due.subject,
+        newsIds: [],
+        items: [campaignToItem(due)],
+        kind: "campagne",
+        adviceId: `S${due.id}`,
+      })
+      // Créée (ou déjà créée par un passage coupé) : la campagne planifiée ne repart jamais.
+      await store.markScheduledSent?.(due.id)
+    } else {
+      const fresh = pickFreshNews(sentNewsIds, deps.news ?? NEWS)
+      if (!fresh.shown.length) return { status: "skipped", reason: "rien-de-nouveau" }
+      const items: NewsletterItem[] = fresh.shown.map((n) => ({
+        title: n.title,
+        body: n.body,
+        section: n.section,
+        kind: n.kind,
+        where: n.where,
+        href: n.href,
+        cta: n.cta,
+      }))
+      campaign = await store.createCampaign({
+        sendDate: clock.dayKey,
+        subject: newsletterSubject(items),
+        newsIds: fresh.all.map((n) => n.id),
+        items,
+      })
+    }
     if (!campaign) return { status: "skipped", reason: "campagne-du-jour-terminee" }
     await sendCopies(campaign, sender, deps.copyTo ?? [], now)
   }
   const parts = ticketParts(campaign.items)
+  const collective = campaign.kind === "conseil" || campaign.kind === "campagne"
 
   // 3. Destinataires recalculés à chaque passage (une désinscription compte tout de suite).
   // Les prospects exigent NEWSLETTER_FROM ; sans elle, seuls les comptes sont servis.
+  // Conseil et campagne : comptes uniquement.
   const { recipients } = buildAudience(await store.loadAudience())
-  const eligible = recipients.filter((r) => r.kind === "account" || Boolean(config.from))
+  const eligible = recipients.filter((r) => (r.kind === "account" || (!collective && Boolean(config.from))))
   const done = await store.listCampaignEmails(campaign.id)
-  const pending = eligible.filter((r) => !done.has(r.email))
+  // L169 : plafond de 2 e-mails collectifs par semaine et par adresse ; l'adresse sautée n'est pas rattrapée.
+  const week = weekBounds(clock.dayKey)
+  const weekCounts = (await store.weekSendCounts?.(week.from, week.to, campaign.id)) ?? new Map<string, number>()
+  const pending = eligible.filter((r) => !done.has(r.email) && (weekCounts.get(r.email) ?? 0) < MAX_WEEKLY_COLLECTIVE)
   const pendingAccounts = pending.filter((r) => r.kind === "account")
   // Comptes d'abord (plafond 500, un passage = au plus RUN_MAX_SENDS) ; prospects ensuite, par paliers étalés sur la journée.
   const batch = pendingAccounts.length
@@ -280,15 +358,12 @@ export async function runNewsletterTick(deps: TickDeps): Promise<TickResult> {
     // jamais renvoyée (risque d'e-mail perdu préféré au doublon) et compte « en échec » dans le journal.
     const deliveryId = await store.claimDelivery({ campaignId: campaign.id, email: r.email, dayKey: clock.dayKey })
     if (deliveryId === null) continue
-    const message = renderNewsletter({
-      items: parts[0],
+    const message = renderCampaignMessage(campaign, parts, 1, {
       kind: r.kind,
       source: r.source,
       unsubscribeUrl,
-      reportNumber: campaign.id,
-      date: now,
       companyName: r.companyName,
-      part: { index: 1, total: parts.length },
+      now,
     })
     let result: NewsletterSendResult
     try {
@@ -359,15 +434,12 @@ export async function runNewsletterTick(deps: TickDeps): Promise<TickResult> {
       }
       if (!(await store.claimPart2(row.id))) continue
       attempts++
-      const message = renderNewsletter({
-        items: parts[1],
+      const message = renderCampaignMessage(campaign, parts, 2, {
         kind: r.kind,
         source: r.source,
         unsubscribeUrl,
-        reportNumber: campaign.id,
-        date: now,
         companyName: r.companyName,
-        part: { index: 2, total: parts.length },
+        now,
       })
       let result: NewsletterSendResult
       try {
@@ -407,6 +479,36 @@ export async function runNewsletterTick(deps: TickDeps): Promise<TickResult> {
   return { status: "sent", campaignId: campaign.id, sent, failed, completed, paused, part2Sent }
 }
 
+/** Rendu du ticket `index` (1-based) selon le type de campagne : nouveautés (mardi), conseil (jeudi) ou campagne. */
+function renderCampaignMessage(
+  campaign: CampaignRow,
+  parts: NewsletterItem[][],
+  index: number,
+  who: { kind: "account" | "prospect"; source: string | null; unsubscribeUrl: string; companyName: string | null; now: Date },
+) {
+  if (campaign.kind === "conseil" || campaign.kind === "campagne") {
+    return renderTicket({
+      type: campaign.kind,
+      item: campaign.items[0],
+      subject: campaign.subject,
+      unsubscribeUrl: who.unsubscribeUrl,
+      reportNumber: campaign.id,
+      date: who.now,
+      companyName: who.companyName,
+    })
+  }
+  return renderNewsletter({
+    items: parts[index - 1],
+    kind: who.kind,
+    source: who.source,
+    unsubscribeUrl: who.unsubscribeUrl,
+    reportNumber: campaign.id,
+    date: who.now,
+    companyName: who.companyName,
+    part: { index, total: parts.length },
+  })
+}
+
 /** Une copie par ticket (1/2 et 2/2) pour chaque adresse de SUPER_ADMIN_EMAILS. */
 async function sendCopies(campaign: CampaignRow, sender: NewsletterSender, copyTo: string[], now: Date): Promise<void> {
   const parts = ticketParts(campaign.items)
@@ -414,15 +516,13 @@ async function sendCopies(campaign: CampaignRow, sender: NewsletterSender, copyT
     const email = normalizeEmail(raw)
     const unsubscribeUrl = unsubscribeUrlFor(email)
     if (!email || !unsubscribeUrl) continue
-    for (const [i, items] of parts.entries()) {
-      const message = renderNewsletter({
-        items,
+    for (const [i] of parts.entries()) {
+      const message = renderCampaignMessage(campaign, parts, i + 1, {
         kind: "account",
         source: null,
         unsubscribeUrl,
-        reportNumber: campaign.id,
-        date: now,
-        part: { index: i + 1, total: parts.length },
+        companyName: null,
+        now,
       })
       await sender({
         to: email,

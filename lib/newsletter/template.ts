@@ -17,6 +17,9 @@ export type NewsletterItem = {
   where?: string
   href?: string
   cta?: string
+  /** L169 : bloc « Flow s'occupe de ça » du conseil de la semaine. */
+  flowTitle?: string
+  flowBody?: string
 }
 
 export type NewsletterRenderInput = {
@@ -183,6 +186,109 @@ ${cut}
     `${openLabel} : ${openUrl}`,
     "",
     "MERCI DE TRAVAILLER AVEC NOUS — À MARDI PROCHAIN",
+    "",
+    "--",
+    "Une question ? Répondez à cet e-mail.",
+    footer,
+    reason,
+    `Me désinscrire en un clic : ${input.unsubscribeUrl}`,
+  ].join("\n")
+
+  return { subject, html, text }
+}
+
+export type TicketRenderInput = {
+  /** « conseil » : conseil du jeudi ; « campagne » : e-mail de campagne saisi par le super-admin. */
+  type: "conseil" | "campagne"
+  item: NewsletterItem
+  subject: string
+  unsubscribeUrl: string
+  baseUrl?: string
+  /** Numéro de campagne. */
+  reportNumber?: number
+  date?: Date
+  companyName?: string | null
+}
+
+/** L169 — Ticket du jeudi (conseil) ou de campagne : comptes uniquement, même pied et désinscription que les nouveautés. */
+export function renderTicket(input: TicketRenderInput): { subject: string; html: string; text: string } {
+  const base = (input.baseUrl ?? siteBaseUrl()).replace(/\/+$/, "")
+  const conseil = input.type === "conseil"
+  const number = String(input.reportNumber ?? 0).padStart(3, "0")
+  const when = ticketDate(input.date ?? new Date())
+  const forWho = oneLine(input.companyName ?? "") || "votre entreprise"
+  const subject = oneLine(input.subject)
+  const reason = receptionReason("account", null)
+  const footer = legalFooterLine()
+  const i = input.item
+  const href = i.href ?? "/admin/login"
+  const url = href.startsWith("/") ? `${base}${href}` : href
+  const cta = oneLine(i.cta ?? "Ouvrir mon espace").toUpperCase()
+  const title = conseil ? "Le conseil de la semaine,<br>tiré du terrain" : "Un message de l'équipe DetailFlow"
+  const head = conseil ? "CONSEIL" : "MESSAGE"
+  const closing = conseil ? "FLOW VOUS FAIT GAGNER TANT DE TEMPS" : "MERCI DE TRAVAILLER AVEC NOUS"
+  const label = (n: string, t: string) =>
+    `<tr><td style="padding:0 0 12px;font:700 12px ${MONO};letter-spacing:.14em;color:#ffffff"><span style="background:${BRAND.accent};color:#ffffff;padding:2px 8px">${n}</span>&nbsp; ${escapeHtml(t)}</td></tr>`
+  const cut = `<tr><td style="padding:18px 0 0;border-top:1px dashed #2A3956;font-size:0;line-height:0">&nbsp;</td></tr>`
+  const link = `<a href="${escapeHtml(url)}" style="font:12.5px ${MONO};letter-spacing:.1em;color:#ffffff;text-decoration:underline">→ ${escapeHtml(cta)}</a>`
+  const where = i.where
+    ? `<tr><td style="padding:0 0 8px;font:11.5px ${MONO};color:#7F8FAD">Où : <span style="color:#C8D4EA">${escapeHtml(oneLine(i.where))}</span></td></tr>`
+    : ""
+  const bodyHtml = (t: string) =>
+    `<tr><td style="padding:8px 0 14px;font:12.5px/1.75 ${MONO};letter-spacing:.02em;color:#A9B7D0">${escapeHtml(t).replace(/\r?\n/g, "<br>")}</td></tr>`
+  const blocks = conseil
+    ? `<tr><td style="padding:0 0 24px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${label("01", "LE CONSEIL")}
+<tr><td style="font:700 14px ${MONO};color:#ffffff">${escapeHtml(oneLine(i.title))}</td></tr>${bodyHtml(i.body)}</table></td></tr>
+<tr><td style="padding:0 0 24px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${label("02", "FLOW S'OCCUPE DE ÇA")}
+<tr><td style="font:700 14px ${MONO};color:#ffffff">${escapeHtml(oneLine(i.flowTitle ?? ""))}</td></tr>${bodyHtml(i.flowBody ?? "")}${where}
+<tr><td style="padding:0 0 8px;font:11.5px ${MONO};color:#7F8FAD">Temps passé de votre côté : <span style="color:#C8D4EA">0 min</span></td></tr>
+<tr><td>${link}</td></tr></table></td></tr>`
+    : `<tr><td style="padding:0 0 24px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${label("01", "MESSAGE")}
+<tr><td style="font:700 14px ${MONO};color:#ffffff">${escapeHtml(oneLine(i.title))}</td></tr>${bodyHtml(i.body)}<tr><td>${link}</td></tr></table></td></tr>`
+
+  const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(subject)}</title></head>
+<body style="margin:0;padding:0;background:${BRAND.edge};color:#DCE6F7;font-family:${MONO}">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${BRAND.edge}"><tr><td align="center" style="padding:24px 8px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:420px;background:${BRAND.bg};border-top:2px dashed #2A3956;border-bottom:2px dashed #2A3956"><tr><td style="padding:34px 26px 30px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+<tr><td align="center" style="font:800 26px Arial,Helvetica,sans-serif;color:#ffffff">Detail<span style="color:${BRAND.accent}">Flow</span></td></tr>
+<tr><td align="center" style="padding:10px 0 22px;font:13px/1.6 ${MONO};color:#C8D4EA">${title}</td></tr>
+<tr><td style="font:11.5px/2 ${MONO};letter-spacing:.08em;color:#9FB0CE">${head} N° ${number} &nbsp;·&nbsp; ${escapeHtml(when)}<br>DE LA PART DE : ${escapeHtml(BRAND.name.toUpperCase())}<br>POUR : ${escapeHtml(forWho.toUpperCase())}</td></tr>
+${cut}
+<tr><td style="font-size:0;line-height:18px">&nbsp;</td></tr>
+${blocks}
+${cut}
+<tr><td align="center" style="padding:18px 0 0;font:11.5px/2 ${MONO};letter-spacing:.18em;color:#9FB0CE">${closing}</td></tr>
+<tr><td align="center" style="padding:12px 0 0;font:10.5px/1.7 ${MONO};color:#7686A3">Une question ? Répondez à cet e-mail.<br>${escapeHtml(reason)}<br><a href="${escapeHtml(input.unsubscribeUrl)}" style="color:#9FB0CE">Me désinscrire en un clic</a><br>${escapeHtml(footer)}</td></tr>
+</table></td></tr></table></td></tr></table></body></html>`
+
+  const text = [
+    BRAND.name.toUpperCase(),
+    conseil ? "Le conseil de la semaine, tiré du terrain" : "Un message de l'équipe DetailFlow",
+    "",
+    `${head} N° ${number} · ${when}`,
+    `DE LA PART DE : ${BRAND.name.toUpperCase()}`,
+    `POUR : ${forWho.toUpperCase()}`,
+    "",
+    "----------------------------------------",
+    "",
+    ...(conseil
+      ? [
+          "01 LE CONSEIL",
+          oneLine(i.title),
+          i.body,
+          "",
+          "02 FLOW S'OCCUPE DE ÇA",
+          oneLine(i.flowTitle ?? ""),
+          i.flowBody ?? "",
+          ...(i.where ? [`Où : ${oneLine(i.where)}`] : []),
+          "Temps passé de votre côté : 0 min",
+        ]
+      : ["01 MESSAGE", oneLine(i.title), i.body]),
+    `→ ${cta} : ${url}`,
+    "",
+    "----------------------------------------",
+    closing,
     "",
     "--",
     "Une question ? Répondez à cet e-mail.",
