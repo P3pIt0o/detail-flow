@@ -24,6 +24,7 @@ const PAGES = [
   ["/formules", "Formules d'entretien", "formules"],
   ["/demande", "Demande personnalisée", "demande"],
   ["/cgv", "Conditions Générales de Vente", "cgv"],
+  ["/conditions", "Conditions générales", "conditions"],
 ] as const
 
 const run = (path: string, title: string, robots?: any) =>
