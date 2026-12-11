@@ -46,17 +46,27 @@ export function weatherMessage(input: {
   whenLabel: string
   manageUrl: string | null
   bookingUrl: string
+  /** L137 — créneaux libres proposés et lien pour en choisir un (le rendez-vous est alors déplacé). */
+  reschedule?: { url: string; slotLabels: string[] } | null
 }): FlowMessage {
   const what = input.kind === "rain" ? "de la pluie forte est prévue" : "du gel est prévu"
+  const next: Line[] = input.reschedule
+    ? [{ label: "Pour choisir un autre créneau", link: input.reschedule.url }] // les créneaux s'affichent sur la page : SMS court
+    : [
+        input.manageUrl
+          ? { label: "Pour annuler et choisir un autre créneau", link: input.manageUrl }
+          : { label: "Pour choisir un autre créneau", link: input.bookingUrl },
+      ]
+  return build(`Votre rendez-vous du ${input.whenLabel}`, [`${hello(input.name)}, ${what} pour votre rendez-vous du ${input.whenLabel}.`, ...next], input.companyName)
+}
+
+/** L137 — client pas revenu depuis plusieurs mois. */
+export function idleMessage(input: { name: string; companyName: string; bookingUrl: string; unsubscribeUrl: string }): FlowMessage {
   return build(
-    `Votre rendez-vous du ${input.whenLabel}`,
-    [
-      `${hello(input.name)}, ${what} pour votre rendez-vous du ${input.whenLabel}.`,
-      input.manageUrl
-        ? { label: "Pour annuler et choisir un autre créneau", link: input.manageUrl }
-        : { label: "Pour choisir un autre créneau", link: input.bookingUrl },
-    ],
+    `Des nouvelles de ${input.companyName}`,
+    [`${hello(input.name)}, cela fait un moment que nous ne nous sommes pas vus.`, { label: "Réservez", link: input.bookingUrl }],
     input.companyName,
+    input.unsubscribeUrl,
   )
 }
 
@@ -73,6 +83,85 @@ export function followupMessage(input: {
     input.companyName,
     input.unsubscribeUrl,
   )
+}
+
+/** Première phrase de la relance au rythme : la seule que le pro peut réécrire (L156). */
+export function rhythmIntro(input: { name: string; serviceName: string; vehicleLabel: string }): string {
+  return `${hello(input.name)}, c'est le moment pour votre ${[input.serviceName, input.vehicleLabel].filter(Boolean).join(" ")}.`
+}
+
+/** L153 — client en retard sur son rythme : sa prestation habituelle et 2 vrais créneaux ; prix seulement s'il y a une réduction. */
+export function rhythmMessage(input: {
+  name: string
+  companyName: string
+  serviceName: string
+  vehicleLabel: string
+  dayLabel: string
+  times: string[]
+  price: { priceCents: number; finalCents: number } | null
+  bookingUrl: string
+  unsubscribeUrl: string
+  /** L156 — accroche réécrite par le pro (vide : celle de Flow). */
+  intro?: string
+}): FlowMessage {
+  const own = input.intro?.trim()
+  const intro = own ? (/[.!?…]$/.test(own) ? own : `${own}.`) : rhythmIntro(input)
+  const offer = input.price ? ` Ce jour-là, il est à ${formatEuros(input.price.finalCents)} au lieu de ${formatEuros(input.price.priceCents)}.` : ""
+  return build(
+    `Votre ${input.serviceName}`,
+    [
+      `${intro} Il me reste ${input.dayLabel} à ${input.times.slice(0, 2).join(" ou ")}.${offer}`,
+      { label: "Réservez ici", link: input.bookingUrl },
+    ],
+    input.companyName,
+    input.unsubscribeUrl,
+  )
+}
+
+/** L152 — offre personnelle d'un jour creux : la prestation habituelle du client, à prix réduit. */
+export function gapMessage(input: {
+  name: string
+  companyName: string
+  serviceName: string
+  vehicleLabel: string
+  priceCents: number
+  finalCents: number
+  /** « demain », « mardi »… */
+  dayLabel: string
+  /** 1 ou 2 créneaux libres (« 09:00 »). */
+  times: string[]
+  bookingUrl: string
+  unsubscribeUrl: string
+  /** L156 — mot ajouté par le pro. */
+  note?: string
+}): FlowMessage {
+  const slots = input.times.slice(0, 2)
+  const left = slots.length === 2 ? `Il me reste ${slots[0]} ou ${slots[1]}.` : `Il me reste ${slots[0]}.`
+  return build(
+    `${input.serviceName} à ${formatEuros(input.finalCents)} ${input.dayLabel}`,
+    [
+      `${hello(input.name)}, votre ${[input.serviceName, input.vehicleLabel].filter(Boolean).join(" ")}, à ${formatEuros(input.finalCents)} au lieu de ${formatEuros(input.priceCents)} ${input.dayLabel}. ${left}`,
+      ...(input.note ? [input.note] : []),
+      { label: "Réservez ici", link: input.bookingUrl },
+    ],
+    input.companyName,
+    input.unsubscribeUrl,
+  )
+}
+
+/** L156 — texte réécrit par le pro : la désinscription est TOUJOURS ajoutée ici, jamais saisie. */
+export function customFlowMessage(subject: string, text: string, unsubscribeUrl: string): FlowMessage {
+  const body = text.trim().replace(/[.\s]+$/, "")
+  const paragraphs = body
+    .split(/\n+/)
+    .map((p) => `<p style="font-size:15px;line-height:1.6;margin:0 0 12px;">${escapeHtml(p)}</p>`)
+    .join("")
+  const footer = `<p style="font-size:12px;color:#64748b;margin:24px 0 0;"><a href="${escapeHtml(unsubscribeUrl)}" style="color:#64748b;">Ne plus recevoir ces messages</a></p>`
+  return {
+    subject,
+    text: `${body}. Ne plus recevoir : ${unsubscribeUrl}`,
+    html: `<div style="font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#0f172a;max-width:520px;">${paragraphs}${footer}</div>`,
+  }
 }
 
 export function seasonMessage(input: {

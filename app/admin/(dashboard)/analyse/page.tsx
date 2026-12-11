@@ -252,6 +252,7 @@ export default async function AnalysePage({
                   {essentials.site.uniqueVisitors.toLocaleString("fr-FR")}
                 </span>
               </p>
+              <p className="mt-1 text-xs text-muted-foreground">Un même visiteur compte une fois par jour.</p>
             </Section>
           </div>
         </>

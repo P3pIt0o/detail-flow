@@ -1,9 +1,12 @@
 import "server-only"
-import { eq } from "drizzle-orm"
+import { and, eq } from "drizzle-orm"
 import { db } from "@/lib/db"
-import { bookings, bookingItems, companies, settings as settingsTable } from "@/lib/db/schema"
+import { bookings, bookingItems, companies, payments, settings as settingsTable } from "@/lib/db/schema"
+import { getBookingGiftSummary } from "@/lib/gift-cards/queries"
+import { computeRemainingCents } from "@/lib/gift-cards/logic"
 import { sendEmail } from "./send"
 import { tenantPublicPathUrl } from "@/lib/tenant-shared"
+import { clientEmailLayout, companyLogoEmailUrl } from "./client-layout"
 import {
   clientConfirmationEmail,
   proNotificationEmail,
@@ -23,6 +26,7 @@ import {
 import { claimPaymentEmail, markPaymentEmail, type PaymentEmailRecipient } from "@/lib/payments/queries"
 import { claimRefundEmail, markRefundEmail } from "@/lib/payments/refunds"
 import { getBookingLocationType } from "@/lib/booking/location"
+import { visitShareLink } from "@/lib/visits/share"
 import { isHttpsUrl, isValidNotificationEmail, notificationsRuntimeEnabled } from "@/lib/notifications/runtime"
 
 /** Validation minimale d'une adresse email (avant tout appel au fournisseur). */
@@ -55,7 +59,7 @@ function logPayEmail(
 /** Charge une réservation + ses lignes + les réglages, prêts pour un email. */
 async function loadBookingEmailData(
   bookingId: number,
-): Promise<{ data: BookingEmailData; customerEmail: string; proEmail: string | null } | null> {
+): Promise<{ data: BookingEmailData; customerEmail: string; proEmail: string | null; companyId: number; slug: string | null } | null> {
   const rows = await db.select().from(bookings).where(eq(bookings.id, bookingId)).limit(1)
   const booking = rows[0]
   if (!booking) return null
@@ -78,7 +82,7 @@ async function loadBookingEmailData(
   // sinon au nom légal de la société (point 19 — jamais un nom générique si
   // une identité tenant existe).
   const companyRows = await db
-    .select({ name: companies.name, slug: companies.slug })
+    .select({ name: companies.name, slug: companies.slug, logoUrl: companies.logoUrl })
     .from(companies)
     .where(eq(companies.id, booking.companyId))
     .limit(1)
@@ -99,7 +103,24 @@ async function loadBookingEmailData(
       : null
   const newBookingUrl = slug ? tenantPublicPathUrl("/reservation", slug, rootDomain) : null
 
+  // L74 — part réglée par carte cadeau (rien si aucune carte : e-mails inchangés).
+  const giftCents = (await getBookingGiftSummary(booking.companyId, booking.id)).cents
+  let gift: BookingEmailData["gift"] = null
+  if (giftCents > 0) {
+    const paidRows = await db
+      .select({ gross: payments.grossAmountCents })
+      .from(payments)
+      .where(and(eq(payments.bookingId, booking.id), eq(payments.companyId, booking.companyId), eq(payments.status, "paid")))
+    const onlineCents = paidRows.reduce((sum, p) => sum + p.gross, 0)
+    gift = {
+      giftCents,
+      onlineCents,
+      remainingCents: computeRemainingCents({ totalCents: booking.totalCents, onlineCents, giftCents }),
+    }
+  }
+
   const data: BookingEmailData = {
+    gift,
     reference: booking.reference,
     customerName: booking.customerName,
     customerPhone: booking.customerPhone,
@@ -113,6 +134,8 @@ async function loadBookingEmailData(
       serviceName: it.serviceName,
       vehicleTypeName: it.vehicleTypeName,
       priceCents: it.priceCents,
+      vehicleBrand: it.vehicleBrand,
+      vehicleModel: it.vehicleModel,
     })),
     servicesCents: booking.servicesCents,
     optionsCents: booking.optionsCents,
@@ -126,9 +149,11 @@ async function loadBookingEmailData(
     businessPhone: s?.businessPhone ?? null,
     manageUrl,
     newBookingUrl,
+    // L119 : logo de l'entreprise DE LA RÉSERVATION (route publique existante).
+    logoUrl: companyLogoEmailUrl(slug, Boolean(companyRows[0]?.logoUrl), rootDomain),
   }
 
-  return { data, customerEmail: booking.customerEmail, proEmail: s?.businessEmail ?? null }
+  return { data, customerEmail: booking.customerEmail, proEmail: s?.businessEmail ?? null, companyId: booking.companyId, slug }
 }
 
 /**
@@ -164,6 +189,41 @@ export async function sendBookingCreatedEmails(bookingId: number): Promise<void>
     }
   } catch (e) {
     console.log("[v0] sendBookingCreatedEmails a échoué:", e instanceof Error ? e.message : e)
+  }
+}
+
+/**
+ * L74 — réservation confirmée par carte cadeau (aucun Stripe, donc aucun webhook) :
+ * confirmation au client ET notification au professionnel, avec la part réglée par
+ * carte et le reste à payer. Non bloquant.
+ */
+export async function sendGiftConfirmedEmails(bookingId: number): Promise<void> {
+  try {
+    const loaded = await loadBookingEmailData(bookingId)
+    if (!loaded) return
+    const { data, customerEmail, proEmail } = loaded
+
+    const clientMail = statusConfirmedEmail(data)
+    await sendEmail({
+      to: customerEmail,
+      subject: clientMail.subject,
+      html: clientMail.html,
+      fromName: data.businessName,
+      replyTo: proEmail ?? undefined,
+    })
+
+    if (proEmail) {
+      const proMail = proNotificationEmail(data)
+      await sendEmail({
+        to: proEmail,
+        subject: proMail.subject,
+        html: proMail.html,
+        fromName: data.businessName,
+        replyTo: customerEmail,
+      })
+    }
+  } catch (e) {
+    console.log("[v0] sendGiftConfirmedEmails a échoué:", e instanceof Error ? e.message : e)
   }
 }
 
@@ -219,7 +279,11 @@ async function dispatchPaymentEmail(
 
     const isDeposit = claim.type === "deposit"
     const amountCents = claim.amountCents ?? 0
-    const remainingCents = isDeposit ? Math.max(0, data.totalCents - amountCents) : 0
+    const remainingCents = data.gift
+      ? data.gift.remainingCents
+      : isDeposit
+        ? Math.max(0, data.totalCents - amountCents)
+        : 0
 
     const mail =
       recipient === "client"
@@ -274,8 +338,10 @@ async function dispatchPaymentEmail(
 export async function sendPaymentReceivedEmails(
   bookingId: number,
   companyId: number,
+  // L74 — réservation annulée : le client ne doit pas lire « rendez-vous confirmé ».
+  options: { skipClient?: boolean } = {},
 ): Promise<void> {
-  await dispatchPaymentEmail(bookingId, companyId, "client")
+  if (!options.skipClient) await dispatchPaymentEmail(bookingId, companyId, "client")
   await dispatchPaymentEmail(bookingId, companyId, "pro")
 }
 
@@ -332,6 +398,8 @@ export async function sendStatusChangeEmail(
     const loaded = await loadBookingEmailData(bookingId)
     if (!loaded) return
     const { data, customerEmail, proEmail } = loaded
+    // L160 : avant / après seulement si le detailer a activé l'envoi pour cette visite.
+    if (status === "completed") data.photosUrl = await visitShareLink(loaded.companyId, bookingId, loaded.slug)
 
     const mail =
       status === "confirmed"
@@ -478,6 +546,7 @@ export async function sendReviewRequestEmail(
     const { data, customerEmail, proEmail } = loaded
     if (!isValidNotificationEmail(customerEmail)) return { state: "invalid", reason: "invalid_recipient" }
 
+    data.photosUrl = await visitShareLink(loaded.companyId, bookingId, loaded.slug)
     const mail = reviewRequestEmail(data, { reviewUrl: opts.reviewUrl, optOutUrl: opts.optOutUrl })
     const res = await sendEmail({
       to: customerEmail.trim(),
@@ -527,13 +596,19 @@ export async function sendNextBookingOfferEmail(
     if (!isHttpsUrl(data.newBookingUrl)) return { state: "failed", reason: "booking_not_found" }
 
     const t = opts.texts
-    const html = `<div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#0f172a;">
-  <p style="font-size:13px;color:#64748b;margin:0 0 8px;">${escHtml(data.businessName)}</p>
-  <h1 style="font-size:20px;margin:0 0 12px;">${escHtml(t.heading)}</h1>
-  <p style="font-size:14px;line-height:1.6;margin:0 0 20px;">${escHtml(t.body(data.customerName))}</p>
-  <p style="margin:0 0 24px;"><a href="${escHtml(data.newBookingUrl)}" style="display:inline-block;background:#2563eb;color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:12px 24px;border-radius:10px;">${escHtml(t.button)}</a></p>
-  <p style="font-size:12px;line-height:1.6;color:#64748b;margin:0;">Vous préférez ne plus recevoir ce type de message ? <a href="${escHtml(opts.optOutUrl)}" style="color:#64748b;">Se désinscrire</a>.</p>
-</div>`
+    // Texte fourni par l'appelant (salutation incluse) : pas de « Bonjour » ajouté par le gabarit.
+    const html = clientEmailLayout({
+      identity: {
+        businessName: data.businessName,
+        replyEmail: isValidNotificationEmail(proEmail) ? proEmail.trim() : null,
+        businessPhone: data.businessPhone,
+        logoUrl: data.logoUrl,
+      },
+      title: t.heading,
+      introHtml: [escHtml(t.body(data.customerName))],
+      primary: { label: t.button, url: data.newBookingUrl },
+      afterHtml: [`Vous préférez ne plus recevoir ce type de message ? <a href="${escHtml(opts.optOutUrl)}" style="color:#64748b;">Se désinscrire</a>.`],
+    })
     const res = await sendEmail({
       to: customerEmail.trim(),
       subject: t.subject(data.businessName),

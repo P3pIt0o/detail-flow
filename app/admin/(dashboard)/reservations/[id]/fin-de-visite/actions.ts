@@ -18,8 +18,13 @@ import { requireCompanyMember } from "@/lib/admin"
 import { updateBookingStatus } from "@/app/admin/(dashboard)/actions"
 import { addInvoicePayment, createInvoiceFromBooking, issueInvoice } from "@/lib/invoice/actions"
 import { capToBalance, cleanNote, isPaymentMethod, isVisitPhotoKind, parseVisitPhotoPath } from "@/lib/visits/rules"
-import { addVisitPhoto, claimPayment, ownedBooking, releasePayment, removeVisitPhoto, saveVisitNote } from "@/lib/visits/store"
+import { addVisitPhoto, claimPayment, ownedBooking, releasePayment, removeVisitPhoto, saveVisitNote, setVisitShareChoice } from "@/lib/visits/store"
 import { todayInTimezone } from "@/lib/admin/queries"
+import { debriefFollowUp, debriefKeys, parseDebrief, parseRealMinutes, type DebriefFollowUp } from "@/lib/flow/debrief/model"
+import { saveDebrief, saveVisitMinutes } from "@/lib/flow/debrief/store"
+import { getFlowDebriefPack, getFlowTipsPack } from "@/lib/flow/packs"
+import { surchargeAlreadyListed, takeMomentTip } from "@/lib/flow/tips/service"
+import { canUseFeature } from "@/lib/licensing/enforce"
 
 type Result = { ok: true } | { ok: false; error: string }
 
@@ -34,15 +39,24 @@ function refresh(bookingId: number) {
 
 /** Réservation de l'entreprise courante, hors démonstration. */
 async function visitOf(bookingId: number) {
-  const { tenant } = await requireCompanyMember()
+  const { tenant, isSuperAdmin, role } = await requireCompanyMember()
   const booking = await ownedBooking(tenant.id, bookingId)
-  return { companyId: tenant.id, timezone: tenant.timezone, booking: booking && !booking.isDemo ? booking : null }
+  return { companyId: tenant.id, timezone: tenant.timezone, isSuperAdmin, role, booking: booking && !booking.isDemo ? booking : null }
 }
 
 export async function saveVisitNoteAction(bookingId: number, note: string): Promise<Result> {
   const { companyId, booking } = await visitOf(bookingId)
   if (!booking) return { ok: false, error: NOT_FOUND }
   if (!(await saveVisitNote(companyId, booking.id, cleanNote(note)))) return { ok: false, error: UNAVAILABLE }
+  return { ok: true }
+}
+
+/** L160 — interrupteur « Envoyer l'avant / après au client » de la visite. */
+export async function setVisitShareAction(bookingId: number, send: boolean): Promise<Result> {
+  const { companyId, booking } = await visitOf(bookingId)
+  if (!booking) return { ok: false, error: NOT_FOUND }
+  if (!(await setVisitShareChoice(companyId, booking.id, send === true))) return { ok: false, error: "Envoi au client bientôt disponible." }
+  refresh(booking.id)
   return { ok: true }
 }
 
@@ -75,10 +89,57 @@ export async function deleteVisitPhotoAction(bookingId: number, pathname: string
   return { ok: true }
 }
 
+export type DebriefResult =
+  | { ok: true; title: string; tip: { title: string; text: string } | null; tipPrefix: string; later: string; manufacturer: string; suggestions: DebriefFollowUp["suggestions"] }
+  | { ok: false; error: string }
+
+/**
+ * L129 — « Débrief en 20 secondes » : ouvert à tout membre qui accède à Fin de visite (D11).
+ * Réservation re-vérifiée (tenant courant, hors démonstration) ; valeurs validées contre le pack.
+ */
+export async function saveDebriefAction(
+  bookingId: number,
+  input: { duration?: unknown; issues?: unknown; note?: unknown; minutes?: unknown },
+): Promise<DebriefResult> {
+  const { companyId, booking, isSuperAdmin, role } = await visitOf(Number(bookingId))
+  if (!booking) return { ok: false, error: NOT_FOUND }
+  if (booking.status !== "confirmed" && booking.status !== "completed") return { ok: false, error: NOT_FOUND }
+  if (!(await canUseFeature(companyId, "flow"))) return { ok: false, error: "Flow n'est pas disponible avec votre formule." }
+  const pack = getFlowDebriefPack()
+  const parsed = parseDebrief(input, pack.issues.map((i) => i.key))
+  if (!parsed.ok) return { ok: false, error: parsed.error }
+  const real = parseRealMinutes(input.minutes)
+  if (!real.ok) return { ok: false, error: real.error }
+  if (!(await saveDebrief(companyId, booking.id, parsed.value))) return { ok: false, error: "Débrief bientôt disponible." }
+  // L141 — champ absent : la valeur enregistrée reste ; champ vidé : elle est retirée.
+  const timeLost = input.minutes !== undefined && !(await saveVisitMinutes(companyId, booking.id, real.value)) && real.value != null
+  revalidatePath("/admin/flow")
+  // L155 : astuce « au bon moment » avec mémoire (jamais deux fois la même, interrupteur respecté).
+  // Employé et super-admin en assistance : conseil L129 d'avant (D11), sans aucune écriture de la mémoire en leur nom.
+  const tips = getFlowTipsPack()
+  let follow = debriefFollowUp(parsed.value, pack)
+  let tipPrefix = ""
+  if (tips && !isSuperAdmin && role !== "EMPLOYEE") {
+    const moment = await takeMomentTip(companyId, tips, debriefKeys(parsed.value))
+    if (moment.ready) {
+      const listed = await surchargeAlreadyListed(companyId, tips, parsed.value.issues)
+      follow = debriefFollowUp(parsed.value, pack, { tip: false, surchargeListed: listed })
+      if (moment.tip) {
+        follow = { ...follow, tip: { title: moment.tip.titre, text: moment.tip.texte } }
+        tipPrefix = tips.texts.prefix
+      }
+    }
+  }
+  const title = timeLost ? `${pack.saved} Le temps passé n'a pas encore pu être enregistré.` : pack.saved
+  return { ok: true, title, tip: follow.tip, tipPrefix, later: tips?.texts.later ?? pack.noThanks, manufacturer: pack.manufacturer, suggestions: follow.suggestions }
+}
+
 export type FinishVisitInput = {
   bookingId: number
   /** null : terminer sans encaisser. */
   collect: { method: string; amountCents: number } | null
+  /** L160 — état de l'interrupteur à l'écran ; absent : choix enregistré inchangé. */
+  sendPhotos?: boolean
 }
 
 export type FinishVisitResult =
@@ -97,6 +158,9 @@ export async function finishVisitAction(input: FinishVisitInput): Promise<Finish
   if (booking.status !== "confirmed" && booking.status !== "completed") {
     return { ok: false, error: "Cette réservation ne peut pas être terminée." }
   }
+
+  // L160 : enregistré AVANT la fin de prestation, dont l'e-mail lit ce choix.
+  if (typeof input.sendPhotos === "boolean") await setVisitShareChoice(companyId, booking.id, input.sendPhotos)
 
   if (booking.status === "confirmed") {
     const status = await updateBookingStatus(booking.id, "completed")

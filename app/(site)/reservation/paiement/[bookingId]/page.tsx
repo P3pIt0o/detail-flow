@@ -5,7 +5,7 @@ import { resolveRequestTenant } from "@/lib/tenant"
 import { getBookingByReference } from "@/lib/booking/queries"
 import { getCompanyPaymentConfig } from "@/lib/payments/queries"
 import { formatPrice, formatDateLong } from "@/lib/format"
-import { PaymentCheckout } from "@/components/booking/payment-checkout"
+import { ChoiceSummary, DueSummary, PaymentCheckout } from "@/components/booking/payment-checkout"
 import { PaymentModeChoice } from "@/components/booking/payment-mode-choice"
 import { STRIPE_MIN_CENTS } from "@/lib/payments/mode"
 
@@ -126,14 +126,12 @@ export default async function PaiementPage({
               </div>
             ) : null}
             {!isChoice ? (
-              <div className="mt-1 flex justify-between border-t border-border pt-2 text-base font-semibold">
-                <dt className="text-card-foreground">{isDeposit ? "Acompte à payer maintenant" : "À payer maintenant"}</dt>
-                <dd className="text-primary">{formatPrice(amountCents)}</dd>
-              </div>
+              <DueSummary
+                label={isDeposit ? "Acompte à payer maintenant" : "À payer maintenant"}
+                amountCents={amountCents}
+              />
             ) : (
-              <p className="mt-1 border-t border-border pt-3 text-sm text-muted-foreground">
-                Choisissez ci-dessous de régler l&apos;acompte ou la totalité.
-              </p>
+              <ChoiceSummary />
             )}
           </dl>
         </div>
@@ -151,6 +149,7 @@ export default async function PaiementPage({
               belowMinLabel={`Montant inférieur au minimum accepté en ligne (${formatPrice(STRIPE_MIN_CENTS)})`}
             />
           ) : belowStripeMin ? (
+            <div className="space-y-4">
             <div
               role="alert"
               className="rounded-xl border border-border bg-muted/50 p-6 text-sm leading-relaxed text-muted-foreground"
@@ -162,6 +161,9 @@ export default async function PaiementPage({
                 le règlement sera effectué directement auprès du professionnel. Aucun autre montant ne vous sera
                 prélevé en ligne.
               </p>
+            </div>
+            {/* L74 (D4) — la carte cadeau s'applique sur le total, sans Stripe. */}
+            {booking.totalCents > 0 ? <PaymentCheckout bookingId={id} onSiteOnly /> : null}
             </div>
           ) : (
             <PaymentCheckout bookingId={id} />

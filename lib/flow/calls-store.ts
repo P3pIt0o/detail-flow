@@ -17,6 +17,8 @@ import { completedAtColumnExists } from "@/lib/notifications/completion"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { getFlowPack } from "./pack"
 import { getVoiceProvider } from "./voice"
+import { agentGate } from "./agent/settings-store"
+import { gatedCallSettings } from "./lines"
 import {
   STREAK_OUTCOMES,
   askedQuestions,
@@ -236,6 +238,19 @@ const toTenant = (r: TenantRow): FlowTenant => ({
   settings: toSettings(r.row),
 })
 
+/**
+ * L156 — avis ou rappels réglés sur « Me demande » ou « Arrêté » : leur « oui » automatique ne part plus.
+ * Réglage illisible : prudence, la question est posée au lieu d'envoyer.
+ */
+async function gated(companyId: number, settings: FlowSettings): Promise<FlowSettings> {
+  const chosen = await agentGate(companyId)
+    .then((g) => g.chosen)
+    .catch(() => ({ reviews: "ask" as const, followups: "ask" as const }))
+  return gatedCallSettings(settings, chosen.reviews, chosen.followups)
+}
+
+const gatedTenant = async (t: FlowTenant): Promise<FlowTenant> => ({ ...t, settings: await gated(t.companyId, t.settings) })
+
 export const passDeps = (): FlowPassDeps => ({
   voice: getVoiceProvider(),
   answers: flowAnswerDeps,
@@ -245,7 +260,7 @@ export const passDeps = (): FlowPassDeps => ({
       .from(flowCallSettings)
       .innerJoin(companies, eq(companies.id, flowCallSettings.companyId))
       .where(eq(flowCallSettings.enabled, true))
-    return rows.map(toTenant)
+    return Promise.all(rows.map((r) => gatedTenant(toTenant(r))))
   },
   async completedVisits(companyId, localDate) {
     // completed_at vient d'une migration séparée : absente => mode « après chaque prestation » inactif.
@@ -280,7 +295,7 @@ export const passDeps = (): FlowPassDeps => ({
       .innerJoin(flowCallSettings, eq(flowCallSettings.companyId, flowCallRuns.companyId))
       .innerJoin(companies, eq(companies.id, flowCallRuns.companyId))
       .where(and(eq(flowCallSettings.enabled, true), eq(flowCallRuns.attempts, 1), isNotNull(flowCallRuns.retryAt), lte(flowCallRuns.retryAt, now)))
-    return rows.map((r) => ({ runId: r.runId, bookingIds: r.bookingIds, tenant: toTenant(r) }))
+    return Promise.all(rows.map(async (r) => ({ runId: r.runId, bookingIds: r.bookingIds, tenant: await gatedTenant(toTenant(r)) })))
   },
   async claimRetry(companyId, runId, now) {
     const rows = await db
@@ -342,7 +357,7 @@ export async function listPendingCheckins(companyId: number, now: Date = new Dat
     .where(and(eq(flowCallRuns.companyId, companyId), sql`${flowCallRuns.createdAt} >= ${since}`))
   const ids = [...new Set(runs.flatMap((r) => (Array.isArray(r.bookingIds) ? r.bookingIds : [])).filter(Number.isInteger))]
   if (ids.length === 0) return []
-  const s = await getFlowSettings(companyId)
+  const s = await gated(companyId, await getFlowSettings(companyId))
   const asked = askedQuestions(s)
   const pending = await pendingVisits(flowAnswerDeps, companyId, ids, asked)
   const done = new Set((await flowAnswerDeps.answered(companyId, pending)).map((r) => `${r.bookingId}:${r.question}`))

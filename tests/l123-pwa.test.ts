@@ -18,9 +18,10 @@ describe("manifest", () => {
     expect(icons.some((i) => i.purpose === "maskable")).toBe(true)
   })
 
-  it("raccourcis Agenda et Nouveau client vers des écrans existants de l'admin", () => {
+  it("raccourcis Aujourd'hui, Agenda et Nouveau client vers des écrans existants de l'admin", () => {
     const shortcuts = m.shortcuts ?? []
     expect(shortcuts.map((s) => [s.name, s.url])).toEqual([
+      ["Aujourd'hui", "/admin"],
       ["Agenda", "/admin/calendrier"],
       ["Nouveau client", "/admin/clients/new"],
     ])

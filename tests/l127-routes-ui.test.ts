@@ -37,6 +37,11 @@ function resetStore() {
       companyId === 1 ? { id: 1, companyId: 1, providerUserId: "ig", username: "a", tokenCiphertext: "x", expiresAt: null, lastRefreshAt: null, autoPublish: false } : null,
     ),
     getCompletedVisit: vi.fn(async (companyId: number, id: number) => (companyId === 1 && id === 501 ? { id: 501, serviceName: "Formule A" } : null)),
+    // L134 : données de la visite (légende de la bibliothèque) et rotation des titres
+    getVisitPostDetails: vi.fn(async (companyId: number, id: number) =>
+      companyId === 1 && id === 501 ? { id: 501, serviceName: "Formule A", brand: null, model: null, durationMin: null } : null,
+    ),
+    recentPostCaptions: vi.fn(async () => []),
     insertPost: vi.fn(async () => 77),
     findActivePostWithMedia: vi.fn(async () => null),
     getPost: vi.fn(async () => null),
@@ -159,7 +164,7 @@ describe("L127 — rôles et entreprises", () => {
     expect(h.store.insertPost).not.toHaveBeenCalled()
   })
 
-  it("visite d'une autre entreprise : refusée ; visite de A : légende avec sa prestation", async () => {
+  it("visite d'une autre entreprise : refusée ; visite de A : légende de la bibliothèque (L134)", async () => {
     const { createSocialPost } = await import("@/lib/flow/social/service")
     const ctx = { companyId: 1, userId: "u1", timezone: "Europe/Paris", city: "Annecy" }
     const base = { mediaPaths: ["flow-social/company-1-a.jpg"], format: "square", caption: "", when: "evening" }
@@ -169,8 +174,11 @@ describe("L127 — rôles et entreprises", () => {
     const ok = await createSocialPost(ctx, { ...base, bookingId: 501 }, now)
     expect(ok).toMatchObject({ ok: true, status: "scheduled", scheduledAt: "2026-11-29T17:30:00.000Z" })
     expect(h.store.insertPost).toHaveBeenCalledWith(
-      expect.objectContaining({ companyId: 1, bookingId: 501, format: "square", caption: expect.stringContaining("Formule A à Annecy") }),
+      // L134 : toujours en portrait 4:5 ; prestation inconnue de la bibliothèque → catégorie par défaut, ville en hashtag
+      expect.objectContaining({ companyId: 1, bookingId: 501, format: "portrait", caption: expect.stringContaining("#detailingannecy") }),
     )
+    expect(h.store.getVisitPostDetails).toHaveBeenCalledWith(1, 501)
+    expect(h.store.recentPostCaptions).toHaveBeenCalledWith(1, 5)
   })
 
   it("B sans compte connecté : ne publie pas", async () => {

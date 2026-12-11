@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
-import { notFound } from "next/navigation"
+import { notFound, redirect } from "next/navigation"
+import { legacyReservationRedirect } from "@/lib/booking-link/tunnel"
 import { getPublicationFlags } from "@/lib/company/publication"
 import { isEmbedBlocked, usesLegacyBookingWizard } from "@/lib/company/publication-shared"
 import { PageHeader } from "@/components/layout/page-header"
@@ -21,13 +22,14 @@ import { isOnlineBookingOpen } from "@/lib/booking/online-booking-access"
 import { BookingUnavailable } from "@/components/booking/booking-unavailable"
 import { getCompanyPaymentConfig } from "@/lib/payments/queries"
 import { canUseFeature } from "@/lib/licensing/enforce"
-import { resolvePaymentPlan, type PaymentPlan } from "@/lib/booking/v2"
+import { resolvePaymentPlan, sortVehicleTypesCitadineBerlineSuv, washServices, type PaymentPlan } from "@/lib/booking/v2"
 import { getLocationConfig } from "@/lib/booking/location"
 import { DEFAULT_LOCATION_CONFIG, resolveLocationLabels, toPublicLocation } from "@/lib/booking/location-shared"
 import { getPublicContact } from "@/lib/public-contact"
 import { ClzHostShell as CleanyzerShell } from "@/components/custom-sites/cleanyzer/site-base"
 import { CLZ_SITE_NAV_ITEMS } from "@/components/custom-sites/cleanyzer/nav"
 import { clzBookingNeon } from "@/components/custom-sites/cleanyzer/tokens"
+import { hasLineDiscounts, withServiceKinds } from "@/lib/booking/line-discounts"
 import { ClzBookingBackLink } from "@/components/custom-sites/cleanyzer/booking-back-link"
 
 /** Mêmes conditions que `createBookingAction` pour décider d'un paiement en ligne. */
@@ -57,12 +59,13 @@ export const dynamic = "force-dynamic"
 export default async function ReservationPage({
   searchParams,
 }: {
-  searchParams: Promise<{ embed?: string; view?: string }>
+  searchParams: Promise<{ embed?: string; view?: string; [key: string]: string | string[] | undefined }>
 }) {
   // Mode embarqué (widget sur site externe) : on masque le chrome du site et
   // l'en-tête de page pour n'afficher que le moteur, et on synchronise la
   // hauteur avec le site hôte. Le moteur lui-même est STRICTEMENT le même.
-  const { embed, view } = await searchParams
+  const params = await searchParams
+  const { embed, view } = params
   const isEmbed = embed === "1"
 
   const requestTenant = await resolvePublicRequestTenant()
@@ -86,6 +89,17 @@ export default async function ReservationPage({
   ) {
     notFound()
   }
+
+  // L108 : « réservation seule » (sans site) → l'ancien lien partagé mène au tunnel /r/<slug> (307).
+  const linkTarget = requestTenant
+    ? legacyReservationRedirect({
+        slug: requestTenant.slug,
+        onboardingIntent: requestTenant.onboardingIntent,
+        customSiteKey: requestTenant.customSiteKey,
+        searchParams: params,
+      })
+    : null
+  if (linkTarget) redirect(linkTarget)
 
   const [services, categories, vehicleTypes, options, prices, settings] = await Promise.all([
     getServices(),
@@ -114,6 +128,8 @@ export default async function ReservationPage({
     }
     // L55/L59 : tenant Cleanyzer (customSiteKey résolu côté serveur), hors widget.
     const neon = clzBookingNeon(requestTenant?.customSiteKey, isEmbed)
+    // L159 : Intérieur / Extérieur d'après la catégorie, comme au serveur.
+    const kinded = hasLineDiscounts(requestTenant?.customSiteKey) ? withServiceKinds(services, categories) : services
     const booking = (
       <>
         {neon && <ClzBookingBackLink />}
@@ -153,8 +169,11 @@ export default async function ReservationPage({
           }
         >
           <BookingV2
-            services={services}
-            vehicleTypes={vehicleTypes}
+            // L159 : thème Cleanyzer uniquement — formules d'intérieur/extérieur (aucun textile), Citadine/Berline/SUV, formule par véhicule.
+            perVehicleService={neon}
+            headlightDiscount={hasLineDiscounts(requestTenant?.customSiteKey)}
+            services={neon ? washServices(kinded) : kinded}
+            vehicleTypes={neon ? sortVehicleTypesCitadineBerlineSuv(vehicleTypes) : vehicleTypes}
             options={options}
             priceMap={priceMap}
             depositType={settings.depositType}

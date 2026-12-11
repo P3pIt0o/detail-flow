@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState, useTransition } from "react"
+import { useEffect, useRef, useState, useTransition, type ReactNode } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { ArrowLeft, Camera, Check, Copy, Loader2, Trash2 } from "lucide-react"
@@ -10,9 +10,13 @@ import {
   finishVisitAction,
   recordVisitPhotoAction,
   saveVisitNoteAction,
+  setVisitShareAction,
 } from "@/app/admin/(dashboard)/reservations/[id]/fin-de-visite/actions"
 import { btnOutline, btnPrimary } from "@/components/admin/booking-hub/styles"
+import { useConfirm } from "@/components/ui/confirm-dialog"
+import { Switch } from "@/components/ui/switch"
 import { formatPrice } from "@/lib/format"
+import { BILLING_SETTINGS_PATH } from "@/lib/invoice/legal-mentions"
 import { withTenant } from "@/lib/tenant-link"
 import { cn } from "@/lib/utils"
 import {
@@ -24,6 +28,7 @@ import {
   writeDraft,
   type PaymentMethod,
   type VisitPhotoKind,
+  visitShareNotice,
 } from "@/lib/visits/rules"
 
 export type VisitFlowPhoto = { kind: VisitPhotoKind; pathname: string; url: string }
@@ -48,9 +53,34 @@ async function shrink(file: File): Promise<Blob> {
 }
 
 /**
+ * L107 — sous le message d'erreur quand la facture existe : accès au brouillon (et aux
+ * réglages si le profil vendeur est incomplet). Le motif est reconnu au texte des messages
+ * de `lib/invoice/legal-mentions.ts`.
+ */
+export function FinishRefusal({ error, invoiceId, tenant }: { error: string; invoiceId: number; tenant: string | null }) {
+  const refused = error.startsWith("Impossible d'émettre la facture")
+  return (
+    <div className="mt-2 flex flex-col gap-2">
+      {refused ? <p className="text-sm font-semibold text-foreground">Le paiement n&apos;est pas encore enregistré.</p> : null}
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Link href={withTenant(`/admin/factures/${invoiceId}`, tenant)} className={refused ? btnPrimary : btnOutline}>
+          {refused ? "Compléter la facture" : "Voir la facture"}
+        </Link>
+        {refused && error.includes(BILLING_SETTINGS_PATH) ? (
+          <Link href={withTenant("/admin/parametres?tab=invoicing", tenant)} className={btnOutline}>
+            Ouvrir les réglages de facturation
+          </Link>
+        ) : null}
+      </div>
+    </div>
+  )
+}
+
+/**
  * L105 — écran « Fin de visite » (téléphone d'abord) : photos avant/après, compte rendu
  * interne (brouillon gardé sur le téléphone), encaissement via les actions existantes,
- * message prêt à copier pour le prochain rendez-vous. Rien n'est envoyé au client.
+ * message prêt à copier pour le prochain rendez-vous. Les photos ne partent au client que si
+ * l'interrupteur d'envoi est activé (L160).
  */
 export function VisitFlow(p: {
   bookingId: number
@@ -63,6 +93,9 @@ export function VisitFlow(p: {
   note: string
   /** Migration appliquée : photos et compte rendu disponibles. */
   reportReady: boolean
+  /** L160 — migration appliquée : envoi au client proposé, et état initial de l'interrupteur. */
+  shareReady?: boolean
+  sendPhotos?: boolean
   /** Reste à payer estimé (centimes) ; null si inconnu ici. */
   remainingCents: number | null
   remainingKnown: boolean
@@ -71,6 +104,8 @@ export function VisitFlow(p: {
   notes?: string[]
   message: string
   sameServices: string
+  /** L129 — « Débrief en 20 secondes » (absent sans migration ou sans Flow). */
+  debrief?: ReactNode
 }) {
   const router = useRouter()
   const [photos, setPhotos] = useState(p.photos)
@@ -80,8 +115,15 @@ export function VisitFlow(p: {
   const [amount, setAmount] = useState(p.remainingCents && p.remainingCents > 0 ? (p.remainingCents / 100).toFixed(2).replace(".", ",") : "")
   const [error, setError] = useState<string | null>(null)
   const [done, setDone] = useState<{ invoiceId: number | null; collectedCents: number } | null>(null)
+  // L107 : facture liée au dernier refus ; ses boutons ne suivent que SON message.
+  const [failed, setFailed] = useState<{ invoiceId: number; error: string } | null>(null)
   const [uploading, setUploading] = useState<VisitPhotoKind | null>(null)
   const [copied, setCopied] = useState(false)
+  const [sendPhotos, setSendPhotos] = useState(p.sendPhotos ?? false)
+  const [shareError, setShareError] = useState<string | null>(null)
+  // L160 : état à l'ouverture, puis ce qui est parti si la visite est terminée depuis cet écran.
+  const [openedCompleted] = useState(p.status === "completed")
+  const [sentAtFinish, setSentAtFinish] = useState<boolean | null>(null)
   const [pending, startTransition] = useTransition()
   // Garde contre le double appui : posée AVANT la transition, jamais relâchée après un succès.
   const busy = useRef(false)
@@ -152,11 +194,24 @@ export function VisitFlow(p: {
     }
   }
 
+  const [ask, confirmDialog] = useConfirm()
+
   async function removePhoto(pathname: string) {
+    if (!(await ask({ title: "Supprimer cette photo ?", description: "Elle sera définitivement perdue." }))) return
     setError(null)
     const r = await deleteVisitPhotoAction(p.bookingId, pathname)
     if (!r.ok) return setError(r.error)
     setPhotos((list) => list.filter((x) => x.pathname !== pathname))
+  }
+
+  async function toggleSend(value: boolean) {
+    setSendPhotos(value)
+    setShareError(null)
+    const r = await setVisitShareAction(p.bookingId, value).catch(() => ({ ok: false as const, error: "Choix non enregistré. Réessayez." }))
+    if (!r.ok) {
+      setSendPhotos(!value)
+      setShareError(r.error)
+    }
   }
 
   const amountCents = Math.round(Number(amount.replace(/\s/g, "").replace(",", ".")) * 100)
@@ -170,16 +225,20 @@ export function VisitFlow(p: {
     if (collect && !validAmount) return setError("Indiquez le montant encaissé.")
     busy.current = true
     setError(null)
+    setFailed(null)
     startTransition(async () => {
       await saveNote()
       const r = await finishVisitAction({
         bookingId: p.bookingId,
         collect: collect ? { method, amountCents: shownAmount ?? amountCents } : null,
+        ...(p.shareReady ? { sendPhotos } : {}),
       })
+      if (p.status !== "completed" && (r.ok || r.completed)) setSentAtFinish(sendPhotos && photos.length > 0)
       if (!r.ok) {
         // La visite a pu être terminée : on rafraîchit pour afficher le vrai état.
         busy.current = false
         setError(r.error)
+        if (r.invoiceId) setFailed({ invoiceId: r.invoiceId, error: r.error })
         router.refresh()
         return
       }
@@ -198,6 +257,7 @@ export function VisitFlow(p: {
   }
 
   const finished = p.status === "completed" || done !== null
+  const shareNotice = visitShareNotice({ send: sendPhotos, completed: finished, openedCompleted, sentAtFinish })
 
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-4">
@@ -256,7 +316,24 @@ export function VisitFlow(p: {
                 </div>
               ))}
             </div>
-            <p className="mt-2 text-sm text-muted-foreground">Appareil photo ou galerie. Photos internes, jamais envoyées au client.</p>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Appareil photo ou galerie.{" "}
+              {p.shareReady ? "Envoyées au client seulement si vous activez l'envoi." : "Photos internes, jamais envoyées au client."}
+            </p>
+            {p.shareReady ? (
+              <>
+                <label className="mt-2 flex min-h-12 items-center justify-between gap-3 text-sm font-medium text-foreground">
+                  Envoyer l&apos;avant / après au client
+                  <Switch checked={sendPhotos} onCheckedChange={(v) => void toggleSend(v)} />
+                </label>
+                {shareNotice ? <p className="text-sm text-muted-foreground">{shareNotice}</p> : null}
+                {shareError ? (
+                  <p role="alert" className="text-sm text-destructive">
+                    {shareError}
+                  </p>
+                ) : null}
+              </>
+            ) : null}
           </section>
 
           <section aria-labelledby="report-title" className={card}>
@@ -286,6 +363,8 @@ export function VisitFlow(p: {
       ) : (
         <p className={cn(card, "text-sm text-muted-foreground")}>Photos et compte rendu bientôt disponibles.</p>
       )}
+
+      {p.debrief ?? null}
 
       <section aria-labelledby="pay-title" className={card}>
         <h2 id="pay-title" className="text-base font-semibold text-foreground">
@@ -375,6 +454,7 @@ export function VisitFlow(p: {
             {error}
           </p>
         ) : null}
+        {failed && failed.error === error ? <FinishRefusal error={failed.error} invoiceId={failed.invoiceId} tenant={p.tenant} /> : null}
         {!finished ? (
           <p className="mt-2 text-sm text-muted-foreground">Le client reçoit l&apos;e-mail habituel de fin de prestation.</p>
         ) : null}
@@ -393,6 +473,7 @@ export function VisitFlow(p: {
           {copied ? "Message copié" : "Copier le message avec mon lien"}
         </button>
       </section>
+      {confirmDialog}
     </div>
   )
 }

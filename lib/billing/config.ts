@@ -26,7 +26,14 @@
  */
 
 import type { LicensePlan } from "@/lib/licensing/types"
-import { getCommercialPlanByLicensePlan } from "@/lib/pricing/plans"
+import {
+  ALL_IN_MONTHLY_PRICE_CENTS,
+  ALL_IN_OFFER_NAME,
+  ALL_IN_REGULAR_MONTHLY_PRICE_CENTS,
+  ALL_IN_REGULAR_YEARLY_PRICE_CENTS,
+  ALL_IN_YEARLY_PRICE_CENTS,
+  getLegacyCommercialPlanByLicensePlan,
+} from "@/lib/pricing/plans"
 
 /* -------------------------------------------------------------------------- */
 /*  Types                                                                     */
@@ -35,8 +42,8 @@ import { getCommercialPlanByLicensePlan } from "@/lib/pricing/plans"
 /** Seuls ces plans techniques ont une configuration commerciale d'abonnement. */
 export type BillingLicensePlan = Extract<LicensePlan, "FREE" | "PRO" | "BUSINESS" | "ENTERPRISE">
 
-/** Intervalle de facturation récurrent. Un seul supporté en S2 : mensuel. */
-export type BillingInterval = "month"
+/** Intervalle de facturation récurrent. Anciennes formules : mensuel ; offre unique (L112) : mensuel ou annuel. */
+export type BillingInterval = "month" | "year"
 
 export type BillingPlanConfig = {
   /** Plan technique du moteur de licences. */
@@ -93,9 +100,18 @@ export const STRIPE_PRICE_ENV = {
   PRO: "STRIPE_PRICE_INDEPENDANT_MONTHLY",
   BUSINESS: "STRIPE_PRICE_PERFORMANCE_MONTHLY",
   ENTERPRISE: "STRIPE_PRICE_EQUIPE_MONTHLY",
+  /** L112 — offre unique « DetailFlow ». */
+  ALL_IN_MONTHLY: "STRIPE_PRICE_ALL_IN_MONTHLY",
+  ALL_IN_YEARLY: "STRIPE_PRICE_ALL_IN_YEARLY",
+  /** L138 — inscriptions à partir de la bascule (`LAUNCH_PRICE_ENDS_AT`). */
+  ALL_IN_MONTHLY_REGULAR: "STRIPE_PRICE_ALL_IN_MONTHLY_49",
+  ALL_IN_YEARLY_REGULAR: "STRIPE_PRICE_ALL_IN_YEARLY_490",
 } as const
 
-/** Toutes les variables d'env Price requises pour les abonnements payants. */
+/**
+ * Variables d'env Price des ANCIENNES formules : toujours obligatoires (sinon les renouvellements des anciens
+ * abonnés ne sont plus reconnus par le webhook). Les deux Prices de l'offre unique sont contrôlés à part.
+ */
 export const REQUIRED_STRIPE_PRICE_ENVS: readonly string[] = [
   STRIPE_PRICE_ENV.PRO,
   STRIPE_PRICE_ENV.BUSINESS,
@@ -153,7 +169,8 @@ const STRIPE_BILLING_META: Readonly<Record<BillingLicensePlan, StripeBillingMeta
  * erreur explicite au chargement plutôt que d'inventer un nom/prix.
  */
 function buildBillingPlanConfig(plan: BillingLicensePlan): BillingPlanConfig {
-  const commercial = getCommercialPlanByLicensePlan(plan)
+  // L112 : toujours l'ANCIENNE offre (nom + montant) — ce sont les anciens Prices Stripe, gardés par les abonnés.
+  const commercial = getLegacyCommercialPlanByLicensePlan(plan)
   if (!commercial) {
     throw new BillingConfigError(
       `Aucune offre commerciale (lib/pricing/plans.ts) pour le plan « ${plan} » : nom/prix introuvables.`,
@@ -266,6 +283,8 @@ export function resolvePlanForStripePriceId(priceId: string, env: EnvLike = proc
       return plan
     }
   }
+  // L112 : les Prices de l'offre unique (lancement et suivants) donnent les droits du plan ENTERPRISE.
+  if (resolveAllInIntervalForPriceId(normalized, env)) return ALL_IN_PRICE_CONFIG.month.licensePlan
   throw new BillingConfigError(`Price ID « ${normalized} » inconnu : aucun plan DetailFlow correspondant.`)
 }
 
@@ -290,6 +309,13 @@ export function assertBillingPricesConfigured(env: EnvLike = process.env): void 
       present.push({ name, value })
     }
   }
+  // L112 : Prices de l'offre unique, facultatifs ici (contrôlés au Checkout) mais jamais mal formés ni partagés.
+  for (const { stripePriceEnv: name } of allInPriceConfigs()) {
+    const value = readEnv(env, name)
+    if (value === null) continue
+    if (!isValidStripePriceId(value)) invalid.push(name)
+    else present.push({ name, value })
+  }
 
   if (missing.length > 0) {
     throw new BillingConfigError(`Configuration Stripe Billing incomplète — variables manquantes : ${missing.join(", ")}.`)
@@ -311,4 +337,124 @@ export function assertBillingPricesConfigured(env: EnvLike = process.env): void 
     }
     seen.set(value, name)
   }
+}
+
+/* -------------------------------------------------------------------------- */
+/*  L112 — Offre unique « DetailFlow » (39 €/mois, 390 €/an)                  */
+/* -------------------------------------------------------------------------- */
+
+export const ALL_IN_INTERVALS: readonly BillingInterval[] = ["month", "year"] as const
+
+export type AllInPriceConfig = {
+  readonly licensePlan: "ENTERPRISE"
+  readonly commercialName: string
+  readonly interval: BillingInterval
+  readonly unitAmount: number
+  readonly currency: "eur"
+  readonly stripePriceEnv: string
+}
+
+/** Montants lus depuis la source unique `lib/pricing/plans.ts` ; aucun Price ID en dur. */
+export const ALL_IN_PRICE_CONFIG: Readonly<Record<BillingInterval, AllInPriceConfig>> = {
+  month: {
+    licensePlan: "ENTERPRISE",
+    commercialName: ALL_IN_OFFER_NAME,
+    interval: "month",
+    unitAmount: ALL_IN_MONTHLY_PRICE_CENTS,
+    currency: "eur",
+    stripePriceEnv: STRIPE_PRICE_ENV.ALL_IN_MONTHLY,
+  },
+  year: {
+    licensePlan: "ENTERPRISE",
+    commercialName: ALL_IN_OFFER_NAME,
+    interval: "year",
+    unitAmount: ALL_IN_YEARLY_PRICE_CENTS,
+    currency: "eur",
+    stripePriceEnv: STRIPE_PRICE_ENV.ALL_IN_YEARLY,
+  },
+}
+
+export function isBillingInterval(value: unknown): value is BillingInterval {
+  return value === "month" || value === "year"
+}
+
+/** L138 — mêmes offres au prix des inscriptions faites après la bascule. */
+const ALL_IN_REGULAR_PRICE_CONFIG: Readonly<Record<BillingInterval, AllInPriceConfig>> = {
+  month: {
+    ...ALL_IN_PRICE_CONFIG.month,
+    unitAmount: ALL_IN_REGULAR_MONTHLY_PRICE_CENTS,
+    stripePriceEnv: STRIPE_PRICE_ENV.ALL_IN_MONTHLY_REGULAR,
+  },
+  year: {
+    ...ALL_IN_PRICE_CONFIG.year,
+    unitAmount: ALL_IN_REGULAR_YEARLY_PRICE_CENTS,
+    stripePriceEnv: STRIPE_PRICE_ENV.ALL_IN_YEARLY_REGULAR,
+  },
+}
+
+/** `launch` : l'entreprise a droit au prix de lancement (`isLaunchPriceEligible`). */
+export function getAllInPriceConfig(interval: BillingInterval, launch: boolean): AllInPriceConfig {
+  return (launch ? ALL_IN_PRICE_CONFIG : ALL_IN_REGULAR_PRICE_CONFIG)[interval]
+}
+
+/** Les quatre Prices de l'offre unique (reconnaissance webhook et contrôles de configuration). */
+function allInPriceConfigs(): AllInPriceConfig[] {
+  return [ALL_IN_PRICE_CONFIG, ALL_IN_REGULAR_PRICE_CONFIG].flatMap((table) => ALL_IN_INTERVALS.map((i) => table[i]))
+}
+
+/** Price ID de l'offre unique. Absent ou mal formé → erreur claire, jamais un autre prix. */
+export function resolveAllInPriceId(interval: BillingInterval, env: EnvLike = process.env, launch = true): string {
+  const config = getAllInPriceConfig(interval, launch)
+  const priceId = readEnv(env, config.stripePriceEnv)
+  if (!priceId) {
+    throw new BillingConfigError(
+      interval === "year"
+        ? "L'offre annuelle n'est pas disponible pour le moment."
+        : `Variable d'environnement « ${config.stripePriceEnv} » manquante pour l'offre ${config.commercialName}.`,
+    )
+  }
+  if (!isValidStripePriceId(priceId)) {
+    throw new BillingConfigError(
+      `Variable « ${config.stripePriceEnv} » n'est pas un Price ID Stripe valide (doit commencer par « price_ »).`,
+    )
+  }
+  return priceId
+}
+
+/** L'offre annuelle n'est proposée (et acceptée) que si le Price du tarif concerné est configuré. */
+export function isAllInYearlyConfigured(env: EnvLike = process.env, launch = true): boolean {
+  return isValidStripePriceId(readEnv(env, getAllInPriceConfig("year", launch).stripePriceEnv))
+}
+
+/** Intervalle si `priceId` est un Price de l'offre unique, sinon `null`. */
+export function resolveAllInIntervalForPriceId(
+  priceId: string | null | undefined,
+  env: EnvLike = process.env,
+): BillingInterval | null {
+  const normalized = typeof priceId === "string" ? priceId.trim() : ""
+  if (!normalized) return null
+  return allInPriceConfigs().find((c) => readEnv(env, c.stripePriceEnv) === normalized)?.interval ?? null
+}
+
+/**
+ * L101 — Montant annuel (centimes) du Price annuel de l'offre unique reconnu par `priceId`
+ * (390 € lancement, 490 € tarif L138). Mensuel, inconnu ou vide : `null`.
+ */
+export function resolveAllInYearlyAmountForPriceId(
+  priceId: string | null | undefined,
+  env: EnvLike = process.env,
+): number | null {
+  const normalized = typeof priceId === "string" ? priceId.trim() : ""
+  if (!normalized) return null
+  const match = allInPriceConfigs().find((c) => c.interval === "year" && readEnv(env, c.stripePriceEnv) === normalized)
+  return match ? match.unitAmount : null
+}
+
+/** L101 — Price IDs annuels configurés (lancement et tarif L138), pour sélectionner les abonnés annuels. */
+export function listAllInYearlyPriceIds(env: EnvLike = process.env): string[] {
+  const ids = allInPriceConfigs()
+    .filter((c) => c.interval === "year")
+    .map((c) => readEnv(env, c.stripePriceEnv))
+    .filter((id): id is string => isValidStripePriceId(id))
+  return [...new Set(ids)]
 }

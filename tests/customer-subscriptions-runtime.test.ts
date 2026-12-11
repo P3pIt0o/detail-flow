@@ -244,12 +244,11 @@ describe("O. token de gestion", () => {
 
 describe("B (pur). capacité via resolver", () => {
   const ctx = (plan: string | null): LicenseContext => ({ plan: plan as LicenseContext["plan"], generation: null, overrides: [] })
-  it("FREE 0/2, 1/2 ok ; 2/2 refusé ; PRO 9 ok / 10 refusé ; BUSINESS 1000 ok", () => {
+  it("FREE 0/2, 1/2 ok ; 2/2 refusé ; PRO illimité (L112) ; BUSINESS 1000 ok", () => {
     expect(evaluateCapacity(ctx("FREE"), 0).creationAllowed).toBe(true)
     expect(evaluateCapacity(ctx("FREE"), 1).creationAllowed).toBe(true)
     expect(evaluateCapacity(ctx("FREE"), 2)).toMatchObject({ creationAllowed: false, reason: "LIMIT_REACHED", remaining: 0 })
-    expect(evaluateCapacity(ctx("PRO"), 9).creationAllowed).toBe(true)
-    expect(evaluateCapacity(ctx("PRO"), 10).creationAllowed).toBe(false)
+    expect(evaluateCapacity(ctx("PRO"), 1000)).toMatchObject({ creationAllowed: true, maxActive: null, remaining: null })
     expect(evaluateCapacity(ctx("BUSINESS"), 1000)).toMatchObject({ creationAllowed: true, maxActive: null, remaining: null })
     expect(evaluateCapacity(ctx(null), 1000).creationAllowed).toBe(true)
   })
@@ -302,12 +301,11 @@ describe("moteur transactionnel (PGlite)", () => {
     expect(await engine.getCustomerSubscriptionCapacity(db, c.companyId)).toMatchObject({ activeCount: 2, maxActive: 2, remaining: 0, creationAllowed: false })
   })
 
-  it("B. PRO 9/10 ok puis 10/10 refusé ; BUSINESS 1000 ok", async () => {
+  it("B. PRO illimité (L112) ; BUSINESS 1000 ok", async () => {
     const pro = await seedCompany("PRO")
     const planId = await seedPlan(pro.companyId, pro.includedServiceId)
-    await bulkInsertSubscriptions(pro.companyId, planId, 9)
-    await engine.createSubscription(db, pro.companyId, owner, subInput(planId), NOW)
-    await expectCode(engine.createSubscription(db, pro.companyId, owner, subInput(planId), NOW), "LIMIT_REACHED")
+    await bulkInsertSubscriptions(pro.companyId, planId, 10)
+    expect((await engine.createSubscription(db, pro.companyId, owner, subInput(planId), NOW)).replayed).toBe(false)
 
     const biz = await seedCompany("BUSINESS")
     const bizPlan = await seedPlan(biz.companyId, biz.includedServiceId)
@@ -392,7 +390,7 @@ describe("moteur transactionnel (PGlite)", () => {
     await expectCode(engine.createSubscription(db, c.companyId, owner, subInput(planId), NOW), "LIMIT_REACHED")
     await setPlan(c.companyId, "PRO")
     await engine.createSubscription(db, c.companyId, owner, subInput(planId), NOW)
-    expect(await engine.getCustomerSubscriptionCapacity(db, c.companyId)).toMatchObject({ activeCount: 3, maxActive: 10 })
+    expect(await engine.getCustomerSubscriptionCapacity(db, c.companyId)).toMatchObject({ activeCount: 3, maxActive: null })
   })
 
   it("F. commission résolue au plan courant, paiement historique jamais modifié", async () => {

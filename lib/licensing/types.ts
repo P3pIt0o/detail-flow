@@ -41,6 +41,20 @@ export const FEATURE_KEYS = [
   // Fonctionnalité de BASE (tous les plans) : capacité différenciée par
   // `maxActiveCustomerSubscriptions` + commission (lib/customer-subscriptions).
   "customer_subscriptions",
+  // L100 — Campagnes pub (préparer, lancer à la main sur Meta, mesurer).
+  // Accordé via BUSINESS_FEATURES (BUSINESS, ENTERPRISE, FOUNDER).
+  "ad_campaigns",
+  // L90 — campagnes e-mail / SMS vers ses clients. Accordé à BUSINESS/ENTERPRISE
+  // (FOUNDER par génération). Envoi SMS : exige AUSSI `sms`.
+  "client_campaigns",
+  // L125 — assistant Flow. Ouvert à TOUS les plans pour l'instant (décision de
+  // Clément, 29/11) ; une formule « avec Flow » pourra le restreindre plus tard.
+  "flow",
+  // L92 — domaine personnalisé de la page professionnelle (BUSINESS, ENTERPRISE ;
+  // FOUNDER par construction). Contrôlé côté serveur (lib/custom-domains).
+  "custom_domain",
+  // L112 — facture électronique. Droit réservé à l'offre payante.
+  "e_invoicing",
   // L121 — prospection de clients pros (recherche, suivi, relance après devis).
   // Offres payantes : PRO, BUSINESS, ENTERPRISE (FOUNDER dérivé).
   "pro_prospecting",
@@ -55,6 +69,8 @@ export const LIMIT_KEYS = [
   "maxQuotesPerMonth",
   "maxInvoicesPerMonth",
   "maxActiveCustomerSubscriptions",
+  // L112 — membres de l'équipe, propriétaire compris (contrôle serveur via canCreateWithinLimit, écran : L93).
+  "maxTeamMembers",
 ] as const
 export type LimitKey = (typeof LIMIT_KEYS)[number]
 

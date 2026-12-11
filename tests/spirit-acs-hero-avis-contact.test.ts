@@ -65,10 +65,10 @@ describe("Spirit #3 — avis Google en français", () => {
     expect(src).toMatch(/\?languageCode=/)
   })
 
-  it("le connecteur n'impose AUCUNE langue par défaut (autres tenants inchangés)", () => {
+  it("le connecteur demande le français par défaut, langue surchargeable (6fdf504a : tous les avis publics en français)", () => {
     const src = read("lib/reviews/google-places.ts")
-    // La query n'est ajoutée QUE si languageCode est fourni.
-    expect(src).toMatch(/languageCode\s*\?\s*`\?languageCode=/)
+    expect(src).toMatch(/const languageCode = opts\?\.languageCode\?\.trim\(\) \|\| "fr"/)
+    expect(src).toMatch(/`\?languageCode=\$\{encodeURIComponent\(languageCode\)\}`/)
   })
 
   it("le résolveur central propage languageCode", () => {
@@ -83,15 +83,20 @@ describe("Spirit #3 — avis Google en français", () => {
     expect(src).toMatch(/getTenantGoogleRating\(data\.tenant\.id,\s*\{\s*languageCode:\s*"fr"\s*\}\)/)
   })
 
-  it("le composant privilégie le texte localisé puis originalText en repli", () => {
+  it("le composant choisit le texte via selectFrenchReviewText (localisé français, sinon original, sinon repli)", () => {
     const src = read("components/reviews/google-reviews-section.tsx")
-    expect(src).toMatch(/const displayText = r\.text \?\? r\.originalText/)
+    expect(src).toMatch(/selectFrenchReviewText\(r\)/)
     expect(src).toMatch(/\{displayText\}/)
+    expect(read("lib/reviews/google-places.ts")).toMatch(/const text = review\.text \?\? review\.originalText \?\? null/)
   })
 
   it("« Traduit par Google » n'apparaît que si le texte affiché est la version localisée", () => {
     const src = read("components/reviews/google-reviews-section.tsx")
-    expect(src).toMatch(/Boolean\(r\.text\) && Boolean\(r\.originalText\) && r\.originalLanguageCode !== r\.languageCode/)
+    expect(src).toMatch(/translatedByGoogle: wasTranslated/)
+    expect(src).toMatch(/Traduit par Google/)
+    expect(read("lib/reviews/google-places.ts")).toMatch(
+      /usedLocalized && Boolean\(review\.originalText\) && review\.originalLanguageCode !== review\.languageCode/,
+    )
   })
 
   it("les dates: relative Google d'abord, sinon fallback formaté fr-FR", () => {

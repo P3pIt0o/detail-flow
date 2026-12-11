@@ -72,8 +72,8 @@ beforeAll(async () => {
   vi.stubEnv("NEXT_PUBLIC_ROOT_DOMAIN", "detailflow.test")
   pg = new PGlite()
   await pg.exec(`
-    CREATE TABLE companies (id serial PRIMARY KEY, slug text, status text NOT NULL DEFAULT 'ACTIVE', "licensePlan" text, "stripeAccountId" text, "stripeChargesEnabled" boolean NOT NULL DEFAULT false, "paymentsEnabled" boolean NOT NULL DEFAULT false);
-    CREATE TABLE settings (id serial PRIMARY KEY, "companyId" integer NOT NULL UNIQUE, "businessName" text, "businessEmail" text);
+    CREATE TABLE companies (id serial PRIMARY KEY, slug text, status text NOT NULL DEFAULT 'ACTIVE', "licensePlan" text, "stripeAccountId" text, "stripeChargesEnabled" boolean NOT NULL DEFAULT false, "paymentsEnabled" boolean NOT NULL DEFAULT false, "logoUrl" text);
+    CREATE TABLE settings (id serial PRIMARY KEY, "companyId" integer NOT NULL UNIQUE, "businessName" text, "businessEmail" text, "businessPhone" text);
     CREATE TABLE clients (id serial PRIMARY KEY, "companyId" integer NOT NULL);
     CREATE TABLE services (id serial PRIMARY KEY, "companyId" integer NOT NULL, name text NOT NULL, "basePriceCents" integer NOT NULL DEFAULT 0);
     CREATE TABLE bookings (id serial PRIMARY KEY);

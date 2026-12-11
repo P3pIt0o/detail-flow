@@ -46,6 +46,7 @@ export const SETTINGS_SEARCH: SettingsSearchEntry[] = [
   { label: "Codes promo", tab: "promo", words: "promo promotion remise reduction code bon" },
   { label: "Rappels par SMS", tab: "sms", words: "sms rappel message texto credits recharge" },
   { label: "Rappels par e-mail et demande d'avis", tab: "notifications", words: "rappel email e-mail mail demande avis notification" },
+  { label: "Mon coach", tab: "conseils", words: "conseil jour coach astuce suggestion niveau theme themes matin arreter" },
   { label: "Mot de passe et sécurité", tab: "security", words: "mot de passe securite connexion compte" },
   { label: "Télécharger mes données", tab: "data", words: "donnees export exporter telecharger sauvegarde zip csv" },
   { label: "Aide et support", tab: "support", words: "aide support probleme question contacter assistance" },
@@ -70,6 +71,14 @@ const SCREEN_SEARCH = [
     category: "Mon compte",
     tabLabel: "Abonnement",
     words: "abonnement formule detailflow resilier changer",
+    hiddenFor: null,
+  },
+  {
+    label: "Campagnes pub",
+    href: "/admin/campagnes",
+    category: "Me faire connaître",
+    tabLabel: "Campagnes pub",
+    words: "campagne campagnes pub publicite meta facebook instagram annonce sponsorise",
     hiddenFor: null,
   },
 ] as const
@@ -112,6 +121,8 @@ export function searchSettings(
   query: string,
   customSiteKey?: string | null,
   onboardingIntent?: string | null,
+  /** Droit `ad_campaigns` lu côté serveur : `false` masque « Campagnes pub » (défaut : visible). */
+  adCampaigns?: boolean,
 ): SettingsSearchResult[] {
   const terms = norm(query).split(/\s+/).filter(Boolean)
   if (terms.length === 0) return []
@@ -124,6 +135,7 @@ export function searchSettings(
   // Les écrans d'abord : « prix » doit mener à Mes prestations avant les frais.
   for (const screen of SCREEN_SEARCH) {
     if (screen.hiddenFor && customSiteKey === screen.hiddenFor) continue
+    if (screen.href === "/admin/campagnes" && adCampaigns === false) continue
     if (!matches(`${screen.label} ${screen.words}`)) continue
     out.push({ label: screen.label, href: screen.href, category: screen.category, tabLabel: screen.tabLabel })
   }

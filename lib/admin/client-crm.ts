@@ -131,37 +131,91 @@ export function vehicleLabel(v: KnownVehicle): string {
   return brandModel || (v.type ?? "").trim() || "Véhicule"
 }
 
-function vehicleKey(v: KnownVehicle): string {
-  const plate = (v.plate ?? "").replace(/[^a-z0-9]/gi, "").toUpperCase()
+export type VehicleIdentity = Pick<KnownVehicle, "plate" | "brand" | "model" | "type">
+
+const plateOf = (v: VehicleIdentity) => (v.plate ?? "").replace(/[^a-z0-9]/gi, "").toUpperCase()
+const compactName = (s: string) => s.replace(/\s+/g, "").toLowerCase()
+const nameOf = (v: VehicleIdentity) => compactName(`${v.brand ?? ""}${v.model ?? ""}`)
+
+/** Clé d'une saisie : immatriculation, sinon marque+modèle (sans casse ni espaces), sinon type. */
+function vehicleKey(v: VehicleIdentity): string {
+  const plate = plateOf(v)
   if (plate) return `plate:${plate}`
-  return `id:${[(v.brand ?? ""), (v.model ?? ""), (v.type ?? "")].map((s) => s.trim().toLowerCase()).join("|")}`
+  const name = nameOf(v)
+  return name ? `id:${name}` : `type:${compactName(v.type ?? "")}`
 }
 
-/**
- * Déduplique l'AFFICHAGE des véhicules quand il s'agit manifestement du même
- * véhicule (immatriculation identique, sinon marque/modèle/type identiques).
- * Conserve la date la plus récente et complète les champs manquants.
- */
-export function dedupeVehicles(list: KnownVehicle[]): KnownVehicle[] {
+/** Clé finale : une saisie sans plaque rejoint le seul véhicule immatriculé de même marque et modèle. */
+function vehicleKeyResolver(list: VehicleIdentity[]): (v: VehicleIdentity) => string {
+  const platesByName = new Map<string, Set<string>>()
+  for (const v of list) {
+    const name = nameOf(v)
+    if (!name || !plateOf(v)) continue
+    platesByName.set(name, (platesByName.get(name) ?? new Set<string>()).add(vehicleKey(v)))
+  }
+  return (v) => {
+    const plates = plateOf(v) ? undefined : platesByName.get(nameOf(v))
+    return plates?.size === 1 ? [...plates][0] : vehicleKey(v)
+  }
+}
+
+function groupVehicles(list: KnownVehicle[]) {
+  const keyOf = vehicleKeyResolver(list)
   const map = new Map<string, KnownVehicle>()
   for (const v of list) {
     // Une entrée totalement vide n'apporte rien : on l'ignore.
     if (!v.plate && !v.brand && !v.model && !v.type) continue
-    const key = vehicleKey(v)
+    const key = keyOf(v)
     const existing = map.get(key)
     if (!existing) {
       map.set(key, { ...v })
       continue
     }
-    existing.brand = existing.brand ?? v.brand
-    existing.model = existing.model ?? v.model
+    // Marque et modèle viennent toujours de la même saisie (jamais « Range Rover SV SV »).
+    if (nameOf(v).length > nameOf(existing).length) {
+      existing.brand = v.brand
+      existing.model = v.model
+    }
     existing.type = existing.type ?? v.type
     existing.plate = existing.plate ?? v.plate
     if (v.lastDate && (!existing.lastDate || v.lastDate > existing.lastDate)) {
       existing.lastDate = v.lastDate
     }
   }
-  return [...map.values()].sort((a, b) => (b.lastDate ?? "").localeCompare(a.lastDate ?? ""))
+  const groups = [...map].map(([key, vehicle]) => ({ key, vehicle }))
+  groups.sort((a, b) => (b.vehicle.lastDate ?? "").localeCompare(a.vehicle.lastDate ?? ""))
+  return { keyOf, groups }
+}
+
+/**
+ * Déduplique l'AFFICHAGE des véhicules quand il s'agit manifestement du même
+ * véhicule (immatriculation identique, sinon marque et modèle identiques).
+ * Conserve la date la plus récente et complète les champs manquants.
+ */
+export function dedupeVehicles(list: KnownVehicle[]): KnownVehicle[] {
+  return groupVehicles(list).groups.map((g) => g.vehicle)
+}
+
+/**
+ * L160 — véhicules regroupés, chacun avec ses visites (la plus récente d'abord) :
+ * prestations terminées, ou avec compte rendu / photos ; jamais les annulées.
+ */
+export function vehiclesWithVisits<V extends { bookingId: number; day: string; note: string; photos: readonly unknown[] }>(
+  list: KnownVehicle[],
+  sources: { vehicle: VehicleIdentity; status: string; visit: V }[],
+): (KnownVehicle & { visits: V[] })[] {
+  const { keyOf, groups } = groupVehicles(list)
+  const byKey = new Map<string, Map<number, V>>()
+  for (const { vehicle, status, visit } of sources) {
+    if (status === "cancelled") continue
+    if (status !== "completed" && !visit.photos.length && !visit.note) continue
+    const key = keyOf(vehicle)
+    byKey.set(key, (byKey.get(key) ?? new Map<number, V>()).set(visit.bookingId, visit))
+  }
+  return groups.map(({ key, vehicle }) => ({
+    ...vehicle,
+    visits: [...(byKey.get(key)?.values() ?? [])].sort((a, b) => b.day.localeCompare(a.day)),
+  }))
 }
 
 /** Nombre de jours entiers écoulés depuis une date (YYYY-MM-DD), ou null. */
@@ -172,4 +226,47 @@ export function daysSince(date: string | null, now: Date = new Date()): number |
   const today = new Date(`${now.toISOString().slice(0, 10)}T00:00:00`)
   const diff = Math.round((today.getTime() - then.getTime()) / 86_400_000)
   return diff >= 0 ? diff : 0
+}
+
+/* ------------------------------------------------------------------------- */
+/*  L106 — retrouver un client plus vite                                      */
+/* ------------------------------------------------------------------------- */
+
+/** Minuscules, sans accents ni espaces superflus. */
+export function normalizeSearchText(value: string | null | undefined): string {
+  return (value ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim()
+}
+
+/** Chiffres seuls ; un numéro international français (+33 / 0033) est ramené à 0X. */
+function searchPhoneDigits(value: string | null | undefined): string {
+  const raw = (value ?? "").trim()
+  let digits = raw.replace(/\D/g, "")
+  if (raw.startsWith("+33")) digits = `0${digits.slice(2)}`
+  else if (digits.startsWith("0033")) digits = `0${digits.slice(4)}`
+  return digits
+}
+
+const compact = (value: string) => value.replace(/[^a-z0-9]/g, "")
+
+/**
+ * Le client correspond-il à la recherche ? Nom, e-mail, véhicules et plaques sans
+ * accents (tirets et espaces ignorés pour une plaque) ; téléphone comparé chiffre
+ * à chiffre, 06… et +33 6… équivalents.
+ */
+export function clientMatchesQuery(
+  client: { name: string; email?: string | null; phone?: string | null; vehicles?: readonly string[] | null },
+  query: string,
+): boolean {
+  const q = normalizeSearchText(query)
+  if (!q) return true
+  const haystack = normalizeSearchText([client.name, client.email ?? "", ...(client.vehicles ?? [])].join(" "))
+  if (haystack.includes(q)) return true
+  const cq = compact(q)
+  if (cq.length >= 3 && compact(haystack).includes(cq)) return true
+  const dq = searchPhoneDigits(query)
+  // Une recherche de numéro ne contient que des chiffres et séparateurs.
+  if (dq.length >= 3 && /^[\d\s.+()-]+$/.test(query.trim())) {
+    return searchPhoneDigits(client.phone).includes(dq)
+  }
+  return false
 }

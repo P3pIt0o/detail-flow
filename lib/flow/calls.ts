@@ -255,9 +255,17 @@ export async function answerQuestion(
   return { ok: true, message: results[outcome] ?? results.none, announce }
 }
 
-/** « Oui à tout » : oui aux questions oui/non encore posées pour cette prestation. */
-export async function answerAllYes(deps: FlowAnswerDeps, companyId: number, bookingId: number): Promise<AnswerResult[]> {
-  const s = await deps.settings(companyId)
+/**
+ * « Oui à tout » : oui aux questions oui/non encore posées pour cette prestation.
+ * `shown` (L156) applique aux réglages le même filtre que l'écran ; il ne sert qu'à choisir les questions.
+ */
+export async function answerAllYes(
+  deps: FlowAnswerDeps,
+  companyId: number,
+  bookingId: number,
+  shown: (s: FlowSettings) => FlowSettings | Promise<FlowSettings> = (s) => s,
+): Promise<AnswerResult[]> {
+  const s = await shown(await deps.settings(companyId))
   const out: AnswerResult[] = []
   for (const q of askedQuestions(s).filter((x) => YES_NO_QUESTIONS.includes(x))) {
     out.push(await answerQuestion(deps, companyId, { bookingId, question: q, answer: "yes" }))

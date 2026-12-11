@@ -17,6 +17,7 @@ import { notificationsRuntimeEnabled } from "@/lib/notifications/runtime"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { tenantLocalToInstant, formatInTenantTimeZone } from "@/lib/notifications/schedule"
 import { getAutomationPack } from "./pack"
+import { AUTOMATIONS_FEATURE, isAutomationRuleEnabled } from "@/lib/automations/store"
 import {
   AUTO_SEND_LIMIT,
   FORMER_CLIENT_IDLE_DAYS,
@@ -28,15 +29,22 @@ import {
   contactKey,
   detectWeatherAlert,
   followupState,
+  formatEuros,
   isProposalExpired,
+  localHourInTz,
   normalizeFrenchMobilePhone,
   parseDiscountCents,
   seasonFor,
   todayInTz,
   withinSendHours,
 } from "./rules"
+import { agentGate, agentSchemaReady, getAgentSettings, isPaused } from "@/lib/flow/agent/settings-store"
 import { fetchCityForecast, type FetchLike } from "./weather"
 import { deliverErrorLabel, deliverFlowMessage } from "./send"
+import { runGapPass } from "@/lib/flow/gaps/run"
+import { SLOT_START, learnSlot, slotOpen } from "@/lib/flow/engine/learning"
+import { nextSlots, prepareRhythmFollowups, rhythmDiscountCents } from "@/lib/flow/engine/rhythm"
+import { hasFollowupSince, listRhythmOutcomes, listWeatherOutcomes } from "@/lib/flow/engine/store"
 import {
   acceptSeasonProposal,
   countQueued,
@@ -61,6 +69,8 @@ import {
   listQueued,
   listServiceFollowups,
   locationTypeColumnExists,
+  replaceRhythmProposals,
+  requeueRhythm,
   type FlowCompany,
   type FlowMessageRow,
   type FlowSettings,
@@ -79,6 +89,8 @@ export async function runFlowAutomations(now: Date, deps: Deps = {}): Promise<Fl
   let sent = 0
   for (const c of companies) {
     try {
+      // L153 — avant tout : le pro a pu quitter « Automatique » depuis la mise en file.
+      if ((await agentSchemaReady()) && !(await getAgentSettings(c.id, true)).rhythmAuto) await requeueRhythm(c.id)
       if (c.weatherEnabled && hasLocation) proposed += await proposeWeather(c, now, deps)
       if (c.followupsEnabled) {
         proposed += await prepareFollowups(c, now)
@@ -87,10 +99,45 @@ export async function runFlowAutomations(now: Date, deps: Deps = {}): Promise<Fl
       // Relances en file : seulement si l'envoi automatique est TOUJOURS autorisé (relu à chaque passe).
       // Les offres de saison en file ont été validées par le gérant : elles partent.
       const kinds: Array<"followup" | "season"> = c.followupsEnabled && c.followupsAutoSend ? ["followup", "season"] : ["season"]
-      if (withinSendHours(now, c.timezone)) sent += await sendQueued(c.id, kinds, now, AUTO_SEND_LIMIT)
+      if (withinSendHours(now, c.timezone)) {
+        sent += await sendQueued(c.id, kinds, now, AUTO_SEND_LIMIT)
+        if (c.weatherEnabled && hasLocation) sent += await sendWeatherAuto(c, now)
+      }
     } catch (e) {
       void e
       console.error("[flow] company_pass_error", { companyId: c.id })
+    }
+  }
+  return { ran: true, companies: companies.length, proposed, sent }
+}
+
+/**
+ * L152 : jours creux (propositions ; envoi seul seulement en mode « Flow s'en occupe »). Appelée EN DERNIER
+ * par le cron. Aucune passe commencée après l'échéance ; le départ tourne à chaque demi-heure.
+ */
+export async function runFlowGapPasses(now: Date, deadline: number): Promise<FlowRunResult> {
+  if (!notificationsRuntimeEnabled()) return { ran: false, reason: "disabled" }
+  if (!(await flowSchemaReady())) return { ran: false, reason: "migration_pending" }
+  const companies = await listActiveCompanies()
+  let proposed = 0
+  let sent = 0
+  const offset = companies.length ? Math.floor(now.getTime() / 1_800_000) % companies.length : 0
+  for (const c of [...companies.slice(offset), ...companies.slice(0, offset)]) {
+    if (Date.now() >= deadline) break
+    try {
+      const g = await runGapPass(c, now, deadline)
+      proposed += g.proposed
+      sent += g.sent
+    } catch {
+      console.error("[flow] gap_pass_error", { companyId: c.id })
+    }
+    // L153 — relance au rythme : ici (après les envois et L130, avec échéance) ; remplacée aussi par L91.
+    try {
+      if (c.followupsEnabled && Date.now() < deadline && !(await replacedByAdvanced(c.id, "maintenance"))) {
+        proposed += await prepareRhythmFollowups(c, now, deadline)
+      }
+    } catch {
+      console.error("[flow] rhythm_pass_error", { companyId: c.id })
     }
   }
   return { ran: true, companies: companies.length, proposed, sent }
@@ -130,24 +177,40 @@ async function proposeWeather(c: FlowCompany, now: Date, deps: Deps): Promise<nu
 
 /* --------------------------------- Relances -------------------------------- */
 
+/**
+ * L91 — le pro a activé l'automatisation avancée du même type : elle REMPLACE la proposition Flow
+ * (jamais deux messages au même client). Les messages Flow déjà en file ne sont pas touchés.
+ */
+async function replacedByAdvanced(companyId: number, type: "maintenance" | "inactive"): Promise<boolean> {
+  if (!(await isAutomationRuleEnabled(companyId, type))) return false
+  return canUseFeature(companyId, AUTOMATIONS_FEATURE).catch(() => false)
+}
+
 async function prepareFollowups(c: FlowCompany & FlowSettings, now: Date): Promise<number> {
   const pack = getAutomationPack()
   const today = todayInTz(now, c.timezone)
   const maxMonths = Math.max(...pack.followupChoices)
   const since = addDaysYmd(today, -(maxMonths * 31 + 31))
   const [done, overrides, optedOut] = await Promise.all([listDoneServices(c.id, since), getFollowupOverrides(c.id), listOptedOut(c.id)])
+  // L136 — délai nouveau jamais choisi par le pro : proposition à valider, jamais d'envoi
+  // d'office. Traité en dernier pour ne pas bloquer (30 jours) une relance envoyée comme avant.
+  const needsApproval = (d: (typeof done)[number]) => !overrides.has(d.serviceId) && pack.defaultFollowupNeedsApproval(d.serviceName)
   let n = 0
-  for (const d of done) {
+  const skipMaintenance = await replacedByAdvanced(c.id, "maintenance")
+  for (const d of skipMaintenance ? [] : [...done].sort((a, b) => Number(needsApproval(a)) - Number(needsApproval(b)))) {
     if (d.cameBack) continue
     const months = overrides.has(d.serviceId) ? overrides.get(d.serviceId)! : pack.defaultFollowupMonths(d.serviceName)
     if (!months || followupState(d.date, months, today) !== "due") continue
     const contact = contactKey(d.email, d.phone)
     if (!contact || optedOut.has(contact)) continue
+    const auto = c.followupsAutoSend && !needsApproval(d)
+    if (auto) await replaceRhythmProposals(c.id, contact)
     if (await hasRecentFollowup(c.id, contact, now, MIN_DAYS_BETWEEN_FOLLOWUPS)) continue
+    if (await hasFollowupSince(c.id, contact, d.date, today)) continue
     const id = await insertFlowMessage(c.id, {
       eventKey: `followup:${d.bookingId}:${d.serviceId}`,
       kind: "followup",
-      status: c.followupsAutoSend ? "queued" : "proposed",
+      status: auto ? "queued" : "proposed",
       bookingId: d.bookingId,
       serviceId: d.serviceId,
       contact,
@@ -158,6 +221,60 @@ async function prepareFollowups(c: FlowCompany & FlowSettings, now: Date): Promi
       payload: { serviceName: d.serviceName, months, dueBy: addDaysYmd(addMonthsYmd(d.date, months), FOLLOWUP_CATCHUP_DAYS) },
     })
     if (id) n++
+  }
+  return n + (await prepareIdleFollowups(c, now, optedOut))
+}
+
+/**
+ * L137 — client pas revenu depuis N mois (3 par défaut). Même file et même délai
+ * de 30 jours que les relances L130. Jamais de rattrapage des absences anciennes.
+ */
+async function prepareIdleFollowups(c: FlowCompany & FlowSettings, now: Date, optedOut: Set<string>): Promise<number> {
+  if (!(await agentSchemaReady())) return 0
+  if (await replacedByAdvanced(c.id, "inactive")) return 0
+  const { knobs, modes } = await getAgentSettings(c.id, true)
+  if (modes.followups === "off") return 0
+  // L156 : envoi seul uniquement si « Tout seul » a été choisi sur le nouvel écran (l'ancien accord ne les couvrait pas).
+  const auto = c.followupsAutoSend && (await agentGate(c.id).catch(() => null))?.chosen.absents === "auto"
+  const today = todayInTz(now, c.timezone)
+  const idleDays = knobs.idleMonths * 30
+  const oldest = addDaysYmd(today, -(idleDays + FOLLOWUP_CATCHUP_DAYS))
+  let n = 0
+  for (const cl of await listFormerClients(c.id, addDaysYmd(today, -idleDays))) {
+    const contact = contactKey(cl.email, cl.phone)
+    if (cl.lastVisit < oldest || !contact || optedOut.has(contact)) continue
+    if (await hasRecentFollowup(c.id, contact, now, MIN_DAYS_BETWEEN_FOLLOWUPS)) continue
+    if (await hasFollowupSince(c.id, contact, cl.lastVisit, today)) continue
+    const id = await insertFlowMessage(c.id, {
+      eventKey: `idle:${contact}:${cl.lastVisit}`,
+      kind: "followup",
+      status: auto ? "queued" : "proposed",
+      contact,
+      recipientName: cl.name,
+      recipientEmail: cl.email,
+      recipientPhone: cl.phone,
+      payload: { idle: true, months: knobs.idleMonths, dueBy: addDaysYmd(cl.lastVisit, idleDays + FOLLOWUP_CATCHUP_DAYS) },
+    })
+    if (id) n++
+  }
+  return n
+}
+
+/**
+ * L137 — « Flow s'en occupe » pour la météo : les messages des rendez-vous du
+ * LENDEMAIN partent seuls (pause revérifiée à l'envoi).
+ */
+async function sendWeatherAuto(c: FlowCompany, now: Date): Promise<number> {
+  if (!(await agentSchemaReady())) return 0
+  if ((await getAgentSettings(c.id, true)).modes.weather !== "auto") return 0
+  if (!(await canUseFeature(c.id, "flow").catch(() => false))) return 0
+  // L153 — l'heure apprise retarde seulement le début : l'envoi de la veille n'est jamais bloqué ensuite.
+  const slot = learnSlot(await listWeatherOutcomes(c.id), c.timezone)
+  if (slot && localHourInTz(now, c.timezone) < SLOT_START[slot]) return 0
+  const tomorrow = addDaysYmd(todayInTz(now, c.timezone), 1)
+  let n = 0
+  for (const p of await listProposed(c.id, ["weather"])) {
+    if (p.payload.date === tomorrow && (await deliverFlowMessage(c.id, p.id, ["proposed"], ["weather"], now)).ok) n++
   }
   return n
 }
@@ -193,9 +310,19 @@ async function proposeSeasonOffer(c: FlowCompany, now: Date): Promise<number> {
 
 async function sendQueued(companyId: number, kinds: Array<"followup" | "season">, now: Date, limit: number): Promise<number> {
   let n = 0
-  for (const m of await listQueued(companyId, kinds, limit)) {
+  let rows = await listQueued(companyId, kinds, limit * 2)
+  // L153 — les relances de rythme attendent l'heure qui marche le mieux ; les autres messages ne changent pas.
+  if (rows.some((m) => m.payload?.rhythm === true)) {
+    const tz = (await getFlowCompany(companyId))?.timezone ?? "Europe/Paris"
+    if (!slotOpen(learnSlot(await listRhythmOutcomes(companyId), tz), localHourInTz(now, tz))) rows = rows.filter((m) => m.payload?.rhythm !== true)
+  }
+  let rhythmClosed = false
+  for (const m of rows.slice(0, limit)) {
+    // Réservation fermée ou plafond atteint : inutile de recalculer l'agenda pour les relances suivantes.
+    if (rhythmClosed && m.payload?.rhythm === true) continue
     const r = await deliverFlowMessage(companyId, m.id, ["queued"], kinds, now)
     if (r.ok) n++
+    else if (m.payload?.rhythm === true && (r.reason === "booking_closed" || r.reason === "week_cap")) rhythmClosed = true
   }
   return n
 }
@@ -223,6 +350,7 @@ export async function answerProposal(companyId: number, id: number, accept: bool
 export async function sendSeasonOffer(companyId: number, id: number, serviceId: number, discountRaw: string, now: Date = new Date()): Promise<ActionResult> {
   const invalid = { ok: false, message: "Choix invalide." }
   if (!Number.isInteger(id) || id <= 0) return invalid
+  if (await isPaused(companyId)) return { ok: false, message: deliverErrorLabel("paused") }
   const proposal = await getFlowMessage(companyId, id)
   if (!proposal || proposal.kind !== "season_offer" || proposal.status !== "proposed") {
     return { ok: false, message: deliverErrorLabel(undefined) }
@@ -303,7 +431,8 @@ export async function getFlowBrief(companyId: number, now: Date = new Date()): P
     if (settings.weatherEnabled) kinds.push("weather")
     if (settings.followupsEnabled) kinds.push("followup")
     const proposals = []
-    for (const p of kinds.length ? await listProposed(companyId, kinds) : []) {
+    // Une lecture par type (L136) : des relances en attente nombreuses ne cachent pas la météo.
+    for (const p of (await Promise.all(kinds.map((k) => listProposed(companyId, [k])))).flat()) {
       // Périmée (RDV commencé, relance hors délai) : retirée, jamais affichée.
       if (isProposalExpired(p.kind, p.payload, now, tz)) await expireProposal(companyId, p.id)
       else proposals.push(p)
@@ -320,12 +449,19 @@ export async function getFlowBrief(companyId: number, now: Date = new Date()): P
       }
     } else if (first?.kind === "followup") {
       const months = Number(first.payload.months)
-      proposal = {
-        id: first.id,
-        kind: "followup",
-        title: `Relancer ${first.recipientName ?? "ce client"} ?`,
-        detail: `${String(first.payload.serviceName ?? "Prestation")} faite il y a ${months} mois. Message avec votre lien de réservation.`,
+      let detail = first.payload.idle
+        ? `Pas revenu depuis ${months} mois. Message avec votre lien de réservation.`
+        : `${String(first.payload.serviceName ?? "Prestation")} faite il y a ${months} mois. Message avec votre lien de réservation.`
+      if (first.payload.rhythm === true) {
+        // Le pro voit la réduction AVANT d'envoyer.
+        // Même jour que l'envoi (celui du créneau) et même garde : jamais d'offre à 0 €.
+        const slot = await nextSlots(companyId, tz, now, Number(first.serviceId), Number(first.payload.vehicleTypeId)).catch(() => null)
+        const discount = await rhythmDiscountCents(companyId, now, slot?.date ?? todayInTz(now, tz))
+        const cents = slot && discount >= slot.priceCents ? 0 : discount
+        const off = cents > 0 ? `, avec votre réduction de jours creux de ${formatEuros(cents)}` : ""
+        detail = `Vient d'habitude tous les ${Number(first.payload.rhythmDays)} jours. Message avec « ${String(first.payload.serviceName)} » et 2 créneaux libres${off}.`
       }
+      proposal = { id: first.id, kind: "followup", title: `Relancer ${first.recipientName ?? "ce client"} ?`, detail }
     }
 
     let season: FlowSeasonView | null = null

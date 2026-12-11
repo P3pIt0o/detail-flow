@@ -26,9 +26,12 @@ import {
   bookingItemOptions,
   companies as companiesTable,
   settings as settingsTable,
+  clients,
 } from "@/lib/db/schema"
 import { requireCompanyMember } from "@/lib/admin"
 import { computeInvoice, type InvoiceLineKind } from "@/lib/invoice/calc"
+import { getBookingGiftSummary } from "@/lib/gift-cards/queries"
+import { invoiceGiftSettlementCents } from "@/lib/gift-cards/logic"
 import { formatMoney } from "@/lib/format"
 import { isTaxTreatment, normalizeTaxTreatment, resolveTaxCalculation, type TaxTreatment } from "@/lib/invoice/tax-treatment"
 import { canCreateWithinLimit, LIMIT_REACHED_MESSAGE } from "@/lib/licensing/enforce"
@@ -39,10 +42,24 @@ import {
   canIssueCredit,
   clampCreditLineQuantity,
   clampCreditUnitPrice,
+  creditNoteDiscountCents,
   isCreditNote,
   remainingLineQuantity,
   validateCreditReason,
+  type CreditDiscountBasis,
 } from "@/lib/invoice/credit"
+import { getBookingLocationType, getLocationConfig } from "@/lib/booking/location"
+import { formatWorkshopAddress } from "@/lib/booking/location-shared"
+import {
+  billingSetupInputFromSettings,
+  draftBlockedMessage,
+  issuanceBlockedMessage,
+  missingInvoiceDraftItems,
+  missingMandatoryBillingItems,
+  printedLegalForm,
+} from "@/lib/invoice/legal-mentions"
+import { appendPaymentToJournal } from "@/lib/invoice/payment-journal"
+import { swissQrUnavailableReason } from "@/lib/invoice/swiss-qr"
 
 export type ActionResult<T = undefined> =
   | { ok: true; data?: T }
@@ -70,16 +87,80 @@ async function loadOwnedInvoice(invoiceId: number, companyId: number) {
   return inv ?? null
 }
 
+/**
+ * L326 : éléments indispensables manquants pour émettre (nom + liste
+ * « indispensable » de la checklist Facturation). Vide = émission possible.
+ */
+function issuanceMissingItems(
+  s: (typeof settingsTable.$inferSelect) | null | undefined,
+  companyCountry: string | null | undefined,
+): string[] {
+  const missing = s?.businessName?.trim() ? [] : ["le nom de l'entreprise"]
+  return [...missing, ...missingMandatoryBillingItems(billingSetupInputFromSettings(s, companyCountry))]
+}
+
+/** L107 : mentions manquantes sur le brouillon de FACTURE lui-même. */
+function draftMissingItems(
+  inv: typeof invoices.$inferSelect,
+  s: (typeof settingsTable.$inferSelect) | null | undefined,
+  workshopAddress: string | null,
+): string[] {
+  const treatment = normalizeTaxTreatment(inv.taxTreatment)
+  return missingInvoiceDraftItems({
+    customerName: inv.customerName,
+    // Brouillon créé avant L107 : l'adresse de l'atelier n'est pas celle du client.
+    customerAddress: inv.customerAddress === workshopAddress ? null : inv.customerAddress,
+    serviceDate: inv.serviceDate,
+    vatApplied: resolveTaxCalculation({
+      taxTreatment: treatment,
+      legacyVatEnabled: inv.vatEnabled,
+      vatRate: Number(inv.vatRate),
+    }).vatEnabled,
+    // Modèle historique (sans traitement) : la mention vient des paramètres.
+    vatMention: treatment == null ? s?.vatExemptNote : inv.taxLegalMention,
+  })
+}
+
+/** Adresse de l'atelier telle que recopiée sur une réservation, ou null. */
+async function loadWorkshopAddress(companyId: number): Promise<string | null> {
+  const config = await getLocationConfig(companyId)
+  return config.workshopAddress.trim() ? formatWorkshopAddress(config) : null
+}
+
+async function loadIssuerContext(companyId: number) {
+  const [[s], [company]] = await Promise.all([
+    db.select().from(settingsTable).where(eq(settingsTable.companyId, companyId)).limit(1),
+    db.select({ country: companiesTable.country }).from(companiesTable).where(eq(companiesTable.id, companyId)).limit(1),
+  ])
+  return { s, country: company?.country ?? null }
+}
+
 /* -------------------------------------------------------------------------- */
 /*  Recalcul + persistance des totaux                                         */
 /* -------------------------------------------------------------------------- */
 
+type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0]
+
+/**
+ * L107 : relit la facture du tenant en la verrouillant jusqu'à la fin de la
+ * transaction. Tout contrôle de statut qui précède une écriture passe par ici.
+ */
+async function lockOwnedInvoice(tx: Tx, invoiceId: number, companyId: number) {
+  const [inv] = await tx
+    .select()
+    .from(invoices)
+    .where(and(eq(invoices.id, invoiceId), eq(invoices.companyId, companyId)))
+    .limit(1)
+    .for("update")
+  return inv ?? null
+}
+
 /** Recalcule les totaux d'une facture depuis ses lignes + paiements + acompte. */
-async function recalcInvoice(invoiceId: number) {
-  const [inv] = await db.select().from(invoices).where(eq(invoices.id, invoiceId)).limit(1)
+async function recalcInvoice(invoiceId: number, executor: Tx | typeof db = db) {
+  const [inv] = await executor.select().from(invoices).where(eq(invoices.id, invoiceId)).limit(1)
   if (!inv) return
-  const lines = await db.select().from(invoiceItems).where(eq(invoiceItems.invoiceId, invoiceId))
-  const paidAgg = await db
+  const lines = await executor.select().from(invoiceItems).where(eq(invoiceItems.invoiceId, invoiceId))
+  const paidAgg = await executor
     .select({ total: sql<number>`coalesce(sum(${invoicePayments.amountCents}), 0)` })
     .from(invoicePayments)
     .where(eq(invoicePayments.invoiceId, invoiceId))
@@ -107,7 +188,7 @@ async function recalcInvoice(invoiceId: number) {
     paidCents,
   })
 
-  await db
+  await executor
     .update(invoices)
     .set({
       itemsTotalCents: result.itemsTotalCents,
@@ -121,6 +202,30 @@ async function recalcInvoice(invoiceId: number) {
     .where(eq(invoices.id, invoiceId))
 
   return result
+}
+
+/**
+ * L107 : adresse du CLIENT pour la facture. Pour un rendez-vous à l'atelier,
+ * `booking.address` est celle de l'atelier : on reprend alors la fiche client du
+ * même tenant (même e-mail, une seule adresse connue), sinon rien.
+ */
+async function bookingCustomerAddress(
+  booking: typeof bookings.$inferSelect,
+  companyId: number,
+): Promise<string | null> {
+  // Lieu non enregistré (ancienne réservation) : comparaison avec l'adresse de l'atelier.
+  const atWorkshop =
+    (await getBookingLocationType(booking.id)) === "workshop" ||
+    booking.address === (await loadWorkshopAddress(companyId))
+  if (!atWorkshop) return booking.address
+  const email = booking.customerEmail?.trim().toLowerCase()
+  if (!email) return null
+  const rows = await db
+    .select({ address: clients.address })
+    .from(clients)
+    .where(and(eq(clients.companyId, companyId), sql`lower(${clients.email}) = ${email}`))
+  const addresses = [...new Set(rows.map((r) => r.address?.trim()).filter(Boolean))]
+  return addresses.length === 1 ? (addresses[0] as string) : null
 }
 
 /* -------------------------------------------------------------------------- */
@@ -177,7 +282,7 @@ export async function createInvoiceFromBooking(
     return {
       ok: false,
       error:
-        "Vous avez atteint les 10 factures mensuelles incluses dans Essentiel. Passez à Indépendant pour créer des factures sans limite.",
+        "Vous avez atteint les 10 factures mensuelles incluses dans Essentiel. Passez à DetailFlow pour créer des factures sans limite.",
     }
   }
 
@@ -260,6 +365,8 @@ export async function createInvoiceFromBooking(
     paidCents: 0,
   })
 
+  const customerAddress = await bookingCustomerAddress(booking, companyId)
+
   const invoiceId = await db.transaction(async (tx) => {
     const [inv] = await tx
       .insert(invoices)
@@ -270,7 +377,7 @@ export async function createInvoiceFromBooking(
         customerName: booking.customerName,
         customerEmail: booking.customerEmail,
         customerPhone: booking.customerPhone,
-        customerAddress: booking.address,
+        customerAddress,
         vehicleTypeName: firstItem?.vehicleTypeName ?? null,
         vehicleBrand: firstItem?.vehicleBrand ?? null,
         vehicleModel: firstItem?.vehicleModel ?? null,
@@ -296,7 +403,33 @@ export async function createInvoiceFromBooking(
     return inv.id
   })
 
+  // L74 — part réglée par carte cadeau AU-DELÀ de l'acompte déjà déduit (jamais deux fois).
+  // Le brouillon existe déjà ici : une erreur de lecture des cartes ne doit pas le rendre
+  // « créé mais en échec ». Elle est tracée sur la facture pour vérification manuelle.
+  let giftWarning: string | null = null
+  try {
+    const giftSettlementCents = invoiceGiftSettlementCents({
+      giftCents: (await getBookingGiftSummary(companyId, bookingId)).cents,
+      depositCents: booking.depositCents,
+      totalCents: totals.totalCents,
+    })
+    if (giftSettlementCents > 0) {
+      await db.insert(invoicePayments).values({
+        invoiceId,
+        amountCents: giftSettlementCents,
+        method: "Carte cadeau",
+        paidAt: new Date().toISOString().slice(0, 10),
+        note: "Réglé par carte cadeau",
+      })
+      await recalcInvoice(invoiceId)
+    }
+  } catch (e) {
+    console.error("[invoice] part carte cadeau non reprise", { companyId, bookingId, invoiceId, error: e })
+    giftWarning = "Part réglée par carte cadeau non reprise automatiquement : vérifiez les règlements."
+  }
+
   await logEvent(invoiceId, "created", `Brouillon généré depuis la réservation ${booking.reference}.`)
+  if (giftWarning) await logEvent(invoiceId, "gift_card_warning", giftWarning)
   revalidate()
   return { ok: true, data: { invoiceId, existed: false } }
 }
@@ -340,6 +473,47 @@ export interface SaveDraftInput {
     // Ignoré pour les factures classiques. Requis pour chaque ligne d'avoir.
     originalInvoiceItemId?: number | null
   }[]
+}
+
+/** Base du calcul de remise : facture d'origine + avoirs ÉMIS (hors `excludeId`). */
+async function creditDiscountBasis(
+  executor: Tx | typeof db,
+  companyId: number,
+  original: { id: number; discountCents: number },
+  excludeId: number | null,
+): Promise<CreditDiscountBasis> {
+  const originalLines = await executor.select().from(invoiceItems).where(eq(invoiceItems.invoiceId, original.id))
+  const creditsOfOriginal = and(
+    eq(invoices.companyId, companyId),
+    eq(invoices.documentType, CREDIT_NOTE_DOCUMENT_TYPE),
+    eq(invoices.originalInvoiceId, original.id),
+  )
+  const headers = await executor
+    .select({ id: invoices.id, status: invoices.status, discountCents: invoices.discountCents })
+    .from(invoices)
+    .where(creditsOfOriginal)
+  const items = await executor
+    .select({
+      cnId: invoices.id,
+      status: invoices.status,
+      kind: invoiceItems.kind,
+      quantity: invoiceItems.quantity,
+      unitPriceCents: invoiceItems.unitPriceCents,
+    })
+    .from(invoiceItems)
+    .innerJoin(invoices, eq(invoiceItems.invoiceId, invoices.id))
+    .where(creditsOfOriginal)
+  const issued = (id: number, status: string) => id !== excludeId && status !== "draft" && status !== "cancelled"
+  return {
+    originalDiscountCents: original.discountCents,
+    originalLines: originalLines.map((l) => ({ kind: l.kind, quantity: l.quantity, unitPriceCents: l.unitPriceCents })),
+    issuedLines: items
+      .filter((r) => issued(r.cnId, r.status))
+      .map((r) => ({ kind: r.kind, quantity: r.quantity, unitPriceCents: r.unitPriceCents })),
+    issuedDiscountCents: headers
+      .filter((r) => issued(r.id, r.status))
+      .reduce((sum, r) => sum + (r.discountCents || 0), 0),
+  }
 }
 
 /**
@@ -429,14 +603,22 @@ async function saveCreditNoteDraftLines(
     })
   }
 
-  await db.transaction(async (tx) => {
+  const saved = await db.transaction(async (tx) => {
+    const locked = await lockOwnedInvoice(tx, cn.id, companyId)
+    if (locked?.status !== "draft") return false
     await tx.delete(invoiceItems).where(eq(invoiceItems.invoiceId, cn.id))
     if (cleaned.length) await tx.insert(invoiceItems).values(cleaned)
-    // Entête figée : seul updatedAt bouge (aucune réécriture devise/TVA/client).
-    await tx.update(invoices).set({ updatedAt: new Date() }).where(eq(invoices.id, cn.id))
+    // Entête figée (devise/TVA/client) : seule la remise suit les lignes créditées.
+    const discountCents = creditNoteDiscountCents(await creditDiscountBasis(tx, companyId, original, cn.id), cleaned)
+    await tx
+      .update(invoices)
+      .set({ discountCents, updatedAt: new Date() })
+      .where(and(eq(invoices.id, cn.id), eq(invoices.companyId, companyId)))
+    await recalcInvoice(cn.id, tx)
+    return true
   })
+  if (!saved) return { ok: false, error: "Seul un brouillon peut être modifié." }
 
-  await recalcInvoice(cn.id)
   revalidate()
   return { ok: true }
 }
@@ -511,7 +693,9 @@ export async function saveInvoiceDraft(input: SaveDraftInput): Promise<ActionRes
     customerVatNumber = null
   }
 
-  await db.transaction(async (tx) => {
+  const saved = await db.transaction(async (tx) => {
+    const locked = await lockOwnedInvoice(tx, input.invoiceId, tenant.id)
+    if (locked?.status !== "draft") return false
     await tx
       .update(invoices)
       .set({
@@ -540,7 +724,7 @@ export async function saveInvoiceDraft(input: SaveDraftInput): Promise<ActionRes
         internalNote: input.internalNote?.trim() || null,
         updatedAt: new Date(),
       })
-      .where(eq(invoices.id, input.invoiceId))
+      .where(and(eq(invoices.id, input.invoiceId), eq(invoices.companyId, tenant.id)))
 
     // On remplace toutes les lignes (approche simple et fiable).
     await tx.delete(invoiceItems).where(eq(invoiceItems.invoiceId, input.invoiceId))
@@ -556,9 +740,11 @@ export async function saveInvoiceDraft(input: SaveDraftInput): Promise<ActionRes
         sortOrder: i,
       }))
     if (cleaned.length) await tx.insert(invoiceItems).values(cleaned)
+    await recalcInvoice(input.invoiceId, tx)
+    return true
   })
+  if (!saved) return { ok: false, error: "Seul un brouillon peut être modifié." }
 
-  await recalcInvoice(input.invoiceId)
   revalidate()
   return { ok: true }
 }
@@ -571,80 +757,38 @@ export async function issueInvoice(invoiceId: number): Promise<ActionResult<{ nu
   const { tenant } = await requireCompanyMember()
   const companyId = tenant.id
 
-  const inv = await loadOwnedInvoice(invoiceId, companyId)
-  if (!inv) return { ok: false, error: "Facture introuvable." }
-  // Un avoir n'est JAMAIS émis par ce chemin : il possède sa propre numérotation
-  // (AVO-...) et ses propres garde-fous (voir issueCreditNote). On refuse
-  // explicitement pour éviter qu'un avoir reçoive un numéro de facture.
-  if (isCreditNote(inv.documentType)) {
-    return { ok: false, error: "Ce document est un avoir : utilisez « Émettre l'avoir »." }
-  }
-  if (inv.status !== "draft") return { ok: false, error: "Cette facture est déjà émise." }
-
-  const itemsCount = await db
-    .select({ n: sql<number>`count(*)` })
-    .from(invoiceItems)
-    .where(eq(invoiceItems.invoiceId, invoiceId))
-  if (Number(itemsCount[0]?.n ?? 0) === 0) {
-    return { ok: false, error: "Ajoutez au moins une ligne avant d'émettre la facture." }
-  }
-
-  // Traitement fiscal snapshoté sur le brouillon. La mention fiscale reste
-  // OPTIONNELLE : l'émission n'est jamais bloquée pour une mention manquante et
-  // DetailFlow n'invente aucune mention automatique.
-  const draftTaxTreatment = normalizeTaxTreatment(inv.taxTreatment)
-
-  // Validation minimale de l'émetteur : sans identification de l'entreprise la
-  // facture n'est pas valable. On réutilise les champs déjà présents dans les
-  // paramètres de facturation (mêmes que ceux snapshotés à l'émission).
-  // Le brouillon est conservé tel quel si une information manque.
-  const [issuer] = await db
-    .select()
-    .from(settingsTable)
-    .where(eq(settingsTable.companyId, companyId))
-    .limit(1)
-  const missing: string[] = []
-  if (!issuer?.businessName?.trim()) missing.push("le nom / la raison sociale")
-  if (!(issuer?.invoiceCompanyAddress?.trim() || issuer?.businessAddress?.trim())) missing.push("l'adresse")
-  // Le SIRET n'est volontairement PAS bloquant : DetailFlow accueille des
-  // entreprises étrangères et des bêta-testeurs dont la configuration
-  // administrative n'est pas terminée. L'absence de SIRET n'empêche jamais
-  // l'émission ni le paiement d'une facture ; un avertissement non bloquant
-  // est affiché côté UI (voir InvoiceView) quand l'entreprise est française.
-  if (missing.length) {
-    return {
-      ok: false,
-      error: `Impossible d'émettre la facture : renseignez ${missing.join(", ")} dans les paramètres de facturation.`,
-    }
-  }
-
-  // Snapshot légal vendeur figé à l'émission (logique pure/testée) : confirmé
-  // requis + fallback invoiceSiret réservé au FR confirmé + devise sûre.
   const [company] = await db
     .select({ country: companiesTable.country })
     .from(companiesTable)
     .where(eq(companiesTable.id, companyId))
     .limit(1)
-  const {
-    issuerCountry,
-    issuerLegalRegistrationNumber: issuerLegalNumber,
-    issuerLegalRegistrationScheme: issuerLegalScheme,
-    issuerVatNumber: issuerVatSnapshot,
-    currencyCode,
-  } = resolveIssuerBillingSnapshot({
-    confirmed: issuer?.billingProfileConfirmedAt != null,
-    companyCountry: company?.country,
-    legalRegistrationNumber: issuer?.legalRegistrationNumber,
-    legalRegistrationScheme: issuer?.legalRegistrationScheme,
-    invoiceSiret: issuer?.invoiceSiret,
-    vatNumber: issuer?.vatNumber,
-    sellerDefaultCurrency: issuer?.defaultCurrency,
-    invoiceCurrency: inv.currencyCode,
-  })
 
   const year = new Date().getFullYear()
+  const workshopAddress = await loadWorkshopAddress(companyId)
 
-  const number = await db.transaction(async (tx) => {
+  const result = await db.transaction(async (tx) => {
+    // L107 : brouillon relu SOUS VERROU. Deux émissions simultanées du même
+    // brouillon sont sérialisées, la seconde ne consomme aucun numéro.
+    const inv = await lockOwnedInvoice(tx, invoiceId, companyId)
+    if (!inv) return { ok: false, error: "Facture introuvable." } as const
+    // Un avoir n'est JAMAIS émis par ce chemin : il possède sa propre numérotation
+    // (AVO-...) et ses propres garde-fous (voir issueCreditNote).
+    if (isCreditNote(inv.documentType)) {
+      return { ok: false, error: "Ce document est un avoir : utilisez « Émettre l'avoir »." } as const
+    }
+    if (inv.status !== "draft") return { ok: false, error: "Cette facture est déjà émise." } as const
+
+    const itemsCount = await tx
+      .select({ n: sql<number>`count(*)` })
+      .from(invoiceItems)
+      .where(eq(invoiceItems.invoiceId, invoiceId))
+    if (Number(itemsCount[0]?.n ?? 0) === 0) {
+      return { ok: false, error: "Ajoutez au moins une ligne avant d'émettre la facture." } as const
+    }
+
+    // Traitement fiscal snapshoté sur le brouillon.
+    const draftTaxTreatment = normalizeTaxTreatment(inv.taxTreatment)
+
     // Compteur PROPRE à l'entreprise (numérotation isolée par tenant).
     // `FOR UPDATE` verrouille la ligne settings de CETTE entreprise pendant
     // toute la transaction : deux émissions concurrentes sont sérialisées et
@@ -657,6 +801,32 @@ export async function issueInvoice(invoiceId: number): Promise<ActionResult<{ nu
       .where(eq(settingsTable.companyId, companyId))
       .limit(1)
       .for("update")
+    // Aucune facture émise sans ses mentions obligatoires : profil vendeur puis
+    // mentions du brouillon. Le brouillon est conservé tel quel.
+    const missing = issuanceMissingItems(s, company?.country)
+    if (missing.length) return { ok: false, error: issuanceBlockedMessage(missing) } as const
+    const missingDraft = draftMissingItems(inv, s, workshopAddress)
+    if (missingDraft.length) return { ok: false, error: draftBlockedMessage(missingDraft) } as const
+
+    // Snapshot légal vendeur figé à l'émission (logique pure/testée) : confirmé
+    // requis + fallback invoiceSiret réservé au FR confirmé + devise sûre.
+    const {
+      issuerCountry,
+      issuerLegalRegistrationNumber: issuerLegalNumber,
+      issuerLegalRegistrationScheme: issuerLegalScheme,
+      issuerVatNumber: issuerVatSnapshot,
+      currencyCode,
+    } = resolveIssuerBillingSnapshot({
+      confirmed: s?.billingProfileConfirmedAt != null,
+      companyCountry: company?.country,
+      legalRegistrationNumber: s?.legalRegistrationNumber,
+      legalRegistrationScheme: s?.legalRegistrationScheme,
+      invoiceSiret: s?.invoiceSiret,
+      vatNumber: s?.vatNumber,
+      sellerDefaultCurrency: s?.defaultCurrency,
+      invoiceCurrency: inv.currencyCode,
+    })
+
     const prefix = s?.invoicePrefix || "FAC"
     // Réinitialisation du compteur au changement d'année.
     const currentYear = s?.invoiceCounterYear ?? 0
@@ -695,6 +865,7 @@ export async function issueInvoice(invoiceId: number): Promise<ActionResult<{ nu
         issuerLegalRegistrationNumber: issuerLegalNumber,
         issuerLegalRegistrationScheme: issuerLegalScheme,
         issuerVatNumber: issuerVatSnapshot,
+        issuerLegalForm: printedLegalForm(s?.legalForm, issuerCountry ?? company?.country),
         currencyCode,
         issuerLogoPathname: s?.invoiceLogoPathname ?? null,
         // Fallback historique : le texte d'exonération des settings n'est copié
@@ -707,14 +878,51 @@ export async function issueInvoice(invoiceId: number): Promise<ActionResult<{ nu
         legalMentions: s?.invoiceLegalMentions ?? null,
         updatedAt: new Date(),
       })
-      .where(eq(invoices.id, invoiceId))
+      .where(and(eq(invoices.id, invoiceId), eq(invoices.companyId, companyId)))
 
-    return num
+    return { ok: true, number: num } as const
   })
+  if (!result.ok) return { ok: false, error: result.error }
 
-  await logEvent(invoiceId, "issued", `Facture émise sous le numéro ${number}.`)
+  await logEvent(invoiceId, "issued", `Facture émise sous le numéro ${result.number}.`)
   revalidate()
-  return { ok: true, data: { number } }
+  return { ok: true, data: { number: result.number } }
+}
+
+/**
+ * L326 : ce qui empêcherait l'émission (bloquant) et l'avertissement QR-facture
+ * (non bloquant), affichés dès l'ouverture du brouillon. Lecture seule.
+ */
+export async function getInvoiceIssueReadiness(
+  invoiceId: number,
+): Promise<{ blockedMessage: string | null; qrWarning: string | null; creditBasis?: CreditDiscountBasis }> {
+  const { tenant } = await requireCompanyMember()
+  const companyId = tenant.id
+  const inv = await loadOwnedInvoice(invoiceId, companyId)
+  if (!inv || inv.status !== "draft") return { blockedMessage: null, qrWarning: null }
+  const credit = isCreditNote(inv.documentType)
+  // L'écran d'un avoir calcule la même remise que l'émission.
+  const original =
+    credit && inv.originalInvoiceId != null ? await loadOwnedInvoice(inv.originalInvoiceId, companyId) : null
+  const creditBasis = original ? await creditDiscountBasis(db, companyId, original, inv.id) : undefined
+  const { s, country } = await loadIssuerContext(companyId)
+  const missing = issuanceMissingItems(s, country)
+  const missingDraft = credit ? [] : draftMissingItems(inv, s, await loadWorkshopAddress(companyId))
+  return {
+    creditBasis,
+    blockedMessage: missing.length
+      ? issuanceBlockedMessage(missing, credit ? "avoir" : "facture")
+      : missingDraft.length
+        ? draftBlockedMessage(missingDraft)
+        : null,
+    qrWarning: credit
+      ? null
+      : swissQrUnavailableReason({
+          issuerCountry: country,
+          issuerIban: s?.invoiceIban ?? null,
+          issuerAddress: s?.invoiceCompanyAddress ?? s?.businessAddress ?? null,
+        }),
+  }
 }
 
 /* -------------------------------------------------------------------------- */
@@ -739,23 +947,46 @@ export async function addInvoicePayment(input: {
   }
   if (inv.status === "draft") return { ok: false, error: "Émettez la facture avant d'enregistrer un paiement." }
   if (inv.status === "cancelled") return { ok: false, error: "Facture annulée." }
-  if (input.amountCents <= 0) return { ok: false, error: "Le montant doit être positif." }
+  const amountCents = Math.round(input.amountCents)
+  if (!(amountCents > 0)) return { ok: false, error: "Le montant doit être positif." }
 
-  await db.insert(invoicePayments).values({
-    invoiceId: input.invoiceId,
-    amountCents: Math.round(input.amountCents),
-    method: input.method,
-    paidAt: input.paidAt,
-    note: input.note?.trim() || null,
+  // L107 : paiement, écriture du journal et solde dans UNE transaction.
+  const settled = await db.transaction(async (tx) => {
+    const locked = await lockOwnedInvoice(tx, input.invoiceId, tenant.id)
+    if (!locked || locked.status === "draft" || locked.status === "cancelled") return null
+    const [payment] = await tx
+      .insert(invoicePayments)
+      .values({
+        invoiceId: input.invoiceId,
+        amountCents,
+        method: input.method,
+        paidAt: input.paidAt,
+        note: input.note?.trim() || null,
+      })
+      .returning({ id: invoicePayments.id })
+    await appendPaymentToJournal(tx, {
+      companyId: tenant.id,
+      paymentId: payment.id,
+      invoiceId: locked.id,
+      invoiceNumber: locked.number,
+      amountCents,
+      currencyCode: locked.currencyCode,
+      method: input.method,
+      paidAt: input.paidAt,
+    })
+    const result = await recalcInvoice(input.invoiceId, tx)
+    // Passage automatique en "payée" si soldée.
+    if (result?.balanceCents !== 0) return false
+    await tx
+      .update(invoices)
+      .set({ status: "paid", updatedAt: new Date() })
+      .where(and(eq(invoices.id, input.invoiceId), eq(invoices.companyId, tenant.id)))
+    return true
   })
-  await logEvent(input.invoiceId, "payment_added", `Paiement enregistré.`)
+  if (settled === null) return { ok: false, error: "Cette facture ne peut pas recevoir de paiement." }
 
-  const result = await recalcInvoice(input.invoiceId)
-  // Passage automatique en "payée" si soldée.
-  if (result && result.balanceCents === 0) {
-    await db.update(invoices).set({ status: "paid", updatedAt: new Date() }).where(eq(invoices.id, input.invoiceId))
-    await logEvent(input.invoiceId, "updated", "Facture soldée : passée au statut « Payée ».")
-  }
+  await logEvent(input.invoiceId, "payment_added", `Paiement enregistré.`)
+  if (settled) await logEvent(input.invoiceId, "updated", "Facture soldée : passée au statut « Payée ».")
   revalidate()
   return { ok: true }
 }
@@ -766,19 +997,23 @@ export async function addInvoicePayment(input: {
 
 export async function cancelInvoice(invoiceId: number): Promise<ActionResult> {
   const { tenant } = await requireCompanyMember()
-  const inv = await loadOwnedInvoice(invoiceId, tenant.id)
-  if (!inv) return { ok: false, error: "Facture introuvable." }
-  // Une facture émise ou payée est un document figé : elle ne peut plus être
-  // annulée comme un brouillon. La rectification passe par un avoir (hors
-  // périmètre ici). Les brouillons restent annulables comme avant, et les
-  // factures déjà « cancelled » ne sont pas impactées (affichage préservé).
-  if (inv.status === "issued" || inv.status === "paid") {
-    return {
-      ok: false,
-      error: "Une facture émise ne peut pas être annulée directement : elle doit être rectifiée par un avoir.",
+  const error = await db.transaction(async (tx) => {
+    const inv = await lockOwnedInvoice(tx, invoiceId, tenant.id)
+    if (!inv) return "Facture introuvable."
+    // Une facture émise ou payée est un document figé : elle ne peut plus être
+    // annulée comme un brouillon. La rectification passe par un avoir. Les
+    // brouillons restent annulables comme avant, et les factures déjà
+    // « cancelled » ne sont pas impactées (affichage préservé).
+    if (inv.status === "issued" || inv.status === "paid") {
+      return "Une facture émise ne peut pas être annulée directement : elle doit être rectifiée par un avoir."
     }
-  }
-  await db.update(invoices).set({ status: "cancelled", updatedAt: new Date() }).where(eq(invoices.id, invoiceId))
+    await tx
+      .update(invoices)
+      .set({ status: "cancelled", updatedAt: new Date() })
+      .where(and(eq(invoices.id, invoiceId), eq(invoices.companyId, tenant.id)))
+    return null
+  })
+  if (error) return { ok: false, error }
   await logEvent(invoiceId, "cancelled", "Facture annulée.")
   revalidate()
   return { ok: true }
@@ -786,14 +1021,17 @@ export async function cancelInvoice(invoiceId: number): Promise<ActionResult> {
 
 export async function deleteDraftInvoice(invoiceId: number): Promise<ActionResult> {
   const { tenant } = await requireCompanyMember()
-  const inv = await loadOwnedInvoice(invoiceId, tenant.id)
-  if (!inv) return { ok: false, error: "Facture introuvable." }
-  if (inv.status !== "draft") return { ok: false, error: "Seul un brouillon peut être supprimé." }
-  await db.transaction(async (tx) => {
+  const error = await db.transaction(async (tx) => {
+    const inv = await lockOwnedInvoice(tx, invoiceId, tenant.id)
+    if (!inv) return "Facture introuvable."
+    // Un document numéroté ne se supprime jamais, quel que soit son statut.
+    if (inv.status !== "draft" || inv.number) return "Seul un brouillon peut être supprimé."
     await tx.delete(invoiceItems).where(eq(invoiceItems.invoiceId, invoiceId))
     await tx.delete(invoiceEvents).where(eq(invoiceEvents.invoiceId, invoiceId))
-    await tx.delete(invoices).where(eq(invoices.id, invoiceId))
+    await tx.delete(invoices).where(and(eq(invoices.id, invoiceId), eq(invoices.companyId, tenant.id)))
+    return null
   })
+  if (error) return { ok: false, error }
   revalidate()
   return { ok: true }
 }
@@ -882,6 +1120,11 @@ export async function createCreditNote(
     return { ok: false, error: "Cette facture est déjà intégralement créditée." }
   }
 
+  const discountCents = creditNoteDiscountCents(
+    await creditDiscountBasis(db, companyId, original, null),
+    creditLines.map((x) => ({ kind: x.src.kind, quantity: x.qty, unitPriceCents: x.src.unitPriceCents })),
+  )
+
   const invoiceId = await db.transaction(async (tx) => {
     const [cn] = await tx
       .insert(invoices)
@@ -916,7 +1159,7 @@ export async function createCreditNote(
         vatRate: original.vatRate,
         taxTreatment: original.taxTreatment,
         taxLegalMention: original.taxLegalMention,
-        discountCents: original.discountCents,
+        discountCents,
         depositCents: 0,
         // Snapshot émetteur repris tel quel (identité vendeur figée = celle de
         // la facture d'origine ; l'émission de l'avoir ne le réécrit pas).
@@ -931,6 +1174,7 @@ export async function createCreditNote(
         issuerLegalRegistrationNumber: original.issuerLegalRegistrationNumber,
         issuerLegalRegistrationScheme: original.issuerLegalRegistrationScheme,
         issuerVatNumber: original.issuerVatNumber,
+        issuerLegalForm: original.issuerLegalForm,
         issuerLogoPathname: original.issuerLogoPathname,
         vatExemptNote: original.vatExemptNote,
         footerNote: original.footerNote,
@@ -982,6 +1226,10 @@ export async function issueCreditNote(creditNoteId: number): Promise<ActionResul
   if (!isCreditNote(cn.documentType)) return { ok: false, error: "Ce document n'est pas un avoir." }
   if (cn.status !== "draft") return { ok: false, error: "Cet avoir est déjà émis." }
   if (cn.originalInvoiceId == null) return { ok: false, error: "Avoir non rattaché à une facture." }
+  // L326 : un avoir est une facture rectificative, même exigence de profil complet.
+  const issuerCtx = await loadIssuerContext(companyId)
+  const missing = issuanceMissingItems(issuerCtx.s, issuerCtx.country)
+  if (missing.length) return { ok: false, error: issuanceBlockedMessage(missing, "avoir") }
 
   const year = new Date().getFullYear()
   const originalInvoiceId = cn.originalInvoiceId
@@ -1019,17 +1267,7 @@ export async function issueCreditNote(creditNoteId: number): Promise<ActionResul
       legacyVatEnabled: cnLocked.vatEnabled,
       vatRate: Number(cnLocked.vatRate),
     })
-    const totals = computeInvoice({
-      lines: lines.map((l) => ({ kind: l.kind as InvoiceLineKind, quantity: l.quantity, unitPriceCents: l.unitPriceCents })),
-      discountCents: cnLocked.discountCents,
-      vatEnabled: effectiveTax.vatEnabled,
-      vatRate: effectiveTax.vatRate,
-      depositCents: 0,
-      paidCents: 0,
-    })
-    const creditTotalCents = totals.totalCents
-
-    // Cumul des avoirs DÉJÀ émis (hors celui-ci), calculé sous verrou.
+    // Avoirs frères (lus sous le verrou de la facture d'origine).
     const others = await tx
       .select({ id: invoices.id, status: invoices.status, totalCents: invoices.totalCents })
       .from(invoices)
@@ -1040,6 +1278,19 @@ export async function issueCreditNote(creditNoteId: number): Promise<ActionResul
           eq(invoices.originalInvoiceId, original.id),
         ),
       )
+    // L107 : remise au prorata, recalculée à l'émission (fait foi).
+    const discountCents = creditNoteDiscountCents(await creditDiscountBasis(tx, companyId, original, creditNoteId), lines)
+    const totals = computeInvoice({
+      lines: lines.map((l) => ({ kind: l.kind as InvoiceLineKind, quantity: l.quantity, unitPriceCents: l.unitPriceCents })),
+      discountCents,
+      vatEnabled: effectiveTax.vatEnabled,
+      vatRate: effectiveTax.vatRate,
+      depositCents: 0,
+      paidCents: 0,
+    })
+    const creditTotalCents = totals.totalCents
+
+    // Cumul des avoirs DÉJÀ émis (hors celui-ci), calculé sous verrou.
     const alreadyIssued = others
       .filter((r) => r.id !== creditNoteId && r.status !== "draft" && r.status !== "cancelled")
       .reduce((sum, r) => sum + Math.max(0, r.totalCents), 0)
@@ -1049,6 +1300,9 @@ export async function issueCreditNote(creditNoteId: number): Promise<ActionResul
 
     // Compteur d'avoirs PROPRE à l'entreprise, verrouillé FOR UPDATE.
     const [s] = await tx.select().from(settingsTable).where(eq(settingsTable.companyId, companyId)).limit(1).for("update")
+    // L326 : re-contrôle sous verrou (un autre onglet a pu vider le profil depuis).
+    const missingLocked = issuanceMissingItems(s, issuerCtx.country)
+    if (missingLocked.length) return { ok: false as const, error: issuanceBlockedMessage(missingLocked, "avoir") }
     const prefix = s?.creditNotePrefix || "AVO"
     const currentYear = s?.creditNoteCounterYear ?? 0
     const nextCounter = currentYear === year ? (s?.creditNoteCounter ?? 0) + 1 : 1
@@ -1068,11 +1322,16 @@ export async function issueCreditNote(creditNoteId: number): Promise<ActionResul
         status: "issued",
         issueDate,
         itemsTotalCents: totals.itemsTotalCents,
+        discountCents: totals.discountCents,
         netCents: totals.netCents,
         vatCents: totals.vatCents,
         totalCents: totals.totalCents,
         paidCents: 0,
         balanceCents: 0,
+        // Avoir sur une facture antérieure à L107 : forme juridique actuelle figée ici.
+        ...(cnLocked.issuerLegalForm
+          ? {}
+          : { issuerLegalForm: printedLegalForm(s?.legalForm, cnLocked.issuerCountry ?? issuerCtx.country) }),
         updatedAt: new Date(),
       })
       .where(eq(invoices.id, creditNoteId))
@@ -1139,9 +1398,22 @@ export async function sendInvoiceEmail(invoiceId: number): Promise<ActionResult>
   const { getLogoDataUrl } = await import("@/lib/invoice/logo")
   const { invoiceEmail } = await import("@/lib/email/templates")
   const { sendEmail } = await import("@/lib/email/send")
+  const { companyLogoEmailUrl, vehicleModelLabel } = await import("@/lib/email/client-layout")
+  const { tenantPublicPathUrl } = await import("@/lib/tenant-shared")
 
   const logoDataUrl = await getLogoDataUrl(inv.issuerLogoPathname)
   const pdf = await renderInvoicePdfSafe({ companyId, invoice: inv, items, logoDataUrl, originalRef })
+
+  // L119 : données d'AFFICHAGE de l'e-mail, toutes issues de la facture (déjà
+  // scopée tenant) et du tenant de requireCompanyMember. Aucun montant recalculé.
+  const firstService = items.find((it) => it.kind === "service") ?? items[0]
+  const bookingUrl = tenantPublicPathUrl("/reservation", tenant.slug, process.env.NEXT_PUBLIC_ROOT_DOMAIN)
+  const legalLine = [
+    inv.issuerAddress?.replace(/\s*\r?\n\s*/g, ", ").trim(),
+    inv.issuerSiret?.trim() ? `SIRET ${inv.issuerSiret.trim()}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ")
 
   const { subject, html } = invoiceEmail({
     customerName: inv.customerName,
@@ -1157,6 +1429,11 @@ export async function sendInvoiceEmail(invoiceId: number): Promise<ActionResult>
     customBody: isCredit ? null : s?.invoiceEmailBody,
     isCreditNote: isCredit,
     originalRef,
+    logoUrl: companyLogoEmailUrl(tenant.slug, Boolean(tenant.logoUrl)),
+    vehicleLabel: vehicleModelLabel(inv.vehicleBrand, inv.vehicleModel) ?? inv.vehicleTypeName,
+    serviceLine: firstService?.label ?? null,
+    newBookingUrl: bookingUrl,
+    legalLine: legalLine || null,
   })
 
   // Pour un avoir, le nom du fichier reste le numéro AVO-... (jamais FAC-...).

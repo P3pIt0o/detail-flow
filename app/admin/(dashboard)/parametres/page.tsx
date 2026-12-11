@@ -2,7 +2,9 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { redirect } from "next/navigation"
 import { getCustomSiteAdminProfile, isSettingsTabHidden } from "@/lib/admin/custom-site-admin-profile"
-import { ArrowLeft } from "lucide-react"
+import { ArrowLeft, ChevronRight } from "lucide-react"
+import { customDomainsEnabled } from "@/lib/custom-domains/shared"
+import { getCompanyDomain } from "@/lib/custom-domains/store"
 import { requireCompanyMember } from "@/lib/admin"
 import { TabsContent } from "@/components/ui/tabs"
 import { AdminTabsList, AdminTabsTrigger } from "@/components/admin/admin-tabs"
@@ -10,6 +12,8 @@ import { SettingsTabs } from "@/components/admin/settings/settings-tabs"
 import { HideOnTab } from "@/components/admin/settings/hide-on-tab"
 import { getSettings, getBusinessHours, getTimeOff, getServices } from "@/lib/booking/queries"
 import { getFullSettings } from "@/lib/invoice/queries"
+import { getShareDefault, visitShareReady } from "@/lib/visits/store"
+import { saveVisitPhotosDefault } from "./actions"
 import { BusinessContact } from "@/components/admin/settings/business-contact"
 import { SiteBranding } from "@/components/admin/settings/site-branding"
 import { PublicSiteContent } from "@/components/admin/settings/public-site-content"
@@ -22,6 +26,7 @@ import { listPhotoGalleryItems } from "./photo-gallery-actions"
 import { ReviewsSourceSettings } from "@/components/admin/settings/reviews-source-settings"
 import { listReviews } from "./review-actions"
 import { getReviewsSourceConfig } from "@/lib/reviews/config"
+import { isReviewSummaryShown } from "@/lib/booking-link/review-summary.server"
 import { getGooglePlaceDetails } from "@/lib/reviews/google-places"
 import { AppearanceSettings } from "@/components/admin/settings/appearance-settings"
 import { LocationSettings } from "@/components/admin/settings/location-settings"
@@ -85,9 +90,12 @@ import { OnlineBookingSettings } from "@/components/admin/settings/online-bookin
 import { buildWidgetPrimaryAction, resolveDashboardPrimaryMode } from "@/lib/admin/primary-action"
 import { getBookingDistributionMode } from "@/lib/company/booking-distribution"
 import { buildEmbedScriptSnippet } from "@/lib/embed/snippet"
+import { usesLegacyBookingWizard } from "@/lib/company/publication-shared"
 import { DigitalCardSettings } from "@/components/admin/settings/digital-card-settings"
 import { cardLine, resolveDigitalCard } from "@/lib/digital-card"
 import { DeviceNotifications } from "@/components/admin/settings/device-notifications"
+import { CoachSettings } from "@/components/admin/settings/coach-settings"
+import { coachSchemaReady, getMemberRole, getPreferences } from "@/lib/coach/store"
 import { getVapidPublicKey } from "@/lib/push/web-push"
 import { isCompanyMember } from "@/lib/push/store"
 
@@ -140,8 +148,18 @@ export default async function ParametresPage({
   // Catégorie active déduite de l'onglet historique, en respectant le masquage
   // tenant : un ?tab= inconnu OU masqué (Spirit / booking_only) renvoie null => grille.
   const activeCategory = findCategoryByTab(tab, tenant.customSiteKey, dashboardIntent)
-  const activeTab = activeCategory && tab ? tab : undefined
-  const visibleSubTabs = activeCategory?.subTabs ?? []
+  // L110 : « Conseil du jour » masqué tant que la migration n'est pas appliquée ;
+  // réglages de la personne connectée (super-admin non membre : rien d'enregistrable).
+  const coach =
+    activeCategory?.id === "communications" && (await coachSchemaReady())
+      ? await (async () => {
+          const memberRole = await getMemberRole(tenant.id, currentUser.id)
+          if (memberRole === null) return null
+          return { prefs: await getPreferences(tenant.id, currentUser.id), isEmployee: memberRole === "EMPLOYEE" }
+        })().catch(() => null)
+      : null
+  const activeTab = activeCategory && tab && (tab !== "conseils" || coach) ? tab : undefined
+  const visibleSubTabs = (activeCategory?.subTabs ?? []).filter((t) => t.value !== "conseils" || coach)
 
   // Attribution mensuelle SMS incluse (idempotente) : un nouvel abonné PRO n'attend pas le cron.
   try {
@@ -193,6 +211,7 @@ export default async function ParametresPage({
   // Source des avis (manuel/Google) + aperçu de l'établissement Google enregistré.
   // Défensif : sans migration ou hors Google, on reste en manuel sans aperçu.
   const reviewsSourceConfig = await getReviewsSourceConfig(tenant.id)
+  const reviewSummaryShown = await isReviewSummaryShown(tenant.id)
   let googlePlacePreview = null
   if (reviewsSourceConfig.source === "google" && reviewsSourceConfig.googlePlaceId) {
     const res = await getGooglePlaceDetails(reviewsSourceConfig.googlePlaceId)
@@ -239,6 +258,21 @@ export default async function ParametresPage({
           scriptSnippet: buildEmbedScriptSnippet(tenant.slug, rootDomain),
           rootDomain,
         })
+      : null
+
+  // L92 : ligne « Mon domaine » (interrupteur allumé uniquement : sinon aucune requête).
+  // Propriétaire/administrateur, hors sites sur mesure et mode « widget seul ».
+  const domainLine =
+    customDomainsEnabled() &&
+    !activeCategory &&
+    (isSuperAdmin || role === "OWNER" || role === "ADMIN") &&
+    !tenant.customSiteKey?.trim() &&
+    (await getBookingDistributionMode(tenant.id)) !== "widget"
+      ? await getCompanyDomain(tenant.id)
+          .then((row) =>
+            row?.status === "ACTIVE" ? "Actif" : row?.status === "PENDING" ? "En attente" : "Non configuré",
+          )
+          .catch(() => "Non configuré")
       : null
 
   const revolutUrl = process.env.REVOLUT_PAYMENT_URL ?? null
@@ -290,6 +324,10 @@ export default async function ParametresPage({
     onboardingIntent: dashboardIntent,
   })
 
+  // L160 — null : migration non appliquée, réglage masqué.
+  const visitPhotosDefault =
+    activeCategory?.id === "reservations" && (await visitShareReady()) ? await getShareDefault(tenant.id) : null
+
   const planningProps = {
     maxVehiclesPerDay: settings.maxVehiclesPerDay,
     slotIntervalMin: settings.slotIntervalMin,
@@ -320,10 +358,21 @@ export default async function ParametresPage({
             tenantParam={tenantParam ?? null}
             customSiteKey={tenant.customSiteKey ?? null}
             onboardingIntent={dashboardIntent}
+            adCampaigns={await canUseFeature(tenant.id, "ad_campaigns")}
           />
           {onlineBooking ? (
             <OnlineBookingSettings bookingUrl={onlineBooking.bookingUrl} scriptSnippet={onlineBooking.scriptSnippet} />
           ) : null}
+          {/* L74 — accès aux cartes cadeaux (réglages, liste, ajout manuel). */}
+          {usesLegacyBookingWizard(tenant.customSiteKey) ? null : (
+            <Link
+              href={withTenant("/admin/cartes-cadeaux", tenantParam ?? null)}
+              className="block rounded-xl border border-border bg-card p-4 text-sm transition-colors hover:bg-muted/50"
+            >
+              <span className="font-semibold text-card-foreground">Cartes cadeaux</span>
+              <span className="block text-muted-foreground">Vendez des cartes cadeaux, suivez leur solde, ajoutez une carte vendue en main propre.</span>
+            </Link>
+          )}
           {/* Accueil : une ligne par entrée avec son état, puis « Mon compte ». */}
           <SettingsCategoryGrid
             main={home.main}
@@ -331,6 +380,19 @@ export default async function ParametresPage({
             status={homeStatus}
             tenantParam={tenantParam ?? null}
           />
+          {domainLine ? (
+            <Link
+              href={withTenant("/admin/parametres/domaine", tenantParam ?? null)}
+              className="group flex min-h-14 items-center gap-3 border-y border-border py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary sm:max-w-[calc(50%-1.25rem)]"
+            >
+              <div className="min-w-0 flex-1">
+                <h2 className="text-base font-semibold text-foreground">Mon domaine</h2>
+                <p className="text-sm text-muted-foreground text-pretty">Votre page à votre propre adresse.</p>
+              </div>
+              <span className="text-sm text-muted-foreground">{domainLine}</span>
+              <ChevronRight className="size-5 shrink-0 text-muted-foreground" aria-hidden="true" />
+            </Link>
+          ) : null}
         </>
       ) : (
         <div className="space-y-6">
@@ -439,6 +501,28 @@ export default async function ParametresPage({
                   <div id="reglage-planning">
                   <PlanningSettings section="planning" {...planningProps} />
                   </div>
+                  {visitPhotosDefault !== null && (
+                    <form action={saveVisitPhotosDefault} className="mt-6 rounded-xl border border-border bg-card p-5">
+                      <h2 className="text-sm font-semibold text-foreground">Fin de visite</h2>
+                      <label className="mt-2 flex min-h-11 items-center gap-3 text-sm text-foreground">
+                        <input
+                          key={String(visitPhotosDefault)}
+                          type="checkbox"
+                          name="send"
+                          defaultChecked={visitPhotosDefault}
+                          className="size-5 shrink-0 accent-primary"
+                        />
+                        Activer par défaut « Envoyer l&apos;avant / après au client »
+                      </label>
+                      <p className="text-sm text-muted-foreground">Vous gardez le choix à chaque visite. Il s&apos;applique quand vous terminez depuis « Fin de visite ».</p>
+                      <button
+                        type="submit"
+                        className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90"
+                      >
+                        Enregistrer
+                      </button>
+                    </form>
+                  )}
                 </TabsContent>
               </>
             )}
@@ -555,6 +639,7 @@ export default async function ParametresPage({
                       items={reviewItems}
                       initialSource={reviewsSourceConfig.source}
                       initialPreview={googlePlacePreview}
+                      initialSummaryShown={reviewSummaryShown}
                     />
                   </div>
                 </TabsContent>
@@ -653,6 +738,8 @@ export default async function ParametresPage({
                     invoiceLogoPathname={fullSettings?.invoiceLogoPathname ?? null}
                     sellerCountry={(tenant.country ?? "FR").toUpperCase()}
                     sellerVatStatus={fullSettings?.vatStatus ?? "unknown"}
+                    canExportJournal={isSuperAdmin || role === "OWNER" || role === "ADMIN"}
+                    tenantParam={tenantParam ?? null}
                   />
                   </div>
                 </TabsContent>
@@ -671,7 +758,7 @@ export default async function ParametresPage({
                 <SmsSettings
                   featureEnabled={smsFeatureEnabled}
                   balance={smsBalance.balance}
-                  monthlyIncluded={monthlyIncludedSms(tenant.licensePlan)}
+                  monthlyIncluded={monthlyIncludedSms(tenant.licensePlan, tenant.billingMode)}
                   checkoutReturn={smsCheckoutReturn}
                   betaBonusGranted={Boolean(smsCreditRow[0]?.betaBonusGrantedAt)}
                   enabled={settings.smsRemindersEnabled}
@@ -701,6 +788,14 @@ export default async function ParametresPage({
                   reviewRequestLink={lotDSettings.reviewRequestLink}
                   resolvedReviewLink={resolvedReviewLink}
                 />
+                </div>
+              </TabsContent>
+            )}
+
+            {activeCategory.id === "communications" && coach && (
+              <TabsContent value="conseils" className="mt-6">
+                <div id="reglage-conseils">
+                  <CoachSettings initial={coach.prefs} isEmployee={coach.isEmployee} />
                 </div>
               </TabsContent>
             )}
