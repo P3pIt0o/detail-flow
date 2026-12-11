@@ -105,7 +105,7 @@ describe("seconde relecture", () => {
   })
   it("barre du bas : total dès le chargement, bouton pleine largeur, raison dessous", () => {
     const form = read("components/admin/new-booking-form.tsx")
-    expect(form).toContain("formatPrice(preview?.totalCents ?? 0)")
+    expect(form).toContain('preview ? formatPrice(preview.totalCents) : "—"')
     const button = form.indexOf('"Créer le RDV"}')
     expect(form.slice(button - 400, button)).toContain("w-full")
     expect(form.indexOf("{missing}</p>")).toBeGreaterThan(button)
