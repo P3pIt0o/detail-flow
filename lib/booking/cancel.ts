@@ -6,6 +6,7 @@ import { canUseFeature } from "@/lib/licensing/enforce"
 import { safeSyncLeadFromBooking } from "@/lib/leads/server"
 import { recreditGiftCardsForBooking } from "@/lib/gift-cards/queries"
 import { closeBookingGiftSessions } from "@/lib/payments/queries"
+import { releaseStaff } from "@/lib/team/staff-assignment"
 
 /**
  * ============================================================================
@@ -102,6 +103,9 @@ export async function cancelBookingByToken(
   })
 
   if (!updated.length) return { ok: false, code: "not_found" }
+
+  // L94 — libère le collaborateur attribué (silencieux si la fonction équipe n'est pas installée).
+  await releaseStaff(companyId, existing.id)
 
   // L74 — aucune session avec carte ne reste payable après l'annulation.
   await closeBookingGiftSessions(companyId, existing.id)

@@ -32,6 +32,8 @@ import type { AppliedPromo } from "@/lib/booking/types"
 import { getAvailability, createAvailabilityContext, timeToMinutes, minutesToTime } from "@/lib/booking/availability"
 import { createFirstAvailableCache, isValidSearch } from "@/lib/booking/first-available"
 import { getExternalBusyForDate } from "@/lib/calendar-sync/store"
+import { getTeamContext } from "@/lib/team/staff"
+import { attachStaff, pickStaff } from "@/lib/team/staff-assignment"
 import type { BookingSelection, TravelResult } from "@/lib/booking/types"
 import { getLocationConfig, setBookingLocationType, getBookingLocationType } from "@/lib/booking/location"
 import { toPublicLocation, resolveLocationType, type LocationType } from "@/lib/booking/location-shared"
@@ -589,6 +591,9 @@ export async function createBookingAction(input: CreateBookingInput): Promise<Cr
   const endTime = minutesToTime(endMin)
   const vehicleCount = billedLines.length
 
+  // L94 : mode équipe (test unique ; null = chemin historique inchangé).
+  const team = await getTeamContext(companyId)
+
   // 4. Transaction atomique + verrou par date pour empêcher les doublons.
   try {
     const result = await db.transaction(async (tx) => {
@@ -601,13 +606,27 @@ export async function createBookingAction(input: CreateBookingInput): Promise<Cr
 
       // Re-vérifie la disponibilité DANS la transaction (anti-doublon fiable).
       const buffer = settings.bufferMin
-      const active = await getActiveBookingsForDate(date, companyId)
-      const overlaps = active.some((b) => {
-        const bs = timeToMinutes(b.startTime)
-        const be = timeToMinutes(b.endTime)
-        return startMin < be + buffer && endMin + buffer > bs
-      })
-      if (overlaps) return { conflict: "slot_taken" as const }
+      // Mode équipe : plus de blocage global, un collaborateur libre et compétent est choisi sous ce verrou.
+      let staffId: number | null = null
+      if (team) {
+        staffId = await pickStaff(tx, {
+          companyId,
+          staff: team,
+          date,
+          startMin,
+          durationMin: pricing.totalDurationMin,
+          serviceIds: billedLines.map((l) => l.serviceId).filter((x): x is number => x != null),
+        })
+        if (staffId == null) return { conflict: "slot_taken" as const }
+      } else {
+        const active = await getActiveBookingsForDate(date, companyId)
+        const overlaps = active.some((b) => {
+          const bs = timeToMinutes(b.startTime)
+          const be = timeToMinutes(b.endTime)
+          return startMin < be + buffer && endMin + buffer > bs
+        })
+        if (overlaps) return { conflict: "slot_taken" as const }
+      }
 
       // L82 : agenda du téléphone (même règle que getAvailability, sans tampon).
       const external = await getExternalBusyForDate(companyId, date)
@@ -678,6 +697,10 @@ export async function createBookingAction(input: CreateBookingInput): Promise<Cr
           notes: notes?.trim() || null,
         })
         .returning({ id: bookings.id, reference: bookings.reference })
+
+      if (team && staffId != null) {
+        await attachStaff(tx, { companyId, bookingId: inserted.id, staffId, date, startTime, endTime })
+      }
 
       // Index des détails véhicule saisis par le client (par uid de ligne).
       const detailsByUid = new Map(

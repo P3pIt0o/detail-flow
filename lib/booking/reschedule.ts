@@ -12,7 +12,11 @@ import "server-only"
 import { createHash, randomBytes } from "node:crypto"
 import { db } from "@/lib/db"
 import { formatDateLong } from "@/lib/format"
-import { sql } from "drizzle-orm"
+import { and, eq, sql } from "drizzle-orm"
+import { bookingItems } from "@/lib/db/schema"
+import { getTeamContext } from "@/lib/team/staff"
+import { attachStaff, pickStaff } from "@/lib/team/staff-assignment"
+import { bookingStaff } from "@/lib/team/staff-schema"
 import { getAvailability, minutesToTime, timeToMinutes } from "@/lib/booking/availability"
 import { countVehiclesForDate, getActiveBookingsForDate, getSettings } from "@/lib/booking/queries"
 import { getExternalBusyForDate } from "@/lib/calendar-sync/store"
@@ -142,11 +146,30 @@ export async function chooseRescheduleSlot(companyId: number, token: string, ind
   const startMin = timeToMinutes(slot.time)
   const endMin = startMin + visit.duration
 
+  const team = await getTeamContext(companyId) // L94 : test unique du mode équipe
   const outcome = await db.transaction(async (tx) => {
     // Même verrou que la réservation et la modification admin (entreprise + date cible).
     await tx.execute(sql`SELECT pg_advisory_xact_lock(${companyId}, ${Number.parseInt(slot.date.replace(/-/g, "").slice(2), 10)})`)
-    const active = await getActiveBookingsForDate(slot.date, companyId, view.bookingId)
-    if (active.some((b) => startMin < timeToMinutes(b.endTime) + settings.bufferMin && endMin + settings.bufferMin > timeToMinutes(b.startTime))) return TAKEN
+    let staffId: number | null = null
+    if (team) {
+      // Garde le même collaborateur s'il est libre, sinon le premier libre.
+      const [cur] = await tx.select({ staffId: bookingStaff.staffId }).from(bookingStaff).where(and(eq(bookingStaff.companyId, companyId), eq(bookingStaff.bookingId, view.bookingId)))
+      const items = await tx.select({ serviceId: bookingItems.serviceId }).from(bookingItems).where(eq(bookingItems.bookingId, view.bookingId))
+      staffId = await pickStaff(tx, {
+        companyId,
+        staff: team,
+        date: slot.date,
+        startMin,
+        durationMin: visit.duration,
+        serviceIds: items.map((i) => i.serviceId).filter((x): x is number => x != null),
+        excludeBookingId: view.bookingId,
+        preferStaffId: cur?.staffId,
+      })
+      if (staffId == null) return TAKEN
+    } else {
+      const active = await getActiveBookingsForDate(slot.date, companyId, view.bookingId)
+      if (active.some((b) => startMin < timeToMinutes(b.endTime) + settings.bufferMin && endMin + settings.bufferMin > timeToMinutes(b.startTime))) return TAKEN
+    }
     const external = await getExternalBusyForDate(companyId, slot.date)
     if (external.fullDay || external.ranges.some((r) => startMin < r.end && endMin > r.start)) return TAKEN
     if ((await countVehiclesForDate(slot.date, companyId, view.bookingId)) + visit.vehicles > settings.maxVehiclesPerDay) return TAKEN
@@ -161,6 +184,9 @@ export async function chooseRescheduleSlot(companyId: number, token: string, ind
         AND date = ${view.oldDate} AND "startTime" = ${view.oldTime} RETURNING id`)
     // Rendez-vous changé entre-temps : tout est annulé, la proposition comprise.
     if (!rowsOf(moved).length) tx.rollback()
+    if (team && staffId != null) {
+      await attachStaff(tx, { companyId, bookingId: view.bookingId, staffId, date: slot.date, startTime: slot.time, endTime: minutesToTime(endMin) })
+    }
     return null
   }).catch((e: unknown) => {
     console.error("[flow] reschedule_error", { companyId, error: e instanceof Error ? e.name : "unknown" })

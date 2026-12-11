@@ -31,6 +31,8 @@ import {
 } from "@/lib/booking/queries"
 import { loadPromotionData, setBookingPromotionSnapshot } from "@/lib/booking/promotions-store"
 import { getExternalBusyForDate } from "@/lib/calendar-sync/store"
+import { getTeamContext } from "@/lib/team/staff"
+import { attachStaff, pickStaff } from "@/lib/team/staff-assignment"
 import { sendBookingCreatedEmails } from "@/lib/email/notifications"
 import { getBookingsBetween } from "@/lib/admin/queries"
 import { zonedNow } from "@/lib/admin/agenda"
@@ -129,6 +131,7 @@ function buildDeps(tenant: Tenant): AdminBookingDeps {
       return { hours, timeOff, active, external, bookedCount, bufferMin: s.bufferMin, maxPerDay: s.maxVehiclesPerDay }
     },
     async save(cid, d) {
+      const team = await getTeamContext(cid) // L94 : lu avant la transaction
       const saved = await db.transaction(async (tx) => {
         if (d.newClient) {
           // Verrou entreprise (pris avant celui de la date, toujours dans cet ordre) : deux créations simultanées
@@ -203,6 +206,21 @@ function buildDeps(tenant: Tenant): AdminBookingDeps {
           .returning({ id: bookingItems.id })
         if (it.options.length) {
           await tx.insert(bookingItemOptions).values(it.options.map((o) => ({ bookingItemId: item.id, ...o })))
+        }
+        // L94 : mode équipe → premier collaborateur libre et compétent, sous le verrou entreprise + date pris plus haut.
+        // Aucun libre : le RDV (déjà confirmé par le gérant malgré l'avertissement) reste sans attribution.
+        if (team) {
+          const startMin = Number(d.startTime.slice(0, 2)) * 60 + Number(d.startTime.slice(3, 5))
+          const staffId = await pickStaff(tx, {
+            companyId: cid,
+            staff: team,
+            date: d.date,
+            startMin,
+            durationMin: d.totalDurationMin,
+            serviceIds: [it.serviceId].filter((x): x is number => x != null),
+            excludeBookingId: b.id,
+          })
+          if (staffId != null) await attachStaff(tx, { companyId: cid, bookingId: b.id, staffId, date: d.date, startTime: d.startTime, endTime: d.endTime })
         }
         return b
       })

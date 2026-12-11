@@ -2,7 +2,9 @@ import { and, eq, gte, lte } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { calendarExternalBlocks } from "@/lib/db/schema"
 import { requireCompanyMember, ALL_ROLES } from "@/lib/admin"
-import { getBookingsBetween } from "@/lib/admin/queries"
+import { getBookingsBetween, type StaffScope } from "@/lib/admin/queries"
+import { can } from "@/lib/team/permissions"
+import { getTeamContext, listStaff } from "@/lib/team/staff"
 import { addDaysIso, addMonthsIso, zonedNow } from "@/lib/admin/agenda"
 import { computeAgendaDays, shortestDurationMin } from "@/lib/admin/agenda-slots"
 import { buildMyAvailabilityText } from "@/lib/admin/my-availability"
@@ -32,11 +34,30 @@ async function externalBlocks(companyId: number, from: string, to: string): Prom
   }
 }
 
-export default async function CalendrierPage({ searchParams }: { searchParams: Promise<{ date?: string | string[] }> }) {
-  const requested = parseCalendarDate((await searchParams).date)
+export default async function CalendrierPage({ searchParams }: { searchParams: Promise<{ date?: string | string[]; collab?: string | string[] }> }) {
+  const sp = await searchParams
+  const requested = parseCalendarDate(sp.date)
   // L103 : entreprise de la session uniquement ; toutes les lectures ci-dessous filtrent par ce companyId.
-  const { tenant } = await requireCompanyMember(ALL_ROLES)
+  const { tenant, role, user } = await requireCompanyMember(ALL_ROLES)
   const companyId = tenant.id
+
+  // L94 — mode équipe (décidé serveur). Gérant : filtre facultatif `?collab=` (validé dans SES collaborateurs).
+  // Collaborateur : TOUJOURS forcé sur son propre profil (`userId` de la session), `?collab=` ignoré.
+  const team = await getTeamContext(companyId)
+  const staffList = team ? await listStaff(companyId, true) : []
+  const isManager = can(role, "team")
+  let scope: StaffScope | undefined
+  let activeStaffId: number | null = null
+  if (team) {
+    if (isManager) {
+      const wanted = Number(Array.isArray(sp.collab) ? sp.collab[0] : sp.collab)
+      activeStaffId = staffList.find((s) => s.id === wanted)?.id ?? null
+      scope = { staffId: activeStaffId }
+    } else {
+      const mine = staffList.find((s) => s.userId === user.id)
+      scope = mine ? { staffId: mine.id } : "none"
+    }
+  }
   const tz = tenant.timezone || "Europe/Paris"
   const now = zonedNow(tz)
 
@@ -46,7 +67,7 @@ export default async function CalendrierPage({ searchParams }: { searchParams: P
   const end = addDaysIso(addMonthsIso(firstOfMonth, 4), -1)
 
   const [bookings, settings, hours, timeOff, services, blocks] = await Promise.all([
-    getBookingsBetween(start, end, companyId),
+    getBookingsBetween(start, end, companyId, scope),
     getSettings(companyId),
     getBusinessHours(companyId),
     getTimeOff(companyId),
@@ -75,7 +96,13 @@ export default async function CalendrierPage({ searchParams }: { searchParams: P
 
   return (
     <AgendaProvider value={{ today: now.date, from: start, to: end, days, myAvailability }}>
-      <AdminCalendar bookings={bookings} initialDate={date} phoneSync />
+      <AdminCalendar
+        bookings={bookings}
+        initialDate={date}
+        phoneSync
+        staff={team && isManager ? staffList.map((s) => ({ id: s.id, name: s.displayName })) : undefined}
+        activeStaffId={activeStaffId}
+      />
     </AgendaProvider>
   )
 }

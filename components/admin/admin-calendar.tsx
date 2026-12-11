@@ -22,6 +22,8 @@ import {
 } from "@/lib/admin/agenda"
 import type { AgendaData, AgendaDay, CalendarBooking } from "@/lib/admin/types"
 
+type StaffBooking = CalendarBooking & { staffId?: number | null }
+
 /* L103 — Jour / 7 jours / Mois (repris de GroomFlow L121, L133, L166, L227) ; l'ancienne vue sur deux semaines est retirée. */
 type ViewMode = "day" | "week" | "month"
 
@@ -71,8 +73,13 @@ export function AdminCalendar({
   bookings,
   phoneSync = false,
   initialDate = null,
+  staff,
+  activeStaffId = null,
 }: {
-  bookings: CalendarBooking[]
+  bookings: StaffBooking[]
+  /** L94 : collaborateurs (gérant, mode équipe seulement) → filtre + colonnes en vue jour. */
+  staff?: { id: number; name: string }[]
+  activeStaffId?: number | null
   /** Bouton vers « Mon agenda » (absent des captures marketing). */
   phoneSync?: boolean
   /** Jour demandé (AAAA-MM-JJ, déjà validé) : ouvre la vue « jour ». */
@@ -185,6 +192,19 @@ export function AdminCalendar({
         </div>
       </div>
 
+      {staff && staff.length > 0 && (
+        <nav aria-label="Collaborateur" className="flex flex-wrap gap-2">
+          <Link href="/admin/calendrier" aria-current={activeStaffId == null ? "true" : undefined} className={cn("rounded-full border px-3 py-1.5 text-sm", activeStaffId == null ? "border-primary bg-primary text-primary-foreground" : "border-border")}>
+            Tous
+          </Link>
+          {staff.map((m) => (
+            <Link key={m.id} href={"/admin/calendrier?collab=" + m.id} aria-current={activeStaffId === m.id ? "true" : undefined} className={cn("rounded-full border px-3 py-1.5 text-sm", activeStaffId === m.id ? "border-primary bg-primary text-primary-foreground" : "border-border")}>
+              {m.name}
+            </Link>
+          ))}
+        </nav>
+      )}
+
       {view === "month" ? (
         <MonthView anchor={anchor} today={today} byDate={byDate} onOpenDay={openDay} />
       ) : view === "day" ? (
@@ -196,6 +216,7 @@ export function AdminCalendar({
           byDate={byDate}
           onOpenDay={setAnchor}
           onSelect={setSelected}
+          columns={activeStaffId == null && staff && staff.length > 1 ? staff : undefined}
         />
       ) : (
         <WeekView days={period} today={today} byDate={byDate} agenda={agenda} onSelect={setSelected} />
@@ -216,10 +237,12 @@ function DayView({
   byDate,
   onOpenDay,
   onSelect,
+  columns,
 }: {
+  columns?: { id: number; name: string }[]
   date: string
   today: string
-  bookings: CalendarBooking[]
+  bookings: StaffBooking[]
   day: AgendaDay | undefined
   byDate: Map<string, CalendarBooking[]>
   onOpenDay: (iso: string) => void
@@ -260,13 +283,29 @@ function DayView({
         <p className="text-sm text-muted-foreground">Ajoutez une prestation active pour voir vos créneaux libres.</p>
       )}
 
+      {columns && bookings.length > 0 && (
+        // Ordinateur : une colonne par collaborateur (les RDV simultanés se lisent côte à côte).
+        <div className="hidden gap-3 md:grid" style={{ gridTemplateColumns: "repeat(" + (columns.length + 1) + ", minmax(0, 1fr))" }}>
+          {[...columns, { id: -1, name: "Sans attribution" }].map((c) => (
+            <div key={c.id} className="space-y-2">
+              <p className="text-sm font-semibold text-foreground">{c.name}</p>
+              {bookings
+                .filter((b) => (c.id === -1 ? b.staffId == null : b.staffId === c.id))
+                .map((b) => (
+                  <EventChip key={b.id} booking={b} onSelect={onSelect} />
+                ))}
+            </div>
+          ))}
+        </div>
+      )}
+
       {timeline.length === 0 ? (
         <div className="rounded-xl border border-border p-4 text-sm text-muted-foreground">
           <p>Aucune réservation.</p>
           {empty && <p className="mt-1">{empty}</p>}
         </div>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-border">
+        <div className={cn("overflow-hidden rounded-xl border border-border", columns && bookings.length > 0 && "md:hidden")}>
           {timeline.map((e) => (
             <div key={`${e.kind}-${e.time}-${e.kind === "booking" ? e.booking.id : ""}`} className="flex min-h-12 items-center gap-3 border-b border-border px-3 py-1.5 last:border-b-0">
               <span className="w-12 shrink-0 text-sm text-muted-foreground">{e.time}</span>

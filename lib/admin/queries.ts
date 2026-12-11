@@ -3,6 +3,7 @@ import { db } from "@/lib/db"
 import { bookings, bookingItems, bookingItemOptions, invoices, clients, productPurchases, payments } from "@/lib/db/schema"
 import { and, count, desc, eq, gt, gte, inArray, lte, or, sql, sum } from "drizzle-orm"
 import { requireAdminCompanyId } from "@/lib/admin/admin-company"
+import { bookingStaff } from "@/lib/team/staff-schema"
 import { computeMonthlyFinancials, COLLECTED_STATUSES, type PaymentRow } from "@/lib/admin/financials"
 import { normalizeEmail, normalizePhone } from "@/lib/admin/client-crm"
 import {
@@ -534,7 +535,15 @@ export async function getRevenueByMonth(companyId?: number) {
  * Réservations d'une plage de dates (pour le calendrier), avec le nombre de
  * véhicules par réservation.
  */
-export async function getBookingsBetween(startDate: string, endDate: string, companyId?: number) {
+/**
+ * L94 — `staff` (mode équipe seulement, décidé par le SERVEUR) : ajoute `staffId` à chaque rendez-vous.
+ * `{ staffId }` ne garde que ceux de ce collaborateur ; `"none"` n'en garde aucun (Collaborateur sans profil).
+ * Sans `staff` : requête et résultat strictement inchangés.
+ */
+export type StaffScope = { staffId: number | null } | "none"
+
+export async function getBookingsBetween(startDate: string, endDate: string, companyId?: number, staff?: StaffScope) {
+  if (staff === "none") return []
   const cid = companyId ?? (await requireAdminCompanyId())
   const rows = await db
     .select({
@@ -563,7 +572,17 @@ export async function getBookingsBetween(startDate: string, endDate: string, com
     .groupBy(bookingItems.bookingId)
 
   const countMap = new Map(counts.map((c) => [c.bookingId, Number(c.n)]))
-  return rows.map((r) => ({ ...r, vehicles: countMap.get(r.id) ?? 1 }))
+  const withVehicles = rows.map((r) => ({ ...r, vehicles: countMap.get(r.id) ?? 1 }))
+  if (!staff) return withVehicles as Array<(typeof withVehicles)[number] & { staffId?: number | null }>
+
+  const assigned = await db
+    .select({ bookingId: bookingStaff.bookingId, staffId: bookingStaff.staffId })
+    .from(bookingStaff)
+    .where(and(eq(bookingStaff.companyId, cid), inArray(bookingStaff.bookingId, ids)))
+  const staffOf = new Map(assigned.map((a) => [a.bookingId, a.staffId]))
+  const all = withVehicles.map((r) => ({ ...r, staffId: staffOf.get(r.id) ?? (null as number | null) }))
+  // Sans attribution (antérieur au mode équipe) : visible du gérant seulement (staff.staffId === null = tous).
+  return staff.staffId == null ? all : all.filter((r) => r.staffId === staff.staffId)
 }
 
 /** Toutes les réservations (liste admin), triées par date de création. */

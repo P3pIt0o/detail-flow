@@ -24,6 +24,9 @@ import {
 import { requireCompanyId } from "@/lib/tenant"
 import { getExternalBusyForDate } from "@/lib/calendar-sync/store"
 import { timeToMinutes, minutesToTime, computeSlotStarts, parseFixedStarts } from "./slot-times"
+import { getTeamContext, loadStaffBusy } from "@/lib/team/staff"
+import { computeTeamSlots } from "@/lib/team/staff-availability"
+import { db } from "@/lib/db"
 
 export { timeToMinutes, minutesToTime }
 
@@ -51,11 +54,14 @@ type AvailabilityBase = [
  * horaires et congés lus une seule fois, à la première date réellement calculée.
  * Ne jamais le conserver ni le partager entre recherches ou entre professionnels.
  */
-export type AvailabilityContext = { load: () => Promise<AvailabilityBase> }
+export type AvailabilityContext = { load: () => Promise<AvailabilityBase>; team?: () => ReturnType<typeof getTeamContext> }
 
 export function createAvailabilityContext(companyId?: number): AvailabilityContext {
   let base: Promise<AvailabilityBase> | null = null
+  let team: ReturnType<typeof getTeamContext> | null = null
   return {
+    // L94 : test unique du mode équipe, lu une seule fois par recherche.
+    team: async () => (team ??= getTeamContext(companyId ?? (await requireCompanyId()))),
     load: () => (base ??= Promise.all([getSettings(companyId), getBusinessHours(companyId), getTimeOff(companyId)])),
   }
 }
@@ -75,6 +81,8 @@ export async function getAvailability(
   context?: AvailabilityContext,
   /** L137 — SERVEUR seulement (cron, page à jeton) ; absent : tenant de la requête. Jamais fourni par le navigateur. */
   companyId?: number,
+  /** L94 — prestations du panier (compétence des collaborateurs) ; absent = aucune restriction de compétence. */
+  serviceIds: number[] = [],
 ): Promise<AvailabilityResult> {
   const empty = (reason: AvailabilityResult["reason"]): AvailabilityResult => ({
     date: dateStr,
@@ -150,10 +158,32 @@ export async function getAvailability(
     blockedRanges,
     fixedStarts: parseFixedStarts(todayHours.fixedStartTimes),
   }
-  const slots = computeSlotStarts(input)
+  // L94 : mode équipe (droit + collaborateur actif) = « au moins un collaborateur libre et compétent ».
+  // Sinon : calcul historique, aucune requête supplémentaire.
+  const cid = companyId ?? (await requireCompanyId())
+  const team = await (context?.team ? context.team() : getTeamContext(cid))
+  const compute = async (minStart: number) => {
+    if (!team) return computeSlotStarts({ ...input, minStartFromNotice: minStart })
+    return computeTeamSlots({
+      staff: team,
+      busy: await loadStaffBusy(db, cid, dateStr, team),
+      date: dateStr,
+      dow,
+      companyOpen: open,
+      companyClose: close,
+      durationMin,
+      step,
+      buffer,
+      minStartFromNotice: minStart,
+      blockedRanges,
+      fixedStarts: input.fixedStarts,
+      serviceIds,
+    })
+  }
+  const slots = await compute(minStartFromNotice)
 
   if (!slots.length) {
-    const tooSoon = settings.minNoticeHours > 0 && minStartFromNotice > 0 && computeSlotStarts({ ...input, minStartFromNotice: 0 }).length > 0
+    const tooSoon = settings.minNoticeHours > 0 && minStartFromNotice > 0 && (await compute(0)).length > 0
     return tooSoon ? { ...empty("notice"), tooSoon } : empty("full")
   }
   return { date: dateStr, available: true, slots }

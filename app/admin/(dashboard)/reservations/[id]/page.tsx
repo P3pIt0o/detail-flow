@@ -13,6 +13,12 @@ import { listPaymentsForBooking } from "@/lib/payments/queries"
 import { getBookingGiftSummary } from "@/lib/gift-cards/queries"
 import { computeRemainingCents } from "@/lib/gift-cards/logic"
 import { paymentRefundStatusLabel, refundDialogVisibility } from "@/lib/payments/refund-logic"
+import { and, eq } from "drizzle-orm"
+import { db } from "@/lib/db"
+import { can } from "@/lib/team/permissions"
+import { getTeamContext, listStaff } from "@/lib/team/staff"
+import { bookingStaff } from "@/lib/team/staff-schema"
+import { BookingStaffForm } from "@/components/admin/team-staff-panel"
 import { StatusBadge } from "@/components/admin/status-badge"
 import { BookingStatusActions } from "@/components/admin/booking-status-actions"
 import { InvoiceButton } from "@/components/admin/invoice-button"
@@ -35,7 +41,7 @@ export default async function ReservationDetailPage({
   params: Promise<{ id: string }>
   searchParams: Promise<{ tenant?: string }>
 }) {
-  const { role, isSuperAdmin, tenant: currentTenant } = await requireCompanyMember(ALL_ROLES)
+  const { role, isSuperAdmin, tenant: currentTenant, user } = await requireCompanyMember(ALL_ROLES)
   const { id } = await params
   const { tenant } = await searchParams
   const numId = Number(id)
@@ -44,6 +50,24 @@ export default async function ReservationDetailPage({
   const data = await getBookingDetail(numId, currentTenant.id)
   if (!data) notFound()
   const { booking, items } = data
+
+  // L94 — mode équipe (décidé serveur). Collaborateur : seulement SES rendez-vous ; gérant : peut changer le collaborateur.
+  const team = await getTeamContext(currentTenant.id)
+  let staffUi: { current: number | null; staff: { id: number; name: string }[] } | null = null
+  if (team) {
+    const [staffList, assigned] = await Promise.all([
+      listStaff(currentTenant.id, true),
+      db.select({ staffId: bookingStaff.staffId }).from(bookingStaff).where(and(eq(bookingStaff.companyId, currentTenant.id), eq(bookingStaff.bookingId, booking.id))).limit(1),
+    ])
+    const current = assigned[0]?.staffId ?? null
+    if (can(role, "team") || isSuperAdmin) {
+      staffUi = { current, staff: staffList.map((s) => ({ id: s.id, name: s.displayName })) }
+    } else {
+      const mine = staffList.find((s) => s.userId === user.id)
+      if (!mine || current !== mine.id) notFound()
+    }
+  }
+
   const existingInvoice = await getInvoiceByBookingId(booking.id)
   const [services, vehicleTypes, options] = await Promise.all([
     getServices(),
@@ -95,6 +119,11 @@ export default async function ReservationDetailPage({
             <StatusBadge status={booking.status} />
           </div>
           <p className="font-mono text-sm text-muted-foreground">{booking.reference}</p>
+          {staffUi && (
+            <div className="mt-2">
+              <BookingStaffForm bookingId={booking.id} staff={staffUi.staff} currentId={staffUi.current} />
+            </div>
+          )}
         </div>
         <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center">
           {canFinishVisit && (

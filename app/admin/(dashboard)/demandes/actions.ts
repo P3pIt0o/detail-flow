@@ -5,6 +5,8 @@ import { and, eq, gte, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { bookings, bookingItems, customRequests } from "@/lib/db/schema"
 import { requireCompanyMember } from "@/lib/admin"
+import { getTeamContext } from "@/lib/team/staff"
+import { attachStaff, pickStaff } from "@/lib/team/staff-assignment"
 import { sendCustomRequestProposal } from "@/lib/email/custom-requests"
 import { canCreateWithinLimit, LIMIT_REACHED_MESSAGE } from "@/lib/licensing/enforce"
 
@@ -157,6 +159,7 @@ export async function convertToBookingAction(formData: FormData): Promise<Action
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, error: "Date invalide." }
   if (!/^\d{2}:\d{2}$/.test(startTime)) return { ok: false, error: "Heure invalide." }
 
+  const team = await getTeamContext(tenant.id)
   try {
     const result = await db.transaction(async (tx) => {
       // Verrou logique sur la demande pour sérialiser les conversions concurrentes.
@@ -232,6 +235,14 @@ export async function convertToBookingAction(formData: FormData): Promise<Action
         priceCents,
         durationMin,
       })
+
+      // L94 : attribution au premier collaborateur libre, sous le verrou entreprise + date (jamais bloquant :
+      // cette conversion n'a jamais contrôlé les conflits ; sans collaborateur libre, le gérant attribue ensuite).
+      if (team) {
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(${tenant.id}, ${Number.parseInt(date.replace(/-/g, "").slice(2), 10)})`)
+        const staffId = await pickStaff(tx, { companyId: tenant.id, staff: team, date, startMin, durationMin, serviceIds: [], excludeBookingId: inserted.id })
+        if (staffId != null) await attachStaff(tx, { companyId: tenant.id, bookingId: inserted.id, staffId, date, startTime, endTime })
+      }
 
       await tx
         .update(customRequests)
