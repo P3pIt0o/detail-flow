@@ -30,6 +30,7 @@ vi.mock("@/lib/db", () => ({
 vi.mock("@/lib/booking/location", () => ({ getBookingLocationType: async () => "workshop" }))
 vi.mock("@/lib/email/send", () => ({ sendEmail: h.send }))
 vi.mock("@/lib/visits/share", () => ({ visitShareLink: h.link }))
+vi.mock("@/lib/gift-cards/queries", () => ({ getBookingGiftSummary: async () => ({ cents: 0, items: [] }) }))
 
 import { sendReviewRequestEmail, sendStatusChangeEmail } from "@/lib/email/notifications"
 
