@@ -1,0 +1,86 @@
+import Link from "next/link"
+import { ArrowLeft } from "lucide-react"
+import { requireSuperAdmin } from "@/lib/admin"
+import { dailyCap, nextSendLabel } from "@/lib/newsletter/campaign"
+import { pickFreshNews } from "@/lib/newsletter/news"
+import { buildAudience } from "@/lib/newsletter/recipients"
+import { newsletterConfig } from "@/lib/newsletter/send"
+import {
+  countSendDaysSoFar,
+  listNewsletterJournal,
+  newsletterStore,
+  readNewsletterSettings,
+} from "@/lib/newsletter/store"
+import { NewsletterPanel, type NewsletterPanelData } from "@/components/super-admin/newsletter-panel"
+
+export const dynamic = "force-dynamic"
+
+export default async function SuperAdminNewsletterPage() {
+  await requireSuperAdmin()
+  const config = newsletterConfig()
+  const settings = await readNewsletterSettings()
+  const now = new Date()
+
+  let data: NewsletterPanelData = {
+    migrationApplied: settings.available,
+    configReady: config.ready,
+    missing: config.missing,
+    problems: config.problems,
+    paused: settings.paused,
+    pausedReason: settings.reason,
+    nextSend: nextSendLabel(now, true),
+    freshCount: pickFreshNews([]).shown.length,
+    dailyCap: dailyCap(0),
+    stats: null,
+    journal: [],
+  }
+
+  if (settings.available) {
+    try {
+      const [audience, sentIds, journal, sendDays] = await Promise.all([
+        newsletterStore.loadAudience(),
+        newsletterStore.listSentNewsIds(),
+        listNewsletterJournal(),
+        countSendDaysSoFar(),
+      ])
+      const { recipients, stats } = buildAudience(audience)
+      const journalWithPending = await Promise.all(
+        journal.map(async (j) => {
+          if (j.status !== "sending") return { ...j, pending: 0 }
+          const done = await newsletterStore.listCampaignEmails(j.id)
+          return { ...j, pending: recipients.filter((r) => !done.has(r.email)).length }
+        }),
+      )
+      data = {
+        ...data,
+        freshCount: pickFreshNews(sentIds).shown.length,
+        nextSend: nextSendLabel(now, sentIds.length === 0),
+        dailyCap: dailyCap(sendDays),
+        stats,
+        journal: journalWithPending,
+      }
+    } catch {
+      data = { ...data, migrationApplied: false }
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-8">
+      <div>
+        <Link
+          href="/super-admin"
+          className="inline-flex items-center gap-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+        >
+          <ArrowLeft className="size-4" aria-hidden="true" />
+          Retour au tableau de bord
+        </Link>
+        <h1 className="mt-3 text-2xl font-semibold tracking-tight text-foreground">Nouveautés par e-mail</h1>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Chaque mardi à 10 h (Paris), aux comptes puis aux prospects ; premier envoi le jour de l&apos;activation (avant 21 h).
+          Rien de nouveau : aucun e-mail.{config.prospectsNote ? ` ${config.prospectsNote}` : ""}
+        </p>
+      </div>
+      <NewsletterPanel data={data} />
+    </div>
+  )
+}

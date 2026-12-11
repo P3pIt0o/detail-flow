@@ -95,3 +95,6 @@ Les points mineurs ne bloquent pas le lot. Il faut seulement les signaler à Cl�
 (Reprises du plan approuvé ; le message d'origine n'était pas disponible dans la session de nuit.)
 1. Résumé des avis rétabli : note moyenne et nombre d'avis, résumé de 2 à 3 phrases, pastilles des points récurrents avec le nombre d'avis qui les citent (négatifs en jaune), mention « Résumé automatique des N avis clients, mis à jour le … ». Au plus UNE régénération par jour et par entreprise ; jamais d'appel à chaque création/modification d'avis ; régénération différée avec verrou anti-doublon. Publié seulement si la case « Afficher le résumé des avis » est cochée (`Paramètres > Avis`). Stockage : `scripts/l157-review-summary-v2-migration.sql`.
 2. Lien de la page publique : `/r/<slug>` affiché et copié partout dans le super-admin. `/book/<slug>` reste inchangé (redirection dans un lot suivant).
+
+## Pour les clients
+Votre page de réservation affiche en deux lignes ce que vos clients disent de vous. Rassurant avant de réserver.

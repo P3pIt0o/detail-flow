@@ -32,6 +32,8 @@ import { briefHasContent, FLOW_INTRO_KEY } from "@/lib/flow/home"
 import { TourMap, TravelFees } from "@/components/admin/today/tour-map"
 import { ShareTour } from "@/components/admin/today/share-tour"
 import { planTour, shareText, shouldShowTour, tourStops, travelFeesLabel } from "@/lib/admin/day-tour"
+import { listDueReminders, prospectionSchemaReady } from "@/lib/prospection/store"
+import { RemindersCard } from "@/components/admin/prospection/reminders-card"
 import { beforePhotosFor } from "@/lib/visits/store"
 import { loadDailyView } from "@/lib/flow/daily/service"
 import { getFlowDailyPack, getFlowTipsPack } from "@/lib/flow/packs"
@@ -287,6 +289,14 @@ export default async function DashboardPage({
     return null
   })
 
+  // L121 : rappels de prospection du jour (gérant, droit pro_prospecting). Ne lève jamais.
+  const reminders = await (async () => {
+    if (role === "EMPLOYEE" && !isSuperAdmin) return null
+    if (!(await canUseFeature(companyId, "pro_prospecting")) || !(await prospectionSchemaReady())) return null
+    const r = await listDueReminders(companyId, data.today)
+    return r.items.length > 0 ? r : null
+  })().catch(() => null)
+
   return (
     <TodayScreen
       model={model}
@@ -294,7 +304,19 @@ export default async function DashboardPage({
       tenant={tenant ?? null}
       statsHref={href("/admin/analyse")}
       flow={flow}
-      dayBrief={<DayBrief brief={brief} productsHref={href("/admin/produits")} />}
+      dayBrief={
+        <>
+          <DayBrief brief={brief} productsHref={href("/admin/produits")} />
+          {reminders ? (
+            <RemindersCard
+              items={reminders.items}
+              total={reminders.total}
+              hrefFor={(id) => href(`/admin/clients/prospects/${id}`)}
+              listHref={href("/admin/clients/prospects")}
+            />
+          ) : null}
+        </>
+      }
       automationBrief={automationBrief}
       coachCard={coach ? <CoachCard view={coach} /> : null}
       flowPlan={flowPlan}
