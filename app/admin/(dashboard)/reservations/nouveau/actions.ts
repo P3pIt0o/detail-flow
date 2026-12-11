@@ -246,6 +246,7 @@ export async function dayAgendaAction(date: string): Promise<{ ok: true; lines: 
         endTime: bookings.endTime,
         status: bookings.status,
         address: bookings.address,
+        customerName: bookings.customerName,
       })
       .from(bookings)
       .where(and(eq(bookings.companyId, tenant.id), eq(bookings.date, date)))

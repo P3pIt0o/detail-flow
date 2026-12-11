@@ -47,13 +47,15 @@ describe("RDV déjà prévus ce jour-là", () => {
   it("journée vide", () => expect(buildDayAgenda([])).toEqual([]))
   it("annulés exclus, tri par heure, plusieurs véhicules", () => {
     const l = buildDayAgenda([
-      { startTime: "14:00", endTime: "15:00", status: "confirmed", vehicleLabel: "BMW Série 1", address: "3 rue X, 01630 Challex" },
+      { startTime: "14:00", endTime: "15:00", status: "confirmed", vehicleLabel: "BMW Série 1", address: "3 rue X, 01630 Challex", customerName: " Léa P. " },
       { startTime: "09:00", endTime: "10:00", status: "cancelled", vehicleLabel: "Fiat", address: null },
       { startTime: "09:00", endTime: "11:00", status: "completed", vehicleLabel: "Audi A3, Kia Rio", address: null },
     ])
     expect(l.map((x) => x.startTime)).toEqual(["09:00", "14:00"])
     expect(l[0].vehicles).toBe("Audi A3, Kia Rio")
     expect(l[1].city).toBe("Challex")
+    expect(l[1].customerName).toBe("Léa P.")
+    expect(l[0].customerName).toBeNull()
   })
   it("adresse sans commune : omise", () => {
     expect(dayAgendaCity("3 rue X")).toBeNull()

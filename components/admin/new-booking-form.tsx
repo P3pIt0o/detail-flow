@@ -25,16 +25,18 @@ type Option = { id: number; name: string; priceCents: number }
 type Line = { brand: string; model: string; plate: string; gabaritId: number | undefined; serviceId: number | undefined; optionIds: number[]; knownKey: string | null }
 
 const emptyLine = (): Line => ({ brand: "", model: "", plate: "", gabaritId: undefined, serviceId: undefined, optionIds: [], knownKey: null })
-const fromKnown = (v: KnownVehicleChoice, g: { id: number }[]): Line => ({
+const fromKnown = (v: KnownVehicleChoice, g: { id: number }[], s: { id: number }[]): Line => ({
   ...emptyLine(),
   brand: v.brand,
   model: v.model,
   plate: v.plate,
   gabaritId: g.some((x) => x.id === v.vehicleTypeId) ? (v.vehicleTypeId ?? undefined) : undefined,
   knownKey: v.key,
+  // Dernière prestation faite sur ce véhicule, proposée d'office (modifiable) si elle existe encore.
+  serviceId: s.some((x) => x.id === v.last?.serviceId) ? v.last?.serviceId : undefined,
 })
-// Un seul véhicule connu : proposé d'office (la prestation, elle, n'est jamais présélectionnée).
-const linesFor = (c: ClientRow, g: { id: number }[]): Line[] => [c.vehicles.length === 1 ? fromKnown(c.vehicles[0], g) : emptyLine()]
+// Un seul véhicule connu : proposé d'office avec sa dernière prestation.
+const linesFor = (c: ClientRow, g: { id: number }[], s: { id: number }[]): Line[] => [c.vehicles.length === 1 ? fromKnown(c.vehicles[0], g, s) : emptyLine()]
 const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
 const field = "min-h-11 w-full rounded-lg border border-border bg-background px-3 text-sm text-foreground"
 
@@ -71,7 +73,7 @@ export function NewBookingForm({
   const [clientKey, setClientKey] = useState<string | null>(start?.key ?? null)
   const [creating, setCreating] = useState(false)
   const [nc, setNc] = useState({ name: "", phone: "", email: "" })
-  const [lines, setLines] = useState<Line[]>(() => (start ? linesFor(start, gabarits) : [emptyLine()]))
+  const [lines, setLines] = useState<Line[]>(() => (start ? linesFor(start, gabarits, services) : [emptyLine()]))
   const [date, setDate] = useState(initial.date ?? defaultDate)
   // Aucune heure par défaut : le pro choisit toujours une heure qu'il voit.
   const [time, setTime] = useState(initial.time ?? "")
@@ -127,7 +129,7 @@ export function NewBookingForm({
     setQuery("")
     setAddress(addressFor(c))
     setSendEmail(Boolean(c.email))
-    setLines(linesFor(c, gabarits))
+    setLines(linesFor(c, gabarits, services))
   }
 
   // « Changer » : rien du client précédent (véhicule, adresse) ne doit rester.
@@ -330,7 +332,7 @@ export function NewBookingForm({
                     <button
                       key={v.key}
                       type="button"
-                      onClick={() => patch(i, fromKnown(v, gabarits))}
+                      onClick={() => patch(i, fromKnown(v, gabarits, services))}
                       aria-pressed={l.knownKey === v.key}
                       className={cn("min-h-11 rounded-full border px-4 text-sm font-medium", l.knownKey === v.key ? "border-primary bg-primary/10 text-primary" : "border-border bg-background text-foreground")}
                     >
@@ -414,7 +416,7 @@ export function NewBookingForm({
               <ul className="space-y-0.5">
                 {agenda.map((a, i) => (
                   <li key={i} className="text-foreground">
-                    {a.startTime} – {a.endTime} · {a.vehicles}{a.city ? ` · ${a.city}` : ""}
+                    {a.startTime} – {a.endTime}{a.customerName ? ` · ${a.customerName}` : ""} · {a.vehicles}{a.city ? ` · ${a.city}` : ""}
                   </li>
                 ))}
               </ul>
@@ -492,7 +494,7 @@ export function NewBookingForm({
           {(error || message) && <p role="alert" className="text-xs text-destructive">{error ?? message}</p>}
           <div className="text-center text-sm">
             {preview || missing ? (
-              <p className="font-semibold text-foreground">Total {formatPrice(preview?.totalCents ?? 0)}</p>
+              <p className="font-semibold text-foreground">Total {preview ? formatPrice(preview.totalCents) : "—"}</p>
             ) : (
               <p className="text-xs text-muted-foreground">Calcul du prix…</p>
             )}

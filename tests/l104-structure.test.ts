@@ -13,6 +13,11 @@ const FILES = [
 const read = (p: string) => readFileSync(p, "utf8")
 
 describe("L104 — structure", () => {
+  it("la dernière prestation du véhicule connu est présélectionnée (si elle existe encore)", () => {
+    const f = read("components/admin/new-booking-form.tsx")
+    expect(f).toMatch(/serviceId: s\.some\(\(x\) => x\.id === v\.last\?\.serviceId\)/)
+    expect(f).not.toMatch(/Total \{formatPrice\(preview\?\.totalCents \?\? 0\)\}/)
+  })
   it("aucun vocabulaire animalier (animal, toilettage, pelage, chien)", () => {
     for (const f of FILES) expect(read(f), f).not.toMatch(/animal|animaux|toilettage|pelage|chien|\bchat\b/i)
   })
