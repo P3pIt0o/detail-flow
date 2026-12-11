@@ -9,9 +9,11 @@ import {
   formatSlotLabel,
   previewDeposit,
   vehicleEstimate,
+  vehicleMainService,
   type PaymentPlan,
   type V2Vehicle,
 } from "@/lib/booking/v2"
+import { HEADLIGHTS_DISCOUNT_PERCENT, isHeadlightOption, isWashService } from "@/lib/booking/line-discounts"
 import type { OptionRow, PriceMap, ServiceRow, VehicleRow } from "@/components/booking/shared"
 import type { QuotePricing } from "@/app/(site)/reservation/actions"
 import { SectionLabel, bv2InputClass, bv2LabelClass } from "./step-header"
@@ -65,6 +67,10 @@ type Props = {
   legal?: React.ReactNode
   /** L108 : false = le professionnel n'a pas de CGV, la phrase d'acceptation disparaît. */
   cgvAvailable?: boolean
+  /** L159 : une formule par véhicule (thème Cleanyzer) : chaque véhicule nomme la sienne. */
+  perVehicleService?: boolean
+  /** L159 : prix par véhicule avec la remise phares, comme au serveur. */
+  headlightDiscount?: boolean
 }
 
 function Field({
@@ -172,12 +178,15 @@ export function StepContact(props: Props) {
     part = "all",
     legal,
     cgvAvailable = true,
+    perVehicleService = false,
+    headlightDiscount = false,
   } = props
   const showFields = part !== "recap"
   const showRecap = part !== "contact"
 
   const set = <K extends keyof ContactV2>(key: K, value: ContactV2[K]) => onContact({ ...contact, [key]: value })
   const service = services.find((s) => s.id === serviceId)
+  const formulaPerVehicle = perVehicleService || vehicles.some((v) => vehicleMainService(v, serviceId) !== serviceId)
   const depositCents = serverPricing ? serverPricing.depositCents : previewDeposit(totalCents, depositType, depositValue)
 
   return (
@@ -246,12 +255,21 @@ export function StepContact(props: Props) {
       <div className="rounded-2xl border border-border bg-card p-4">
         <dl className="divide-y divide-border">
           <div className="pb-2">
-            <Row label="Prestation" value={service?.name ?? "—"} strong />
+            {!formulaPerVehicle && <Row label="Prestation" value={service?.name ?? "—"} strong />}
             {vehicles.map((v, i) => {
               const type = vehicleTypes.find((t) => t.id === v.vehicleTypeId)
-              const chosen = v.optionIds.map((id) => options.find((o) => o.id === id)?.name).filter(Boolean)
-              const extras = (v.extraServiceIds ?? []).filter((id) => id !== serviceId).map((id) => services.find((x) => x.id === id)?.name).filter(Boolean)
-              const est = vehicleEstimate(v, serviceId, services, options, priceMap)
+              const mainId = vehicleMainService(v, serviceId)
+              const washed =
+                headlightDiscount &&
+                [mainId, ...(v.extraServiceIds ?? [])].some((id) => {
+                  const s = services.find((x) => x.id === id)
+                  return !!s && isWashService(s)
+                })
+              const chosen = v.optionIds
+                .map((id) => options.find((o) => o.id === id))
+                .flatMap((o) => (o ? [washed && isHeadlightOption(o) ? `${o.name} (−${HEADLIGHTS_DISCOUNT_PERCENT} %)` : o.name] : []))
+              const extras = (v.extraServiceIds ?? []).filter((id) => id !== mainId).map((id) => services.find((x) => x.id === id)?.name).filter(Boolean)
+              const est = vehicleEstimate(v, serviceId, services, options, priceMap, headlightDiscount)
               return (
                 <div key={v.uid}>
                   <Row
@@ -267,6 +285,7 @@ export function StepContact(props: Props) {
                       </>
                     }
                   />
+                  {formulaPerVehicle && <Row label="Formule" value={services.find((s) => s.id === mainId)?.name ?? "—"} strong />}
                   {extras.length > 0 && <Row label="Prestations ajoutées" value={extras.join(", ")} />}
                   {chosen.length > 0 && <Row label="Options" value={chosen.join(", ")} />}
                 </div>

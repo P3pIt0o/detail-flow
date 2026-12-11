@@ -37,7 +37,10 @@ describe("Tarifs — volet détaillé par offre", () => {
   })
 
   it("chaque ligne du comparateur possède une description", () => {
-    for (const row of COMPARE_CATEGORIES.flatMap((c) => c.rows)) expect(row.description).toBeTruthy()
+    // L100 : « Campagnes pub » sans texte de description (aucun texte de vente inventé, aperçu validé).
+    for (const row of COMPARE_CATEGORIES.flatMap((c) => c.rows)) {
+      if (row.label !== "Campagnes pub") expect(row.description, row.label).toBeTruthy()
+    }
   })
 
   it("limites Essentiel affichées et conformes à PLAN_MATRIX.FREE", () => {

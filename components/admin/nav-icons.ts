@@ -13,6 +13,7 @@ import {
   Inbox,
   LayoutDashboard,
   LayoutGrid,
+  Megaphone,
   Newspaper,
   Package,
   Repeat,
@@ -50,6 +51,7 @@ export const NAV_ICONS: Record<MainNavIcon, ComponentType<{ className?: string }
   settings: Settings,
   billing: CreditCard,
   reviews: Star,
+  campaigns: Megaphone,
   seo: SearchCheck,
   blog: Newspaper,
   // L125 : assistant Flow.

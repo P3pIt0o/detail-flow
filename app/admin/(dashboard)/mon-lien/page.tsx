@@ -9,7 +9,8 @@ import { getCategories, getServicePrices, getServices, getSettings, getVehicleTy
 import { getLocationConfig } from "@/lib/booking/location"
 import { toPublicLocation } from "@/lib/booking/location-shared"
 import { hasCgv, readBookingLinkSettings } from "@/lib/booking-link/settings"
-import { linkPlaceLabel, linkSocials } from "@/lib/booking-link/view"
+import { linkPlaceChips, linkPlaceLabel, linkSocials } from "@/lib/booking-link/view"
+import { formatPhoneDisplay } from "@/lib/booking-link/includes"
 import type { PriceMap } from "@/components/booking/shared"
 import { BookingLinkEditor } from "@/components/admin/booking-link/booking-link-editor"
 
@@ -78,7 +79,8 @@ export default async function MonLienPage() {
         logoSrc: tenant.logoUrl ? `/api/company-logo?company=${encodeURIComponent(tenant.slug)}` : null,
         city: clean(tenant.city),
         placeLabel: linkPlaceLabel(toPublicLocation(locationConfig)),
-        phone: phone ? { display: phone, raw: phone.replace(/[^\d+]/g, "") } : null,
+        placeChips: linkPlaceChips(toPublicLocation(locationConfig)),
+        phone: phone ? { display: formatPhoneDisplay(phone.replace(/[^\d+]/g, ""), phone), raw: phone.replace(/[^\d+]/g, "") } : null,
         socials: linkSocials(tenant.socialLinks),
         color: brand && HEX_RE.test(brand) ? brand : null,
       }}

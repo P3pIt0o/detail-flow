@@ -49,7 +49,8 @@ const SCHEMA = `
   CREATE TABLE leads (id serial, "companyId" int, status text, "nextFollowUpAt" timestamp);
   CREATE TABLE maintenance_subscription_requests (id serial, "companyId" int, status text, "expiresAt" timestamp, "createdAt" timestamp DEFAULT now());
   CREATE TABLE maintenance_cancellation_requests (id serial, "companyId" int, status text, "createdAt" timestamp DEFAULT now());
-  CREATE TABLE tenant_analytics_daily (id serial, "companyId" int, date text, "uniqueVisitors" int);
+  CREATE TABLE gift_card_redemptions (id serial, "companyId" int, "bookingId" int, "amountCents" int, status text);
+  CREATE TABLE tenant_analytics_daily(id serial, "companyId" int, date text, "uniqueVisitors" int);
 `
 
 /** Un jeu complet par entreprise ; `k` distingue identifiants, noms et montants. */

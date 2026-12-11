@@ -47,7 +47,15 @@ export function SiteTracker({ tenant }: { tenant: string }) {
     }
 
     const visitorId = getVisitorId()
-    if (!visitorId) return
+    // L100 — code de campagne lu dans l'adresse (utm_campaign), envoyé tel quel
+    // et revérifié côté serveur. Jamais stocké (ni cookie ni stockage navigateur).
+    let campaign: string | null = null
+    try {
+      campaign = new URLSearchParams(window.location.search).get("utm_campaign")
+    } catch {
+      campaign = null
+    }
+    if (!visitorId && !campaign) return
 
     const url = `/api/track?tenant=${encodeURIComponent(tenant)}`
 
@@ -58,7 +66,7 @@ export function SiteTracker({ tenant }: { tenant: string }) {
       fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ visitorId, event: "pageview" }),
+        body: JSON.stringify({ visitorId, event: "pageview", ...(campaign ? { campaign } : {}) }),
         keepalive: true,
         signal: controller.signal,
       }).catch(() => {})

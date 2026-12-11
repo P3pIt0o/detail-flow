@@ -19,6 +19,7 @@ import {
   type VehicleSelection,
 } from "@/components/booking/shared"
 import type { PaymentMode } from "@/lib/payments/mode"
+import { headlightDiscountCents, isHeadlightOption, isWashService, serviceKind, withServiceKinds, type ServiceKind } from "./line-discounts"
 
 /* -------------------------------------------------------------------------- */
 /*  Véhicules                                                                  */
@@ -39,6 +40,8 @@ export type V2Vehicle = {
   extraServiceIds?: number[]
   /** Immatriculation : demandée UNIQUEMENT quand le véhicule a plusieurs prestations. */
   plate?: string
+  /** L159 : formule propre à ce véhicule (uniquement quand `perVehicleService` est actif). Absent = formule commune. */
+  serviceId?: number | null
 }
 
 /** « ab-123 cd » → « AB123CD ». */
@@ -53,7 +56,7 @@ export function isPlateValid(plate: string | null | undefined): boolean {
 
 /** Places occupées par la réservation : une prestation = une place (capacité journalière inchangée, comme au serveur). */
 export function placesUsed(vehicles: V2Vehicle[], mainServiceId: number | null): number {
-  return vehicles.reduce((n, v) => n + 1 + (v.extraServiceIds ?? []).filter((id) => id !== mainServiceId).length, 0)
+  return vehicles.reduce((n, v) => n + 1 + (v.extraServiceIds ?? []).filter((id) => id !== (v.serviceId ?? mainServiceId)).length, 0)
 }
 
 /** Reste-t-il une place pour une prestation ou un véhicule de plus ? */
@@ -178,9 +181,11 @@ export function extraServiceCandidates<T extends { id: number }>(services: T[], 
  * lignes d'un véhicule portent la même identité (type, marque, modèle) : c'est ce
  * que le serveur exige pour les traiter comme un même véhicule (L22).
  */
-export function toSelectionsPayload(vehicles: V2Vehicle[], serviceId: number | null) {
-  if (serviceId == null) return []
+export function toSelectionsPayload(vehicles: V2Vehicle[], defaultServiceId: number | null) {
+  if (defaultServiceId == null) return []
   return vehicles.flatMap((v) => {
+    // L159 : formule propre au véhicule (thème Cleanyzer) ; absente = formule commune (comportement historique).
+    const serviceId: number = v.serviceId ?? defaultServiceId
     const plate = needsPlate(v, serviceId) ? normalizePlate(v.plate) : ""
     const common = { vehicleTypeId: v.vehicleTypeId as number, brand: v.brand.trim(), model: v.model.trim(), ...(plate ? { plate } : {}) }
     return [
@@ -190,10 +195,44 @@ export function toSelectionsPayload(vehicles: V2Vehicle[], serviceId: number | n
   })
 }
 
+/** L159 : prestation principale effective d'un véhicule (sa propre formule, sinon la formule commune). */
+export function vehicleMainService(v: V2Vehicle, defaultServiceId: number | null): number | null {
+  return v.serviceId ?? defaultServiceId
+}
+
+/** L159 : change la formule d'UN véhicule ; elle n'est jamais aussi « ajoutée » (pas de doublon). */
+export function withVehicleService(v: V2Vehicle, serviceId: number): V2Vehicle {
+  return removeExtraService({ ...v, serviceId }, serviceId)
+}
+
+/**
+ * L159 : choix à l'étape 1 quand chaque véhicule a sa formule. Il ne modifie que le
+ * véhicule 1 ; les autres gardent la formule qu'ils avaient (propre ou commune).
+ */
+export function selectStepOneService(vehicles: V2Vehicle[], defaultServiceId: number | null, id: number): { serviceId: number; vehicles: V2Vehicle[] } {
+  if (defaultServiceId == null) return { serviceId: id, vehicles: withMainService(vehicles, id) }
+  return { serviceId: defaultServiceId, vehicles: vehicles.map((v, i) => (i === 0 ? withVehicleService(v, id) : v)) }
+}
+
+/** L159 : regroupement Intérieur / Extérieur (catégorie de prestation) ; le textile n'entre dans aucun groupe (demande personnalisée). */
+export { serviceKind, withServiceKinds, type ServiceKind }
+
+/** L159 : parcours Cleanyzer — uniquement les formules d'intérieur et d'extérieur (aucun textile). */
+export function washServices<T extends { slug?: string | null; kind?: ServiceKind | null }>(services: T[]): T[] {
+  return services.filter((s) => serviceKind(s) !== null)
+}
+
+/** L159 : tri de secours Citadine, Berline, SUV (autres types à la suite, ordre conservé). */
+export function sortVehicleTypesCitadineBerlineSuv<T extends { name: string }>(types: T[]): T[] {
+  const rank = (n: string) => (/^citadine/i.test(n) ? 1 : /^berline/i.test(n) ? 2 : /^suv/i.test(n) ? 3 : 4)
+  return types.map((t, i) => ({ t, i })).sort((a, b) => rank(a.t.name) - rank(b.t.name) || a.i - b.i).map((x) => x.t)
+}
+
 export function isV2VehicleComplete(v: V2Vehicle, mainServiceId: number | null = null): boolean {
   const base = v.vehicleTypeId != null && v.brand.trim().length > 0 && v.model.trim().length > 0
+  const main = vehicleMainService(v, mainServiceId)
   // Réservation classique (une prestation) : inchangée, aucune immatriculation demandée.
-  return base && (!needsPlate(v, mainServiceId) || isPlateValid(v.plate))
+  return base && (!needsPlate(v, main) || isPlateValid(v.plate))
 }
 
 /** Conversion vers le format partagé du moteur (brouillon + payload serveur). */
@@ -205,7 +244,7 @@ export function toVehicleSelections(vehicles: V2Vehicle[], serviceId: number | n
     model: v.model,
     ...(v.plate ? { plate: v.plate } : {}),
     services: [
-      { ...newServiceLine(serviceId), lid: `${v.uid}-l`, optionIds: v.optionIds },
+      { ...newServiceLine(vehicleMainService(v, serviceId)), lid: `${v.uid}-l`, optionIds: v.optionIds },
       ...(v.extraServiceIds ?? []).map((id) => ({ ...newServiceLine(id), lid: `${v.uid}-x${id}`, optionIds: [] as number[] })),
     ],
   }))
@@ -227,8 +266,11 @@ export function fromVehicleSelections(selections: VehicleSelection[]): {
   }))
   const serviceId = selections.flatMap((s) => s.services ?? []).find((l) => l.serviceId != null)?.serviceId ?? null
   selections.forEach((s, i) => {
+    const own = s.services?.[0]?.serviceId ?? null
+    // L159 : formule propre au véhicule, seulement si elle diffère de la formule commune.
+    if (own != null && serviceId != null && own !== serviceId) vehicles[i] = { ...vehicles[i], serviceId: own }
     for (const l of (s.services ?? []).slice(1)) {
-      if (l.serviceId != null) vehicles[i] = addExtraService(vehicles[i], l.serviceId, serviceId)
+      if (l.serviceId != null) vehicles[i] = addExtraService(vehicles[i], l.serviceId, own ?? serviceId)
     }
   })
   return { serviceId, vehicles }
@@ -267,7 +309,10 @@ export function vehicleEstimate(
   services: ServiceRow[],
   options: OptionRow[],
   priceMap: PriceMap,
+  /** L159 : applique la remise phares (Cleanyzer) à l'estimation, même règle que le serveur. */
+  headlightDiscount = false,
 ): { priceCents: number; durationMin: number } {
+  serviceId = vehicleMainService(v, serviceId)
   if (serviceId == null) return { priceCents: 0, durationMin: 0 }
   const svc = services.find((s) => s.id === serviceId)
   const base =
@@ -281,8 +326,13 @@ export function vehicleEstimate(
       const x = services.find((s) => s.id === id)
       return v.vehicleTypeId != null ? resolvePrice(services, priceMap, id, v.vehicleTypeId) : { priceCents: x?.basePriceCents ?? 0, durationMin: x?.durationMin ?? 0 }
     })
+  const discount =
+    // Comme le serveur : une formule de lavage principale OU ajoutée sur ce véhicule suffit.
+    headlightDiscount && [serviceId, ...(v.extraServiceIds ?? [])].some((id) => { const s = services.find((x) => x.id === id); return !!s && isWashService(s) })
+      ? chosen.filter(isHeadlightOption).reduce((s, o) => s + Math.min(o.priceCents, headlightDiscountCents(o.priceCents)), 0)
+      : 0
   return {
-    priceCents: base.priceCents + chosen.reduce((s, o) => s + o.priceCents, 0) + extras.reduce((s, e) => s + e.priceCents, 0),
+    priceCents: base.priceCents + chosen.reduce((s, o) => s + o.priceCents, 0) + extras.reduce((s, e) => s + e.priceCents, 0) - discount,
     durationMin: base.durationMin + chosen.reduce((s, o) => s + o.durationMin, 0) + extras.reduce((s, e) => s + e.durationMin, 0),
   }
 }
@@ -293,10 +343,11 @@ export function bookingEstimate(
   services: ServiceRow[],
   options: OptionRow[],
   priceMap: PriceMap,
+  headlightDiscount = false,
 ): { priceCents: number; durationMin: number } {
   return vehicles.reduce(
     (acc, v) => {
-      const e = vehicleEstimate(v, serviceId, services, options, priceMap)
+      const e = vehicleEstimate(v, serviceId, services, options, priceMap, headlightDiscount)
       return { priceCents: acc.priceCents + e.priceCents, durationMin: acc.durationMin + e.durationMin }
     },
     { priceCents: 0, durationMin: 0 },

@@ -48,6 +48,7 @@ describe("L78 — liste blanche des pages indexables synchronisée avec les rout
       [
         "/[localSlug]",
         "/blog/[slug]",
+        "/cartes-cadeaux/carte/[code]", // L74 : sous /cartes-cadeaux, non indexable
         "/demande/[token]",
         "/detailing/[commune]",
         "/prestations/[service]",

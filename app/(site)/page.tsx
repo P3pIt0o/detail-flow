@@ -14,6 +14,7 @@
  * - CtaSection : coordonnées réelles du tenant ; masquée si désactivée.
  */
 
+import { isGiftCardSaleAvailable } from "@/lib/gift-cards/checkout"
 import { Hero } from "@/components/sections/hero"
 import { AboutSection } from "@/components/sections/about-section"
 import { WhyUsSection } from "@/components/sections/why-us-section"
@@ -86,6 +87,9 @@ export default async function HomePage() {
 
   // Offre publique du tenant courant uniquement (maintenance_plans).
   const publicOffer = await loadPublicOffer(db, tenant?.id)
+  // L74 — bouton « Offrir une carte cadeau » : uniquement si le pro les a activées
+  // et peut encaisser (relu côté serveur). Aucun effet sinon.
+  const giftCardsAvailable = tenant ? await isGiftCardSaleAvailable(tenant.id).catch(() => false) : false
 
   // Chaque section conserve sa logique interne d'activation/masquage ; seul
   // l'ORDRE change ici. La section Contact reste masquée si elle est désactivée.
@@ -112,7 +116,7 @@ export default async function HomePage() {
 
   return (
     <>
-      <Hero brandName={contact.name} hero={contact.hero} imageSrc={heroImage} overlay={heroOverlay} />
+      <Hero brandName={contact.name} hero={contact.hero} imageSrc={heroImage} overlay={heroOverlay} giftCards={giftCardsAvailable} />
       {withPlansSlot(order).map((slot) =>
         slot === PLANS_SLOT ? <PublicPlans key={PLANS_SLOT} offer={publicOffer} tenantSlug={tenant?.slug ?? null} /> : sections[slot],
       )}

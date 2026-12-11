@@ -11,7 +11,7 @@ import Image from "next/image"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { motion } from "framer-motion"
-import { ArrowRight, ShieldCheck } from "lucide-react"
+import { ArrowRight, Gift, ShieldCheck } from "lucide-react"
 import { withTenant } from "@/lib/tenant-link"
 import { DEFAULT_HERO_OVERLAY, type HeroOverlay } from "@/lib/tenant-hero"
 
@@ -42,6 +42,8 @@ type HeroProps = {
   imageSrc?: string
   /** Voile résolu côté serveur (slug tenant). Repli sur le voile historique. */
   overlay?: HeroOverlay
+  /** L74 — affiche « Offrir une carte cadeau » à côté de « Réserver ». */
+  giftCards?: boolean
 }
 
 // Valeurs par défaut NEUTRES (aucune donnée commerciale spécifique à un tenant).
@@ -73,7 +75,7 @@ function renderTitle(title: string, highlight: string | null) {
   )
 }
 
-export function Hero({ brandName, hero, imageSrc, overlay = DEFAULT_HERO_OVERLAY }: HeroProps) {
+export function Hero({ brandName, hero, imageSrc, overlay = DEFAULT_HERO_OVERLAY, giftCards = false }: HeroProps) {
   const tenant = useSearchParams().get("tenant")
   const title = hero?.title?.trim() || HERO_DEFAULTS.title
   const highlight = hero?.title?.trim() ? hero?.highlight ?? null : HERO_DEFAULTS.highlight
@@ -133,6 +135,15 @@ export function Hero({ brandName, hero, imageSrc, overlay = DEFAULT_HERO_OVERLAY
               {ctaPrimary}
               <ArrowRight className="size-5" aria-hidden="true" />
             </Link>
+            {giftCards ? (
+              <Link
+                href={withTenant("/cartes-cadeaux", tenant)}
+                className="inline-flex h-12 items-center justify-center gap-2 rounded-full border border-primary bg-card/50 px-8 text-base font-semibold text-foreground backdrop-blur transition-colors hover:bg-primary/10"
+              >
+                <Gift className="size-5" aria-hidden="true" />
+                Offrir une carte cadeau
+              </Link>
+            ) : null}
             <Link
               href={withTenant("/prestations", tenant)}
               className="inline-flex h-12 items-center justify-center rounded-full border border-border bg-card/50 px-8 text-base font-semibold text-foreground backdrop-blur transition-colors hover:border-primary/50"

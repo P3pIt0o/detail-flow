@@ -57,6 +57,7 @@ import { headers } from "next/headers"
 import { notFound } from "next/navigation"
 import { eq, sql } from "drizzle-orm"
 import { randomBytes } from "crypto"
+import { recordCampaignBooking } from "@/lib/ad-campaigns/store"
 
 /* -------------------------------------------------------------------------- */
 /*  Devis en direct (appelé quand le client modifie ses choix)               */
@@ -81,10 +82,11 @@ export async function getQuoteAction(selections: BookingSelection[], address?: s
   if (!Array.isArray(selections) || selections.length > MAX_BOOKING_LINES) throw new Error("Trop de prestations.")
   const settings = await getSettings()
   const travel = address && address.trim().length >= 5 ? await computeTravel(address, settings) : null
-  const quote = await buildQuote(selections, settings, travel)
-  // L20 : offres automatiques du tenant (aperçu tolérant : indisponibles = aucune).
+  // L159 : le tenant est obligatoire (comme validatePromoCodeAction et createBookingAction) : sans entreprise, aucun devis.
   const tenant = await resolveRequestTenant()
-  const data = tenant ? await getPromotionData(tenant) : { promotions: [], equivalences: [], upsells: [] }
+  if (!tenant) notFound()
+  const quote = await buildQuote(selections, settings, travel, null, tenant)
+  const data = await getPromotionData(tenant)
   // L22 : regroupement de confiance des lignes d'un même véhicule (même calcul que la réservation).
   const vehicleKeys = trustedVehicleKeys(quote.lines, selections)
   const p = priceBooking({ quote, promotions: data.promotions, equivalences: data.equivalences, code: null, vehicleKeys })
@@ -192,7 +194,7 @@ export async function validatePromoCodeAction(input: {
 
   if (!Array.isArray(input?.selections) || input.selections.length > MAX_BOOKING_LINES) return { ok: false, reason: "empty" }
   const settings = await getSettings(tenant.id)
-  const quote = await buildQuote(input.selections, settings, null)
+  const quote = await buildQuote(input.selections, settings, null, null, tenant)
   // L20/L22 : offres du tenant et panier normalisé (même calcul que la réservation).
   const data = await getPromotionData(tenant)
   const vehicleKeys = trustedVehicleKeys(quote.lines, input.selections)
@@ -373,6 +375,8 @@ export type CreateBookingInput = {
   promoCode?: string
   /** Lieu choisi par le client (revalidé contre la config du tenant). */
   locationType?: LocationType
+  /** L100 — `utm_campaign` de la page (revérifié pour le tenant ; jamais bloquant). */
+  campaignCode?: string
 }
 
 export type CreateBookingResult =
@@ -491,7 +495,7 @@ export async function createBookingAction(input: CreateBookingInput): Promise<Cr
   }
 
   // 3. Recalcul du devis (autorité serveur).
-  const quote = await buildQuote(selections, settings, travel)
+  const quote = await buildQuote(selections, settings, travel, null, tenant)
   if (!quote.lines.length) return { ok: false, error: "Prestations invalides.", code: "invalid" }
 
   // 3a. Offres automatiques du tenant (L20). Base de promotions en erreur alors
@@ -730,6 +734,10 @@ export async function createBookingAction(input: CreateBookingInput): Promise<Cr
     // Lieu retenu (avant les emails, qui l'affichent). Défensif : sans migration,
     // l'adresse enregistrée suffit.
     await setBookingLocationType(result.id, locationType === "workshop" && location.workshopAddress ? "workshop" : "client")
+
+    // L100 — réservation arrivée par le lien d'une campagne pub. Ne lève jamais :
+    // sans migration ou avec un code inconnu, la réservation reste valide.
+    if (input.campaignCode) await recordCampaignBooking(companyId, result.id, input.campaignCode).catch(() => false)
 
     // Analytics (V1) : réservation terminée. companyId résolu côté serveur.
     // Non bloquant : un échec de compteur n'invalide jamais la réservation.

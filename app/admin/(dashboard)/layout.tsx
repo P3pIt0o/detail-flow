@@ -67,6 +67,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
     customSiteKey: ctx.tenant.customSiteKey ?? null,
     bookingDistributionMode,
     canExport: canExportData(ctx),
+    // L100 : droit lu côté serveur ; sans lui, « Campagnes pub » n'apparaît pas dans le menu.
+    adCampaigns: await canUseFeature(ctx.tenant.id, "ad_campaigns"),
     flow: canFlow,
     // L111 : « Boutique » seulement s'il existe une offre visible (ne lève jamais : table absente → false).
     shop: await hasVisibleOffers(shopToday()),

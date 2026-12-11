@@ -23,11 +23,11 @@ describe("L90 — offre unique", () => {
     expect(ALL_IN_PLAN.includedFeatures).toContain("client_campaigns")
   })
 
-  it("comparateur : cochées pour l'offre payante seulement ; campagnes pub toujours « bientôt »", () => {
+  it("comparateur : cochées pour l'offre payante seulement ; campagnes pub livrées", () => {
     const row = rows.find((r) => r.label === "Campagnes et relances clients")
     expect(row?.values).toEqual({ starter: false, detailflow: true })
     expect(row?.description).toBe("Créez des campagnes et des relances clients par e-mail ou SMS.")
-    expect(rows.find((r) => r.label === "Campagnes pub")?.values).toEqual({ starter: false, detailflow: "soon" })
+    expect(rows.find((r) => r.label === "Campagnes pub")?.values).toEqual({ starter: false, detailflow: true })
   })
 
   it("PRO, BUSINESS, ENTERPRISE, FOUNDER acceptés ; FREE et compte sans offre refusés", () => {

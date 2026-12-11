@@ -8,6 +8,8 @@ import Image from "next/image"
 import { ArrowRight, ArrowUpRight, Car, Sofa, Clock, Home, Sparkles, ShieldCheck, Star, BadgeCheck } from "lucide-react"
 import { CleanyzerFaq } from "./faq"
 import { BRAND, CLZ_PARTNERS, CLZ_TESTIMONIALS, INTERIEUR_FORMULAS, EXTERIEUR_FORMULAS, TEXTILE_ITEMS, TRAVEL, partnerHref, verifiedTestimonials, type ClzPartner } from "./content"
+import { GoogleReviewsMarquee } from "./google-reviews-marquee"
+import type { ClzLiveReviews } from "./google-proof"
 import { CLZ_BOOKING_HREF, CLZ_DEMANDE_HREF, clzPath } from "./tokens"
 import { CLZ_SERVICE_PAGES } from "./seo-content"
 
@@ -275,11 +277,13 @@ export function AProposSection() {
 }
 
 /* L60 : la note Google (5,0 · 92 avis) n'est affichée qu'une fois, en haut de page ; ici titre et bouton seulement. */
-export function AvisSection() {
+export function AvisSection({ liveReviews = null }: { liveReviews?: ClzLiveReviews | null }) {
   return (
     <section>
       <div className="mx-auto max-w-4xl px-4 py-20 text-center md:px-6 md:py-28">
         <SectionHead eyebrow="Avis clients" title="Ils ont adoré le résultat" center />
+        {/* L159 : avis Google réels en direct ; masqué si Google ne répond pas (aucun avis inventé). */}
+        <GoogleReviewsMarquee data={liveReviews} />
         {BRAND.googleReviewsUrl && (
           <a
             href={BRAND.googleReviewsUrl}
