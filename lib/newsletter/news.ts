@@ -32,7 +32,7 @@ export const NEWS: readonly NewsItem[] = [
     id: "L74",
     date: "2026-12-10",
     title: "Vendez des cartes cadeaux",
-    body: "Vos clients offrent une prestation ou un montant à Noël. Le code se saisit au paiement de la réservation et le montant est déduit tout seul.",
+    body: "Vos clients offrent une prestation ou un montant à Noël. Le montant est déduit tout seul au rendez-vous.",
     section: "Cartes cadeaux",
     kind: "new",
     where: "Plus › Cartes cadeaux",
