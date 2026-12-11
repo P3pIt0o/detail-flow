@@ -26,6 +26,7 @@ import { listPhotoGalleryItems } from "./photo-gallery-actions"
 import { ReviewsSourceSettings } from "@/components/admin/settings/reviews-source-settings"
 import { listReviews } from "./review-actions"
 import { getReviewsSourceConfig } from "@/lib/reviews/config"
+import { isReviewSummaryShown } from "@/lib/booking-link/review-summary.server"
 import { getGooglePlaceDetails } from "@/lib/reviews/google-places"
 import { AppearanceSettings } from "@/components/admin/settings/appearance-settings"
 import { LocationSettings } from "@/components/admin/settings/location-settings"
@@ -89,6 +90,7 @@ import { OnlineBookingSettings } from "@/components/admin/settings/online-bookin
 import { buildWidgetPrimaryAction, resolveDashboardPrimaryMode } from "@/lib/admin/primary-action"
 import { getBookingDistributionMode } from "@/lib/company/booking-distribution"
 import { buildEmbedScriptSnippet } from "@/lib/embed/snippet"
+import { usesLegacyBookingWizard } from "@/lib/company/publication-shared"
 import { DigitalCardSettings } from "@/components/admin/settings/digital-card-settings"
 import { cardLine, resolveDigitalCard } from "@/lib/digital-card"
 import { DeviceNotifications } from "@/components/admin/settings/device-notifications"
@@ -209,6 +211,7 @@ export default async function ParametresPage({
   // Source des avis (manuel/Google) + aperçu de l'établissement Google enregistré.
   // Défensif : sans migration ou hors Google, on reste en manuel sans aperçu.
   const reviewsSourceConfig = await getReviewsSourceConfig(tenant.id)
+  const reviewSummaryShown = await isReviewSummaryShown(tenant.id)
   let googlePlacePreview = null
   if (reviewsSourceConfig.source === "google" && reviewsSourceConfig.googlePlaceId) {
     const res = await getGooglePlaceDetails(reviewsSourceConfig.googlePlaceId)
@@ -355,10 +358,21 @@ export default async function ParametresPage({
             tenantParam={tenantParam ?? null}
             customSiteKey={tenant.customSiteKey ?? null}
             onboardingIntent={dashboardIntent}
+            adCampaigns={await canUseFeature(tenant.id, "ad_campaigns")}
           />
           {onlineBooking ? (
             <OnlineBookingSettings bookingUrl={onlineBooking.bookingUrl} scriptSnippet={onlineBooking.scriptSnippet} />
           ) : null}
+          {/* L74 — accès aux cartes cadeaux (réglages, liste, ajout manuel). */}
+          {usesLegacyBookingWizard(tenant.customSiteKey) ? null : (
+            <Link
+              href={withTenant("/admin/cartes-cadeaux", tenantParam ?? null)}
+              className="block rounded-xl border border-border bg-card p-4 text-sm transition-colors hover:bg-muted/50"
+            >
+              <span className="font-semibold text-card-foreground">Cartes cadeaux</span>
+              <span className="block text-muted-foreground">Vendez des cartes cadeaux, suivez leur solde, ajoutez une carte vendue en main propre.</span>
+            </Link>
+          )}
           {/* Accueil : une ligne par entrée avec son état, puis « Mon compte ». */}
           <SettingsCategoryGrid
             main={home.main}
@@ -625,6 +639,7 @@ export default async function ParametresPage({
                       items={reviewItems}
                       initialSource={reviewsSourceConfig.source}
                       initialPreview={googlePlacePreview}
+                      initialSummaryShown={reviewSummaryShown}
                     />
                   </div>
                 </TabsContent>

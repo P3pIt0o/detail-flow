@@ -3,6 +3,7 @@ import { db } from "@/lib/db"
 import { payments, refunds, companies } from "@/lib/db/schema"
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm"
 import { getPaymentProvider } from "./providers"
+import { recreditGiftCardsForBooking } from "@/lib/gift-cards/queries"
 import {
   validateRefundRequest,
   refundableCents,
@@ -685,7 +686,12 @@ async function markRefundFailed(
 export async function reconcilePaymentRefundAggregate(paymentId: number, companyId: number): Promise<void> {
   await db.transaction(async (tx) => {
     const [pay] = await tx
-      .select({ id: payments.id, gross: payments.grossAmountCents, refundedAt: payments.refundedAt })
+      .select({
+        id: payments.id,
+        gross: payments.grossAmountCents,
+        refundedAt: payments.refundedAt,
+        bookingId: payments.bookingId,
+      })
       .from(payments)
       .where(and(eq(payments.id, paymentId), eq(payments.companyId, companyId)))
       .limit(1)
@@ -713,6 +719,12 @@ export async function reconcilePaymentRefundAggregate(paymentId: number, company
         ...(next.refundedAmountCents > 0 && !pay.refundedAt ? { refundedAt: new Date() } : {}),
       })
       .where(eq(payments.id, paymentId))
+
+    // L74 (D3) — paiement en ligne remboursé en TOTALITÉ : la part carte cadeau de la
+    // réservation est rendue (une seule fois). Rien en cas de remboursement partiel.
+    if (next.status === "refunded" && pay.bookingId != null) {
+      await recreditGiftCardsForBooking(tx, companyId, pay.bookingId)
+    }
   })
 }
 

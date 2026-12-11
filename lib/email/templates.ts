@@ -59,6 +59,8 @@ export type BookingEmailData = {
   travelFeeCents: number
   totalCents: number
   depositCents: number
+  /** L74 — part réglée par carte cadeau, montant payé en ligne et reste à payer. */
+  gift?: { giftCents: number; onlineCents: number; remainingCents: number } | null
   /** Moyens de paiement de l'acompte (CSV de slugs) + instructions libres. */
   depositMethods?: string | null
   depositInstructions?: string | null
@@ -157,6 +159,9 @@ function bookingSummary(b: BookingEmailData): string {
     ${b.atWorkshop ? "" : line("Déplacement", b.travelFeeCents > 0 ? formatPrice(b.travelFeeCents) : "Offert")}
     ${line("Total", formatPrice(b.totalCents), true)}
     ${b.depositCents > 0 ? line("Acompte demandé", formatPrice(b.depositCents)) : ""}
+    ${b.gift ? line("Réglé par carte cadeau", `− ${formatPrice(b.gift.giftCents)}`) : ""}
+    ${b.gift && b.gift.onlineCents > 0 ? line("Payé en ligne", `− ${formatPrice(b.gift.onlineCents)}`) : ""}
+    ${b.gift ? line("Reste à payer sur place", formatPrice(b.gift.remainingCents), true) : ""}
   </table>`
 }
 
@@ -221,6 +226,12 @@ function bookingAmountBlock(b: BookingEmailData, pill?: EmailPill | null): strin
   const rows: [string, string][] = b.items.map((it) => [it.serviceName, formatPrice(it.priceCents)])
   if (b.optionsCents > 0) rows.push(["Options", formatPrice(b.optionsCents)])
   if (!b.atWorkshop) rows.push(["Déplacement", b.travelFeeCents > 0 ? formatPrice(b.travelFeeCents) : "Offert"])
+  // L74 : part réglée par carte cadeau, part payée en ligne, reste sur place
+  if (b.gift) {
+    rows.push(["Réglé par carte cadeau", `− ${formatPrice(b.gift.giftCents)}`])
+    if (b.gift.onlineCents > 0) rows.push(["Payé en ligne", `− ${formatPrice(b.gift.onlineCents)}`])
+    rows.push(["Reste à payer sur place", formatPrice(b.gift.remainingCents)])
+  }
   return amountBox({ label: "Total", amount: formatPrice(b.totalCents), pill, rows })
 }
 
@@ -539,7 +550,7 @@ export type PaymentEmailInfo = {
 /** Email CLIENT : confirmation du paiement + rappel du rendez-vous. */
 export function paymentReceivedClientEmail(b: BookingEmailData, pay: PaymentEmailInfo) {
   const kind = pay.isDeposit ? "acompte" : "paiement intégral"
-  const hasBalance = pay.isDeposit && (pay.remainingCents ?? 0) > 0
+  const hasBalance = (pay.isDeposit || b.gift) && (pay.remainingCents ?? 0) > 0   // L74 : solde restant après carte cadeau
   const remaining = hasBalance
     ? `Solde à régler sur place le jour du rendez-vous : <strong>${formatPrice(pay.remainingCents ?? 0)}</strong>.`
     : ""

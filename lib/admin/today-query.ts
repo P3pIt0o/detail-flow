@@ -192,6 +192,11 @@ function buildQuery(cid: number, today: string, tz: string, o: Options, withOpti
                (select coalesce(sum(p."grossAmountCents" - coalesce(p."refundedAmountCents", 0)), 0)::int
                 from payments p
                 where p."companyId" = ${cid} and p."bookingId" = bk.id and p.status in (${collected})) as "paidOnlineCents",
+               ${optional(
+                 sql`(select coalesce(sum(r."amountCents"), 0)::int from gift_card_redemptions r
+                      where r."companyId" = ${cid} and r."bookingId" = bk.id and r.status = 'consumed')`,
+                 zero,
+               )} as "giftCents",
                (select coalesce(jsonb_agg(jsonb_build_object(
                   'service', i."serviceName", 'brand', i."vehicleBrand", 'model', i."vehicleModel",
                   'type', i."vehicleTypeName") order by i.id), '[]'::jsonb)

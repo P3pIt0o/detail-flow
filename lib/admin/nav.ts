@@ -113,6 +113,7 @@ function baseAdminNav(opts: { intent: OnboardingIntentValue | null; customSiteKe
     { href: "/admin/prestations", label: "Prestations", icon: "prestations" },
     { href: "/admin/produits", label: "Produits", icon: "produits" },
     { href: "/admin/offres", label: "Offres & réductions", icon: "offres" },
+    { href: "/admin/cartes-cadeaux", label: "Cartes cadeaux", icon: "offres" },
     { href: "/admin/analyse", label: "Analyse", icon: "analyse" },
     webNavItem(opts.intent),
     BOOKING_LINK_NAV_ITEM,
@@ -121,9 +122,10 @@ function baseAdminNav(opts: { intent: OnboardingIntentValue | null; customSiteKe
   ]
 
   // L21 : offres automatiques indisponibles pour les tunnels historiques (Spirit ACS, Rozan).
+  // L74 : même règle pour les cartes cadeaux (pas d'étape de paiement dans ces tunnels).
   // L108 : leur `/r/<slug>` renvoie vers leur page historique → pas de « Mon lien de réservation ».
   const withOffers = usesLegacyBookingWizard(opts.customSiteKey)
-    ? nav.filter((item) => item.href !== "/admin/offres" && item.href !== BOOKING_LINK_NAV_ITEM.href)
+    ? nav.filter((item) => item.href !== "/admin/offres" && item.href !== "/admin/cartes-cadeaux" && item.href !== BOOKING_LINK_NAV_ITEM.href)
     : nav
   if (opts.customSiteKey === "spirit-acs") {
     return withOffers.filter((item) => !SPIRIT_ACS_HIDDEN_NAV.has(item.href))
@@ -167,6 +169,7 @@ const ADMIN_NAV_GROUP_OF: Readonly<Record<string, string>> = {
   "/admin/prestations": "gestion",
   "/admin/produits": "gestion",
   "/admin/offres": "gestion",
+  "/admin/cartes-cadeaux": "gestion",
   "/admin/factures": "gestion",
   "/admin/analyse": "gestion",
   "/admin/mon-agenda": "reglages",
@@ -237,7 +240,7 @@ export function buildAdminNavGroups(opts: {
 /*  Les liens métier viennent toujours de `buildAdminNav` (mêmes règles).     */
 /* ------------------------------------------------------------------------- */
 
-export type MainNavIcon = AdminNavIcon | "today" | "more" | "export" | "reviews" | "seo" | "blog" | "flow" | "shop"
+export type MainNavIcon = AdminNavIcon | "today" | "more" | "export" | "reviews" | "seo" | "blog" | "flow" | "shop" | "campaigns"
 
 /** L78 (décision L56) : sites sur mesure sans blog — pas d'entrée « Blog » dans « Plus ». */
 const SITE_KEYS_WITHOUT_BLOG = new Set(["cleanyzer", "rozan"])
@@ -274,6 +277,8 @@ export function buildPlusGroups(opts: {
   bookingDistributionMode?: string | null
   /** Droit d'export lu côté serveur (OWNER/ADMIN/super-admin, comme la route `/admin/export`). Défaut : oui. */
   canExport?: boolean
+  /** Droit `ad_campaigns` lu côté serveur par l'appelant. Défaut : oui ; `false` masque l'entrée (la page vérifie aussi). */
+  adCampaigns?: boolean
   /** L125 : droit `flow` lu côté serveur. Défaut : oui (la page /admin/flow revérifie le droit). */
   flow?: boolean
   /** L111 : au moins une offre partenaire visible (lu côté serveur). Défaut : non (pas d'entrée sans catalogue). */
@@ -299,6 +304,8 @@ export function buildPlusGroups(opts: {
         // L111 : toutes formules et tous rôles, seulement s'il existe une offre visible.
         ...(opts.shop === true ? [{ href: "/admin/boutique", label: "Boutique", icon: "shop" as const }] : []),
         ...fromNav("/admin/factures", "Devis & factures"),
+        // L74 : cartes cadeaux, sous « Devis & factures » (masquées pour les tunnels historiques par baseAdminNav).
+        ...fromNav("/admin/cartes-cadeaux"),
         ...(opts.canExport === false
           ? []
           : [{ href: "/admin/export", label: "Export de vos données", icon: "export" as const, download: true }]),
@@ -330,6 +337,10 @@ export function buildPlusGroups(opts: {
         ...(opts.customSiteKey
           ? []
           : [{ href: "/admin/site-personnalise", label: "Site personnalisé", icon: "web" as const }]),
+        // L100 — Campagnes pub (la page vérifie le droit `ad_campaigns` côté serveur).
+        ...(opts.adCampaigns === false
+          ? []
+          : [{ href: "/admin/campagnes", label: "Campagnes pub", icon: "campaigns" as const }]),
       ],
     },
     {
@@ -364,9 +375,11 @@ const PLUS_HINTS: Readonly<Record<string, string>> = {
   "/admin/ma-reservation": "Votre lien de réservation et votre QR code",
   "/admin/mon-lien": "Le lien à partager pour réserver en ligne",
   "/admin/offres": "Codes promo et réductions",
+  "/admin/cartes-cadeaux": "Vendre et suivre vos cartes cadeaux",
   "/admin/boutique": "Les offres de nos partenaires",
   "/admin/referencement": "Être trouvé sur Google",
   "/admin/blog": "Écrire et publier des articles",
+  "/admin/campagnes": "Faire connaître vos prestations avec une publicité",
   "/admin/parametres?tab=reviews": "Demander et afficher des avis",
   "/admin/site-personnalise": "Un site à votre image, fait pour vous",
   "/admin/parametres?tab=payments": "Acomptes et paiement en ligne",

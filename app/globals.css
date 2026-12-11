@@ -314,3 +314,21 @@ html.df-bv2-bar [data-df-whatsapp] a {
     animation: none;
   }
 }
+
+/* L159 — Cleanyzer : bandeau d'avis Google réels (défilement doux, pause au survol, statique si mouvement réduit). */
+.clz-rev { margin-top: 2.5rem; text-align: left; }
+.clz-rev-head { text-align: center; font-size: 0.9rem; opacity: 0.85; margin-bottom: 1rem; }
+.clz-rev-head a { text-decoration: underline; text-underline-offset: 3px; }
+.clz-rev-viewport { overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); }
+.clz-rev-track { display: flex; gap: 1rem; width: max-content; list-style: none; margin: 0; padding: 0; animation: clz-rev-scroll 40s linear infinite; }
+.clz-rev-viewport:hover .clz-rev-track, .clz-rev-viewport:active .clz-rev-track, .clz-rev-viewport:focus-within .clz-rev-track { animation-play-state: paused; }
+.clz-rev-card { width: 18rem; flex: none; border: 1px solid rgba(255,255,255,0.14); border-radius: 1rem; padding: 1rem 1.1rem; background: rgba(255,255,255,0.04); }
+.clz-rev-stars { color: #fbbf24; letter-spacing: 0.1em; }
+.clz-rev-text { margin: 0.5rem 0; font-size: 0.9rem; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 5; -webkit-box-orient: vertical; overflow: hidden; }
+.clz-rev-by { margin: 0; font-size: 0.8rem; opacity: 0.7; }
+@keyframes clz-rev-scroll { to { transform: translateX(calc(-50% - 0.5rem)); } }
+@media (prefers-reduced-motion: reduce) {
+  .clz-rev-viewport { mask-image: none; overflow: visible; }
+  .clz-rev-track { animation: none; width: auto; flex-wrap: wrap; justify-content: center; }
+  .clz-rev-card[aria-hidden="true"] { display: none; }
+}

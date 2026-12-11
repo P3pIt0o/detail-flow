@@ -83,8 +83,8 @@ describe("L108 page du lien : tunnel fermé", () => {
     expect(html).toContain("kind=banner")
     expect(html).not.toContain("Masquée")
     expect(html.indexOf("Extérieur")).toBeLessThan(html.indexOf("Intérieur complet"))
-    expect(html).toContain("Populaire")
-    expect(html).toContain("Prestations et tarifs")
+    expect(html).toContain("Conseillé")
+    expect(html).toContain("Choisissez votre prestation")
     expect(html).toContain("Réservation propulsée par DetailFlow")
   })
 

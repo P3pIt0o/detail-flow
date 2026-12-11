@@ -41,6 +41,9 @@ export const FEATURE_KEYS = [
   // Fonctionnalité de BASE (tous les plans) : capacité différenciée par
   // `maxActiveCustomerSubscriptions` + commission (lib/customer-subscriptions).
   "customer_subscriptions",
+  // L100 — Campagnes pub (préparer, lancer à la main sur Meta, mesurer).
+  // Accordé via BUSINESS_FEATURES (BUSINESS, ENTERPRISE, FOUNDER).
+  "ad_campaigns",
   // L90 — campagnes e-mail / SMS vers ses clients. Accordé à BUSINESS/ENTERPRISE
   // (FOUNDER par génération). Envoi SMS : exige AUSSI `sms`.
   "client_campaigns",

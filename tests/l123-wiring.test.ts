@@ -41,6 +41,18 @@ vi.mock("@/lib/payments/financials", () => ({
   syncStripePaymentFinancialsByPaymentIntent: vi.fn(async () => ({ status: "ok" })),
 }))
 vi.mock("@/lib/db", () => ({ db: {} }))
+vi.mock("@/lib/gift-cards/checkout", () => ({
+  isGiftCardSession: () => false,
+  processGiftCardCheckoutPaid: vi.fn(async () => {}),
+  processGiftCardCheckoutExpired: vi.fn(async () => {}),
+}))
+vi.mock("@/lib/gift-cards/queries", () => ({
+  applyGiftPurchaseRefund: vi.fn(async () => {}),
+  consumeRedemptionBySession: vi.fn(async () => "none"),
+  isBookingCancelled: vi.fn(async () => false),
+  recordGiftCardIncident: vi.fn(async () => {}),
+  releaseRedemptionBySession: vi.fn(async () => {}),
+}))
 vi.mock("@/lib/customer-subscriptions/payments", () => ({
   handleCustomerSubscriptionWebhook: vi.fn(async () => ({ handled: false })),
   isRetryableWebhookError: () => false,

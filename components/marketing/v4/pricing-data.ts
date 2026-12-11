@@ -229,7 +229,7 @@ const SINGLE_OFFER_CATEGORIES: CompareCategory[] = [
       },
       {
         label: "Campagnes pub",
-        values: soon,
+        values: paid,
         description: "Lancez des campagnes publicitaires pour attirer de nouveaux clients.",
       },
     ],

@@ -342,6 +342,6 @@ describe("L138 — section Flow", () => {
     expect(plan.highlights.join(" ")).toMatch(/boutique partenaires/i)
     expect(plan.includedFeatures).toEqual(expect.arrayContaining(["flow", "custom_domain"]))
     expect(plan.upcomingFeatures.join(" ")).not.toMatch(/Tournée|Domaine/)
-    expect(plan.upcomingFeatures).toContain("Campagnes pub")
+    expect(plan.upcomingFeatures).not.toContain("Campagnes pub")
   })
 })

@@ -3,7 +3,8 @@
 import { Check, Plus, Sparkles, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { formatDuration } from "@/lib/format"
-import { addExtraService, extraServiceCandidates, formatPriceCompact, hasPlaceLeft, isPlateValid, needsPlate, newV2Vehicle, removeExtraService, type V2Vehicle } from "@/lib/booking/v2"
+import { addExtraService, extraServiceCandidates, formatPriceCompact, hasPlaceLeft, isPlateValid, needsPlate, newV2Vehicle, removeExtraService, vehicleMainService, withVehicleService, type V2Vehicle } from "@/lib/booking/v2"
+import { HEADLIGHTS_DISCOUNT_PERCENT, isHeadlightOption } from "@/lib/booking/line-discounts"
 import { resolvePrice, type OptionRow, type PriceMap, type ServiceRow, type VehicleRow } from "@/components/booking/shared"
 import type { BookingSuggestion } from "@/lib/booking/promotions-apply"
 import { SectionLabel, bv2InputClass, bv2LabelClass } from "./step-header"
@@ -20,10 +21,14 @@ type Props = {
   suggestions: BookingSuggestion[]
   onSuggestion: (s: BookingSuggestion) => void
   maxVehicles: number
+  /** L159 : une formule différente par véhicule (thème Cleanyzer uniquement). */
+  perVehicleService?: boolean
+  /** L159 : affiche l'incitation -10 % sur les phares (même portée que le serveur, widget compris). */
+  headlightDiscount?: boolean
   onChange: (vehicles: V2Vehicle[]) => void
 }
 
-export function StepVehicle({ vehicles, vehicleTypes, options, services, priceMap, serviceId, suggestions, onSuggestion, maxVehicles, onChange }: Props) {
+export function StepVehicle({ vehicles, vehicleTypes, options, services, priceMap, serviceId: defaultServiceId, suggestions, onSuggestion, maxVehicles, onChange, perVehicleService = false, headlightDiscount = false }: Props) {
   function update(uid: string, patch: Partial<V2Vehicle>) {
     onChange(vehicles.map((v) => (v.uid === uid ? { ...v, ...patch } : v)))
   }
@@ -35,19 +40,25 @@ export function StepVehicle({ vehicles, vehicleTypes, options, services, priceMa
     update(v.uid, { optionIds })
   }
 
+  const serviceId = defaultServiceId
   // Capacité inchangée (D5) : une prestation = une place, comme au serveur.
   const placesLeft = hasPlaceLeft(vehicles, serviceId, maxVehicles) ? 1 : 0
   const canAdd = placesLeft > 0
   // Plus de place : une prestation suggérée ne pourrait pas être ajoutée, elle n'est pas proposée.
   const shownSuggestions = suggestions.filter((sg) => canAdd || sg.add?.type !== "service")
-  const mainService = services.find((s) => s.id === serviceId)
   const priceFor = (v: V2Vehicle, id: number) =>
     v.vehicleTypeId != null ? resolvePrice(services, priceMap, id, v.vehicleTypeId).priceCents : (services.find((s) => s.id === id)?.basePriceCents ?? 0)
   const showTypes = vehicleTypes.length > 1
 
   return (
     <div>
-      {vehicles.map((v, index) => (
+      {/* L159 : véhicules côte à côte sur ordinateur (formule par véhicule uniquement). */}
+      <div className={perVehicleService && vehicles.length > 1 ? "lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-3.5" : undefined}>
+      {vehicles.map((v, index) => {
+        // L159 : formule propre au véhicule (Cleanyzer) ; sinon formule commune.
+        const serviceId = vehicleMainService(v, defaultServiceId)
+        const mainService = services.find((s) => s.id === serviceId)
+        return (
         <fieldset key={v.uid} className="mb-3.5 rounded-2xl border border-border bg-card p-4">
           <div className="mb-3 flex items-center justify-between">
             <legend className="text-sm font-bold text-foreground">Véhicule {index + 1}</legend>
@@ -126,11 +137,36 @@ export function StepVehicle({ vehicles, vehicleTypes, options, services, priceMa
           {mainService && (
             <>
               <SectionLabel>PRESTATIONS</SectionLabel>
+              {perVehicleService && (
+                <div className="mb-2">
+                  <label htmlFor={`formule-${v.uid}`} className="mb-1 block text-[12px] font-medium text-muted-foreground">
+                    Formule
+                  </label>
+                  <select
+                    id={`formule-${v.uid}`}
+                    value={mainService.id}
+                    onChange={(e) => {
+                      const id = Number(e.target.value)
+                      if (id) onChange(vehicles.map((x) => (x.uid === v.uid ? withVehicleService(x, id) : x)))
+                    }}
+                    className={cn(bv2InputClass, "min-h-11 bg-background text-[13.5px]")}
+                  >
+                    {services.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} — {formatPriceCompact(priceFor(v, s.id))}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <ul className="flex flex-col gap-2">
-                <li className="flex items-center justify-between gap-3 rounded-lg border border-primary bg-primary/10 px-3 py-2.5">
-                  <span className="text-[13.5px] font-semibold text-foreground">{mainService.name}</span>
-                  <span className="shrink-0 text-[13px] font-bold text-primary">{formatPriceCompact(priceFor(v, mainService.id))}</span>
-                </li>
+                {/* L159 : en formule par véhicule, la liste « Formule » affiche déjà nom et prix. */}
+                {!perVehicleService && (
+                  <li className="flex items-center justify-between gap-3 rounded-lg border border-primary bg-primary/10 px-3 py-2.5">
+                    <span className="text-[13.5px] font-semibold text-foreground">{mainService.name}</span>
+                    <span className="shrink-0 text-[13px] font-bold text-primary">{formatPriceCompact(priceFor(v, mainService.id))}</span>
+                  </li>
+                )}
                 {(v.extraServiceIds ?? []).filter((id) => id !== serviceId).map((id) => {
                   const s = services.find((x) => x.id === id)
                   if (!s) return null
@@ -233,6 +269,11 @@ export function StepVehicle({ vehicles, vehicleTypes, options, services, priceMa
                         </span>
                         <span className="min-w-0">
                           <span className="block text-[13.5px] font-semibold text-foreground">{o.name}</span>
+                          {headlightDiscount && isHeadlightOption(o) && (
+                            <span className="mt-0.5 block text-[11.5px] font-semibold text-primary">
+                              -{HEADLIGHTS_DISCOUNT_PERCENT} % avec une formule de lavage
+                            </span>
+                          )}
                           {o.durationMin > 0 && (
                             <span className="mt-0.5 block text-[11.5px] text-muted-foreground">
                               +{formatDuration(o.durationMin)}
@@ -250,7 +291,9 @@ export function StepVehicle({ vehicles, vehicleTypes, options, services, priceMa
             </>
           )}
         </fieldset>
-      ))}
+        )
+      })}
+      </div>
 
       {shownSuggestions.length > 0 && (
         <div className="mb-3.5 flex flex-col gap-2" aria-label="Suggestions">
