@@ -1,6 +1,7 @@
 import { formatPrice, formatMoney, formatDateLong, formatDuration } from "@/lib/format"
 import { parseDepositMethods } from "@/lib/booking/types"
 import { buildMapsDirectionsUrl } from "@/lib/notifications/maps"
+import { SHARE_TTL_DAYS } from "@/lib/visits/rules"
 import {
   BOOKING_LABELS,
   DOMAIN_LABELS,
@@ -72,6 +73,8 @@ export type BookingEmailData = {
   newBookingUrl?: string | null
   /** L119 : URL absolue du logo public du detailer (companyLogoEmailUrl), sinon initiale. */
   logoUrl?: string | null
+  /** L160 — lien signé vers l'avant / après ; absent : aucune photo n'est proposée. */
+  photosUrl?: string | null
 }
 
 function esc(s: string): string {
@@ -520,7 +523,12 @@ export function reviewRequestEmail(
         `Nous espérons que la prestation vous a pleinement satisfait. Votre avis nous aiderait beaucoup et ne prend qu&#39;une minute.`,
       ],
       primary: { label: "Laisser un avis", url: opts.reviewUrl },
-      afterHtml: [optOut],
+      afterHtml: [
+        ...(b.photosUrl
+          ? [`<a href="${esc(b.photosUrl)}">Voir les photos avant / après de votre véhicule</a> (lien valable ${SHARE_TTL_DAYS} jours).`]
+          : []),
+        optOut,
+      ],
     }),
   }
 }
@@ -606,7 +614,10 @@ export function statusCompletedEmail(b: BookingEmailData) {
       introHtml: [
         `${esc(capitalize(v.your))} ${v.plural ? "sont" : "est"} nickel : votre prestation est terminée.`,
         `N&#39;hésitez pas à nous recontacter pour un prochain entretien.`,
+        ...(b.photosUrl ? [`Vous pouvez revoir l&#39;avant et l&#39;après de votre véhicule avec le bouton ci-dessous.`] : []),
       ],
+      primary: b.photosUrl ? { label: "Voir les photos", url: b.photosUrl } : null,
+      afterHtml: b.photosUrl ? [`Le lien vers les photos est valable ${SHARE_TTL_DAYS} jours.`] : [],
     }),
   }
 }

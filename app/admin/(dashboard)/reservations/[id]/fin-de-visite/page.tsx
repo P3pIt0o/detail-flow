@@ -12,7 +12,7 @@ import { withTenant } from "@/lib/tenant-link"
 import { formatPrice } from "@/lib/format"
 import { getBookingGiftSummary } from "@/lib/gift-cards/queries"
 import { nextVisitMessage } from "@/lib/visits/rules"
-import { getVisitReport, visitReportsReady } from "@/lib/visits/store"
+import { getShareDefault, getVisitReport, getVisitShareChoice, visitReportsReady, visitShareReady } from "@/lib/visits/store"
 import { VisitFlow } from "@/components/admin/visit/visit-flow"
 import { DebriefCard } from "@/components/flow/debrief-card"
 import { showFlow } from "@/lib/admin/nav"
@@ -62,6 +62,11 @@ export default async function FinishVisitPage({
       .where(and(eq(payments.companyId, companyId), eq(payments.bookingId, booking.id), inArray(payments.status, [...COLLECTED_STATUSES]))),
     db.select({ vatEnabled: settings.vatEnabled, businessName: settings.businessName }).from(settings).where(eq(settings.companyId, companyId)).limit(1),
   ])
+
+  // L160 : choix enregistré, sinon le réglage par défaut tant que la visite n'est pas terminée.
+  const shareReady = ready && (await visitShareReady())
+  const shareChoice = shareReady ? await getVisitShareChoice(companyId, booking.id) : null
+  const sendPhotos = shareReady && (shareChoice ?? (booking.status === "confirmed" && (await getShareDefault(companyId))))
 
   // Reste à payer : solde de la facture émise ; sans facture, total moins l'acompte prévu
   // (ce que la facture déduira), inconnu si la TVA s'ajoute.
@@ -137,6 +142,8 @@ export default async function FinishVisitPage({
       }))}
       note={report?.note ?? ""}
       reportReady={ready}
+      shareReady={shareReady}
+      sendPhotos={sendPhotos}
       remainingCents={remainingCents}
       remainingKnown={remainingKnown}
       paidInFull={paidInFull}

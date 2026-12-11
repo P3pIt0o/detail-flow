@@ -116,6 +116,7 @@ export function StepDateTime({
   const [searchedKey, setSearchedKey] = useState<string | null>(null)
   const [searchFailed, setSearchFailed] = useState(false)
   const [nextDate, setNextDate] = useState<string | null>(null)
+  const [skippedForNotice, setSkippedForNotice] = useState(false)
   // L84 : recherche refusée par la limite anti-abus (jamais confondue avec « aucune disponibilité »).
   const [refused, setRefused] = useState(false)
   // Identifiant de cette ouverture de l'étape, placé dans la clé SWR : chaque ouverture a sa propre recherche.
@@ -145,6 +146,7 @@ export function StepDateTime({
     setNextDate(null)
     setSearchFailed(false)
     setRefused(false)
+    setSkippedForNotice(false)
   }, [paramsKey])
   useEffect(() => {
     if (!needsSearch || (found === undefined && !searchError)) return
@@ -157,6 +159,8 @@ export function StepDateTime({
     }
     setRefused(false)
     if (result) {
+      // L160 : le préavis couvre la fenêtre quittée → la ligne « Réservable à partir du » reste après le saut.
+      setSkippedForNotice(Boolean(data?.some((d) => d.tooSoon)))
       setOffset(windowOffsetFor(new Date(), result))
       setPickedDate(result)
       setNextDate(result)
@@ -408,12 +412,18 @@ export function StepDateTime({
                   ? stripDot(monthFmt.format(d))
                   : available
                     ? stripDot(monthFmt.format(d))
-                    : (day.publicLabel ?? REASON_LABELS[day.reason ?? "full"] ?? "Complet")}
+                    : (day.publicLabel ?? (day.tooSoon ? "Trop proche" : (REASON_LABELS[day.reason ?? "full"] ?? "Complet")))}
               </span>
             </button>
           )
         })}
       </div>
+
+      {firstAvailable && (data?.some((d) => d.tooSoon) || (skippedForNotice && firstAvailable === nextDate)) && (
+        <p className="mt-2 text-sm text-muted-foreground">
+          Réservable à partir du {parseKey(firstAvailable).toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}
+        </p>
+      )}
 
       <div aria-live="polite">
         {isLoading || searching ? (
