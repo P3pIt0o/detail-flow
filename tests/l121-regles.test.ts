@@ -11,7 +11,7 @@ import { TARGETS, PROSPECT_TARGETS, SEARCH_RADII } from "@/lib/prospection/targe
 import { prospectsToCsv } from "@/lib/prospection/service"
 import { planFeature } from "@/lib/licensing/registry"
 import { LICENSE_PLANS } from "@/lib/licensing/types"
-import { getCommercialPlanByLicensePlan } from "@/lib/pricing/plans"
+import { LEGACY_COMMERCIAL_PLANS } from "@/lib/pricing/plans"
 
 const DAY = 86_400_000
 const NOW = new Date("2026-12-01T09:00:00Z")
@@ -23,10 +23,12 @@ describe("droit pro_prospecting par offre", () => {
   })
 
   it("seule la ligne « Prospection pro » est ajoutée, sur Indépendant, adossée au droit", () => {
-    expect(getCommercialPlanByLicensePlan("PRO")?.highlights.at(-1)).toBe("Prospection pro")
-    expect(getCommercialPlanByLicensePlan("PRO")?.includedFeatures).toContain("pro_prospecting")
-    expect(getCommercialPlanByLicensePlan("FREE")?.highlights.join(" ")).not.toMatch(/Prospection/)
-    expect(getCommercialPlanByLicensePlan("BUSINESS")?.highlights.join(" ")).not.toMatch(/Prospection pro/)
+    // Offre unique en vigueur : la carte Indépendant (PRO) ne vit plus que dans les offres historiques.
+    const legacy = (plan: string) => LEGACY_COMMERCIAL_PLANS.find((p) => p.licensePlan === plan)
+    expect(legacy("PRO")?.highlights.at(-1)).toBe("Prospection pro")
+    expect(legacy("PRO")?.includedFeatures).toContain("pro_prospecting")
+    expect(legacy("FREE")?.highlights.join(" ")).not.toMatch(/Prospection/)
+    expect(legacy("BUSINESS")?.highlights.join(" ")).not.toMatch(/Prospection pro/)
   })
 })
 

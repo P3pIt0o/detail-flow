@@ -23,7 +23,7 @@ export default async function ClientsPage({
 }) {
   const { tenant: company, role, isSuperAdmin } = await requireCompanyMember()
   const { tenant, relance } = await searchParams
-  const showProspects = await prospectsTabVisible(company.id, role, isSuperAdmin)
+  const showProspects = await prospectsTabVisible(company.id, role, isSuperAdmin).catch(() => false)
   const lapsedOnly = relance === "1"
   const clients = lapsedOnly
     ? await loadLapsedClients(company.id, { timezone: company.timezone })
