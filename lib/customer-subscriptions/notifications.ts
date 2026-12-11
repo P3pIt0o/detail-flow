@@ -2,6 +2,7 @@ import { and, asc, eq, gt, inArray, isNotNull, isNull } from "drizzle-orm"
 import { expireStaleSubscriptionRequests } from "./requests"
 import { companies, maintenanceCancellationRequests, maintenanceSubscriptionRequests, maintenanceSubscriptions, maintenanceSubscriptionVehicles, settings } from "@/lib/db/schema"
 import { tenantPublicPathUrl } from "@/lib/tenant-shared"
+import { companyLogoEmailUrl } from "@/lib/email/client-layout"
 import type { Executor } from "./engine"
 import { buildSubscriptionContractSummary, computeNextBillingAt, type ContractSubscriptionInput } from "./contract-summary"
 import {
@@ -112,8 +113,8 @@ export async function scheduleUpcomingNotices(db: Executor, now: Date, opts: { p
 }
 
 async function resolveRecipient(db: Executor, row: OutboxRow) {
-  const [company] = await db.select({ id: companies.id, slug: companies.slug }).from(companies).where(eq(companies.id, row.companyId))
-  const [set] = await db.select({ businessName: settings.businessName, businessEmail: settings.businessEmail }).from(settings).where(eq(settings.companyId, row.companyId))
+  const [company] = await db.select({ id: companies.id, slug: companies.slug, logoUrl: companies.logoUrl }).from(companies).where(eq(companies.id, row.companyId))
+  const [set] = await db.select({ businessName: settings.businessName, businessEmail: settings.businessEmail, businessPhone: settings.businessPhone }).from(settings).where(eq(settings.companyId, row.companyId))
   if (!company) return null
   const sub = row.subscriptionId
     ? (await db.select().from(maintenanceSubscriptions).where(and(eq(maintenanceSubscriptions.id, row.subscriptionId), eq(maintenanceSubscriptions.companyId, row.companyId))))[0] ?? null
@@ -198,6 +199,7 @@ export async function drainCustomerSubscriptionOutbox(db: Executor, send: EmailS
             ? professionalAdminDestination(`/admin/abonnements-clients/abonnes/${r.sub.id}`, r.company.slug, process.env.NEXT_PUBLIC_ROOT_DOMAIN)
             : null
         : row.type === "request_accepted" || row.type === "initial_cleaning_done" ? manageUrl : null
+      const replyTo = isValidEmail(r.settings?.businessEmail) ? r.settings!.businessEmail! : undefined
       const rendered = renderCustomerSubscriptionEmail(row.type as never, {
         businessName,
         customerName: r.sub?.customerName ?? r.request?.customerName ?? null,
@@ -210,8 +212,12 @@ export async function drainCustomerSubscriptionOutbox(db: Executor, send: EmailS
         manageUrl,
         ctaUrl,
         payload: r.payload,
+        // L119 : « Répondez à cet e-mail » seulement si le replyTo du tenant existe.
+        replyEmail: replyTo,
+        // L119 : logo et téléphone du tenant de l'e-mail (lus avec row.companyId), e-mails client seulement.
+        logoUrl: row.recipientRole === "client" ? companyLogoEmailUrl(r.company.slug, Boolean(r.company.logoUrl)) : null,
+        businessPhone: row.recipientRole === "client" ? r.settings?.businessPhone?.trim() || null : null,
       })
-      const replyTo = isValidEmail(r.settings?.businessEmail) ? r.settings!.businessEmail! : undefined
       const res = await send({ to: r.to, subject: rendered.subject, html: rendered.html, fromName: businessName, replyTo })
       if (res.ok) {
         await markEmailSent(db, row, res.id ?? null, now)

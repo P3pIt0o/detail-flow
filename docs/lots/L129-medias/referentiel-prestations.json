@@ -1,0 +1,288 @@
+{
+ "_source": "Référentiel tiré de toute la conversation du groupe de detailers (export du 29/11/2026), anonymisé et reformulé. Temps = repères cités par des membres, pas des normes. Dilutions et précautions : toujours l'étiquette du fabricant. Aucun nom de membre ni de marque mis en avant.",
+ "prestations": [
+  {
+   "id": "interieur_standard",
+   "nom": "Nettoyage intérieur (sans shampooing)",
+   "outils": [
+    "aspirateur eau et poussières grand volume",
+    "compresseur + soufflette",
+    "pistolet à air type tornador",
+    "brosses sur visseuse",
+    "pinceaux (séparés intérieur / carrosserie)",
+    "tampon de récurage doux (scrub pad)",
+    "microfibres intérieur",
+    "lampe frontale"
+   ],
+   "produits": [
+    "nettoyant multi-usage dilué selon la saleté",
+    "nettoyant vitres dédié",
+    "nettoyant écrans (sur la microfibre)"
+   ],
+   "etapes": [
+    "Soufflette dans tout l'habitacle pour décoller la poussière (petit coup d'aspirateur avant si gravillons)",
+    "Première aspiration rapide : dégrossir sans chercher le parfait (on resalit en brossant)",
+    "Tapis sortis (au début ou à la fin)",
+    "Coffre",
+    "Chaque porte avec seuils et contours, en finissant par le tableau de bord",
+    "Plastiques : produit sur le pinceau ou le tampon, jamais pulvérisé sur l'électronique, soufflette pour le surplus",
+    "Vitres (deux microfibres)",
+    "Aspiration de finition, en dernier, une fois toutes les surfaces faites"
+   ],
+   "temps_reperes": "Citadine propre : environ 1 h 30 ; véhicule chargé : 2 h 30 à 3 h ; plastiques d'un grand SUV jusqu'à 1 h 15.",
+   "gains_de_temps": [
+    "Ne pas perfectionner les moquettes au premier passage : dégrossir au tornador, finir à la fin",
+    "Toujours le même ordre (habitude = vitesse)",
+    "Utilitaire aménagé avec enrouleurs : fini les allers-retours pour sortir les machines",
+    "Travailler à deux sur le même véhicule divise le temps (une équipe passe de 3-4 h à 2 h avec l'habitude)"
+   ],
+   "erreurs": [
+    "Pulvériser le produit directement sur les surfaces et l'électronique",
+    "Repasser dix fois l'aspirateur au début"
+   ],
+   "supplements": [
+    "poils d'animaux",
+    "sable",
+    "saleté excessive"
+   ]
+  },
+  {
+   "id": "interieur_complet",
+   "nom": "Intérieur complet (avec shampooing sièges et moquettes)",
+   "outils": [
+    "shampouineuse / injecteur-extracteur (modèle pro dès que possible : grands réservoirs, aspiration forte)",
+    "nettoyeur vapeur (option)",
+    "brosses textile",
+    "+ outils de l'intérieur standard"
+   ],
+   "produits": [
+    "détachant / nettoyant textile pulvérisé avant extraction",
+    "eau claire dans la machine pour rincer (plutôt que réinjecter du produit)"
+   ],
+   "etapes": [
+    "Commencer par les sièges pour qu'ils sèchent pendant le reste",
+    "Pulvériser le nettoyant textile, laisser agir quelques minutes, brosser",
+    "Extraction en plusieurs passages, à l'eau claire, jusqu'à ce que l'eau ressorte claire",
+    "Taches tenaces : vapeur pour décoller puis extraction ; si rien ne part, le dire au client (tache fixée)",
+    "Moquettes : dégrossir, puis extraction",
+    "Suite comme l'intérieur standard",
+    "Séchage : extraire au maximum, laisser les vitres entrouvertes de quelques centimètres si possible, prévenir le client en hiver"
+   ],
+   "temps_reperes": "Citadine 2 h 30, berline 3 h, SUV 3 h 30 à 4 h ; véhicule très sale 4 à 5 h, cas extrêmes bien au-delà.",
+   "gains_de_temps": [
+    "Vapeur : chewing-gum et bonbons collés partent en quelques secondes",
+    "Démonter les sièges seulement quand c'est vraiment nécessaire (et en connaissant les précautions)"
+   ],
+   "erreurs": [
+    "Mettre le produit dans la machine et réinjecter de la saleté",
+    "Un seul passage sur un siège très sale (les traces ressortent en séchant)"
+   ],
+   "supplements": [
+    "poils d'animaux (souvent 15 à 30 € cités)",
+    "sable",
+    "vapeur",
+    "tapis"
+   ]
+  },
+  {
+   "id": "poils_sable",
+   "nom": "Poils d'animaux et sable",
+   "outils": [
+    "brosse spéciale poils (montée sur visseuse)",
+    "pistolet à air",
+    "lame passée bien à plat pour les poils courts",
+    "pierre / gomme à poils",
+    "tondeuse à moquette pour les bouloches"
+   ],
+   "etapes": [
+    "Dégrossir au pistolet à air (sable)",
+    "Brosse à poils sur visseuse",
+    "Poils courts incrustés : lame bien à plat (rapide et abîme moins que certaines brosses)",
+    "Aspiration"
+   ],
+   "temps_reperes": "Peut ajouter 1 h ou plus selon la qualité des moquettes ; certaines moquettes retiennent beaucoup plus que d'autres.",
+   "supplements": [
+    "toujours facturer : supplément affiché sur la page de réservation, et photos demandées avant"
+   ]
+  },
+  {
+   "id": "exterieur",
+   "nom": "Lavage extérieur",
+   "outils": [
+    "nettoyeur haute pression (pro de préférence)",
+    "canon à mousse (environ 1 L)",
+    "brosses jantes et passages de roue",
+    "au moins 3 gants de lavage (bas de caisse / milieu / haut) ou méthode des deux seaux",
+    "grande serviette de séchage",
+    "soufflette ou souffleur",
+    "cuve d'eau + récupération des eaux usées selon la réglementation locale"
+   ],
+   "produits": [
+    "nettoyant jantes (alcalin ou acide : attention aux valves, caches, jantes nues ou magnésium)",
+    "décontaminant ferreux",
+    "prélavage mousse",
+    "shampooing",
+    "finition hydrophobe / cire"
+   ],
+   "etapes": [
+    "Jantes : rincer, shampooing, puis seulement décontaminant ferreux (sinon il agit sur la saleté fraîche et se gaspille), laisser agir, rincer",
+    "Prélavage mousse, temps de pose, rinçage",
+    "Lavage au gant du haut vers le bas, gestes en ligne droite, un gant par zone, bas de caisse en dernier",
+    "Rinçage (ne jamais déclencher le jet directement sur la peinture : pression non régulée au départ)",
+    "Séchage : serviette posée et tirée, soufflette dans les joints, rétroviseurs, commandes",
+    "Finition hydrophobe"
+   ],
+   "temps_reperes": "1 h à 1 h 30 pour un extérieur soigné ; les jantes en profondeur prennent à elles seules du temps.",
+   "erreurs": [
+    "Jet haute pression direct sur commandes, joints, électronique",
+    "Un seul gant pour toute la voiture",
+    "Laisser sécher l'eau au soleil (traces)",
+    "Produit acide qui reste trop longtemps ou qu'on frotte"
+   ],
+   "reglementation": "Lavage extérieur sur la voie publique parfois interdit (arrêtés préfectoraux) : tapis de récupération ou station ; se renseigner localement.",
+   "supplements": [
+    "décontamination",
+    "finition hydrophobe",
+    "jantes en profondeur"
+   ]
+  },
+  {
+   "id": "vitres",
+   "nom": "Vitres sans traces",
+   "outils": [
+    "microfibre gaufrée (appliquer)",
+    "microfibre fine type carbone (essuyer)"
+   ],
+   "produits": [
+    "nettoyant vitres dédié",
+    "ou eau chaude + 3 microfibres (mouiller, essuyer, sécher)",
+    "finir à l'alcool isopropylique dilué si traces persistantes"
+   ],
+   "etapes": [
+    "Produit sur la microfibre, pas sur la vitre côté intérieur",
+    "Baisser légèrement la vitre pour le haut caché par le joint, puis la remonter"
+   ],
+   "erreurs": [
+    "Multi-usage mal dilué : traces grasses"
+   ]
+  },
+  {
+   "id": "cuir",
+   "nom": "Cuir (et protection céramique cuir)",
+   "outils": [
+    "brosse douce",
+    "microfibres"
+   ],
+   "produits": [
+    "nettoyant cuir en mousse",
+    "soin / conditionneur",
+    "protection céramique cuir"
+   ],
+   "etapes": [
+    "Nettoyer en mousse avec brosse douce",
+    "Laisser sécher",
+    "Conditionner, laisser sécher",
+    "Dégraisser",
+    "Appliquer la protection, respecter les temps"
+   ],
+   "erreurs": [
+    "Bâcler les temps de séchage"
+   ],
+   "conseil_prix": "Le prix doit refléter le temps réel de toutes les étapes."
+  },
+  {
+   "id": "phares",
+   "nom": "Rénovation de phares",
+   "etapes": [
+    "Ponçage progressif (grains de plus en plus fins, jusqu'au très fin pour un résultat propre)",
+    "Polissage",
+    "Dégraissage",
+    "Protection : céramique ou vernis (sans protection, le phare se ternit en quelques mois)"
+   ],
+   "supplements": [
+    "céramique phares : souvent prise par les clients quand on la propose"
+   ]
+  },
+  {
+   "id": "polissage_ceramique",
+   "nom": "Polissage et céramique carrosserie",
+   "outils": [
+    "polisseuse (excentrique ou rotative, maîtriser la vitesse selon le produit)",
+    "pads et polishs adaptés",
+    "lampe d'inspection",
+    "local fermé ou abrité"
+   ],
+   "etapes": [
+    "Lavage et décontamination complets",
+    "Polissage (correction puis finition), inspection à la lampe : pas d'hologrammes",
+    "Dégraissage",
+    "Pose de la céramique en respectant température, humidité et temps (en extérieur humide elle polymérise mal)",
+    "Expliquer l'entretien au client"
+   ],
+   "dire_au_client": "La céramique protège (UV, contaminants), facilite le lavage, rend hydrophobe ; elle n'empêche pas les micro-rayures d'un mauvais lavage (rouleaux, lavette sale). Les shampooings spéciaux ajoutent une couche temporaire, ils ne « nourrissent » pas la céramique.",
+   "conseil_prix": "Ne pas ajouter seulement le prix du produit au polissage : compter le temps (souvent une journée).",
+   "formation": "Une formation est vivement conseillée avant de polir."
+  },
+  {
+   "id": "textile_maison",
+   "nom": "Canapés, matelas, tapis (hors véhicule)",
+   "outils": [
+    "shampouineuse pro",
+    "vapeur",
+    "table de travail pour tapis"
+   ],
+   "produits": [
+    "nettoyant textile (tissus délicats : produit adapté)",
+    "traitement des taches organiques (urine, café, thé)"
+   ],
+   "conseil_prix": "Souvent estimé à l'heure ; bon complément pour monter le panier moyen (un detailer fait la voiture pendant que l'autre fait le canapé)."
+  },
+  {
+   "id": "utilitaire_pl",
+   "nom": "Utilitaires, poids lourds, camping-cars",
+   "conseils": [
+    "Portières qui blanchissent : produit trop agressif utilisé avant, prévoir une rénovation des plastiques",
+    "Rénovation des sols d'utilitaire avec un produit dédié",
+    "Produits de finition en grand volume (consommation bien supérieure)"
+   ]
+  }
+ ],
+ "materiel": [
+  {
+   "outil": "compresseur",
+   "conseil": "Regarder le débit d'air restitué (et à quelle pression), pas seulement la cuve ; un tornador demande un gros débit ; sans huile ; le plus silencieux possible (voisinage) ; dimensionner le groupe électrogène pour le pic de démarrage."
+  },
+  {
+   "outil": "pistolet à air type tornador",
+   "conseil": "Pour aller plus vite, pas plus profond ; indispensable entre sièges et console et pour le sable ; un modèle de qualité tient mieux que l'entrée de gamme."
+  },
+  {
+   "outil": "aspirateur",
+   "conseil": "Grand volume, puissant, pro si possible ; enrouleur dans l'utilitaire (tuyau 10 à 20 m) ; mode souffleur utile mais ne remplace pas le compresseur."
+  },
+  {
+   "outil": "shampouineuse",
+   "conseil": "Une ménagère dépanne au début ; passer vite à une machine pro (réservoirs et aspiration)."
+  },
+  {
+   "outil": "vapeur",
+   "conseil": "Un vrai gain sur taches et encadrements ; les petits modèles grand public manquent de débit en usage pro ; à proposer en option."
+  },
+  {
+   "outil": "nettoyeur haute pression",
+   "conseil": "Pro si budget, sinon haut de gamme particulier ; pression continue indispensable ; pompe si alimentation depuis une cuve."
+  },
+  {
+   "outil": "microfibres",
+   "conseil": "Une par usage ; lavage 40 °C max sans adoucissant, vinaigre pour dégraisser ; ne pas couper ; remplacer quand elles n'absorbent plus."
+  },
+  {
+   "outil": "protection",
+   "conseil": "Gants toujours, lunettes et masque avec les nettoyants jantes et la céramique ; produits à l'abri du gel la nuit."
+  },
+  {
+   "outil": "démarrer petit budget",
+   "conseil": "Aspirateur, shampouineuse, perceuse + brosses, pinceaux, lampe frontale ; compresseur + tornador dès que possible ; occasion acceptée ; extérieur et vapeur ensuite. Acheter les produits en grand bidon (et bien diluer) revient bien moins cher."
+  }
+ ]
+}

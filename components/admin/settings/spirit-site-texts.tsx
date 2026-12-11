@@ -4,6 +4,7 @@ import { useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { Loader2, Save, RotateCcw } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { useConfirm } from "@/components/ui/confirm-dialog"
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { saveSpiritSiteTexts } from "@/app/admin/(dashboard)/parametres/spirit-texts-actions"
 import {
@@ -37,6 +38,7 @@ export function SpiritSiteTexts({ initialValues }: { initialValues: Values }) {
   const [resettingId, setResettingId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [ask, confirmDialog] = useConfirm()
 
   function setValue(id: string, value: string) {
     setFields((prev) => ({ ...prev, [id]: { ...prev[id], value } }))
@@ -70,7 +72,13 @@ export function SpiritSiteTexts({ initialValues }: { initialValues: Values }) {
     })
   }
 
-  function reset(id: string) {
+  async function reset(id: string) {
+    const ok = await ask({
+      title: "Réinitialiser ce texte ?",
+      description: "Le texte d'origine du site sera de nouveau affiché.",
+      confirmLabel: "Oui, réinitialiser",
+    })
+    if (!ok) return
     setError(null)
     setNotice(null)
     setResettingId(id)
@@ -153,6 +161,7 @@ export function SpiritSiteTexts({ initialValues }: { initialValues: Values }) {
 
   return (
     <div className="space-y-4">
+      {confirmDialog}
       <div className="rounded-2xl border border-border bg-muted/30 p-4">
         <p className="text-sm text-muted-foreground text-pretty">
           Ces textes sont visibles sur votre site et peuvent influencer son contenu éditorial. Les titres SEO, URLs et

@@ -85,7 +85,8 @@ export async function listPromoCodes(): Promise<PromoCodeRow[]> {
     .where(eq(promoCodes.companyId, tenant.id))
     .orderBy(desc(promoCodes.createdAt))
 
-  return rows.map((r) => {
+  // L152 : un code personnel par destinataire d'offre, géré par Flow, jamais par le pro.
+  return rows.filter((r) => !(r.rules as PromoRules | null)?.personal).map((r) => {
     const rules = (r.rules ?? null) as PromoRules | null
     const serviceIds = rules?.serviceIds && rules.serviceIds.length > 0 ? rules.serviceIds : null
     const { rules: _drop, ...rest } = r

@@ -1,5 +1,6 @@
 import { marketing } from "@/config/marketing"
 import { siteConfig } from "@/config/site"
+import { BRAND_ASSETS } from "@/lib/brand"
 import { MARKETING_MAINTENANCE_ENABLED } from "@/lib/marketing/maintenance"
 import { MaintenanceScreen } from "@/components/marketing/maintenance-screen"
 import { Hero } from "@/components/marketing/v4/hero"
@@ -18,7 +19,8 @@ import { Compare } from "@/components/marketing/v4/compare"
 import { Pricing } from "@/components/marketing/v4/pricing"
 import { Faq } from "@/components/marketing/v4/faq"
 import { FinalCta } from "@/components/marketing/v4/final-cta"
-import { LANDING_FAQ } from "@/components/marketing/v4/faq-data"
+import { getLandingFaq } from "@/components/marketing/v4/faq-data"
+import { FlowSection } from "@/components/marketing/v4/flow-section"
 
 /**
  * Landing DetailFlow.fr (domaine racine) — v4.
@@ -34,7 +36,7 @@ import { LANDING_FAQ } from "@/components/marketing/v4/faq-data"
 
 const url = siteConfig.seo.url
 
-const jsonLd = {
+const buildJsonLd = (now: Date) => ({
   "@context": "https://schema.org",
   "@graph": [
     {
@@ -43,7 +45,7 @@ const jsonLd = {
       name: marketing.brand.name,
       url,
       description: marketing.brand.tagline,
-      logo: `${url}/icon.svg`,
+      logo: `${url}${BRAND_ASSETS.logo512}`,
     },
     {
       "@type": "WebSite",
@@ -67,14 +69,14 @@ const jsonLd = {
     {
       "@type": "FAQPage",
       "@id": `${url}/#faq`,
-      mainEntity: LANDING_FAQ.map((item) => ({
+      mainEntity: getLandingFaq(now).map((item) => ({
         "@type": "Question",
         name: item.q,
         acceptedAnswer: { "@type": "Answer", text: item.a },
       })),
     },
   ],
-}
+})
 
 export default function MarketingPage() {
   // MODE MAINTENANCE (vitrine marketing uniquement) : on court-circuite la
@@ -85,8 +87,9 @@ export default function MarketingPage() {
 
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(buildJsonLd(new Date())) }} />
       <Hero />
+      <FlowSection />
       <Partners />
       <Problem />
       <BookingSection />

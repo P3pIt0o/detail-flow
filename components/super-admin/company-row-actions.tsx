@@ -32,7 +32,15 @@ export function CompanyRowActions({
   status,
   customSiteKey,
   customSiteOptions,
+  quick,
 }: {
+  /** L157 : raccourcis du menu « ⋯ » (copier les accès, page, licence, mot de passe). */
+  quick?: {
+    onCopyAccess: () => void
+    publicUrl: string
+    onOpenLicense: () => void
+    onResetPassword: () => void
+  }
   companyId: number
   companyName: string
   status: string
@@ -56,7 +64,11 @@ export function CompanyRowActions({
 
   return (
     <div className="flex items-center justify-end gap-2">
-      {msg && <span className="hidden text-xs text-muted-foreground lg:inline">{msg}</span>}
+      {msg && (
+        <span className="max-w-[10rem] truncate text-xs text-muted-foreground" role="status">
+          {msg}
+        </span>
+      )}
       <DropdownMenu>
         <DropdownMenuTrigger
           className="inline-flex size-8 items-center justify-center rounded-md border border-border text-muted-foreground hover:bg-muted disabled:opacity-50"
@@ -65,7 +77,18 @@ export function CompanyRowActions({
         >
           <MoreHorizontal className="size-4" aria-hidden="true" />
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-52">
+        <DropdownMenuContent align="end" className="w-56">
+          {quick && (
+            <>
+              <DropdownMenuItem onClick={quick.onCopyAccess}>Copier les accès</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => window.open(quick.publicUrl, "_blank", "noopener,noreferrer")}>
+                Ouvrir sa page de réservation
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={quick.onOpenLicense}>Licence et droits</DropdownMenuItem>
+              <DropdownMenuItem onClick={quick.onResetPassword}>Réinitialiser le mot de passe</DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          )}
           {status === "BETA" && (
             <DropdownMenuItem
               onClick={() => run(() => convertToActiveAction(companyId), "Convertir cette entreprise beta en cliente active ?")}
@@ -93,9 +116,9 @@ export function CompanyRowActions({
           <DropdownMenuSeparator />
           {status !== "SUSPENDED" && (
             <DropdownMenuItem
-              onClick={() => run(() => setStatusAction(companyId, "SUSPENDED"), "Suspendre cette entreprise ? Son site et son admin seront inaccessibles.")}
+              onClick={() => run(() => setStatusAction(companyId, "SUSPENDED"), "Désactiver cette entreprise ? Son site et son admin seront inaccessibles.")}
             >
-              Suspendre
+              Désactiver l&apos;entreprise
             </DropdownMenuItem>
           )}
           {status === "SUSPENDED" && (

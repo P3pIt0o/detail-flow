@@ -9,6 +9,7 @@ import type { AdminReview } from "@/app/admin/(dashboard)/parametres/review-acti
 import {
   saveReviewsSource,
   searchGooglePlacesAction,
+  setReviewSummaryVisible,
   type GooglePlacePreview,
 } from "@/app/admin/(dashboard)/parametres/review-actions"
 import type { ReviewsSource } from "@/lib/reviews/config"
@@ -27,6 +28,8 @@ type Props = {
   initialSource: ReviewsSource
   /** Aperçu de l'établissement Google enregistré (résolu côté serveur). */
   initialPreview: GooglePlacePreview | null
+  /** L157 : résumé des avis publié sur la page publique. */
+  initialSummaryShown?: boolean
 }
 
 /** Étoiles + note numérique (lecture seule). */
@@ -53,7 +56,49 @@ function RatingLine({ rating, count }: { rating: number | null; count: number | 
   )
 }
 
-export function ReviewsSourceSettings({ items, initialSource, initialPreview }: Props) {
+/** L157 : le detailer peut masquer le résumé, jamais le réécrire. */
+function SummaryToggle({ initialShown }: { initialShown: boolean }) {
+  const [shown, setShown] = useState(initialShown)
+  const [pending, startTransition] = useTransition()
+  const [error, setError] = useState<string | null>(null)
+
+  function change(next: boolean) {
+    setError(null)
+    startTransition(async () => {
+      const res = await setReviewSummaryVisible(next)
+      if (res.ok) setShown(next)
+      else setError(res.error || "Erreur lors de l'enregistrement.")
+    })
+  }
+
+  return (
+    <div className={cardClass}>
+      <label className="flex items-start justify-between gap-4">
+        <span>
+          <span className="block text-sm font-semibold text-foreground">Afficher le résumé des avis</span>
+          <span className="block text-xs text-muted-foreground text-pretty">
+            Sur votre page publique, à partir de 5 avis visibles avec un commentaire. Il est mis à jour au plus une fois
+            par jour, après l&apos;ajout ou la modification d&apos;un avis.
+          </span>
+        </span>
+        <input
+          type="checkbox"
+          checked={shown}
+          disabled={pending}
+          onChange={(e) => change(e.target.checked)}
+          className="size-5 shrink-0 accent-primary"
+        />
+      </label>
+      {error && (
+        <p className="mt-2 text-sm text-destructive" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
+  )
+}
+
+export function ReviewsSourceSettings({ items, initialSource, initialPreview, initialSummaryShown = true }: Props) {
   // SOURCE ENREGISTRÉE (persistée en base).
   const [savedSource, setSavedSource] = useState<ReviewsSource>(initialSource)
   const [preview, setPreview] = useState<GooglePlacePreview | null>(initialPreview)
@@ -356,6 +401,8 @@ export function ReviewsSourceSettings({ items, initialSource, initialPreview }: 
           )}
         </div>
       )}
+
+      {showManualManagement && <SummaryToggle initialShown={initialSummaryShown} />}
 
       {/* -------------------- Gestion manuelle (inchangée) -------------------- */}
       {showManualManagement ? (

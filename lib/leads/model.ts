@@ -28,7 +28,8 @@ export const LEAD_STATUS_LABELS: Record<LeadStatus, string> = {
 
 /* ------------------------------- Sources --------------------------------- */
 
-export const LEAD_SOURCES = ["MANUAL", "CUSTOM_REQUEST", "META", "IMPORT"] as const
+// L125 : FLOW = prospect préparé par l'assistant Flow (création avec L126).
+export const LEAD_SOURCES = ["MANUAL", "CUSTOM_REQUEST", "META", "IMPORT", "FLOW"] as const
 export type LeadSource = (typeof LEAD_SOURCES)[number]
 
 export const LEAD_SOURCE_LABELS: Record<LeadSource, string> = {
@@ -36,6 +37,22 @@ export const LEAD_SOURCE_LABELS: Record<LeadSource, string> = {
   CUSTOM_REQUEST: "Demande du site",
   META: "Meta",
   IMPORT: "Import",
+  FLOW: "Flow",
+}
+
+/* ------------------------------- Types --------------------------------- */
+// L125 : colonne `leads.kind` (défaut 'particulier' pour tous les existants).
+
+export const LEAD_KINDS = ["particulier", "pro"] as const
+export type LeadKind = (typeof LEAD_KINDS)[number]
+
+export const LEAD_KIND_LABELS: Record<LeadKind, string> = {
+  particulier: "Particulier",
+  pro: "Pro",
+}
+
+export function isLeadKind(v: unknown): v is LeadKind {
+  return typeof v === "string" && (LEAD_KINDS as readonly string[]).includes(v)
 }
 
 /* --------------------------- Types d'activité ---------------------------- */

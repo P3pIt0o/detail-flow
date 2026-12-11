@@ -30,6 +30,7 @@ import { SpiritAvis } from "./spirit-avis"
 import { SpiritAvisGoogle } from "./spirit-avis-google"
 import { resolveTenantReviews, getTenantGoogleRating } from "@/lib/reviews/public"
 import { withTenant } from "@/lib/tenant-link"
+import { tenantHasPublishedBlog } from "@/lib/blog/server"
 import { getSpiritPublicCatalog } from "./public-catalog"
 import { spiritPhotoOverrides } from "./service-photos"
 import { listNavigationServicePages } from "@/lib/public-site/provider"
@@ -162,6 +163,8 @@ export async function SpiritAcsHome({ data }: { data: CustomSitePublicData }) {
     hasReviews ? { id: SPIRIT_SECTIONS.avis, label: "Avis" } : null,
     quoteEnabled ? { id: SPIRIT_SECTIONS.demandeDevis, label: "Devis" } : null,
     { id: SPIRIT_SECTIONS.faq, label: "FAQ" },
+    // L78 (décision L56) : « Blog » avant « Contact » s'il y a au moins un article publié.
+    (await tenantHasPublishedBlog()) ? { id: "blog", label: "Blog", route: "/blog" } : null,
     // A4 — « Contact » ouvre la page « /contact » (en haut de page), et non plus
     // l'ancre « #contact » du footer. Navigation Next standard, tenant conservé.
     { id: SPIRIT_SECTIONS.contact, label: "Contact", route: "/contact" },

@@ -4,6 +4,7 @@ import { useMemo, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { Loader2, Trash2, Plus } from "lucide-react"
 import { formatPrice } from "@/lib/format"
+import { useConfirm } from "@/components/ui/confirm-dialog"
 import {
   createPromoCode,
   togglePromoCode,
@@ -315,6 +316,7 @@ function PromoRow({
   onChanged: () => void
 }) {
   const [pending, startTransition] = useTransition()
+  const [ask, confirmDialog] = useConfirm()
   // Libellé « Applicable à » : « Toutes » (rules null) ou la liste des noms.
   // Un id ciblé introuvable (prestation supprimée) reste compté sans nom : le
   // code n'est JAMAIS reconverti en promo globale.
@@ -357,17 +359,19 @@ function PromoRow({
         <button
           type="button"
           disabled={pending}
-          onClick={() =>
+          onClick={async () => {
+            if (!(await ask({ title: `Supprimer le code ${row.code} ?` }))) return
             startTransition(async () => {
               await deletePromoCode(row.id)
               onChanged()
             })
-          }
+          }}
           className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
           aria-label={`Supprimer le code ${row.code}`}
         >
           {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
         </button>
+        {confirmDialog}
       </td>
     </tr>
   )

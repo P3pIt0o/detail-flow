@@ -81,7 +81,7 @@ export async function startSubscriptionPreviewTestCheckout(plan: string): Promis
     )
     return { ok: true, url: result.url }
   } catch (error) {
-    return toResult(error, "Impossible de démarrer le Checkout de test.")
+    return toResult(error, "Impossible de lancer le paiement de test.")
   }
 }
 

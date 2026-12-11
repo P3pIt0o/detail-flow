@@ -1,6 +1,7 @@
 import { formatPrice, formatMoney, formatDateLong, formatDuration } from "@/lib/format"
 import { parseDepositMethods } from "@/lib/booking/types"
 import { buildMapsDirectionsUrl } from "@/lib/notifications/maps"
+import { SHARE_TTL_DAYS } from "@/lib/visits/rules"
 import {
   BOOKING_LABELS,
   DOMAIN_LABELS,
@@ -9,6 +10,17 @@ import {
   IDENTITY_LABELS,
   type DiagnosticData,
 } from "@/lib/diagnostic/schema"
+import {
+  amountBox,
+  clientEmailLayout,
+  htmlBlock,
+  invoicePill,
+  vehicleBox,
+  vehicleModelLabel,
+  vehicleShortName,
+  type ClientEmailIdentity,
+  type EmailPill,
+} from "./client-layout"
 
 /**
  * Gabarits HTML des emails transactionnels.
@@ -34,12 +46,21 @@ export type BookingEmailData = {
   address: string
   /** Prestation réalisée à l'atelier du professionnel (pas chez le client). */
   atWorkshop?: boolean
-  items: { serviceName: string; vehicleTypeName: string; priceCents: number }[]
+  items: {
+    serviceName: string
+    vehicleTypeName: string
+    priceCents: number
+    /** L119 : marque / modèle saisis à la réservation (optionnels). */
+    vehicleBrand?: string | null
+    vehicleModel?: string | null
+  }[]
   servicesCents: number
   optionsCents: number
   travelFeeCents: number
   totalCents: number
   depositCents: number
+  /** L74 — part réglée par carte cadeau, montant payé en ligne et reste à payer. */
+  gift?: { giftCents: number; onlineCents: number; remainingCents: number } | null
   /** Moyens de paiement de l'acompte (CSV de slugs) + instructions libres. */
   depositMethods?: string | null
   depositInstructions?: string | null
@@ -50,6 +71,10 @@ export type BookingEmailData = {
   manageUrl?: string | null
   /** Lien vers le parcours de réservation du même tenant (nouveau créneau). */
   newBookingUrl?: string | null
+  /** L119 : URL absolue du logo public du detailer (companyLogoEmailUrl), sinon initiale. */
+  logoUrl?: string | null
+  /** L160 — lien signé vers l'avant / après ; absent : aucune photo n'est proposée. */
+  photosUrl?: string | null
 }
 
 function esc(s: string): string {
@@ -134,6 +159,9 @@ function bookingSummary(b: BookingEmailData): string {
     ${b.atWorkshop ? "" : line("Déplacement", b.travelFeeCents > 0 ? formatPrice(b.travelFeeCents) : "Offert")}
     ${line("Total", formatPrice(b.totalCents), true)}
     ${b.depositCents > 0 ? line("Acompte demandé", formatPrice(b.depositCents)) : ""}
+    ${b.gift ? line("Réglé par carte cadeau", `− ${formatPrice(b.gift.giftCents)}`) : ""}
+    ${b.gift && b.gift.onlineCents > 0 ? line("Payé en ligne", `− ${formatPrice(b.gift.onlineCents)}`) : ""}
+    ${b.gift ? line("Reste à payer sur place", formatPrice(b.gift.remainingCents), true) : ""}
   </table>`
 }
 
@@ -146,13 +174,96 @@ function ctaButton(url: string, label: string, color: string = BRAND): string {
   </div>`
 }
 
-/** Bloc "Gérer mon rendez-vous" (annulation / autre créneau), si lien fourni. */
-function manageBlock(b: BookingEmailData): string {
-  if (!b.manageUrl) return ""
-  return `${ctaButton(b.manageUrl, "Gérer mon rendez-vous")}
-    <p style="text-align:center;font-size:13px;line-height:1.6;color:${MUTED};margin:8px 0 0;">
-      Vous pourrez annuler votre rendez-vous ou choisir un autre créneau.
-    </p>`
+/* ------------------- L119 : briques des e-mails CLIENTS ------------------- */
+
+function bookingIdentity(b: BookingEmailData): ClientEmailIdentity {
+  return {
+    businessName: b.businessName,
+    replyEmail: b.businessEmail,
+    businessPhone: b.businessPhone,
+    logoUrl: b.logoUrl,
+  }
+}
+
+const uniq = (values: string[]) => [...new Set(values.filter(Boolean))]
+const capitalize = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s)
+
+/**
+ * Véhicule(s) de la réservation : libellé du bloc + groupe nominal pour les phrases
+ * (« votre Golf », « votre véhicule », « vos véhicules » s'il y en a plusieurs).
+ */
+function bookingVehicle(b: BookingEmailData): { label: string; your: string; plural: boolean } {
+  const models = uniq(b.items.map((it) => vehicleModelLabel(it.vehicleBrand, it.vehicleModel) ?? ""))
+  const types = uniq(b.items.map((it) => (it.vehicleTypeName ?? "").trim()))
+  const first = b.items.find((it) => vehicleModelLabel(it.vehicleBrand, it.vehicleModel))
+  const plural = models.length > 1
+  return {
+    label: models.length ? models.join(" + ") : types.length ? types.join(" + ") : "Votre véhicule",
+    your: plural ? "vos véhicules" : `votre ${first ? vehicleShortName(first.vehicleBrand, first.vehicleModel) : "véhicule"}`,
+    plural,
+  }
+}
+
+function bookingScheduleLine(b: BookingEmailData): string {
+  return `${capitalize(formatDateLong(b.date))} · ${b.startTime} – ${b.endTime} (${formatDuration(b.totalDurationMin)})`
+}
+
+/** Bloc véhicule : prestations, date, lieu, référence. */
+function bookingVehicleBlock(b: BookingEmailData): string {
+  return vehicleBox(bookingVehicle(b).label, [
+    ...b.items.map((it) => `${it.serviceName} · ${it.vehicleTypeName}`),
+    bookingScheduleLine(b),
+    b.atWorkshop ? `À l'atelier : ${b.address}` : b.address,
+    `Référence : ${b.reference}`,
+  ])
+}
+
+/**
+ * Bloc montant de la réservation (valeurs stockées, aucun calcul). Lignes conservées
+ * (décision du plan). L'acompte demandé n'apparaît QUE sur la confirmation (pastille).
+ */
+function bookingAmountBlock(b: BookingEmailData, pill?: EmailPill | null): string {
+  const rows: [string, string][] = b.items.map((it) => [it.serviceName, formatPrice(it.priceCents)])
+  if (b.optionsCents > 0) rows.push(["Options", formatPrice(b.optionsCents)])
+  if (!b.atWorkshop) rows.push(["Déplacement", b.travelFeeCents > 0 ? formatPrice(b.travelFeeCents) : "Offert"])
+  // L74 : part réglée par carte cadeau, part payée en ligne, reste sur place
+  if (b.gift) {
+    rows.push(["Réglé par carte cadeau", `− ${formatPrice(b.gift.giftCents)}`])
+    if (b.gift.onlineCents > 0) rows.push(["Payé en ligne", `− ${formatPrice(b.gift.onlineCents)}`])
+    rows.push(["Reste à payer sur place", formatPrice(b.gift.remainingCents)])
+  }
+  return amountBox({ label: "Total", amount: formatPrice(b.totalCents), pill, rows })
+}
+
+const MANAGE_NOTE = "Vous pourrez annuler votre rendez-vous ou choisir un autre créneau."
+
+/** Gabarit commun appliqué à un e-mail de réservation. */
+function bookingClientEmail(
+  b: BookingEmailData,
+  o: {
+    title: string
+    introHtml: string[]
+    blocks?: string[]
+    withManage?: boolean
+    primary?: { label: string; url: string } | null
+    afterHtml?: string[]
+    preheader?: string
+    /** Pas de bouton « Reprendre rendez-vous » (ex. remboursement). */
+    noRebook?: boolean
+  },
+): string {
+  const manage = o.withManage && b.manageUrl ? { label: "Voir mon rendez-vous", url: b.manageUrl } : null
+  return clientEmailLayout({
+    identity: bookingIdentity(b),
+    preheader: o.preheader,
+    customerName: b.customerName,
+    title: o.title,
+    introHtml: o.introHtml,
+    blocks: o.blocks ?? [bookingVehicleBlock(b), bookingAmountBlock(b)],
+    primary: o.primary ?? manage,
+    secondary: !o.noRebook && b.newBookingUrl ? { label: "Reprendre rendez-vous", url: b.newBookingUrl } : null,
+    afterHtml: [...(manage ? [esc(MANAGE_NOTE)] : []), ...(o.afterHtml ?? [])],
+  })
 }
 
 /* ---------------------- Demande de site personnalisé --------------------- */
@@ -306,30 +417,26 @@ export function clientConfirmationEmail(b: BookingEmailData) {
     : ""
   const depositNote =
     b.depositCents > 0
-      ? `<p style="font-size:14px;line-height:1.6;color:${MUTED};margin:0 0 4px;">
-           Un acompte de <strong style="color:${INK};">${formatPrice(b.depositCents)}</strong> est demandé pour confirmer définitivement votre créneau.
+      ? htmlBlock(`<p style="font-size:14px;line-height:1.6;margin:0 0 4px;">
+           Un acompte de <strong>${formatPrice(b.depositCents)}</strong> est demandé pour confirmer définitivement votre créneau.
          </p>
          ${methodsLine}
-         ${instructionsBlock}`
+         ${instructionsBlock}`)
       : ""
+  const pill: EmailPill | null =
+    b.depositCents > 0 ? { text: `Acompte demandé : ${formatPrice(b.depositCents)}`, tone: "warn" } : null
+  const { your } = bookingVehicle(b)
 
   return {
     subject: `Votre réservation ${b.reference} est bien reçue`,
-    html: layout({
-      businessName: b.businessName,
-      businessEmail: b.businessEmail,
-      businessPhone: b.businessPhone,
-      heading: `Merci ${esc(b.customerName)}, votre demande est enregistrée`,
-      bodyHtml: `
-        <p style="font-size:14px;line-height:1.6;color:${MUTED};margin:0 0 16px;">
-          Nous avons bien reçu votre réservation. Voici le récapitulatif :
-        </p>
-        ${bookingSummary(b)}
-        ${depositNote}
-        ${manageBlock(b)}
-        <p style="font-size:14px;line-height:1.6;color:${MUTED};margin:16px 0 0;">
-          Vous recevrez un email dès la confirmation de votre rendez-vous.
-        </p>`,
+    html: bookingClientEmail(b, {
+      title: "Merci pour votre confiance",
+      preheader: `Réservation ${b.reference} enregistrée`,
+      introHtml: [
+        `Votre demande de rendez-vous pour ${esc(your)} est enregistrée. Vous recevrez un e-mail dès sa confirmation.`,
+      ],
+      blocks: [bookingVehicleBlock(b), bookingAmountBlock(b, pill), depositNote],
+      withManage: true,
     }),
   }
 }
@@ -404,26 +511,24 @@ export function reviewRequestEmail(
   b: BookingEmailData,
   opts: { reviewUrl: string; optOutUrl: string },
 ) {
-  const optOut = `<p style="text-align:center;font-size:12px;line-height:1.6;color:${MUTED};margin:18px 0 0;">
-         Vous préférez ne plus recevoir ce type de message ?
-         <a href="${esc(opts.optOutUrl)}" style="color:${MUTED};">Se désinscrire</a>.
-       </p>`
+  const optOut = `<span style="font-size:12px;color:${MUTED};">Vous préférez ne plus recevoir ce type de message ?
+         <a href="${esc(opts.optOutUrl)}" style="color:${MUTED};">Se désinscrire</a>.</span>`
   return {
     subject: `Votre avis compte — ${b.businessName}`,
-    html: layout({
-      businessName: b.businessName,
-      businessEmail: b.businessEmail,
-      businessPhone: b.businessPhone,
-      heading: "Merci pour votre confiance !",
-      accent: PAY_GREEN,
-      bodyHtml: `
-        <p style="font-size:14px;line-height:1.6;color:${MUTED};margin:0 0 16px;">
-          Bonjour ${esc(b.customerName)}, nous espérons que la prestation vous a
-          pleinement satisfait. Votre avis nous aiderait beaucoup et ne prend
-          qu'une minute.
-        </p>
-        ${ctaButton(opts.reviewUrl, "Laisser un avis", PAY_GREEN)}
-        ${optOut}`,
+    html: clientEmailLayout({
+      identity: bookingIdentity(b),
+      customerName: b.customerName,
+      title: "Merci pour votre confiance !",
+      introHtml: [
+        `Nous espérons que la prestation vous a pleinement satisfait. Votre avis nous aiderait beaucoup et ne prend qu&#39;une minute.`,
+      ],
+      primary: { label: "Laisser un avis", url: opts.reviewUrl },
+      afterHtml: [
+        ...(b.photosUrl
+          ? [`<a href="${esc(b.photosUrl)}">Voir les photos avant / après de votre véhicule</a> (lien valable ${SHARE_TTL_DAYS} jours).`]
+          : []),
+        optOut,
+      ],
     }),
   }
 }
@@ -445,29 +550,21 @@ export type PaymentEmailInfo = {
 /** Email CLIENT : confirmation du paiement + rappel du rendez-vous. */
 export function paymentReceivedClientEmail(b: BookingEmailData, pay: PaymentEmailInfo) {
   const kind = pay.isDeposit ? "acompte" : "paiement intégral"
-  const remaining =
-    pay.isDeposit && (pay.remainingCents ?? 0) > 0
-      ? `<p style="font-size:14px;line-height:1.6;color:${MUTED};margin:0 0 4px;">
-           Solde à régler sur place le jour du rendez-vous :
-           <strong style="color:${INK};">${formatPrice(pay.remainingCents ?? 0)}</strong>.
-         </p>`
-      : ""
+  const hasBalance = (pay.isDeposit || b.gift) && (pay.remainingCents ?? 0) > 0   // L74 : solde restant après carte cadeau
+  const remaining = hasBalance
+    ? `Solde à régler sur place le jour du rendez-vous : <strong>${formatPrice(pay.remainingCents ?? 0)}</strong>.`
+    : ""
+  const pill: EmailPill = hasBalance ? { text: "Acompte payé", tone: "warn" } : { text: "✓ Réglée", tone: "ok" }
   return {
     subject: `Paiement confirmé — réservation ${b.reference}`,
-    html: layout({
-      businessName: b.businessName,
-      businessEmail: b.businessEmail,
-      businessPhone: b.businessPhone,
-      heading: "Votre paiement est confirmé",
-      accent: PAY_GREEN,
-      bodyHtml: `
-        <p style="font-size:14px;line-height:1.6;color:${MUTED};margin:0 0 8px;">
-          Bonjour ${esc(b.customerName)}, nous confirmons la bonne réception de votre ${esc(kind)} de
-          <strong style="color:${INK};">${formatPrice(pay.amountCents)}</strong>. Votre rendez-vous est confirmé.
-        </p>
-        ${remaining}
-        ${bookingSummary(b)}
-        ${manageBlock(b)}`,
+    html: bookingClientEmail(b, {
+      title: "Votre paiement est confirmé",
+      introHtml: [
+        `Nous confirmons la bonne réception de votre ${esc(kind)} de <strong>${formatPrice(pay.amountCents)}</strong>. Votre rendez-vous est confirmé.`,
+        remaining,
+      ],
+      blocks: [bookingVehicleBlock(b), bookingAmountBlock(b, pill)],
+      withManage: true,
     }),
   }
 }
@@ -495,73 +592,53 @@ export function paymentReceivedProEmail(b: BookingEmailData, pay: PaymentEmailIn
 
 /* ------------------------- Changements de statut ------------------------- */
 
-const STATUS_GREEN = "#16a34a"
 const STATUS_RED = "#dc2626"
 
 export function statusConfirmedEmail(b: BookingEmailData) {
   return {
     subject: `Votre rendez-vous ${b.reference} est confirmé`,
-    html: layout({
-      businessName: b.businessName,
-      businessEmail: b.businessEmail,
-      businessPhone: b.businessPhone,
-      heading: "Votre rendez-vous est confirmé",
-      accent: STATUS_GREEN,
-      bodyHtml: `
-        <p style="font-size:14px;line-height:1.6;color:${MUTED};margin:0 0 16px;">
-          Bonjour ${esc(b.customerName)}, votre rendez-vous est confirmé. Nous vous attendons :
-        </p>
-        ${bookingSummary(b)}`,
+    html: bookingClientEmail(b, {
+      title: "Votre rendez-vous est confirmé",
+      introHtml: [`Nous vous attendons pour ${esc(bookingVehicle(b).your)}.`],
+      withManage: true,
     }),
   }
 }
 
 export function statusCompletedEmail(b: BookingEmailData) {
+  const v = bookingVehicle(b)
   return {
     subject: `Merci pour votre confiance — ${b.reference}`,
-    html: layout({
-      businessName: b.businessName,
-      businessEmail: b.businessEmail,
-      businessPhone: b.businessPhone,
-      heading: "Prestation terminée",
-      accent: STATUS_GREEN,
-      bodyHtml: `
-        <p style="font-size:14px;line-height:1.6;color:${MUTED};margin:0 0 16px;">
-          Bonjour ${esc(b.customerName)}, votre prestation est terminée. Merci de votre confiance !
-          N&apos;hésitez pas à nous recontacter pour un prochain entretien.
-        </p>
-        ${bookingSummary(b)}`,
+    html: bookingClientEmail(b, {
+      title: "Merci pour votre confiance",
+      introHtml: [
+        `${esc(capitalize(v.your))} ${v.plural ? "sont" : "est"} nickel : votre prestation est terminée.`,
+        `N&#39;hésitez pas à nous recontacter pour un prochain entretien.`,
+        ...(b.photosUrl ? [`Vous pouvez revoir l&#39;avant et l&#39;après de votre véhicule avec le bouton ci-dessous.`] : []),
+      ],
+      primary: b.photosUrl ? { label: "Voir les photos", url: b.photosUrl } : null,
+      afterHtml: b.photosUrl ? [`Le lien vers les photos est valable ${SHARE_TTL_DAYS} jours.`] : [],
     }),
   }
 }
 
 export function statusCancelledEmail(b: BookingEmailData) {
-  const summaryLine = `${esc(formatDateLong(b.date))} · ${esc(b.startTime)}`
   return {
     subject: `Annulation de votre réservation ${b.reference}`,
-    html: layout({
-      businessName: b.businessName,
-      businessEmail: b.businessEmail,
-      businessPhone: b.businessPhone,
-      heading: "Réservation annulée",
-      accent: STATUS_RED,
-      bodyHtml: `
-        <p style="font-size:14px;line-height:1.6;color:${MUTED};margin:0 0 8px;">
-          Bonjour ${esc(b.customerName)}, votre rendez-vous a bien été annulé.
-        </p>
-        <div style="background:${BG};border-radius:10px;padding:14px 18px;margin:8px 0 4px;">
-          <div style="font-size:13px;color:${MUTED};margin-bottom:2px;">Référence</div>
-          <div style="font-size:15px;font-weight:700;color:${INK};margin-bottom:10px;">${esc(b.reference)}</div>
-          <div style="font-size:13px;color:${MUTED};margin-bottom:2px;">Rendez-vous annulé</div>
-          <div style="font-size:15px;color:${INK};text-transform:capitalize;">${summaryLine}</div>
-        </div>
-        ${b.depositCents > 0
-          ? `<p style="font-size:13px;line-height:1.6;color:${MUTED};margin:12px 0 0;">
-               Si un acompte ou un paiement a déjà été effectué, les conditions de remboursement
-               dépendent de l&apos;entreprise. Elle pourra vous contacter si nécessaire.
-             </p>`
-          : ""}
-        ${b.newBookingUrl ? ctaButton(b.newBookingUrl, "Réserver un nouveau créneau") : ""}`,
+    html: bookingClientEmail(b, {
+      title: "Réservation annulée",
+      introHtml: ["Votre rendez-vous a bien été annulé."],
+      blocks: [
+        vehicleBox(bookingVehicle(b).label, [
+          `Rendez-vous annulé : ${capitalize(formatDateLong(b.date))} · ${b.startTime}`,
+          `Référence : ${b.reference}`,
+        ]),
+        b.depositCents > 0
+          ? htmlBlock(
+              `Si un acompte ou un paiement a déjà été effectué, les conditions de remboursement dépendent de l&#39;entreprise. Elle pourra vous contacter si nécessaire.`,
+            )
+          : "",
+      ],
     }),
   }
 }
@@ -613,12 +690,21 @@ export function invoiceEmail(opts: {
   isCreditNote?: boolean
   /** Référence de la facture d'origine (avoirs uniquement). */
   originalRef?: { number: string | null; issueDate: string | null } | null
+  /** L119 : URL absolue du logo public du detailer. */
+  logoUrl?: string | null
+  /** L119 : « Marque Modèle » sinon gabarit (données de la facture). */
+  vehicleLabel?: string | null
+  /** L119 : prestation principale (première ligne de la facture). */
+  serviceLine?: string | null
+  /** L119 : lien de réservation du tenant (« Reprendre rendez-vous »). */
+  newBookingUrl?: string | null
+  /** L119 : mentions courtes sous la carte (adresse, SIRET de l'émetteur). */
+  legalLine?: string | null
 }) {
   const isCredit = opts.isCreditNote === true
-  const docWord = isCredit ? "avoir" : "facture"
-  const greeting = `Bonjour ${esc(opts.customerName)},`
+  const hasCustomBody = !isCredit && Boolean(opts.customBody && opts.customBody.trim())
   let intro: string
-  if (!isCredit && opts.customBody && opts.customBody.trim()) {
+  if (hasCustomBody && opts.customBody) {
     intro = esc(opts.customBody)
       .replace(/\{\{client\}\}/g, esc(opts.customerName))
       .replace(/\{\{numero\}\}/g, esc(opts.invoiceNumber))
@@ -631,38 +717,52 @@ export function invoiceEmail(opts: {
     intro = `Veuillez trouver ci-joint votre facture <strong>${esc(opts.invoiceNumber)}</strong>.`
   }
 
-  const line = (label: string, value: string, strong = false) =>
-    `<tr><td style="padding:4px 0;color:${strong ? INK : MUTED};font-weight:${strong ? 700 : 400};">${label}</td>
-     <td style="padding:4px 0;text-align:right;color:${strong ? INK : MUTED};font-weight:${strong ? 700 : 400};white-space:nowrap;">${value}</td></tr>`
+  // Un avoir n'affiche jamais « Reste à régler » ni pastille : c'est un
+  // remboursement/annulation, pas une demande de paiement. On montre « Total crédité ».
+  const dueLabel = opts.dueDate ? formatDateLong(opts.dueDate) : null
+  const amount = isCredit
+    ? amountBox({
+        label: `Avoir ${opts.invoiceNumber}`,
+        amount: formatMoney(opts.totalCents, opts.currencyCode),
+        rows: [["Total crédité", formatMoney(opts.totalCents, opts.currencyCode)]],
+      })
+    : amountBox({
+        label: `Facture ${opts.invoiceNumber}`,
+        amount: formatMoney(opts.totalCents, opts.currencyCode),
+        suffix: "TTC",
+        pill: invoicePill(opts.totalCents, opts.balanceCents, dueLabel),
+        rows: [
+          ["Reste à régler", formatMoney(opts.balanceCents, opts.currencyCode)],
+          ...(dueLabel ? ([["Échéance", dueLabel]] as [string, string][]) : []),
+        ],
+      })
 
-  // Un avoir n'affiche jamais « Reste à régler » : c'est un remboursement/
-  // annulation, pas une demande de paiement. On montre « Total crédité ».
-  const amountRows = isCredit
-    ? `${line("Total crédité", formatMoney(opts.totalCents, opts.currencyCode), true)}`
-    : `${line("Total TTC", formatMoney(opts.totalCents, opts.currencyCode))}
-       ${line("Reste à régler", formatMoney(opts.balanceCents, opts.currencyCode), true)}
-       ${opts.dueDate ? line("Échéance", formatDateLong(opts.dueDate)) : ""}`
+  const vehicleTitle = opts.vehicleLabel?.trim() || opts.serviceLine?.trim() || ""
+  const vehicle = vehicleTitle
+    ? vehicleBox(vehicleTitle, opts.vehicleLabel?.trim() && opts.serviceLine?.trim() ? [opts.serviceLine.trim()] : [])
+    : ""
 
   return {
     subject: isCredit
       ? `Avoir ${opts.invoiceNumber} — ${opts.businessName}`
       : `Facture ${opts.invoiceNumber} — ${opts.businessName}`,
-    html: layout({
-      businessName: opts.businessName,
-      businessEmail: opts.businessEmail,
-      businessPhone: opts.businessPhone,
-      heading: isCredit ? `Votre avoir ${opts.invoiceNumber}` : `Votre facture ${opts.invoiceNumber}`,
-      bodyHtml: `
-        <p style="font-size:14px;line-height:1.6;color:${MUTED};margin:0 0 16px;">${greeting}</p>
-        <p style="font-size:14px;line-height:1.6;color:${MUTED};margin:0 0 20px;">${intro}</p>
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;border-collapse:collapse;background:${BG};border-radius:10px;padding:8px;">
-          <tr><td colspan="2" style="height:6px;"></td></tr>
-          ${amountRows}
-          <tr><td colspan="2" style="height:6px;"></td></tr>
-        </table>
-        <p style="font-size:13px;line-height:1.6;color:${MUTED};margin:20px 0 0;">
-          ${isCredit ? "L'avoir détaillé est disponible" : "La facture détaillée est disponible"} en pièce jointe (PDF).
-        </p>`,
+    html: clientEmailLayout({
+      identity: {
+        businessName: opts.businessName,
+        replyEmail: opts.businessEmail,
+        businessPhone: opts.businessPhone,
+        logoUrl: opts.logoUrl,
+        legalLine: opts.legalLine,
+      },
+      preheader: isCredit ? `Avoir ${opts.invoiceNumber}` : `Facture ${opts.invoiceNumber}`,
+      customerName: opts.customerName,
+      title: isCredit ? `Votre avoir ${opts.invoiceNumber}` : "Merci pour votre confiance",
+      // Le texte par défaut dit déjà « ci-joint » : la mention PDF n'est ajoutée
+      // qu'au texte personnalisé du detailer (qui peut ne pas la contenir).
+      introHtml: [intro, hasCustomBody ? "La facture détaillée est jointe à cet e-mail (PDF)." : ""],
+      blocks: [vehicle, amount],
+      // Pas d'incitation à réserver sur un avoir (remboursement / annulation).
+      secondary: !isCredit && opts.newBookingUrl ? { label: "Reprendre rendez-vous", url: opts.newBookingUrl } : null,
     }),
   }
 }
@@ -805,16 +905,10 @@ export function ownerInvitationEmail(opts: {
 export function bookingUpdatedEmail(b: BookingEmailData) {
   return {
     subject: `Votre rendez-vous ${b.reference} a été modifié`,
-    html: layout({
-      businessName: b.businessName,
-      businessEmail: b.businessEmail,
-      businessPhone: b.businessPhone,
-      heading: "Votre rendez-vous a été modifié",
-      bodyHtml: `
-        <p style="font-size:14px;line-height:1.6;color:${MUTED};margin:0 0 16px;">
-          Bonjour ${esc(b.customerName)}, votre rendez-vous a été mis à jour. Voici le nouveau récapitulatif :
-        </p>
-        ${bookingSummary(b)}`,
+    html: bookingClientEmail(b, {
+      title: "Votre rendez-vous a été modifié",
+      introHtml: ["Votre rendez-vous a été mis à jour. Voici le nouveau récapitulatif :"],
+      withManage: true,
     }),
   }
 }
@@ -825,6 +919,8 @@ type CustomRequestIdentity = {
   businessName: string
   businessEmail?: string | null
   businessPhone?: string | null
+  /** L119 : logo public du detailer (e-mails client uniquement). */
+  logoUrl?: string | null
 }
 
 /** Notification au professionnel : nouvelle demande personnalisée reçue. */
@@ -882,39 +978,30 @@ export function customRequestProposalEmail(
     refuseUrl: string
   },
 ) {
-  const line = (label: string, value: string) =>
-    `<tr><td style="padding:6px 0;color:${MUTED};">${label}</td>
-     <td style="padding:6px 0;text-align:right;color:${INK};font-weight:700;white-space:nowrap;">${value}</td></tr>`
+  const multiline = (s: string) => esc(s).replace(/\r?\n/g, "<br>")
   return {
     subject: `Votre proposition personnalisée — ${o.businessName}`,
-    html: layout({
-      businessName: o.businessName,
-      businessEmail: o.businessEmail,
-      businessPhone: o.businessPhone,
-      heading: "Votre proposition personnalisée",
-      bodyHtml: `
-        <p style="font-size:14px;line-height:1.6;color:${MUTED};margin:0 0 16px;">
-          Bonjour ${esc(o.customerName)}, suite à votre demande, voici notre proposition :
-        </p>
-        <div style="background:${BG};border-radius:10px;padding:18px 20px;margin:8px 0 16px;">
-          <div style="font-size:16px;font-weight:700;color:${INK};margin-bottom:6px;">${esc(o.proposalTitle)}</div>
-          ${o.proposalDescription ? `<p style="font-size:14px;line-height:1.6;color:${MUTED};margin:0 0 8px;white-space:pre-wrap;">${esc(o.proposalDescription)}</p>` : ""}
-          <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size:14px;border-collapse:collapse;margin-top:8px;">
-            ${line("Prix", formatPrice(o.proposalPriceCents))}
-            ${o.proposalDurationMin > 0 ? line("Durée estimée", formatDuration(o.proposalDurationMin)) : ""}
-          </table>
-        </div>
-        ${o.proposalMessage ? `<p style="font-size:14px;line-height:1.6;color:${INK};margin:0 0 20px;white-space:pre-wrap;">${esc(o.proposalMessage)}</p>` : ""}
-        <table role="presentation" cellpadding="0" cellspacing="0" style="margin:8px 0;">
-          <tr>
-            <td style="padding-right:10px;">
-              <a href="${esc(o.acceptUrl)}" style="display:inline-block;background:${BRAND};color:#ffffff;text-decoration:none;font-weight:700;font-size:14px;padding:12px 24px;border-radius:999px;">Accepter la proposition</a>
-            </td>
-            <td>
-              <a href="${esc(o.refuseUrl)}" style="display:inline-block;color:${MUTED};text-decoration:underline;font-size:14px;padding:12px 6px;">Refuser</a>
-            </td>
-          </tr>
-        </table>`,
+    html: clientEmailLayout({
+      identity: {
+        businessName: o.businessName,
+        replyEmail: o.businessEmail,
+        businessPhone: o.businessPhone,
+        logoUrl: o.logoUrl,
+      },
+      customerName: o.customerName,
+      title: "Votre proposition personnalisée",
+      introHtml: ["Suite à votre demande, voici notre proposition :"],
+      blocks: [
+        o.proposalDescription?.trim() ? vehicleBox(o.proposalTitle, []) + htmlBlock(multiline(o.proposalDescription)) : vehicleBox(o.proposalTitle, []),
+        amountBox({
+          label: "Prix",
+          amount: formatPrice(o.proposalPriceCents),
+          rows: o.proposalDurationMin > 0 ? [["Durée estimée", formatDuration(o.proposalDurationMin)]] : [],
+        }),
+        o.proposalMessage?.trim() ? htmlBlock(multiline(o.proposalMessage)) : "",
+      ],
+      primary: { label: "Accepter la proposition", url: o.acceptUrl },
+      secondary: { label: "Refuser", url: o.refuseUrl },
     }),
   }
 }
@@ -956,19 +1043,13 @@ export function customRequestDecisionEmail(
 export function reminderEmail(b: BookingEmailData) {
   return {
     subject: `Rappel : votre rendez-vous demain (${b.reference})`,
-    html: layout({
-      businessName: b.businessName,
-      businessEmail: b.businessEmail,
-      businessPhone: b.businessPhone,
-      heading: "Rappel de votre rendez-vous",
-      bodyHtml: `
-        <p style="font-size:14px;line-height:1.6;color:${MUTED};margin:0 0 16px;">
-          Bonjour ${esc(b.customerName)}, petit rappel : votre rendez-vous a lieu <strong style="color:${INK};">demain</strong>.
-        </p>
-        ${bookingSummary(b)}
-        <p style="font-size:14px;line-height:1.6;color:${MUTED};margin:16px 0 0;">
-          Merci de préparer l&apos;accès au véhicule. À demain !
-        </p>`,
+    html: bookingClientEmail(b, {
+      title: "À demain !",
+      preheader: `Rappel : votre rendez-vous demain à ${b.startTime}`,
+      introHtml: [
+        `Petit rappel : rendez-vous <strong>demain</strong> pour ${esc(bookingVehicle(b).your)}.${b.atWorkshop ? "" : " Merci de préparer l&#39;accès au véhicule."}`,
+      ],
+      withManage: true,
     }),
   }
 }
@@ -1057,36 +1138,25 @@ export function refundConfirmationClientEmail(
   refund: { amountCents: number; fullyRefunded: boolean; remainingPaidCents?: number },
 ) {
   const kind = refund.fullyRefunded ? "intégralement remboursé" : "partiellement remboursé"
-  const remaining =
-    !refund.fullyRefunded && (refund.remainingPaidCents ?? 0) > 0
-      ? `<p style="font-size:14px;line-height:1.6;color:${MUTED};margin:0 0 4px;">
-           Montant restant réglé sur cette réservation :
-           <strong style="color:${INK};">${formatPrice(refund.remainingPaidCents ?? 0)}</strong>.
-         </p>`
-      : ""
+  const hasRemaining = !refund.fullyRefunded && (refund.remainingPaidCents ?? 0) > 0
   return {
     subject: `Remboursement confirmé — réservation ${b.reference}`,
-    html: layout({
-      businessName: b.businessName,
-      businessEmail: b.businessEmail,
-      businessPhone: b.businessPhone,
-      heading: "Votre remboursement est confirmé",
-      accent: STATUS_GREEN,
-      bodyHtml: `
-        <p style="font-size:14px;line-height:1.6;color:${MUTED};margin:0 0 8px;">
-          Bonjour ${esc(b.customerName)}, votre paiement a été ${esc(kind)} pour un montant de
-          <strong style="color:${INK};">${formatPrice(refund.amountCents)}</strong>.
-        </p>
-        ${remaining}
-        <p style="font-size:14px;line-height:1.6;color:${MUTED};margin:0 0 8px;">
-          Le remboursement est effectué sur le moyen de paiement utilisé lors de votre règlement.
-          Le délai d&apos;apparition sur votre compte dépend de votre banque (généralement quelques
-          jours ouvrés).
-        </p>
-        <div style="background:${BG};border-radius:10px;padding:14px 18px;margin:8px 0 4px;">
-          <div style="font-size:13px;color:${MUTED};margin-bottom:2px;">Référence</div>
-          <div style="font-size:15px;font-weight:700;color:${INK};">${esc(b.reference)}</div>
-        </div>`,
+    html: bookingClientEmail(b, {
+      title: "Votre remboursement est confirmé",
+      introHtml: [
+        `Votre paiement a été ${esc(kind)} pour un montant de <strong>${formatPrice(refund.amountCents)}</strong>.`,
+        `Le remboursement est effectué sur le moyen de paiement utilisé lors de votre règlement. Le délai d&#39;apparition sur votre compte dépend de votre banque (généralement quelques jours ouvrés).`,
+      ],
+      blocks: [
+        amountBox({
+          label: `Remboursement · réservation ${b.reference}`,
+          amount: formatPrice(refund.amountCents),
+          rows: hasRemaining
+            ? [["Montant restant réglé sur cette réservation", formatPrice(refund.remainingPaidCents ?? 0)]]
+            : [],
+        }),
+      ],
+      noRebook: true,
     }),
   }
 }

@@ -64,8 +64,10 @@ describe("réservation — UNE seule URL, plusieurs usages", () => {
     // Les deux blocs de la carte booking_only reçoivent la MÊME prop `url`.
     const card = read("components/admin/start-flow-card.tsx")
     // BookingPanel transmet une unique `reservationUrl` aux deux blocs.
-    expect(card).toMatch(/<ShareBlock url=\{reservationUrl\}/)
-    expect(card).toMatch(/<AddToSiteBlock url=\{reservationUrl\}/)
+    // (ShareBlock/AddToSiteBlock ont été remplacés par LinkDisplay/LinkActions et AddToSite.)
+    expect(card).toMatch(/<LinkDisplay url=\{reservationUrl\}/)
+    expect(card).toMatch(/<LinkActions url=\{reservationUrl\}/)
+    expect(card).toMatch(/<AddToSite [^>]*url=\{reservationUrl\}/)
     // Fonctionnellement : partager ou intégrer, c'est la même URL de réservation.
     const url = publicReservationUrl("mon-garage", root)
     expect(url).toBe(publicReservationUrl("mon-garage", root))
@@ -77,12 +79,12 @@ describe("dashboard — carte booking_only sans bloc contradictoire", () => {
 
   it("affiche la carte « Ma réservation en ligne »", () => {
     expect(card).toContain("Ma réservation en ligne")
-    expect(card).toContain("Votre lien DetailFlow est prêt à être partagé avec vos clients.")
+    expect(card).toContain("Configurez votre réservation puis partagez-la avec vos clients.")
   })
 
   it("le parcours booking_only n'emploie pas le jargon « page publique » / « site internet » comme produit", () => {
     // Le titre de la carte booking ne doit pas parler de « page professionnelle ».
-    const bookingPanel = card.slice(card.indexOf("function BookingPanel"), card.indexOf("function ShareBlock"))
+    const bookingPanel = card.slice(card.indexOf("function BookingPanel"), card.indexOf("function CustomWebsitePanel"))
     expect(bookingPanel).not.toContain("page publique")
     expect(bookingPanel).not.toContain("page professionnelle")
     expect(bookingPanel).not.toContain("Votre moteur de réservation")

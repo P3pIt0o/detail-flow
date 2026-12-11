@@ -8,6 +8,7 @@ import {
   betaLeads,
   session,
   smsRechargeRequests,
+  services,
 } from "@/lib/db/schema"
 import { and, count, desc, eq, sql } from "drizzle-orm"
 import { getPublicationFlagsMap } from "@/lib/company/publication"
@@ -29,6 +30,7 @@ export type CompanyRow = {
   bookingMode: string
   createdAt: Date
   ownerEmail: string | null
+  phone: string | null
   memberCount: number
   bookingCount: number
   /** true si le propriétaire s'est déjà connecté (une session existe). */
@@ -36,6 +38,10 @@ export type CompanyRow = {
   /** Licence commerciale (null = tenant historique en accès LEGACY). */
   licensePlan: string | null
   licenseGeneration: string | null
+  /** L157 : facturation (filtres « Payantes » / « Lifetime ») et nombre de prestations. */
+  billingMode: string
+  subscriptionStatus: string | null
+  serviceCount: number
   /** Clé de site public personnalisé (null = site standard DetailFlow). */
   customSiteKey: string | null
   /** Site personnalisé visible publiquement (false = brouillon). */
@@ -62,8 +68,14 @@ export async function listCompanies(): Promise<CompanyRow[]> {
       bookingMode: companies.bookingMode,
       createdAt: companies.createdAt,
       ownerEmail: companies.email,
+      phone: companies.phone,
       licensePlan: companies.licensePlan,
       licenseGeneration: companies.licenseGeneration,
+      billingMode: companies.billingMode,
+      subscriptionStatus: companies.subscriptionStatus,
+      serviceCount: sql<number>`(
+        SELECT COUNT(*) FROM ${services} sv WHERE sv."companyId" = "companies"."id"
+      )`,
       customSiteKey: companies.customSiteKey,
       onboardingIntent: companies.onboardingIntent,
       // Corrélation qualifiée explicitement (`"companies"."id"`) : les tables
@@ -73,7 +85,7 @@ export async function listCompanies(): Promise<CompanyRow[]> {
         SELECT COUNT(*) FROM ${companyMembers} m WHERE m."companyId" = "companies"."id"
       )`,
       bookingCount: sql<number>`(
-        SELECT COUNT(*) FROM ${bookings} b WHERE b."companyId" = "companies"."id"
+        SELECT COUNT(*) FROM ${bookings} b WHERE b."companyId" = "companies"."id" AND b."isDemoData" = false
       )`,
       // Activation : le propriétaire (ou tout membre) possède-t-il une session ?
       ownerActivated: sql<boolean>`EXISTS (
@@ -92,6 +104,7 @@ export async function listCompanies(): Promise<CompanyRow[]> {
     ...(flags.get(r.id) ?? DEFAULT_PUBLICATION_FLAGS),
     memberCount: Number(r.memberCount),
     bookingCount: Number(r.bookingCount),
+    serviceCount: Number(r.serviceCount),
     ownerActivated: Boolean(r.ownerActivated),
   }))
 }

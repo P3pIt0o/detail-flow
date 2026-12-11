@@ -226,6 +226,8 @@ const [vehicles, setVehicles] = useState<VehicleSelection[]>([
         address: contact.address,
         notes: contact.notes,
         promoCode: appliedPromo?.code,
+        // L100 — campagne pub : code lu dans l'adresse au moment de l'envoi (jamais stocké).
+        campaignCode: searchParams.get("utm_campaign") ?? undefined,
       })
 
       if (res.ok) {

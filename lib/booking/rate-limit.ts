@@ -61,6 +61,28 @@ export async function isBookingRateLimited(
 export const PROMO_RATE_LIMIT_ID = "booking-promo"
 
 /**
+ * L74 — limite de l'ACHAT d'une carte cadeau (action publique qui réserve une
+ * commission avant paiement). Règle Vercel Firewall à créer à la main :
+ * `GIFT_PURCHASE_RATE_LIMIT_ID`. Fermée en cas de panne en production réelle.
+ */
+export const GIFT_PURCHASE_RATE_LIMIT_ID = "gift-card-purchase"
+
+export async function isGiftPurchaseRateLimited(
+  headers: Headers,
+  deps: { check?: FirewallCheck; env?: BookingRateLimitEnv } = {},
+): Promise<boolean> {
+  const check = deps.check ?? (checkRateLimit as unknown as FirewallCheck)
+  const env = deps.env ?? (process.env as BookingRateLimitEnv)
+  try {
+    const { rateLimited, error } = await check(GIFT_PURCHASE_RATE_LIMIT_ID, { headers })
+    if (rateLimited === true || error === "blocked") return true
+    return error ? isRealProduction(env) : false
+  } catch {
+    return isRealProduction(env)
+  }
+}
+
+/**
  * L84 — limite de la RECHERCHE PUBLIQUE de première date (findFirstAvailableDateAction).
  * Règle Vercel Firewall dédiée, à créer à la main : `SEARCH_RATE_LIMIT_ID` (seuil choisi
  * à la création, aucun seuil dans le code). Clé = pro résolu côté serveur + IP. Le quota de

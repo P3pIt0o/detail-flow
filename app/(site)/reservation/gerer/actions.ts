@@ -16,6 +16,7 @@ import { revalidatePath } from "next/cache"
 import { resolveRequestTenant } from "@/lib/tenant"
 import { cancelBookingByToken } from "@/lib/booking/cancel"
 import { sendCustomerCancellationEmails } from "@/lib/email/notifications"
+import { notifyPushEvent } from "@/lib/push/notify"
 
 const GENERIC_NOT_FOUND = "Rendez-vous introuvable ou lien invalide."
 
@@ -46,6 +47,8 @@ export async function cancelMyBookingAction(token: string): Promise<CancelAction
 
   // Emails transactionnels : non bloquants (l'annulation est déjà persistée).
   await sendCustomerCancellationEmails(res.bookingId)
+  // L123 : notification au pro (annulation faite par le client). Non bloquante.
+  await notifyPushEvent({ kind: "booking_cancelled", companyId: tenant.id, bookingId: res.bookingId }).catch(() => {})
 
   revalidatePath(`/reservation/gerer/${token}`)
   return { ok: true }

@@ -1,6 +1,8 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
+import { after } from "next/server"
+import { clearReviewSummary, refreshReviewSummary, setReviewSummaryHidden } from "@/lib/booking-link/review-summary.server"
 import { and, asc, eq } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { reviews } from "@/lib/db/schema"
@@ -42,6 +44,26 @@ function revalidate() {
   // Vitrine publique du tenant : accueil + page /avis.
   revalidatePath("/", "layout")
   revalidatePath("/avis")
+}
+
+/** L157 : résumé des avis régénéré après la réponse (l'enregistrement n'attend pas ; 1 appel par jour et par entreprise). */
+function scheduleSummary(companyId: number) {
+  try {
+    after(() => refreshReviewSummary(companyId))
+  } catch {
+    void refreshReviewSummary(companyId)
+  }
+}
+
+/** L157 : affiche ou masque le résumé des avis sur la page publique. ISOLATION : entreprise de la session. */
+export async function setReviewSummaryVisible(visible: boolean): Promise<ReviewActionResult> {
+  const { tenant } = await requireCompanyMember()
+  if (!(await setReviewSummaryHidden(tenant.id, visible !== true))) {
+    return { ok: false, error: "Ce réglage sera disponible après la mise à jour de la base." }
+  }
+  if (visible === true) scheduleSummary(tenant.id)
+  revalidate()
+  return { ok: true }
 }
 
 /**
@@ -99,6 +121,7 @@ export async function createReview(input: ReviewInput): Promise<ReviewActionResu
       sortOrder: existing.length,
     })
 
+    scheduleSummary(tenant.id)
     revalidate()
     return { ok: true }
   } catch (e) {
@@ -151,6 +174,8 @@ export async function updateReview(input: ReviewUpdateInput): Promise<ReviewActi
       })
       .where(and(eq(reviews.id, id), eq(reviews.companyId, tenant.id)))
 
+    await clearReviewSummary(tenant.id)
+    scheduleSummary(tenant.id)
     revalidate()
     return { ok: true }
   } catch (e) {
@@ -168,6 +193,8 @@ export async function toggleReviewVisibility(id: number, visible: boolean): Prom
       .update(reviews)
       .set({ visible, updatedAt: new Date() })
       .where(and(eq(reviews.id, id), eq(reviews.companyId, tenant.id)))
+    if (!visible) await clearReviewSummary(tenant.id)
+    scheduleSummary(tenant.id)
     revalidate()
     return { ok: true }
   } catch (e) {
@@ -182,6 +209,8 @@ export async function deleteReview(id: number): Promise<ReviewActionResult> {
     const { tenant } = await requireCompanyMember()
     if (!Number.isInteger(id) || id <= 0) return { ok: false, error: "Avis introuvable." }
     await db.delete(reviews).where(and(eq(reviews.id, id), eq(reviews.companyId, tenant.id)))
+    await clearReviewSummary(tenant.id)
+    scheduleSummary(tenant.id)
     revalidate()
     return { ok: true }
   } catch (e) {
@@ -269,6 +298,7 @@ export async function saveReviewsSource(
     // Retour au mode manuel : les avis manuels existants réapparaissent tels quels.
     const saved = await saveReviewsSourceConfig(tenant.id, "manual", null)
     if (!saved.ok) return { ok: false, error: saved.error, migrationRequired: saved.migrationRequired }
+    scheduleSummary(tenant.id)
     revalidate()
     return { ok: true }
   } catch (e) {

@@ -58,6 +58,10 @@ const stripeProvider: PaymentProvider = {
         metadata: input.metadata,
         // Le caller fournit déjà l'URL complète (avec le placeholder session_id).
         return_url: input.returnUrl,
+        // Stripe exige au moins 30 minutes : une minute de marge d'horloge.
+        ...(input.expiresInMinutes
+          ? { expires_at: Math.floor(Date.now() / 1000) + input.expiresInMinutes * 60 + 60 }
+          : {}),
       },
       {
         stripeAccount: input.connectedAccountId,
@@ -89,6 +93,19 @@ const stripeProvider: PaymentProvider = {
       },
     )
     return { externalRefundId: refund.id, providerStatus: refund.status ?? null }
+  },
+
+  async listSucceededRefunds(paymentIntentId, connectedAccountId) {
+    const stripe = getStripe()
+    // Lecture seule, dans le contexte du compte connecté (Direct Charges).
+    const out: { externalRefundId: string; amountCents: number }[] = []
+    for await (const r of stripe.refunds.list(
+      { payment_intent: paymentIntentId, limit: 100 },
+      { stripeAccount: connectedAccountId },
+    )) {
+      if (r.status === "succeeded") out.push({ externalRefundId: r.id, amountCents: r.amount })
+    }
+    return out
   },
 }
 

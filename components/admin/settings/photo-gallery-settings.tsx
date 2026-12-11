@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { upload } from "@vercel/blob/client"
 import { Loader2, Save, Upload, Trash2, Plus, ArrowUp, ArrowDown, X, Eye, EyeOff } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { useConfirm } from "@/components/ui/confirm-dialog"
 import { optimizeImage, formatMo } from "@/lib/image/optimize-client"
 import {
   createPhotoGalleryItem,
@@ -253,6 +254,7 @@ function ItemRow({
 }) {
   const [editing, setEditing] = useState(false)
   const [pending, startTransition] = useTransition()
+  const [ask, confirmDialog] = useConfirm()
   const [error, setError] = useState<string | null>(null)
   const formRef = useRef<HTMLFormElement>(null)
   const [file, setFile] = useState<File | null>(null)
@@ -278,8 +280,8 @@ function ItemRow({
     })
   }
 
-  function remove() {
-    if (!confirm("Supprimer cette photo ? Cette action est irréversible.")) return
+  async function remove() {
+    if (!(await ask({ title: "Supprimer cette photo ?", description: "Cette action est irréversible." }))) return
     startTransition(async () => {
       const res = await deletePhotoGalleryItem(item.id)
       if (!res.ok) setError(res.error || "Erreur lors de la suppression.")
@@ -316,6 +318,7 @@ function ItemRow({
 
   return (
     <div className={cardClass}>
+      {confirmDialog}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
         {/* Aperçu */}
         <figure className="space-y-1">

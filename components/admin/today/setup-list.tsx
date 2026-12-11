@@ -7,8 +7,8 @@ import { ShareLink } from "./share-link"
 /** « Pour recevoir vos premières réservations » : chaque ligne ouvre le bon réglage. */
 export function SetupList({ steps, doneCount, shareUrl }: { steps: SetupStep[]; doneCount: number; shareUrl: string }) {
   return (
-    <section aria-labelledby="setup-title" className="rounded-2xl border border-primary/40 bg-primary/5 p-4 sm:p-5">
-      <h2 id="setup-title" className="text-lg font-semibold text-foreground text-balance">
+    <section aria-labelledby="setup-title" className="rounded-2xl border border-border p-4 sm:p-5">
+      <h2 id="setup-title" className="text-base font-semibold text-foreground text-balance">
         Pour recevoir vos premières réservations
       </h2>
       <p className="mt-1 text-sm text-muted-foreground">

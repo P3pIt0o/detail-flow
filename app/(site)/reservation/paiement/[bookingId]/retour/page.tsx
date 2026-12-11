@@ -62,8 +62,20 @@ export default async function PaiementRetourPage({
 
         {paid ? (
           <dl className="mx-auto mt-8 max-w-sm space-y-2 rounded-xl border border-border bg-card p-6 text-left text-sm">
+            {info.giftCents > 0 ? (
+              <>
+                <div className="flex justify-between gap-3">
+                  <dt className="text-muted-foreground">Total</dt>
+                  <dd className="text-card-foreground">{formatPrice(info.totalCents)}</dd>
+                </div>
+                <div className="flex justify-between gap-3">
+                  <dt className="text-muted-foreground">Carte cadeau</dt>
+                  <dd className="text-card-foreground">−{formatPrice(info.giftCents)}</dd>
+                </div>
+              </>
+            ) : null}
             <div className="flex justify-between gap-3">
-              <dt className="text-muted-foreground">Montant réglé</dt>
+              <dt className="text-muted-foreground">{info.giftCents > 0 ? "Payé en ligne" : "Montant réglé"}</dt>
               <dd className="font-semibold text-card-foreground">
                 {formatPrice(info.paidCents)}
                 {info.type === "deposit" ? " (acompte)" : ""}
@@ -81,7 +93,9 @@ export default async function PaiementRetourPage({
             </div>
             {info.remainingCents > 0 ? (
               <div className="flex justify-between gap-3 border-t border-border pt-2">
-                <dt className="text-muted-foreground">Solde sur place</dt>
+                <dt className="text-muted-foreground">
+                  {info.giftCents > 0 ? "Reste à payer sur place" : "Solde sur place"}
+                </dt>
                 <dd className="text-card-foreground">{formatPrice(info.remainingCents)}</dd>
               </div>
             ) : null}

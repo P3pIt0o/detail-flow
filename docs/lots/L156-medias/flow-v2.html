@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0b0f1a;font-family:Inter,system-ui,sans-serif;color:#F2F5FB;padding:40px;display:flex;gap:40px;align-items:flex-start}
+.col{display:flex;flex-direction:column;gap:12px;align-items:center;width:390px}
+.lab{font:800 21px Inter;color:#5AA2FF;letter-spacing:.03em;text-align:center}
+.sub{font:500 14.5px/1.4 Inter;color:#8D97AC;text-align:center}
+.phone{width:390px;min-height:820px;background:#070B16;border:1px solid #1d2436;border-radius:36px;overflow:hidden;padding-bottom:20px;position:relative}
+.tabs{display:flex;gap:6px;margin:18px 16px 4px;background:#111827;border-radius:14px;padding:4px}
+.tab{flex:1;text-align:center;font:700 13px Inter;padding:9px 0;border-radius:10px;color:#8D97AC}.tab.on{background:#1F6BFF;color:#fff}
+.hero{margin:12px 16px 4px;padding:18px;border-radius:20px;background:linear-gradient(135deg,#123072,#1F6BFF);}
+.hero small{font:600 12.5px Inter;color:#cfe0ff}
+.hero b{display:block;font:800 30px Inter;margin:4px 0 2px;letter-spacing:-.02em}
+.hero p{font:500 13.5px/1.4 Inter;color:#e3ecff}
+h2{font:800 16px Inter;padding:18px 20px 8px;display:flex;justify-content:space-between;align-items:center}
+h2 a{font:700 13px Inter;color:#5AA2FF}
+.card{margin:0 16px 10px;background:#111827;border:1px solid #1d2436;border-radius:18px;padding:14px}
+.card .t{font:700 15px Inter}
+.why{display:inline-block;margin-top:6px;font:600 12px Inter;color:#9fc4ff;background:#1F6BFF1a;padding:4px 9px;border-radius:8px}
+.ex{margin-top:10px;background:#0b1120;border-radius:10px;padding:10px 11px;font:500 12.5px/1.45 Inter;color:#C9D1E0}
+.ex span{display:block;margin-top:6px;font:700 12px Inter;color:#5AA2FF}
+.btns{display:flex;gap:8px;margin-top:12px}
+.b{flex:1;text-align:center;padding:11px;border-radius:12px;font:700 13.5px Inter;border:1px solid #2a3552;color:#C9D1E0}
+.b.p{background:#1F6BFF;border-color:#1F6BFF;color:#fff}
+.all{margin:4px 16px 0;text-align:center;padding:14px;border-radius:14px;background:#1F6BFF;font:800 15px Inter}
+.toast{position:absolute;left:16px;right:16px;bottom:22px;background:#1b2338;border:1px solid #2a3552;border-radius:14px;padding:13px 14px;display:flex;justify-content:space-between;font:600 13.5px Inter;box-shadow:0 14px 30px #000a}
+.toast a{color:#5AA2FF;font-weight:800}
+/* mise en route */
+.dots{display:flex;gap:6px;justify-content:center;margin:26px 0 0}.dots i{width:28px;height:5px;border-radius:5px;background:#2a3552}.dots i.on{background:#5AA2FF}
+.q{padding:28px 22px 6px}
+.q small{font:700 12px Inter;color:#5AA2FF;letter-spacing:.08em}
+.q h3{font:800 25px/1.2 Inter;margin-top:10px;letter-spacing:-.02em}
+.q p{font:500 14px/1.45 Inter;color:#AEB7C8;margin-top:10px}
+.opt{margin:10px 16px 0;border:1.5px solid #2a3552;border-radius:16px;padding:15px;display:flex;gap:12px;align-items:flex-start}
+.opt.on{border-color:#5AA2FF;background:#1F6BFF14}
+.rad{width:20px;height:20px;border-radius:50%;border:2px solid #4b5675;flex-shrink:0;margin-top:2px}
+.opt.on .rad{border:6px solid #5AA2FF}
+.opt .t{font:700 15px Inter}.opt .d{font:500 13px/1.4 Inter;color:#8D97AC;margin-top:3px}
+.rec{font:700 11px Inter;color:#070B16;background:#5AA2FF;border-radius:6px;padding:2px 7px;margin-left:6px}
+.next{position:absolute;left:16px;right:16px;bottom:24px;text-align:center;padding:15px;border-radius:14px;background:#1F6BFF;font:800 15px Inter}
+.skip{position:absolute;left:0;right:0;bottom:86px;text-align:center;font:600 13px Inter;color:#8D97AC}
+/* réglages */
+.mode{margin:6px 16px 8px;display:flex;flex-direction:column;gap:8px}
+.m{border:1.5px solid #2a3552;border-radius:16px;padding:13px 14px}
+.m.on{border-color:#5AA2FF;background:#1F6BFF14}
+.m .t{font:700 15px Inter;display:flex;align-items:center}.m .d{font:500 12.5px/1.4 Inter;color:#8D97AC;margin-top:3px}
+.perso{margin:6px 16px;border-top:1px solid #1d2436;padding-top:12px;font:700 14px Inter;color:#5AA2FF;display:flex;justify-content:space-between}
+.row{display:flex;justify-content:space-between;align-items:center;margin:0 16px;padding:12px 2px;border-bottom:1px solid #1d2436}
+.row .t{font:600 14px Inter}.row span{font:700 12px Inter;padding:4px 9px;border-radius:8px}
+.s1{color:#4ade80;background:#4ade8014}.s2{color:#9fc4ff;background:#1F6BFF1f}.s3{color:#8D97AC;background:#2a3552}
+.pause{display:flex;justify-content:space-between;align-items:center;margin:14px 16px 0;background:#111827;border:1px solid #1d2436;border-radius:16px;padding:13px 14px}
+.pause .t{font:700 14.5px Inter}.pause .d{font:500 12.5px Inter;color:#8D97AC}
+.sw{width:44px;height:26px;border-radius:99px;background:#2a3552;position:relative}.sw:after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff}
+</style></head><body>
+
+<div class="col">
+<div class="lab">1. PREMIÈRE OUVERTURE</div>
+<div class="sub">Flow se règle en 3 questions simples, une par écran. Plus besoin de chercher dans les réglages.</div>
+<div class="phone">
+  <div class="dots"><i class="on"></i><i class="on"></i><i></i></div>
+  <div class="q"><small>QUESTION 2 SUR 3</small><h3>Flow peut-il écrire à vos clients tout seul ?</h3><p>Rappels d'entretien, offres les jours creux, demandes d'avis. Toujours entre 9 h et 19 h, avec un lien pour se désinscrire.</p></div>
+  <div class="opt"><div class="rad"></div><div><div class="t">Oui, tout seul</div><div class="d">Vous voyez ensuite ce qu'il a envoyé</div></div></div>
+  <div class="opt on"><div class="rad"></div><div><div class="t">Oui, mais je valide avant<span class="rec">Conseillé</span></div><div class="d">Un toucher pour envoyer, depuis votre téléphone</div></div></div>
+  <div class="opt"><div class="rad"></div><div><div class="t">Non, pas pour l'instant</div><div class="d">Vous pourrez changer d'avis à tout moment</div></div></div>
+  <div class="skip">Passer, je réglerai plus tard</div>
+  <div class="next">Suivant</div>
+</div>
+</div>
+
+<div class="col">
+<div class="lab">2. AUJOURD'HUI</div>
+<div class="sub">Une phrase qui montre ce que Flow rapporte, chaque proposition dit pourquoi, et tout se valide d'un toucher. Chiffres d'exemple.</div>
+<div class="phone">
+  <div class="tabs"><div class="tab on">Aujourd'hui</div><div class="tab">Clients pros</div><div class="tab">Réglages</div></div>
+  <div class="hero"><small>Ce mois-ci, Flow vous a rapporté</small><b>240 €</b><p>3 rendez-vous obtenus, 12 messages envoyés à votre place.</p></div>
+  <h2>2 propositions <a>Tout valider</a></h2>
+  <div class="card"><div class="t">Offre jour creux pour mardi</div><span class="why">Pourquoi : mardi est à moitié vide</span>
+    <div class="ex">5 habitués, dont Julie : « Votre lavage complet de la Clio, 85 € au lieu de 95 € mardi. Il me reste 10 h ou 14 h. »<span>Modifier le message</span></div>
+    <div class="btns"><span class="b p">Envoyer</span><span class="b">Pas cette fois</span></div></div>
+  <div class="card"><div class="t">Demander un avis à Marc</div><span class="why">Pourquoi : polissage terminé hier</span>
+    <div class="btns"><span class="b p">Envoyer</span><span class="b">Ignorer</span></div></div>
+  <div class="toast">Rappel envoyé à Sophie<a>Annuler</a></div>
+</div>
+</div>
+
+<div class="col">
+<div class="lab">3. RÉGLAGES</div>
+<div class="sub">Un seul choix pour tout régler d'un coup. Le détail ligne par ligne reste disponible pour ceux qui veulent.</div>
+<div class="phone">
+  <div class="tabs"><div class="tab">Aujourd'hui</div><div class="tab">Clients pros</div><div class="tab on">Réglages</div></div>
+  <h2>Comment Flow travaille</h2>
+  <div class="mode">
+    <div class="m"><div class="t">Discret</div><div class="d">Il prépare tout, vous validez chaque envoi</div></div>
+    <div class="m on"><div class="t">Équilibré<span class="rec">Conseillé</span></div><div class="d">Seul pour les rappels et Instagram, vous validez les offres et les avis</div></div>
+    <div class="m"><div class="t">Autonome</div><div class="d">Il fait tout seul, vous recevez le compte rendu</div></div>
+  </div>
+  <div class="perso">Personnaliser ligne par ligne<span>▾</span></div>
+  <div class="row"><div class="t">Rappels d'entretien</div><span class="s1">Tout seul</span></div>
+  <div class="row"><div class="t">Offres jours creux</div><span class="s2">Me demande</span></div>
+  <div class="row"><div class="t">Demandes d'avis</div><span class="s2">Me demande</span></div>
+  <div class="row"><div class="t">Publications Instagram</div><span class="s1">Tout seul</span></div>
+  <div class="row"><div class="t">Relance des devis</div><span class="s3">Arrêté</span></div>
+  <div class="pause"><div><div class="t">Pause vacances</div><div class="d">Plus rien n'est envoyé ni publié</div></div><div class="sw"></div></div>
+</div>
+</div>
+</body></html>

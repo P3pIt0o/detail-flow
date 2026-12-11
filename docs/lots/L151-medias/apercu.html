@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Flow plus clair</title>
+<style>
+:root{--bg:#0A0E16;--panel:#111723;--line:#1D2534;--text:#F2F5FA;--muted:#9AA4B5;--primary:#1F7BFF;--ok:#2BB673;--warn:#E3A33B;--page:#05070B}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--page);font-family:-apple-system,BlinkMacSystemFont,"Inter","Segoe UI",Roboto,sans-serif;color:var(--text);padding:24px 16px 48px}
+.intro{max-width:1220px;margin:0 auto 20px}
+.intro h1{font-size:22px}
+.intro p{font-size:15px;opacity:.75;margin-top:4px;max-width:75ch;line-height:1.5}
+.screens{display:flex;flex-wrap:wrap;gap:28px;justify-content:center;max-width:1220px;margin:0 auto}
+.screen{width:375px;max-width:100%}
+.screen>h2{font-size:14px;font-weight:600;color:var(--muted);margin:0 0 10px 4px}
+.phone{position:relative;height:800px;background:var(--bg);border-radius:34px;overflow:hidden;border:1px solid #232a38}
+.top{display:flex;align-items:center;justify-content:space-between;padding:16px 18px;border-bottom:1px solid var(--line)}
+.top b{font-size:15px}
+.round{width:40px;height:40px;border-radius:50%;background:var(--primary);display:flex;align-items:center;justify-content:center}
+.body{padding:18px}
+.hello{font-size:26px;font-weight:800;letter-spacing:-.3px}
+.date{font-size:14px;color:var(--muted);margin-top:2px}
+.recap{margin-top:18px;padding:12px 14px;border-left:3px solid var(--ok);background:rgba(43,182,115,.08);border-radius:0 12px 12px 0}
+.recap b{font-size:14px;display:block}
+.recap span{font-size:14px;color:var(--muted);line-height:1.45;display:block;margin-top:3px}
+.tag{display:inline-block;font-size:12px;font-weight:700;color:var(--primary);margin-top:22px}
+.count{font-size:12px;color:var(--muted);margin-left:6px}
+.prop h3{font-size:20px;line-height:1.25;margin-top:6px}
+.prop p{font-size:14px;color:var(--muted);margin-top:6px;line-height:1.45}
+.why{font-size:13px;color:#7F8AA0;margin-top:8px}
+.btn{margin-top:14px;min-height:50px;border-radius:14px;background:var(--primary);display:flex;align-items:center;justify-content:center;font-weight:700;font-size:16px}
+.later{text-align:center;font-size:14px;color:var(--muted);margin-top:12px}
+.next{margin-top:22px;font-size:13px;color:var(--muted);font-weight:600}
+.row{display:flex;align-items:center;gap:12px;min-height:56px;border-bottom:1px solid var(--line);font-size:15px}
+.ico{width:32px;height:32px;border-radius:9px;display:flex;align-items:center;justify-content:center;font-size:15px;flex:none}
+.row .t{flex:1}
+.row small{display:block;font-size:13px;color:var(--muted);margin-top:2px}
+.chev{color:var(--muted)}
+.tabs{position:absolute;bottom:0;left:0;right:0;height:70px;border-top:1px solid var(--line);display:flex;justify-content:space-around;align-items:center;background:var(--bg);font-size:12px;color:var(--muted)}
+.tabs .plus{width:52px;height:52px;border-radius:50%;background:var(--primary);color:#fff;font-size:30px;display:flex;align-items:center;justify-content:center;margin-top:-26px}
+.tabs .on{color:var(--primary)}
+.h1{font-size:22px;font-weight:800}
+.sub{font-size:14px;color:var(--muted);margin-top:4px;line-height:1.45}
+.switch{display:flex;align-items:center;justify-content:space-between;min-height:56px;border-bottom:1px solid var(--line);margin-top:10px}
+.sw{width:46px;height:28px;border-radius:14px;background:#2A3242;position:relative}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff}
+.chip{font-size:12px;font-weight:700;padding:4px 9px;border-radius:999px;white-space:nowrap}
+.auto{background:rgba(43,182,115,.15);color:#5BD49A}
+.ask{background:rgba(31,123,255,.15);color:#6FA8FF}
+.off{background:#1E2532;color:var(--muted)}
+.soon{background:rgba(227,163,59,.14);color:#F0BE6A}
+.dim{position:absolute;inset:0;background:rgba(0,0,0,.55)}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--panel);border-radius:24px 24px 0 0;padding:10px 18px 22px}
+.grab{width:40px;height:5px;border-radius:3px;background:#323a4a;margin:0 auto 14px}
+.choice{display:flex;gap:12px;align-items:flex-start;padding:12px;border:1px solid var(--line);border-radius:14px;margin-top:10px}
+.choice.on{border-color:var(--primary);background:rgba(31,123,255,.08)}
+.dot{width:20px;height:20px;border-radius:50%;border:2px solid #4A5468;flex:none;margin-top:1px}
+.choice.on .dot{border:6px solid var(--primary)}
+.choice b{font-size:15px;display:block}
+.choice span{font-size:13px;color:var(--muted);line-height:1.4;display:block;margin-top:2px}
+.field{display:flex;justify-content:space-between;align-items:center;min-height:52px;border-bottom:1px solid var(--line);margin-top:8px;font-size:15px}
+.field u{text-decoration:none;color:var(--primary);font-weight:600}
+.link{font-size:14px;color:var(--primary);font-weight:600;margin-top:14px;display:block}
+.notes{max-width:1220px;margin:28px auto 0;background:#111723;border-radius:16px;padding:20px 22px}
+.notes h3{font-size:16px;margin-bottom:8px}
+.notes ul{padding-left:18px}
+.notes li{font-size:15px;line-height:1.5;margin:4px 0}
+</style>
+</head>
+<body>
+<div class="intro">
+  <h1>Flow plus clair, moins répétitif</h1>
+  <p>Aperçu sur téléphone. Les noms et chiffres sont des exemples. L'accueil reprend la présentation déjà validée (une chose à la fois, sans la boule bleue) et ajoute ce qui manquait : ce que Flow a fait, et une proposition qui change chaque jour.</p>
+</div>
+<div class="screens">
+
+<section class="screen">
+  <h2>1. Aujourd'hui : ce que Flow a fait, puis une seule chose à faire</h2>
+  <div class="phone">
+    <div class="top"><b>DetailFlow</b><span class="round" aria-label="Copier mon lien"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1"/><path d="M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg></span></div>
+    <div class="body">
+      <div class="hello">Bonjour Durant</div>
+      <div class="date">Samedi 5 décembre</div>
+      <div class="recap"><b>Cette semaine, Flow a travaillé pour vous</b><span>2 demandes d'avis envoyées, 1 client relancé, 1 photo publiée sur Instagram.</span></div>
+      <span class="tag">Flow vous propose</span><span class="count">1 sur 3</span>
+      <div class="prop">
+        <h3>Relancez Marc, venu il y a 4 mois</h3>
+        <p>Son lavage complet date du 2 août. Un message de votre part peut le faire revenir avant l'hiver.</p>
+        <div class="why">Nouveau aujourd'hui. Les avis sont déjà demandés automatiquement.</div>
+        <div class="btn">Voir le message</div>
+        <div class="later">Pas maintenant</div>
+      </div>
+      <div class="next">Ensuite</div>
+      <div class="row"><span class="ico" style="background:rgba(227,163,59,.15)">€</span><span class="t">Vérifier mes prix<small>Dernier contrôle il y a 3 semaines</small></span><span class="chev">›</span></div>
+      <div class="row"><span class="ico" style="background:rgba(31,123,255,.15)">G</span><span class="t">Trouver des garages autour de moi<small>Aucun encore contacté</small></span><span class="chev">›</span></div>
+    </div>
+    <div class="tabs"><span class="on">Aujourd'hui</span><span>Agenda</span><span class="plus">+</span><span>Clients</span><span>Plus</span></div>
+  </div>
+</section>
+
+<section class="screen">
+  <h2>2. Réglages : une ligne par chose, l'état se lit d'un coup d'œil</h2>
+  <div class="phone">
+    <div class="top"><b>Ce que Flow fait pour moi</b><span></span></div>
+    <div class="body">
+      <div class="sub">Flow s'occupe de vos clients et de votre visibilité. Pour chaque ligne, vous choisissez s'il agit seul, s'il vous demande avant, ou s'il ne fait rien.</div>
+      <div class="switch"><span style="font-size:15px">Mettre Flow en pause (vacances)</span><span class="sw"></span></div>
+      <div class="row"><span class="t">Demandes d'avis<small>Après chaque prestation, par e-mail</small></span><span class="chip auto">Automatique</span><span class="chev">›</span></div>
+      <div class="row"><span class="t">Relances clients<small>Client absent depuis 3 mois</small></span><span class="chip ask">Me demande</span><span class="chev">›</span></div>
+      <div class="row"><span class="t">Pluie et gel<small>3 créneaux proposés la veille</small></span><span class="chip auto">Automatique</span><span class="chev">›</span></div>
+      <div class="row"><span class="t">Publications Instagram<small>Le mercredi, une photo après</small></span><span class="chip ask">Me demande</span><span class="chev">›</span></div>
+      <div class="row"><span class="t">Prospection par e-mail<small>10 entreprises par jour au plus</small></span><span class="chip soon">Bientôt</span><span class="chev">›</span></div>
+      <div class="row"><span class="t">Plan de la semaine<small>Le lundi matin</small></span><span class="chip off">Arrêté</span><span class="chev">›</span></div>
+    </div>
+    <div class="tabs"><span>Aujourd'hui</span><span>Agenda</span><span class="plus">+</span><span>Clients</span><span class="on">Plus</span></div>
+  </div>
+</section>
+
+<section class="screen">
+  <h2>3. Un toucher sur une ligne : le choix et l'exemple</h2>
+  <div class="phone">
+    <div class="top"><b>Ce que Flow fait pour moi</b><span></span></div>
+    <div class="dim"></div>
+    <div class="sheet">
+      <div class="grab"></div>
+      <div class="h1">Relances clients</div>
+      <div class="sub">Votre client reçoit un SMS ou un e-mail de votre part quand il n'est pas revenu depuis longtemps.</div>
+      <div class="choice"><span class="dot"></span><span><b>Automatique</b><span>Flow envoie seul et vous le montre dans « Fait ».</span></span></div>
+      <div class="choice on"><span class="dot"></span><span><b>Me demande avant</b><span>Flow prépare le message, vous l'envoyez d'un toucher.</span></span></div>
+      <div class="choice"><span class="dot"></span><span><b>Arrêté</b><span>Flow ne fait rien et ne le propose plus.</span></span></div>
+      <div class="field"><span>Client absent depuis</span><u>3 mois</u></div>
+      <span class="link">Voir le message qui part</span>
+      <div class="btn">Enregistrer</div>
+    </div>
+  </div>
+</section>
+
+</div>
+<div class="notes">
+  <h3>Ce qui change</h3>
+  <ul>
+    <li>Flow ne propose plus la même chose tous les jours : une proposition laissée de côté revient dans 3 jours, puis dans 7, et jamais deux jours de suite.</li>
+    <li>Ce que Flow fait déjà seul (réglé sur « Automatique ») n'est plus proposé : il le fait et le montre dans « Cette semaine, Flow a… ».</li>
+    <li>Chaque proposition dit pourquoi elle arrive aujourd'hui, en une ligne.</li>
+    <li>Réglages : une ligne par automatisation avec son état, au lieu de grandes cartes à trois boutons ; le détail s'ouvre d'un toucher.</li>
+    <li>La prospection par e-mail affiche « Bientôt » tant qu'elle n'est pas prête, au lieu d'un message rouge contradictoire.</li>
+    <li>La pause devient un simple interrupteur en haut.</li>
+  </ul>
+</div>
+</body>
+</html>

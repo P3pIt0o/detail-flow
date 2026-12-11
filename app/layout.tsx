@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from 'next'
 import { Analytics } from '@vercel/analytics/next'
 import { Geist, Geist_Mono } from 'next/font/google'
 import { siteConfig } from '@/config/site'
+import { BRAND_ASSETS } from '@/lib/brand'
 import { DevNavPanel } from '@/components/dev/dev-nav-panel'
 import './globals.css'
 
@@ -25,10 +26,13 @@ export const metadata: Metadata = {
   manifest: '/manifest.webmanifest',
   icons: {
     icon: [
-      { url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
-      { url: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+      { url: BRAND_ASSETS.favicon48, sizes: '48x48', type: 'image/png' },
+      { url: BRAND_ASSETS.favicon32, sizes: '32x32', type: 'image/png' },
+      { url: BRAND_ASSETS.favicon16, sizes: '16x16', type: 'image/png' },
+      { url: BRAND_ASSETS.icon192, sizes: '192x192', type: 'image/png' },
+      { url: BRAND_ASSETS.icon512, sizes: '512x512', type: 'image/png' },
     ],
-    apple: [{ url: '/icons/apple-touch-icon.png', sizes: '180x180', type: 'image/png' }],
+    apple: [{ url: BRAND_ASSETS.appleTouch180, sizes: '180x180', type: 'image/png' }],
   },
   // iOS/Safari : "Ajouter à l'écran d'accueil" en mode app plein écran.
   appleWebApp: {

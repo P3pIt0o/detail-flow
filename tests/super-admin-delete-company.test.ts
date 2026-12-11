@@ -103,6 +103,18 @@ describe("deleteCompanyAction — sécurité de la suppression (aucune suppressi
     expect(deleteCompanyCompletely).not.toHaveBeenCalled()
   })
 
+  it("L326 : affiche le refus « factures émises à conserver 10 ans »", async () => {
+    const { deleteCompanyAction } = await import("@/app/super-admin/actions")
+    deleteCompanyCompletely.mockRejectedValueOnce(
+      new Error("Suppression impossible : cette entreprise a des factures émises, à conserver 10 ans."),
+    )
+    const res = await deleteCompanyAction(42, "Detailing Pro")
+    expect(res).toEqual({
+      ok: false,
+      error: "Suppression impossible : cette entreprise a des factures émises, à conserver 10 ans.",
+    })
+  })
+
   it("supprime UNIQUEMENT le compte ciblé lorsque le nom correspond exactement", async () => {
     const { deleteCompanyAction } = await import("@/app/super-admin/actions")
     const res = await deleteCompanyAction(42, "Detailing Pro")

@@ -88,11 +88,12 @@ export async function grantMonthlyIncludedSms(companyId: number, monthKey: strin
  */
 export async function ensureMonthlySmsGrant(companyId: number, now: Date = new Date()): Promise<boolean> {
   const [company] = await db
-    .select({ plan: companies.licensePlan, timezone: companies.timezone })
+    .select({ plan: companies.licensePlan, timezone: companies.timezone, billingMode: companies.billingMode })
     .from(companies)
     .where(eq(companies.id, companyId))
     .limit(1)
-  const amount = monthlyIncludedSms(company?.plan)
+  // L112 : une licence Lifetime ne reçoit pas de SMS mensuels.
+  const amount = monthlyIncludedSms(company?.plan, company?.billingMode)
   if (!company || amount <= 0) return false
   if (!(await canUseFeature(companyId, "sms"))) return false
   return grantMonthlyIncludedSms(companyId, getBusinessMonthKey(now, company.timezone), amount)

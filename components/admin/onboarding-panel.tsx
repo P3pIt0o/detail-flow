@@ -140,7 +140,7 @@ export function OnboardingPanel({ data }: { data: OnboardingResult }) {
                       {step.title}
                     </span>
                     {isNext && (
-                      <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-primary">
+                      <span className="rounded-full bg-primary/10 px-2 py-0.5 text-sm font-semibold uppercase tracking-wide text-primary">
                         À faire maintenant
                       </span>
                     )}

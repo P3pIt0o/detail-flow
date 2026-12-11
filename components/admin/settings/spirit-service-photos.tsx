@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react"
 import { upload } from "@vercel/blob/client"
 import { ImageUp, Loader2, RotateCcw, Save, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { useConfirm } from "@/components/ui/confirm-dialog"
 import {
   resetSpiritServicePhoto,
   saveSpiritServicePhoto,
@@ -55,6 +56,7 @@ function PhotoSlot({
   const [preview, setPreview] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
+  const [ask, confirmDialog] = useConfirm()
 
   useEffect(() => () => {
     if (preview) URL.revokeObjectURL(preview)
@@ -97,6 +99,12 @@ function PhotoSlot({
   }
 
   async function reset() {
+    const ok = await ask({
+      title: "Revenir à la photo d'origine ?",
+      description: "Votre photo personnalisée ne sera plus affichée sur votre site.",
+      confirmLabel: "Oui, revenir à la photo d'origine",
+    })
+    if (!ok) return
     setPending(true)
     setError(null)
     try {
@@ -185,6 +193,7 @@ function PhotoSlot({
           </>
         )}
       </div>
+      {confirmDialog}
     </div>
   )
 }

@@ -1,13 +1,18 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { ArrowLeft, Calendar, Clock, Mail, MapPin, Navigation, Phone, User } from "lucide-react"
+import { ArrowLeft, Calendar, ClipboardCheck, Clock, Mail, MapPin, Navigation, Phone, User } from "lucide-react"
+import { getVisitReport } from "@/lib/visits/store"
 import { buildMapsDirectionsUrl, ADDRESS_INCOMPLETE_LABEL } from "@/lib/notifications/maps"
 import { requireCompanyMember } from "@/lib/admin"
 import { getBookingDetail } from "@/lib/admin/queries"
 import { getInvoiceByBookingId } from "@/lib/invoice/queries"
 import { getServices, getVehicleTypes, getOptions } from "@/lib/booking/queries"
 import { getBookingRefundInfo } from "@/lib/payments/refunds"
+import { listPaymentsForBooking } from "@/lib/payments/queries"
+import { getBookingGiftSummary } from "@/lib/gift-cards/queries"
+import { computeRemainingCents } from "@/lib/gift-cards/logic"
+import { paymentRefundStatusLabel, refundDialogVisibility } from "@/lib/payments/refund-logic"
 import { StatusBadge } from "@/components/admin/status-badge"
 import { BookingStatusActions } from "@/components/admin/booking-status-actions"
 import { InvoiceButton } from "@/components/admin/invoice-button"
@@ -15,6 +20,7 @@ import { BookingNotes } from "@/components/admin/booking-notes"
 import { BookingEditDialog } from "@/components/admin/booking-edit-dialog"
 import { BookingDeleteButton } from "@/components/admin/booking-delete-button"
 import { RefundPaymentDialog } from "@/components/admin/refund-payment-dialog"
+import { PublishVisitCard } from "@/components/flow/social/publish-visit-card"
 import { formatPrice, formatDuration, formatDateLong } from "@/lib/format"
 import { withTenant } from "@/lib/tenant-link"
 import type { BookingStatus } from "@/lib/booking/status"
@@ -55,7 +61,23 @@ export default async function ReservationDetailPage({
   // document légal. Affichée si une facture existe ET qu'un remboursement a été
   // enregistré sur la réservation.
   const hasAnyRefund = refundablePayments.some((p) => p.refunds.length > 0)
+  // L115 : le bouton disparaît quand plus rien n'est remboursable (géré dans
+  // la fenêtre), mais la fenêtre reste rendue pour garder son message de
+  // confirmation ; statut et historique restent visibles dans « Paiement en ligne ».
+  const refundDialog = refundDialogVisibility(refundablePayments)
   const suggestCreditNote = Boolean(existingInvoice) && hasAnyRefund
+  // L105 : compte rendu interne (rien sans la migration) et écran « Fin de visite ».
+  const report = await getVisitReport(currentTenant.id, booking.id)
+  const canFinishVisit = !booking.isDemoData && (booking.status === "confirmed" || booking.status === "completed")
+
+  // L74 — part réglée par carte cadeau et reste à encaisser (bornés au tenant).
+  const gift = await getBookingGiftSummary(currentTenant.id, booking.id)
+  const onlinePaidCents =
+    gift.cents > 0
+      ? (await listPaymentsForBooking(booking.id, currentTenant.id))
+          .filter((p) => p.status === "paid" || p.status === "partially_refunded")
+          .reduce((sum, p) => sum + p.grossAmountCents - p.refundedAmountCents, 0)
+      : 0
 
   return (
     <div className="space-y-6">
@@ -75,6 +97,14 @@ export default async function ReservationDetailPage({
           <p className="font-mono text-sm text-muted-foreground">{booking.reference}</p>
         </div>
         <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center">
+          {canFinishVisit && (
+            <Link
+              href={withTenant(`/admin/reservations/${booking.id}/fin-de-visite`, tenant ?? null)}
+              className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+            >
+              <ClipboardCheck className="h-4 w-4" /> Fin de visite
+            </Link>
+          )}
           <BookingEditDialog
             bookingId={booking.id}
             booking={{
@@ -96,7 +126,7 @@ export default async function ReservationDetailPage({
             bookingStatus={booking.status}
             existingInvoiceId={existingInvoice?.id ?? null}
           />
-          {canRefund && refundablePayments.length > 0 && (
+          {canRefund && refundDialog.render && (
             <RefundPaymentDialog bookingId={booking.id} payments={refundablePayments} />
           )}
           <BookingStatusActions bookingId={booking.id} status={booking.status as BookingStatus} />
@@ -181,10 +211,41 @@ export default async function ReservationDetailPage({
 
           {/* Notes internes */}
           <BookingNotes bookingId={booking.id} initialNotes={booking.notes ?? ""} />
+
+          {/* L105 — compte rendu de fin de visite (interne ; L160 : photos envoyées seulement sur activation) */}
+          {report && (report.note || report.photos.length > 0) && (
+            <section className="rounded-xl border border-border bg-card p-5">
+              <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                Compte rendu de visite
+              </h2>
+              {report.note && <p className="whitespace-pre-line text-sm text-foreground">{report.note}</p>}
+              {report.photos.length > 0 && (
+                <p className="mt-2 text-sm text-muted-foreground">
+                  {report.photos.length} photo{report.photos.length > 1 ? "s" : ""} ·{" "}
+                  <Link
+                    href={withTenant(`/admin/reservations/${booking.id}/fin-de-visite`, tenant ?? null)}
+                    className="font-medium text-primary underline-offset-2 hover:underline"
+                  >
+                    Voir
+                  </Link>
+                </p>
+              )}
+              <p className="mt-2 text-xs text-muted-foreground">
+                Compte rendu interne. Les photos ne sont envoyées au client que si vous activez l&apos;envoi.
+              </p>
+            </section>
+          )}
         </div>
 
         {/* Colonne latérale */}
         <div className="space-y-6">
+          {/* L127 — visite terminée : publier l'avant/après (OWNER/ADMIN, Instagram connecté). */}
+          <PublishVisitCard
+            companyId={currentTenant.id}
+            bookingId={booking.id}
+            canPublish={canRefund}
+            tenant={tenant ?? null}
+          />
           {/* Contact */}
           <section className="rounded-xl border border-border bg-card p-5">
             <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
@@ -215,6 +276,25 @@ export default async function ReservationDetailPage({
               {booking.depositCents > 0 && (
                 <Line label="Acompte demandé" value={formatPrice(booking.depositCents)} accent />
               )}
+              {gift.cents > 0 && (
+                <>
+                  {gift.items.map((g) => (
+                    <Line key={g.code} label={`Carte cadeau ${g.code}`} value={`−${formatPrice(g.amountCents)}`} />
+                  ))}
+                  {onlinePaidCents > 0 && <Line label="Payé en ligne" value={`−${formatPrice(onlinePaidCents)}`} />}
+                  <Line
+                    label="Reste à encaisser"
+                    value={formatPrice(
+                      computeRemainingCents({
+                        totalCents: booking.totalCents,
+                        onlineCents: onlinePaidCents,
+                        giftCents: gift.cents,
+                      }),
+                    )}
+                    strong
+                  />
+                </>
+              )}
             </dl>
             {suggestCreditNote && (
               <p className="mt-4 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-foreground text-pretty">
@@ -223,6 +303,44 @@ export default async function ReservationDetailPage({
               </p>
             )}
           </section>
+
+          {/* Paiement en ligne (L115) : statut de remboursement, OWNER/ADMIN */}
+          {canRefund && refundablePayments.length > 0 && (
+            <section className="rounded-xl border border-border bg-card p-5">
+              <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
+                Paiement en ligne
+              </h2>
+              <div className="space-y-4">
+                {refundablePayments.map((p) => {
+                  const label = paymentRefundStatusLabel(p.status)
+                  return (
+                    <div key={p.paymentId} className="space-y-2">
+                      <dl className="space-y-2 text-sm">
+                        <Line
+                          label={p.type === "deposit" ? "Acompte" : "Paiement intégral"}
+                          value={formatPrice(p.grossAmountCents)}
+                        />
+                        {p.refundedAmountCents > 0 && (
+                          <Line label="Remboursé" value={formatPrice(p.refundedAmountCents)} />
+                        )}
+                      </dl>
+                      {label && (
+                        <span
+                          className={
+                            p.status === "refunded"
+                              ? "inline-flex rounded-full bg-primary px-2.5 py-0.5 text-xs font-semibold text-primary-foreground"
+                              : "inline-flex rounded-full bg-amber-500/20 px-2.5 py-0.5 text-xs font-semibold text-amber-600 dark:text-amber-300"
+                          }
+                        >
+                          {label}
+                        </span>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            </section>
+          )}
         </div>
       </div>
     </div>

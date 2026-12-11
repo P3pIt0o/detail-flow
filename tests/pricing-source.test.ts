@@ -1,22 +1,27 @@
 import { describe, it, expect } from "vitest"
 import {
-  ALL_COMMERCIAL_PLANS,
-  COMMERCIAL_PLANS,
+  LEGACY_COMMERCIAL_PLANS as COMMERCIAL_PLANS,
+  LEGACY_COMMERCIAL_PLANS as ALL_COMMERCIAL_PLANS,
   CUSTOM_PLATFORM_OFFER,
-  PLAN_JOURNEY,
-  PRICING_COPY,
+  LEGACY_PLAN_JOURNEY as PLAN_JOURNEY,
+  LEGACY_PRICING_COPY as PRICING_COPY,
   SELF_SERVICE_LICENSE_PLAN,
-  getSelfServePlans,
 } from "@/lib/pricing/plans"
-import { PLAN_MATRIX, PLAN_META, planFeature } from "@/lib/licensing/registry"
-import { isLicensePlan } from "@/lib/licensing/types"
+import { PLAN_MATRIX, PLAN_META, buildPlanMatrix } from "@/lib/licensing/registry"
+import { isLicensePlan, type FeatureKey, type LicensePlan } from "@/lib/licensing/types"
 
 /**
  * GARANTIE CENTRALE : « l'offre affichée correspond exactement aux droits
  * réellement obtenus ». Ces tests lient la source commerciale au moteur de
  * licences et interdisent qu'une offre payante non implémentée finisse
  * silencieusement sur un compte FREE.
+ *
+ * L112 : ce fichier verrouille l'ANCIENNE grille (réglage OFFRE_UNIQUE à faux = retour arrière), avec les
+ * anciens droits. La grille de l'offre unique a les mêmes garanties dans tests/l112-offre-unique.test.ts.
  */
+const LEGACY_MATRIX = buildPlanMatrix(false)
+const planFeature = (plan: LicensePlan, key: FeatureKey) => LEGACY_MATRIX[plan].features[key]
+const getSelfServePlans = () => ALL_COMMERCIAL_PLANS.filter((p) => p.availability === "self_serve")
 describe("source unique des offres — cohérence avec le moteur de licences", () => {
   it("expose exactement les 4 niveaux SaaS publics (plus de Lifetime)", () => {
     expect(COMMERCIAL_PLANS.map((p) => p.id)).toEqual(["starter", "pro", "ultime", "entreprise"])
@@ -51,8 +56,8 @@ describe("source unique des offres — cohérence avec le moteur de licences", (
     expect(entreprise?.licensePlan).toBe("ENTERPRISE")
     expect(isLicensePlan(entreprise?.licensePlan)).toBe(true)
     expect(entreprise?.availability).toBe("coming_soon")
-    // Aucune feature d'équipe n'existe encore : rien n'est promis (invariant).
-    expect(entreprise?.includedFeatures).toEqual([])
+    // Aucune feature d'équipe n'existe encore : seule `client_campaigns` (L90) est promise.
+    expect(entreprise?.includedFeatures).toEqual(["client_campaigns"])
     // CTA désactivé : jamais de lien vers /demarrer.
     expect(entreprise?.cta.href).toBeNull()
   })

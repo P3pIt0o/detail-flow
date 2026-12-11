@@ -35,22 +35,36 @@ describe("L13 — A2 : rendu serveur des cartes", () => {
     })
   }
 
-  it("Performance : section « Prochainement » + texte P11, aucune note SMS", () => {
-    const html = cardHtml("ultime")
-    expect(html).toContain("Prochainement")
-    expect(html).toContain(P11)
-    expect(html).not.toMatch(/SMS crédités/)
+  it("L112 — DetailFlow : chaque fonction annoncée porte « arrive bientôt », note et « Nous contacter »", () => {
+    const html = cardHtml("detailflow")
+    const plan = COMMERCIAL_PLANS.find((p) => p.id === "detailflow")!
+    for (const label of plan.upcomingFeatures) {
+      const seg = liSegments(html).find((s) => s.includes(esc(label)))
+      expect(seg, label).toBeDefined()
+      expect(seg).toContain("arrive bientôt")
+      expect(seg).not.toMatch(/lucide-check/)
+    }
+    expect(html).toContain(esc(plan.upcomingNote!))
+    expect(html).toContain("Plus de 3 personnes ?")
+    expect(html).toContain("Nous contacter")
+    expect(html).not.toContain(P11)
     expect(html).not.toMatch(/Fonctionnalités prévues/)
   })
 
-  it("Équipe : section « Prochainement », pas de texte P11", () => {
-    const html = cardHtml("entreprise")
-    expect(html).toContain("Comptes et agendas par collaborateur")
-    expect(html).not.toContain("offre Performance. Leur")
+  it("L112 — prix : mensuel seul sans bascule ; 39 € et 390 € (2 mois offerts) avec la bascule", () => {
+    const plan = COMMERCIAL_PLANS.find((p) => p.id === "detailflow")!
+    const monthlyOnly = renderToStaticMarkup(createElement(PlanCard, { plan }))
+    expect(monthlyOnly).toContain("39 €")
+    expect(monthlyOnly).not.toContain("390 €")
+    const both = renderToStaticMarkup(createElement(PlanCard, { plan, showYearly: true }))
+    expect(both).toMatch(/data-price="month"[^>]*>.*39 €/)
+    expect(both).toMatch(/data-price="year" class="hidden[^"]*"/)
+    expect(both).toContain("390 €")
+    expect(both).toContain("2 mois offerts")
   })
 })
 
-describe("L13 — A3 : cellules « Bientôt disponible » du comparateur", () => {
+describe("L13 → L112 — A3 : cellules « arrive bientôt » du comparateur", () => {
   const html = renderToStaticMarkup(createElement(FeatureCompare))
   const soonCells = COMPARE_CATEGORIES.flatMap((c) => c.rows).flatMap((r) => COMPARE_COLUMNS.filter((col) => r.values[col.id] === "soon"))
 
@@ -59,7 +73,7 @@ describe("L13 — A3 : cellules « Bientôt disponible » du comparateur", () =>
     expect(soonCells.length).toBeGreaterThan(0)
     expect(cells).toHaveLength(soonCells.length)
     for (const cell of cells) {
-      expect(cell).toContain("Bientôt disponible")
+      expect(cell).toContain("arrive bientôt")
       expect(cell).toMatch(/<svg[^>]*aria-hidden="true"/)
     }
   })

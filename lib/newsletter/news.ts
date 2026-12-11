@@ -29,6 +29,13 @@ export type NewsItem = {
 /** Ordre : la plus récente en premier ; à date égale, l'ordre de la liste fait foi. */
 export const NEWS: readonly NewsItem[] = [
   {
+    id: "L160",
+    date: "2026-12-11",
+    title: "Les photos de vos véhicules, gardées et partagées",
+    body: "Les photos de chaque véhicule restent dans la fiche du client. Envoyez-lui l'avant/après en un toucher.",
+    kind: "new",
+  },
+  {
     id: "L74",
     date: "2026-12-10",
     title: "Vendez des cartes cadeaux",
@@ -71,6 +78,34 @@ export const NEWS: readonly NewsItem[] = [
     where: "Plus › Devis & factures",
     href: "/admin/factures",
     cta: "Voir mes factures",
+  },
+  {
+    id: "L156",
+    date: "2026-12-08",
+    title: "Flow plus simple",
+    body: "Trois onglets, une mise en route en trois questions, un seul réglage par ligne.",
+    kind: "new",
+  },
+  {
+    id: "L152",
+    date: "2026-12-07",
+    title: "Flow remplit vos jours creux",
+    body: "Un jour vide ? Flow propose à vos habitués leur prestation habituelle à prix réduit. Par défaut, vous validez.",
+    kind: "new",
+  },
+  {
+    id: "L151",
+    date: "2026-12-06",
+    title: "Flow vous dit ce qu'il a fait",
+    body: "Il ne répète plus la même proposition, et ses réglages se lisent d'un coup d'œil.",
+    kind: "new",
+  },
+  {
+    id: "L155",
+    date: "2026-12-06",
+    title: "Une astuce de terrain chaque semaine",
+    body: "Dans Flow, une astuce par semaine et le bon conseil au bon moment après une visite.",
+    kind: "new",
   },
   {
     id: "L115",

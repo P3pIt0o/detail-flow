@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="fr"><head><meta charset="utf-8">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#0b0f1a;font-family:Inter,system-ui,sans-serif;color:#F2F5FB;padding:40px;display:flex;gap:40px;align-items:flex-start}
+.col{display:flex;flex-direction:column;gap:12px;align-items:center;width:390px}
+.lab{font:800 21px Inter;color:#5AA2FF;letter-spacing:.03em;text-align:center}
+.sub{font:500 14.5px/1.4 Inter;color:#8D97AC;text-align:center}
+.phone{width:390px;background:#070B16;border:1px solid #1d2436;border-radius:36px;overflow:hidden;padding-bottom:20px}
+.top{padding:22px 20px 6px}
+h1{font:800 27px Inter;letter-spacing:-.02em}
+.tabs{display:flex;gap:6px;margin:14px 16px 4px;background:#111827;border-radius:14px;padding:4px}
+.tab{flex:1;text-align:center;font:700 13px Inter;padding:9px 0;border-radius:10px;color:#8D97AC}
+.tab.on{background:#1F6BFF;color:#fff}
+h2{font:800 16px Inter;padding:18px 20px 8px;display:flex;justify-content:space-between;align-items:center}
+h2 span{font:700 12px Inter;color:#070B16;background:#5AA2FF;border-radius:999px;padding:3px 9px}
+.kpis{display:flex;gap:8px;padding:6px 16px 0}
+.kpi{flex:1;background:#111827;border:1px solid #1d2436;border-radius:14px;padding:11px}
+.kpi b{display:block;font:800 21px Inter}.kpi small{font:500 11.5px/1.3 Inter;color:#8D97AC}
+.card{margin:0 16px 10px;background:#111827;border:1px solid #1d2436;border-radius:18px;padding:14px}
+.card .t{font:700 15px Inter}
+.card .d{font:500 13.5px/1.45 Inter;color:#AEB7C8;margin-top:4px}
+.ex{margin-top:10px;background:#0b1120;border-left:3px solid #1F6BFF;border-radius:8px;padding:9px 11px;font:500 12.5px/1.45 Inter;color:#C9D1E0}
+.btns{display:flex;gap:8px;margin-top:12px}
+.b{flex:1;text-align:center;padding:11px;border-radius:12px;font:700 13.5px Inter;border:1px solid #2a3552;color:#C9D1E0}
+.b.p{background:#1F6BFF;border-color:#1F6BFF;color:#fff}
+.log{margin:0 16px;border-top:1px solid #1d2436}
+.li{display:flex;gap:10px;padding:11px 4px;border-bottom:1px solid #1d2436;font:500 13.5px/1.4 Inter;color:#C9D1E0}
+.li i{font-style:normal;flex-shrink:0;width:22px;height:22px;border-radius:7px;background:#1F6BFF22;color:#5AA2FF;font:800 12px Inter;display:flex;align-items:center;justify-content:center}
+.li em{font-style:normal;color:#6b7690;font-size:12px;display:block}
+.goal{margin:0 16px 10px;background:linear-gradient(135deg,#0f2147,#111827);border:1px solid #24406f;border-radius:18px;padding:16px}
+.goal .t{font:800 17px Inter}.goal .d{font:500 13px Inter;color:#AEB7C8;margin-top:3px}
+.bar{height:8px;background:#0b1120;border-radius:9px;margin:12px 0 6px}.bar div{height:8px;width:50%;background:#5AA2FF;border-radius:9px}
+.bar+small{font:600 12px Inter;color:#8D97AC}
+.step{display:flex;gap:12px;align-items:center;margin:0 16px 8px;background:#111827;border:1px solid #1d2436;border-radius:16px;padding:13px}
+.num{width:30px;height:30px;border-radius:10px;background:#1F6BFF22;color:#5AA2FF;font:800 14px Inter;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.num.ok{background:#4ade8022;color:#4ade80}
+.step .t{font:700 14px Inter}.step .d{font:500 12.5px Inter;color:#8D97AC;margin-top:2px}
+.step .go{margin-left:auto;font:700 12.5px Inter;color:#5AA2FF;white-space:nowrap}
+.pause{display:flex;justify-content:space-between;align-items:center;margin:8px 16px 6px;background:#111827;border:1px solid #1d2436;border-radius:16px;padding:13px 14px}
+.pause .t{font:700 14.5px Inter}.pause .d{font:500 12.5px Inter;color:#8D97AC}
+.sw{width:44px;height:26px;border-radius:99px;background:#2a3552;position:relative}.sw:after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff}
+.grp{font:700 11.5px Inter;letter-spacing:.08em;color:#6b7690;padding:14px 22px 6px}
+.set{margin:0 16px;border-bottom:1px solid #1d2436;padding:12px 2px}
+.set .t{font:700 14.5px Inter}.set .d{font:500 12.5px/1.4 Inter;color:#8D97AC;margin-top:2px}
+.seg{display:flex;margin-top:9px;background:#0b1120;border-radius:10px;padding:3px}
+.seg div{flex:1;text-align:center;font:700 12px Inter;padding:7px 0;border-radius:8px;color:#8D97AC}
+.seg .on{background:#1F6BFF;color:#fff}.seg .on.ask{background:#24406f;color:#cfe0ff}.seg .on.off{background:#2a3552;color:#fff}
+.soon{margin-top:8px;display:inline-block;font:700 11.5px Inter;color:#fbbf24;background:#fbbf2414;padding:4px 9px;border-radius:7px}
+</style></head><body>
+
+<div class="col">
+<div class="lab">1. AUJOURD'HUI</div>
+<div class="sub">En ouvrant Flow : ce qu'il attend de vous, puis ce qu'il a fait. Rien d'autre. Chiffres d'exemple.</div>
+<div class="phone">
+  <div class="top"><h1>Flow</h1></div>
+  <div class="tabs"><div class="tab on">Aujourd'hui</div><div class="tab">Clients pros</div><div class="tab">Réglages</div></div>
+  <div class="kpis"><div class="kpi"><b>3</b><small>rendez-vous obtenus ce mois</small></div><div class="kpi"><b>240 €</b><small>rapportés par Flow</small></div><div class="kpi"><b>12</b><small>messages envoyés</small></div></div>
+  <h2>À valider <span>2</span></h2>
+  <div class="card"><div class="t">Mardi est à moitié vide</div><div class="d">5 clients habitués peuvent recevoir leur prestation à 10 € de moins.</div>
+    <div class="ex">« Bonjour Julie, votre lavage complet de la Clio, à 85 € au lieu de 95 € mardi. Il me reste 10 h ou 14 h. »</div>
+    <div class="btns"><span class="b p">Envoyer aux 5</span><span class="b">Pas cette fois</span></div></div>
+  <div class="card"><div class="t">Demander un avis à Marc</div><div class="d">Prestation terminée hier : polissage de la Golf.</div>
+    <div class="btns"><span class="b p">Envoyer</span><span class="b">Ignorer</span></div></div>
+  <h2>Ce que Flow a fait</h2>
+  <div class="log">
+    <div class="li"><i>✓</i><div>Rappel d'entretien envoyé à Sophie<em>Hier, 10 h · elle a réservé jeudi</em></div></div>
+    <div class="li"><i>✓</i><div>Photo « après » publiée sur Instagram<em>Lundi</em></div></div>
+    <div class="li"><i>✓</i><div>Pluie prévue samedi : 2 clients ont décalé<em>Vendredi</em></div></div>
+  </div>
+</div>
+</div>
+
+<div class="col">
+<div class="lab">2. CLIENTS PROS</div>
+<div class="sub">Un objectif, 3 étapes dans l'ordre. Les prospects et les relances au même endroit.</div>
+<div class="phone">
+  <div class="top"><h1>Flow</h1></div>
+  <div class="tabs"><div class="tab">Aujourd'hui</div><div class="tab on">Clients pros</div><div class="tab">Réglages</div></div>
+  <h2>Cette semaine</h2>
+  <div class="goal"><div class="t">Objectif : 2 nouveaux clients pros</div><div class="d">Garages et loueurs autour de Pottes</div><div class="bar"><div></div></div><small>1 sur 2 · 1 rendez-vous pris</small></div>
+  <h2>Vos 3 étapes</h2>
+  <div class="step"><div class="num ok">✓</div><div><div class="t">Trouver des prospects</div><div class="d">37 trouvés autour de vous</div></div><span class="go">Voir</span></div>
+  <div class="step"><div class="num">2</div><div><div class="t">Envoyer les messages préparés</div><div class="d">6 messages prêts pour les garages</div></div><span class="go">Envoyer</span></div>
+  <div class="step"><div class="num">3</div><div><div class="t">Noter les réponses</div><div class="d">Un toucher : « a répondu », « rendez-vous », « client gagné »</div></div><span class="go">Noter</span></div>
+  <h2>Bilan de la semaine dernière</h2>
+  <div class="card"><div class="d">6 messages envoyés, 1 réponse, 1 rendez-vous. Cette semaine, Flow essaie aussi les commerces voisins.</div></div>
+</div>
+</div>
+
+<div class="col">
+<div class="lab">3. RÉGLAGES DE FLOW</div>
+<div class="sub">Une seule liste, un seul réglage par ligne : Tout seul, Me demande ou Arrêté.</div>
+<div class="phone">
+  <div class="top"><h1>Flow</h1></div>
+  <div class="tabs"><div class="tab">Aujourd'hui</div><div class="tab">Clients pros</div><div class="tab on">Réglages</div></div>
+  <div class="pause"><div><div class="t">Pause vacances</div><div class="d">Plus rien n'est envoyé ni publié</div></div><div class="sw"></div></div>
+  <div class="grp">VOS CLIENTS</div>
+  <div class="set"><div class="t">Rappels d'entretien et clients absents</div><div class="d">Un message quand le prochain passage approche</div><div class="seg"><div class="on">Tout seul</div><div>Me demande</div><div>Arrêté</div></div></div>
+  <div class="set"><div class="t">Jours creux</div><div class="d">Une offre aux habitués quand un jour est vide</div><div class="seg"><div>Tout seul</div><div class="on ask">Me demande</div><div>Arrêté</div></div></div>
+  <div class="set"><div class="t">Demandes d'avis</div><div class="d">Après chaque prestation terminée</div><div class="seg"><div>Tout seul</div><div class="on ask">Me demande</div><div>Arrêté</div></div></div>
+  <div class="set"><div class="t">Relance des devis</div><div class="d">Si un devis reste sans réponse</div><div class="seg"><div>Tout seul</div><div>Me demande</div><div class="on off">Arrêté</div></div></div>
+  <div class="grp">VOTRE ACTIVITÉ</div>
+  <div class="set"><div class="t">Publications Instagram</div><div class="d">Une photo « après » par semaine au plus</div><div class="seg"><div class="on">Tout seul</div><div>Me demande</div><div>Arrêté</div></div></div>
+  <div class="set"><div class="t">Stock de produits</div><div class="d">Prévient avant la rupture</div><div class="seg"><div class="on">Tout seul</div><div>Me demande</div><div>Arrêté</div></div></div>
+  <div class="set"><div class="t">Prospection par e-mail</div><div class="d">Dès que votre adresse d'envoi est prête</div><span class="soon">Bientôt</span></div>
+</div>
+</div>
+</body></html>

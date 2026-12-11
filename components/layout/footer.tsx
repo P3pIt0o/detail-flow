@@ -27,6 +27,8 @@ type FooterProps = {
   footerTagline?: string
   /** Affiche la signature discrète « Propulsé par DetailFlow » (opt-in par tenant). */
   showPoweredBy?: boolean
+  /** L78 : lien « Blog » seulement s'il y a au moins un article publié. */
+  showBlog?: boolean
 }
 
 export function Footer({
@@ -38,7 +40,10 @@ export function Footer({
   footerText,
   footerTagline,
   showPoweredBy = false,
+  showBlog = false,
 }: FooterProps = {}) {
+  const navItems: { href: string; label: string }[] = [...siteConfig.nav]
+  if (showBlog) navItems.splice(Math.max(navItems.findIndex((i) => i.href === "/contact"), 0), 0, { href: "/blog", label: "Blog" })
   const year = new Date().getFullYear()
   // Site tenant → liens du tenant uniquement ; racine DetailFlow → liens statiques.
   const socialSource = socialLinks ?? (tenantSlug ? {} : siteConfig.social)
@@ -86,7 +91,7 @@ export function Footer({
           <nav aria-label="Pied de page — pages">
             <h2 className="text-sm font-semibold text-foreground">Navigation</h2>
             <ul className="mt-4 space-y-3">
-              {siteConfig.nav.map((item) => (
+              {navItems.map((item) => (
                 <li key={item.href}>
                   <Link href={withTenant(item.href, tenantSlug)} className="text-sm text-muted-foreground transition-colors hover:text-foreground">
                     {item.label}

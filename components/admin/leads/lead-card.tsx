@@ -1,7 +1,7 @@
 import Link from "next/link"
 import { Car, ChevronRight, Wrench } from "lucide-react"
-import type { FollowUpBucket, LeadSource, LeadStatus } from "@/lib/leads/model"
-import { FollowUpBadge, LeadSourceBadge, LeadStatusBadge } from "./lead-badges"
+import type { FollowUpBucket, LeadKind, LeadSource, LeadStatus } from "@/lib/leads/model"
+import { FollowUpBadge, LeadKindBadge, LeadSourceBadge, LeadStatusBadge } from "./lead-badges"
 
 /**
  * Carte compacte d'un prospect dans la liste. Optimisée MOBILE (375 px) : tout
@@ -21,6 +21,8 @@ export interface LeadCardData {
   serviceInterest: string | null
   followUpBucket: FollowUpBucket
   lastActivityLabel: string
+  /** L125 : 'pro' affiche le badge « Pro ». Absent = particulier. */
+  kind?: LeadKind | null
 }
 
 export function LeadCard({ lead }: { lead: LeadCardData }) {
@@ -32,6 +34,7 @@ export function LeadCard({ lead }: { lead: LeadCardData }) {
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <div className="flex flex-wrap items-center gap-2">
           <span className="truncate font-semibold text-foreground">{lead.contactName}</span>
+          <LeadKindBadge kind={lead.kind} />
           <LeadStatusBadge status={lead.status} />
           {lead.followUpBucket !== "none" ? <FollowUpBadge bucket={lead.followUpBucket} /> : null}
         </div>

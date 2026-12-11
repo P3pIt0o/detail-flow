@@ -1,4 +1,6 @@
 import { ArrowRight, MapPin, Phone, RefreshCw, Star } from "lucide-react"
+import { OFFRE_UNIQUE } from "@/lib/pricing/offer-mode"
+import { ALL_IN_OFFER_NAME } from "@/lib/pricing/plans"
 import { Reveal } from "@/components/ui/reveal"
 import { AppWindow, Container, EventToast, PhoneFrame, SectionIntro } from "./primitives"
 import { DEMO_SERVICES, formatEuro, formatMinutes } from "./demo-data"
@@ -144,8 +146,10 @@ export function Website() {
           <div>
             <p className="text-sm font-semibold text-foreground">Votre adresse</p>
             <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-              Un site en ligne dès la création de votre espace, sur une adresse DetailFlow. Un domaine personnalisé peut
-              être relié avec notre accompagnement.
+              Un site en ligne dès la création de votre espace, sur une adresse DetailFlow.{" "}
+              {OFFRE_UNIQUE
+                ? `Avec l'offre ${ALL_IN_OFFER_NAME}, vous reliez depuis votre espace un sous-domaine d'un nom que vous possédez déjà, par exemple reservation.monentreprise.fr.`
+                : "Un domaine personnalisé peut être relié avec notre accompagnement."}
             </p>
           </div>
           <div>

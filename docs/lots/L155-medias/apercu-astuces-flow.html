@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:Inter,system-ui,sans-serif;background:#05070b;color:#e8ecf3;padding:40px 36px 44px;width:1320px}
+h1{font-size:26px;font-weight:700;letter-spacing:-.01em}
+.sub{color:#8a94a6;font-size:15px;margin-top:6px;max-width:980px;line-height:1.5}
+.row{display:flex;gap:28px;margin-top:30px}
+.col{flex:1}
+.lab{font-size:13px;color:#8a94a6;font-weight:600;margin-bottom:10px}
+.lab b{color:#e8ecf3}
+.phone{background:#0b0e15;border:1px solid #1d2330;border-radius:30px;height:700px;overflow:hidden;position:relative}
+.top{display:flex;justify-content:space-between;align-items:center;padding:18px 18px 14px;border-bottom:1px solid #161b26}
+.brand{font-weight:700;font-size:16px}
+.btn{background:#1386f5;color:#fff;border-radius:12px;padding:8px 12px;font-size:13px;font-weight:600}
+.body{padding:18px}
+.h2{font-size:22px;font-weight:700;letter-spacing:-.01em}
+.muted{color:#8a94a6;font-size:13px;line-height:1.45}
+.card{background:#111622;border:1px solid #1d2433;border-radius:16px;padding:14px;margin-top:12px}
+.rdv{display:flex;justify-content:space-between;align-items:center}
+.rdv .t{font-weight:600;font-size:14px}
+.pill{font-size:11px;color:#8a94a6;border:1px solid #273044;border-radius:20px;padding:3px 8px}
+.tip{background:#0f1826;border:1px solid #1c3554;border-radius:16px;padding:14px;margin-top:16px}
+.tip .k{font-size:11px;font-weight:700;color:#5fb0ff;letter-spacing:.06em;text-transform:uppercase}
+.tip .ti{font-size:15px;font-weight:700;margin-top:6px}
+.tip .tx{font-size:13px;color:#b9c2d0;line-height:1.5;margin-top:6px}
+.acts{display:flex;gap:8px;margin-top:12px}
+.a1{background:#1386f5;color:#fff;border-radius:10px;padding:8px 12px;font-size:12px;font-weight:600}
+.a2{background:transparent;color:#8a94a6;border:1px solid #273044;border-radius:10px;padding:8px 12px;font-size:12px}
+.x{position:absolute;right:14px;top:12px;color:#5c6678;font-size:16px}
+.nav{position:absolute;bottom:0;left:0;right:0;display:flex;justify-content:space-around;padding:12px 0 18px;border-top:1px solid #161b26;background:#0b0e15;font-size:11px;color:#6d7789}
+.nav .on{color:#1386f5}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.chip{border:1px solid #273044;border-radius:20px;padding:7px 12px;font-size:13px;color:#b9c2d0}
+.chip.on{background:#13263f;border-color:#1386f5;color:#e8ecf3}
+.inline{display:flex;gap:10px;align-items:flex-start;background:#0f1826;border:1px solid #1c3554;border-radius:12px;padding:11px 12px;margin-top:12px}
+.dot{width:8px;height:8px;border-radius:50%;background:#5fb0ff;margin-top:5px;flex:none}
+.inline p{font-size:12.5px;color:#b9c2d0;line-height:1.5}
+.inline b{color:#e8ecf3}
+.search{background:#111622;border:1px solid #1d2433;border-radius:12px;padding:10px 12px;font-size:13px;color:#6d7789;margin-top:14px}
+.li{display:flex;justify-content:space-between;align-items:center;padding:13px 2px;border-bottom:1px solid #161b26}
+.li .t{font-size:14px;font-weight:600}
+.li .m{font-size:12px;color:#8a94a6;margin-top:3px}
+.chev{color:#4a5466}
+.save{font-size:11px;color:#5fb0ff}
+.notes{margin-top:26px;background:#0b0e15;border:1px solid #1d2330;border-radius:16px;padding:16px 18px}
+.notes h3{font-size:14px;margin-bottom:8px}
+.notes li{font-size:13px;color:#b9c2d0;line-height:1.6;margin-left:18px}
+</style></head><body>
+<h1>Les astuces du terrain dans Flow : simples, utiles, jamais envahissantes</h1>
+<p class="sub">Une astuce par semaine sur l'écran Aujourd'hui, une astuce au bon moment quand le detailer signale un souci, et toutes les astuces rangées dans une page à consulter. Pas de SMS, pas de notification : le detailer les voit quand il ouvre DetailFlow. Textes et exemples ci-dessous : illustratifs.</p>
+
+<div class="row">
+ <div class="col">
+  <div class="lab">1. <b>L'astuce de la semaine</b>, sur l'écran Aujourd'hui</div>
+  <div class="phone">
+   <div class="top"><span class="brand">DetailFlow</span><span class="btn">Copier mon lien</span></div>
+   <div class="body">
+    <div class="h2">Aujourd'hui</div>
+    <p class="muted" style="margin-top:4px">Lundi 7 décembre · 3 rendez-vous</p>
+    <div class="card rdv"><div><div class="t">9:00 · Lavage complet</div><div class="muted">Clio · Lyon 3e</div></div><span class="pill">Confirmé</span></div>
+    <div class="card rdv"><div><div class="t">13:30 · Intérieur</div><div class="muted">3008 · Villeurbanne</div></div><span class="pill">Confirmé</span></div>
+    <div class="tip" style="position:relative">
+     <span class="x">×</span>
+     <div class="k">Astuce de la semaine</div>
+     <div class="ti">Moquette pleine de sable : à sec d'abord</div>
+     <div class="tx">Soufflez et aspirez à sec, puis humidifiez, brossez à la brosse ronde et laissez agir 2 à 3 minutes avant d'aspirer. Le sable sort au lieu de faire de la boue.</div>
+     <div class="acts"><span class="a1">Utile</span><span class="a2">Pas pour moi</span></div>
+    </div>
+    <p class="muted" style="margin-top:10px;font-size:12px">Choisie selon les prestations de la semaine. Disparaît d'un toucher.</p>
+   </div>
+   <div class="nav"><span class="on">Aujourd'hui</span><span>Agenda</span><span>Clients</span><span>Plus</span></div>
+  </div>
+ </div>
+
+ <div class="col">
+  <div class="lab">2. <b>Au bon moment</b>, quand un souci est signalé</div>
+  <div class="phone">
+   <div class="top"><span class="brand">DetailFlow</span><span class="btn">Copier mon lien</span></div>
+   <div class="body">
+    <div class="h2">Fin de visite</div>
+    <p class="muted" style="margin-top:4px">Intérieur · 3008 · 13:30</p>
+    <div class="card">
+     <div style="font-weight:600;font-size:14px">Débrief en 20 secondes</div>
+     <p class="muted" style="margin-top:10px">Durée</p>
+     <div class="chips"><span class="chip">Comme prévu</span><span class="chip on">Plus long</span><span class="chip">Plus court</span></div>
+     <p class="muted" style="margin-top:12px">Un souci ?</p>
+     <div class="chips"><span class="chip">Aucun</span><span class="chip">Poils</span><span class="chip on">Sable</span><span class="chip">Taches</span><span class="chip">Odeurs</span></div>
+     <div class="inline"><span class="dot"></span><p><b>Ce que font beaucoup de detailers :</b> dégrossir le sable à sec au pistolet à air avant de mouiller. Et le sable peut se facturer en supplément.</p></div>
+     <div class="acts"><span class="a1">Ajouter un supplément « sable »</span><span class="a2">Plus tard</span></div>
+    </div>
+    <p class="muted" style="margin-top:10px;font-size:12px">Une ligne sous le choix, rien de plus. Une seule astuce par souci.</p>
+   </div>
+   <div class="nav"><span class="on">Aujourd'hui</span><span>Agenda</span><span>Clients</span><span>Plus</span></div>
+  </div>
+ </div>
+
+ <div class="col">
+  <div class="lab">3. <b>Bonnes pratiques</b>, à consulter quand on veut</div>
+  <div class="phone">
+   <div class="top"><span class="brand">DetailFlow</span><span class="btn">Copier mon lien</span></div>
+   <div class="body">
+    <div class="h2">Bonnes pratiques</div>
+    <p class="muted" style="margin-top:4px">Les méthodes du terrain, par type de nettoyage</p>
+    <div class="search">Rechercher : ciel de toit, poils, jantes…</div>
+    <div class="li"><div><div class="t">Moquettes et sièges</div><div class="m">Sable, fibres incrustées, moquettes abîmées</div></div><span class="chev">›</span></div>
+    <div class="li"><div><div class="t">Ciel de toit</div><div class="m">Sans décoller la colle</div></div><span class="chev">›</span></div>
+    <div class="li"><div><div class="t">Taches difficiles</div><div class="m">Huile, peinture, chewing-gum</div></div><span class="chev">›</span></div>
+    <div class="li"><div><div class="t">Jantes et pneus</div><div class="m">Jantes encrassées, jantes céramiquées</div></div><span class="chev">›</span></div>
+    <div class="li"><div><div class="t">Poils d'animaux</div><div class="m">Les poils courts, les plus longs à retirer</div></div><span class="chev">›</span></div>
+    <div class="li"><div><div class="t">Mes astuces gardées</div><div class="m">Celles marquées « Utile »</div></div><span class="save">4</span></div>
+   </div>
+   <div class="nav"><span>Aujourd'hui</span><span>Agenda</span><span>Clients</span><span class="on">Plus</span></div>
+  </div>
+ </div>
+</div>
+
+<div class="notes">
+ <h3>Les règles, pour que ce ne soit jamais envahissant</h3>
+ <ul>
+  <li>Une astuce de la semaine au maximum, et une astuce par souci signalé. Jamais deux fois la même.</li>
+  <li>« Pas pour moi » : Flow ne propose plus ce thème. Un interrupteur dans les réglages de Flow coupe tout.</li>
+  <li>Toujours formulé « ce que font beaucoup de detailers », sans marque mise en avant ni dilution inventée (renvoi à l'étiquette).</li>
+  <li>Même fonctionnement réutilisable pour GroomFlow, avec ses propres astuces.</li>
+ </ul>
+</div>
+</body></html>

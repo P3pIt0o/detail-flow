@@ -146,7 +146,7 @@ describe("L82 — bouton du calendrier", () => {
     const calendar = read("components/admin/admin-calendar.tsx")
     expect(calendar).toContain("Relier à mon téléphone")
     expect(calendar).toContain("{phoneSync && (")
-    expect(read("app/admin/(dashboard)/calendrier/page.tsx")).toContain("<AdminCalendar bookings={bookings} phoneSync />")
+    expect(read("app/admin/(dashboard)/calendrier/page.tsx")).toMatch(/<AdminCalendar [^>]*\bphoneSync\b/)
     expect(read("app/marketing/capture/[scene]/scenes.tsx")).not.toContain("phoneSync")
   })
 })

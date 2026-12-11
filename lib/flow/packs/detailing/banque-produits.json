@@ -1,0 +1,35 @@
+{
+  "source": "Retours de terrain de detailers indépendants (groupe d'entraide, novembre 2026), anonymisés et reformulés. Aucune marque n'est partenaire ni sponsorisée ; ce sont des usages rapportés, pas des recommandations officielles ni des garanties.",
+  "formulation_obligatoire": "Plusieurs detailers du terrain utilisent…",
+  "regles": [
+    "Ne jamais citer un membre du groupe ni présenter une marque comme sponsorisée.",
+    "Ne jamais inventer de dilution ni de chiffre : la dilution conseillée vient de l'étiquette du fabricant saisie par le detailer, ou du champ dilution_fabricant ci-dessous uniquement s'il est renseigné et sourcé.",
+    "Une recommandation produit au maximum par alerte, seulement si elle répond au problème constaté."
+  ],
+  "produits": [
+    {"id": "nettoyant-polyvalent-koch-green-star", "categorie": "nettoyant polyvalent / prélavage", "nom": "Green Star (Koch Chemie)",
+     "usage_terrain": "Cité comme le nettoyant le plus polyvalent : intérieur, extérieur, prélavage. Plusieurs le préfèrent à d'autres nettoyants après les avoir essayés.",
+     "conseil_terrain": "Très concentré : le surdoser n'améliore pas le résultat ; respecter la dilution de l'étiquette et l'ajuster au niveau de saleté.",
+     "dilution_fabricant": null},
+    {"id": "nettoyant-apc-3d-g101", "categorie": "nettoyant tout usage (APC)", "nom": "G101 (3D)",
+     "usage_terrain": "Apprécié pour l'intérieur et les plastiques.",
+     "conseil_terrain": "Mal dilué, il laisse les surfaces grasses : bien respecter la dilution ; pour les vitres, un nettoyant vitre dédié évite les traces.",
+     "dilution_fabricant": null},
+    {"id": "prelavage-koch-pw", "categorie": "prélavage", "nom": "Prélavage (Koch Chemie)",
+     "usage_terrain": "Utilisé en prélavage ou en finition selon les detailers.",
+     "conseil_terrain": "Des traces apparaissent souvent quand la dilution est trop forte ou qu'il sèche au soleil.",
+     "dilution_fabricant": null},
+    {"id": "nettoyant-apc-generique", "categorie": "nettoyant tout usage (APC)", "nom": "Nettoyant tout usage (APC)",
+     "usage_terrain": "Base de l'intérieur pour beaucoup ; appliqué au pinceau ou au tampon puis essuyé.",
+     "conseil_terrain": "Plusieurs detailers le diluent bien plus fort que l'étiquette ; revenir à la dilution conseillée fait souvent économiser sans perte de résultat. Un pulvérisateur moussant limite la quantité utilisée.",
+     "dilution_fabricant": null},
+    {"id": "outil-tornador", "categorie": "outil intérieur", "nom": "Pistolet de nettoyage à air (type Tornador)",
+     "usage_terrain": "Jugé indispensable pour l'intérieur (sièges, plastiques, moquettes) ; certains utilisent le modèle avec réservoir pour le nettoyant.",
+     "conseil_terrain": "Le réservoir permet de doser finement le nettoyant ; un compresseur au débit suffisant évite de surconsommer.",
+     "dilution_fabricant": null},
+    {"id": "outil-injecteur-extracteur", "categorie": "outil textile", "nom": "Injecteur-extracteur (type Puzzi 8/1 ou 10/1)",
+     "usage_terrain": "Utilisé pour les sièges et moquettes en tissu.",
+     "conseil_terrain": "Shampouiner les sièges en premier pour leur laisser le temps de sécher.",
+     "dilution_fabricant": null}
+  ]
+}

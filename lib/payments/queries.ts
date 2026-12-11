@@ -1,13 +1,14 @@
 import "server-only"
 import { db } from "@/lib/db"
 import { payments, paymentEvents, companies, bookings } from "@/lib/db/schema"
-import { and, desc, eq, sql } from "drizzle-orm"
+import { and, desc, eq, notInArray, sql } from "drizzle-orm"
 import { getPaymentProvider } from "./providers"
 import { getDefaultPlatformFeeBps } from "./config"
 import { type PaymentType } from "./types"
 import { resolveCommercialCommission } from "@/lib/billing/commercial-rules"
 import {
   attachExternalPaymentId,
+  releasePlatformFeeByExternalId,
   releasePlatformFeeReservation,
   reservePlatformFee,
   type PlatformFeeReservation,
@@ -16,6 +17,84 @@ import { buildCheckoutIdempotencyKey } from "./platform-fee-ledger-logic"
 import { normalizePaymentMode, resolveCheckoutType, type PaymentMode } from "./mode"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { safeSyncLeadFromBooking } from "@/lib/leads/server"
+import {
+  attachRedemptionSession,
+  bookingHasGiftRedemption,
+  confirmBookingWithGiftCard,
+  getBookingGiftState,
+  getBookingGiftSummary,
+  getCardByCode,
+  holdGiftCard,
+  listHeldRedemptionSessions,
+  releaseHeldRedemptionsForBooking,
+  releaseRedemption,
+} from "@/lib/gift-cards/queries"
+import {
+  GIFT_CARD_GENERIC_ERROR,
+  GIFT_PAYMENT_BUSY_ERROR,
+  GIFT_STRIPE_MIN_CENTS,
+  computeRemainingCents,
+  shouldExpireAllPendingSessions,
+} from "@/lib/gift-cards/logic"
+import { getStripe } from "./stripe-client"
+
+/**
+ * L74 — avant de remplacer/retirer un hold de carte cadeau, les sessions Stripe
+ * qui lui sont rattachées sont EXPIRÉES chez Stripe : une ancienne session ne
+ * peut plus être payée sans que la carte soit débitée. Si une session ne peut
+ * être expirée (déjà payée ou en cours de paiement) → on refuse (false).
+ */
+async function expireHeldGiftSessions(
+  companyId: number,
+  bookingId: number,
+  stripeAccountId: string,
+  /** Une carte entre en jeu : TOUTES les sessions ouvertes sont expirées, plein tarif compris. */
+  includeAllPending: boolean,
+): Promise<string[] | null> {
+  const sessionIds = new Set(await listHeldRedemptionSessions(companyId, bookingId))
+  if (includeAllPending) {
+    const pending = await db
+      .select({ externalPaymentId: payments.externalPaymentId })
+      .from(payments)
+      .where(and(eq(payments.bookingId, bookingId), eq(payments.companyId, companyId), eq(payments.status, "pending")))
+    for (const p of pending) if (p.externalPaymentId) sessionIds.add(p.externalPaymentId)
+  }
+  if (sessionIds.size === 0) return []
+  const stripe = getStripe()
+  for (const id of sessionIds) {
+    try {
+      await stripe.checkout.sessions.expire(id, {}, { stripeAccount: stripeAccountId })
+    } catch {
+      try {
+        const s = await stripe.checkout.sessions.retrieve(id, {}, { stripeAccount: stripeAccountId })
+        if (s.status !== "expired") return null
+      } catch {
+        return null
+      }
+    }
+    // Commission rendue tout de suite : sinon la même clé d'idempotence ressortirait
+    // la session expirée (le webhook d'expiration est idempotent).
+    await releasePlatformFeeByExternalId({ externalPaymentId: id, companyId, reason: "checkout_replaced" })
+  }
+  return [...sessionIds]
+}
+
+/**
+ * L74 — réservation annulée, supprimée ou revue à la baisse : les sessions encore
+ * payables sont expirées et le solde réservé rendu. Sans carte liée : rien (règle
+ * 14). Jamais bloquant : un paiement déjà en cours est traité par le webhook.
+ */
+export async function closeBookingGiftSessions(companyId: number, bookingId: number): Promise<void> {
+  try {
+    if (!(await bookingHasGiftRedemption(companyId, bookingId))) return
+    const cfg = await getCompanyPaymentConfig(companyId)
+    if (!cfg?.stripeAccountId) return
+    const expired = await expireHeldGiftSessions(companyId, bookingId, cfg.stripeAccountId, true)
+    if (expired) await releaseHeldRedemptionsForBooking(companyId, bookingId, expired)
+  } catch (e) {
+    console.log("[v0] closeBookingGiftSessions:", (e as Error).message)
+  }
+}
 
 /* -------------------------------------------------------------------------- */
 /*  Configuration paiement d'un tenant                                        */
@@ -111,8 +190,10 @@ export type BookingPaymentReturnInfo = {
   /** Montant encaissé (0 tant qu'aucun paiement "paid"). */
   paidCents: number
   type: PaymentType | null
-  /** Solde restant à régler sur place (acompte). */
+  /** Solde restant à régler sur place (acompte ou carte cadeau partielle). */
   remainingCents: number
+  /** L74 — part réglée par carte cadeau. */
+  giftCents: number
 }
 
 /**
@@ -145,13 +226,19 @@ export async function getBookingPaymentReturnInfo(
     .orderBy(desc(payments.createdAt))
     .limit(1)
 
-  const paid = Boolean(pay)
   const paidCents = pay?.grossAmountCents ?? 0
   const type = (pay?.type as PaymentType | undefined) ?? null
-  const remainingCents = type === "deposit" ? Math.max(0, booking.totalCents - paidCents) : 0
+  const giftCents = (await getBookingGiftSummary(companyId, bookingId)).cents
+  // Réglée par carte seule (aucun paiement Stripe) : la page confirme aussi.
+  const paid = Boolean(pay) || giftCents > 0
+  const remainingCents =
+    type === "deposit" || giftCents > 0
+      ? computeRemainingCents({ totalCents: booking.totalCents, onlineCents: paidCents, giftCents })
+      : 0
 
   return {
     paid,
+    giftCents,
     reference: booking.reference,
     date: typeof booking.date === "string" ? booking.date : String(booking.date),
     startTime: booking.startTime,
@@ -169,6 +256,8 @@ export async function getBookingPaymentReturnInfo(
 export type CreateCheckoutResult =
   | { ok: true; clientSecret: string; amountCents: number; type: PaymentType }
   | { ok: true; alreadyPaid: true }
+  /** L74 — la carte évite Stripe : réservation confirmée, `remainingCents` à payer sur place. */
+  | { ok: true; giftCovered: true; giftCents: number; remainingCents: number; paymentType: PaymentType }
   | { ok: false; error: string }
 
 /**
@@ -182,6 +271,8 @@ export async function createBookingCheckout(input: {
   returnUrl: string
   /** Choix client (mode "choice" uniquement) — revalidé côté serveur. */
   chosenType?: PaymentType | null
+  /** L74 — code de carte cadeau saisi (relu et validé côté serveur, borné au tenant). */
+  giftCardCode?: string | null
 }): Promise<CreateCheckoutResult> {
   const { bookingId, companyId, returnUrl, chosenType } = input
 
@@ -197,6 +288,7 @@ export async function createBookingCheckout(input: {
       reference: bookings.reference,
       totalCents: bookings.totalCents,
       depositCents: bookings.depositCents,
+      status: bookings.status,
       currency: companies.currency,
     })
     .from(bookings)
@@ -207,6 +299,8 @@ export async function createBookingCheckout(input: {
   const currency = booking.currency || "EUR"
 
   if (await bookingHasPaidPayment(bookingId, companyId)) return { ok: true, alreadyPaid: true }
+  const giftState = await getBookingGiftState(companyId, bookingId)
+  if (giftState.consumed) return { ok: true, alreadyPaid: true }
 
   // Le TYPE encaissé fait autorité côté serveur (mode tenant) ; en mode "choice"
   // seul, le choix client est pris en compte après revalidation (jamais de
@@ -216,12 +310,78 @@ export async function createBookingCheckout(input: {
   // L'acompte n'excède JAMAIS le total (garde-fou même si le réglage dépasse).
   const amountCents =
     type === "deposit" ? Math.min(booking.depositCents, booking.totalCents) : booking.totalCents
-  if (!amountCents || amountCents <= 0) {
+  // D4 — montant en ligne sous le minimum Stripe : la carte s'applique sur le total.
+  const onSiteOnly =
+    Boolean(input.giftCardCode) && amountCents < GIFT_STRIPE_MIN_CENTS && booking.totalCents > 0
+  if (!onSiteOnly && (!amountCents || amountCents <= 0)) {
     return { ok: false, error: "Montant à payer invalide." }
   }
 
   const provider = getPaymentProvider("stripe")
   if (!provider) return { ok: false, error: "Fournisseur de paiement indisponible." }
+
+  // L74 — carte cadeau : le solde est RÉSERVÉ (hold) avant Stripe ; Stripe ne
+  // facture que le reste. Sans code, d'éventuels holds précédents sont rendus.
+  let giftRedemptionId: number | null = null
+  let stripeAmountCents = amountCents
+  // Avec un code : la carte est lue (bornée au tenant) AVANT toute expiration ; un
+  // faux code est refusé sans rien expirer. Sans code : seules les sessions liées
+  // à un hold sont expirées (appel public).
+  let expireAll = false
+  if (input.giftCardCode) {
+    const card = await getCardByCode(companyId, input.giftCardCode).catch(() => null)
+    // Aucune carte sur une réservation annulée.
+    if (booking.status === "cancelled" || !shouldExpireAllPendingSessions(card, new Date())) {
+      return { ok: false, error: GIFT_CARD_GENERIC_ERROR }
+    }
+    expireAll = true
+  }
+  const expired = await expireHeldGiftSessions(companyId, bookingId, cfg.stripeAccountId, expireAll)
+  if (expired === null) return { ok: false, error: GIFT_PAYMENT_BUSY_ERROR }
+  if (input.giftCardCode) {
+    const hold = await holdGiftCard({
+      companyId,
+      bookingId,
+      rawCode: input.giftCardCode,
+      amountDueCents: onSiteOnly ? booking.totalCents : amountCents,
+      onSiteOnly,
+      expiredSessionIds: expired,
+    })
+    if (!hold.ok) return { ok: false, error: hold.error }
+    giftRedemptionId = hold.redemptionId
+    stripeAmountCents = hold.stripeCents
+    if (hold.fullyCovered) {
+      const confirmed = await confirmBookingWithGiftCard({ companyId, bookingId, redemptionId: hold.redemptionId })
+      if (!confirmed) {
+        await releaseRedemption(companyId, hold.redemptionId)
+        return { ok: false, error: "Impossible d'appliquer la carte cadeau. Veuillez réessayer." }
+      }
+      // Les sessions expirées n'ont plus de ligne « en attente » à conserver.
+      await db
+        .delete(payments)
+        .where(and(eq(payments.bookingId, bookingId), eq(payments.companyId, companyId), eq(payments.status, "pending")))
+      return {
+        ok: true,
+        giftCovered: true,
+        paymentType: type,
+        giftCents: hold.coveredCents,
+        remainingCents: computeRemainingCents({
+          totalCents: booking.totalCents,
+          onlineCents: 0,
+          giftCents: hold.coveredCents,
+        }),
+      }
+    }
+  } else if (!(await releaseHeldRedemptionsForBooking(companyId, bookingId, expired))) {
+    return { ok: false, error: GIFT_PAYMENT_BUSY_ERROR }
+  }
+  const releaseGiftHold = async () => {
+    if (giftRedemptionId != null) {
+      await releaseRedemption(companyId, giftRedemptionId).catch((e) =>
+        console.log("[v0] createBookingCheckout: libération carte cadeau échouée:", (e as Error).message),
+      )
+    }
+  }
 
   // Nettoie les tentatives non payées précédentes (aucun argent déplacé) pour
   // n'avoir qu'une seule ligne "pending" par réservation. Les réservations de
@@ -239,10 +399,12 @@ export async function createBookingCheckout(input: {
       companyId,
       bookingId,
       type,
-      grossAmountCents: amountCents,
+      grossAmountCents: stripeAmountCents,
+      giftRedemptionId,
       fallbackFeeBps: await getDefaultPlatformFeeBps(),
     })
   } catch (e) {
+    await releaseGiftHold()
     console.log("[v0] createBookingCheckout: réservation commission impossible:", (e as Error).message)
     return { ok: false, error: "Les paiements en ligne sont momentanément indisponibles." }
   }
@@ -251,7 +413,7 @@ export async function createBookingCheckout(input: {
   try {
     created = await provider.createPayment({
       connectedAccountId: cfg.stripeAccountId,
-      amountCents,
+      amountCents: stripeAmountCents,
       currency,
       // Montant EXACT réservé : jamais recalculé après la réservation.
       applicationFeeCents: reservation.feeCents,
@@ -260,11 +422,14 @@ export async function createBookingCheckout(input: {
         bookingId: String(bookingId),
         companyId: String(companyId),
         type,
+        // Vérifié au webhook : carte attendue mais non débitée → incident.
+        ...(giftRedemptionId != null ? { giftRedemptionId: String(giftRedemptionId) } : {}),
       },
       returnUrl,
       idempotencyKey: buildCheckoutIdempotencyKey(reservation.reservationId),
     })
   } catch (e) {
+    await releaseGiftHold()
     // Seul le créateur de la réservation la libère (un double clic qui l'a
     // réutilisée ne libère jamais la réservation d'une autre requête).
     if (reservation.created) {
@@ -285,8 +450,17 @@ export async function createBookingCheckout(input: {
   } catch (e) {
     // Réservation libérée entre-temps : la session n'est PAS transmise au client
     // (elle ne peut donc pas être payée et expirera).
+    await releaseGiftHold()
     console.log("[v0] createBookingCheckout: rattachement session refusé:", (e as Error).message)
     return { ok: false, error: "Impossible de préparer le paiement. Veuillez réessayer." }
+  }
+  if (giftRedemptionId != null && !(await attachRedemptionSession(companyId, giftRedemptionId, created.externalId))) {
+    // Hold disparu : la session au prix réduit est expirée et jamais transmise.
+    await getStripe()
+      .checkout.sessions.expire(created.externalId, {}, { stripeAccount: cfg.stripeAccountId })
+      .catch(() => {})
+    await releasePlatformFeeByExternalId({ externalPaymentId: created.externalId, companyId, reason: "gift_hold_lost" })
+    return { ok: false, error: GIFT_PAYMENT_BUSY_ERROR }
   }
 
   await db
@@ -299,13 +473,13 @@ export async function createBookingCheckout(input: {
       type,
       status: "pending",
       currency,
-      grossAmountCents: amountCents,
+      grossAmountCents: stripeAmountCents,
       platformFeeBps: reservation.feeBps,
       platformFeeAmountCents: reservation.feeCents,
     })
     .onConflictDoNothing({ target: [payments.provider, payments.externalPaymentId] })
 
-  return { ok: true, clientSecret: created.clientSecret, amountCents, type }
+  return { ok: true, clientSecret: created.clientSecret, amountCents: stripeAmountCents, type }
 }
 
 /* -------------------------------------------------------------------------- */
@@ -401,6 +575,8 @@ export async function settlePaymentPaid(input: {
   paymentIntentId?: string | null
 }): Promise<SettlePaidResult> {
   const { externalId, companyId, bookingId, paymentIntentId } = input
+  // L74 — avec une carte cadeau, une réservation annulée ou terminée garde son statut.
+  const keepClosedStatus = await bookingHasGiftRedemption(companyId, bookingId)
   const settleResult = await db.transaction(async (tx) => {
     const [pay] = await tx
       .select({
@@ -446,7 +622,13 @@ export async function settlePaymentPaid(input: {
       await tx
         .update(bookings)
         .set({ status: "confirmed" })
-        .where(and(eq(bookings.id, bookingId), eq(bookings.companyId, companyId)))
+        .where(
+          and(
+            eq(bookings.id, bookingId),
+            eq(bookings.companyId, companyId),
+            keepClosedStatus ? notInArray(bookings.status, ["cancelled", "completed"]) : undefined,
+          ),
+        )
     }
 
     return { justPaid, amountCents: pay.grossAmountCents, type: pay.type as PaymentType }

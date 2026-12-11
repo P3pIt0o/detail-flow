@@ -3,7 +3,12 @@
 import { requireCompanyMember } from "@/lib/admin"
 import { BillingOriginError, resolveBillingOrigin } from "@/lib/billing/billing-origin"
 import { getStripe } from "@/lib/payments/stripe-client"
-import { openSaasAdminPortal, parseSaasAdminCheckoutPlan, startSaasAdminCheckout } from "@/lib/billing/saas-admin"
+import {
+  openSaasAdminPortal,
+  parseSaasAdminCheckoutInterval,
+  parseSaasAdminCheckoutPlan,
+  startSaasAdminCheckout,
+} from "@/lib/billing/saas-admin"
 import type { SubscriptionCheckoutStripeClient } from "@/lib/billing/subscription-checkout"
 import { SubscriptionError } from "@/lib/billing/subscription-core"
 import type { SubscriptionPortalDeps } from "@/lib/billing/subscription-portal"
@@ -29,17 +34,21 @@ function toResult(error: unknown, fallback: string): SaasBillingActionResult {
   return { ok: false, error: fallback }
 }
 
-/** Seul input navigateur accepté : la formule (PRO uniquement en phase de lancement), revalidée serveur. */
-export async function startSaasCheckoutAction(plan: string): Promise<SaasBillingActionResult> {
+/**
+ * Seuls inputs navigateur acceptés : la formule et la périodicité, revalidées serveur (L112 : offre unique
+ * « DetailFlow », mensuel ou annuel ; l'annuel est refusé si son Price n'est pas configuré).
+ */
+export async function startSaasCheckoutAction(plan: string, interval?: string): Promise<SaasBillingActionResult> {
   try {
     parseSaasAdminCheckoutPlan(plan)
+    parseSaasAdminCheckoutInterval(interval)
   } catch (error) {
     return toResult(error, "Formule indisponible.")
   }
   const member = await requireCompanyMember(["OWNER"])
   try {
     const result = await startSaasAdminCheckout(
-      { member, plan, origin: await requestOrigin() },
+      { member, plan, interval, origin: await requestOrigin() },
       { stripe: getStripe() as unknown as SubscriptionCheckoutStripeClient, store: createPgSubscriptionStore() },
     )
     return { ok: true, url: result.url }

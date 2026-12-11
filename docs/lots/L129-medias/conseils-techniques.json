@@ -1,0 +1,179 @@
+{
+ "_source": "Retours de terrain du groupe de detailers (export du 29/11/2026), anonymisés et reformulés. Conseils pratiques, pas des garanties : Flow les présente comme « ce que font beaucoup de detailers » et renvoie toujours à l'étiquette du fabricant pour les dilutions et précautions.",
+ "conseils": [
+  {
+   "theme": "interieur",
+   "titre": "L'ordre qui fait gagner du temps",
+   "texte": "Souffler d'abord tout l'habitacle pour décoller la poussière, première aspiration à sec, sièges et moquettes, plastiques et tableau de bord, puis vitres et aspiration de finition. Toujours du haut vers le bas.",
+   "declencheur": "prestation intérieur plus longue que prévu"
+  },
+  {
+   "theme": "poils",
+   "titre": "Poils d'animaux incrustés",
+   "texte": "Brosse spéciale poils montée sur visseuse, puis soufflette type pistolet à air ; sur les poils courts dans une moquette rase, une lame passée bien à plat (sinon on abîme la moquette). Les poils courts sont les plus longs à retirer.",
+   "declencheur": "souci poils signalé au débrief"
+  },
+  {
+   "theme": "tarif",
+   "titre": "Poils, sable, saleté excessive : en supplément",
+   "texte": "Beaucoup de detailers facturent les poils, le sable ou la saleté excessive en option ou sur devis plutôt que dans le prix de base : un intérieur très chargé peut prendre 3 à 5 h au lieu de 1 h 30.",
+   "declencheur": "temps perdu à cause de poils ou de sable"
+  },
+  {
+   "theme": "moquettes",
+   "titre": "Moquettes difficiles",
+   "texte": "Certaines moquettes (souvent sur les modèles français) retiennent beaucoup plus la saleté et les poils que d'autres : prévoir plus de temps et l'annoncer au client au moment du devis.",
+   "declencheur": "prestation intérieur plus longue que prévu"
+  },
+  {
+   "theme": "textiles",
+   "titre": "Taches sur sièges en tissu",
+   "texte": "Vapeur pour décoller, brossage, puis extraction à la shampouineuse ; pour les taches tenaces, un détachant textile dédié. Proposer la vapeur en option est courant et rentable.",
+   "declencheur": "souci taches signalé au débrief"
+  },
+  {
+   "theme": "sechage",
+   "titre": "Sièges qui sèchent mal en hiver",
+   "texte": "Extraire au maximum (plusieurs passages à sec), laisser les portes ouvertes ou chauffage en recyclage si possible, et prévenir le client que les sièges peuvent rester humides quelques heures.",
+   "declencheur": "saison froide + prestation shampooing"
+  },
+  {
+   "theme": "odeurs",
+   "titre": "Odeurs (tabac, gasoil)",
+   "texte": "Retirer la source d'abord (extraction des textiles concernés), puis traitement des odeurs dédié ; l'odeur de gasoil peut persister, à annoncer au client avant.",
+   "declencheur": "souci odeur signalé au débrief"
+  },
+  {
+   "theme": "cuir",
+   "titre": "Cuir clair",
+   "texte": "Nettoyant cuir appliqué en mousse avec une brosse douce, puis essuyage microfibre ; terminer par un soin du cuir. Tester d'abord sur une zone cachée.",
+   "declencheur": "prestation cuir"
+  },
+  {
+   "theme": "jantes",
+   "titre": "Produit jantes : se protéger",
+   "texte": "Les nettoyants jantes puissants imposent gants, lunettes et masque (projection par vent ou brosse) ; jantes anodisées ou freins céramique : produit au pH neutre.",
+   "declencheur": "prestation extérieur"
+  },
+  {
+   "theme": "dilution",
+   "titre": "Diluer juste = trésorerie",
+   "texte": "Un nettoyant multi-usage trop concentré laisse des traces et coûte cher ; respecter les dilutions du fabricant selon le niveau de saleté. Un nettoyant vitres dédié évite les traces grasses.",
+   "declencheur": "conseil de la semaine"
+  },
+  {
+   "theme": "phares",
+   "titre": "Rénovation de phares",
+   "texte": "Ponçage progressif (grains de plus en plus fins), polissage, dégraissage, puis une protection (céramique ou vernis) : sans protection, le résultat ne tient pas longtemps. Bon complément à proposer en option.",
+   "declencheur": "prestation extérieur ou véhicule ancien"
+  },
+  {
+   "theme": "ceramique",
+   "titre": "Ce qu'il faut dire de la céramique",
+   "texte": "Une céramique protège, facilite le lavage et rend la carrosserie hydrophobe, mais elle n'empêche pas les micro-rayures d'un mauvais lavage : le dire au client et lui donner les consignes d'entretien (lavage doux, shampooing adapté).",
+   "declencheur": "prestation céramique"
+  },
+  {
+   "theme": "polissage",
+   "titre": "Hologrammes",
+   "texte": "Beaucoup de detailers repassent derrière des polissages mal faits : finir avec un polish de finition et une inspection à la lampe avant de rendre le véhicule.",
+   "declencheur": "prestation polissage"
+  },
+  {
+   "theme": "panier",
+   "titre": "Monter le panier moyen",
+   "texte": "Faire peu de véhicules mais bien, et proposer au bon moment polissage, protection céramique ou abonnement d'entretien : c'est ce qui fait revenir les clients.",
+   "declencheur": "client satisfait au débrief"
+  },
+  {
+   "theme": "microfibres",
+   "titre": "Vitres sans traces : deux microfibres",
+   "texte": "Appliquer le produit vitres avec une microfibre gaufrée, essuyer avec une microfibre fine (type « carbone ») bien sèche. Un nettoyant vitres dédié évite les traces grasses d'un multi-usage mal dilué ; pour les écrans et surfaces piano, produit vitres sur la microfibre, jamais directement.",
+   "declencheur": "souci traces ou vitres au débrief"
+  },
+  {
+   "theme": "microfibres",
+   "titre": "Une microfibre par usage",
+   "texte": "Séchage carrosserie, vitres, intérieur, polissage et céramique : chacun sa microfibre, jamais mélangées. Celles de la carrosserie ne servent jamais sur les jantes ou le bas de caisse.",
+   "declencheur": "conseil de la semaine"
+  },
+  {
+   "theme": "microfibres",
+   "titre": "Faire durer ses microfibres",
+   "texte": "Lavage à 40 °C maximum, sans adoucissant, un bouchon de vinaigre pour dégraisser ; bien les secouer avant de les étendre. Ne pas les couper (elles s'effilochent). Une serviette de séchage qui laisse des traces d'eau n'absorbe plus : souvent abîmée par un lavage trop chaud.",
+   "declencheur": "souci traces de séchage"
+  },
+  {
+   "theme": "sechage",
+   "titre": "Séchage extérieur sans traces",
+   "texte": "Grande serviette de séchage dédiée, posée et tirée plutôt que frottée, puis soufflette dans les joints, rétroviseurs et commandes pour éviter les coulures ; ne pas laisser l'eau sécher seule au soleil.",
+   "declencheur": "prestation extérieur"
+  },
+  {
+   "theme": "exterieur",
+   "titre": "Les étapes d'un bon extérieur",
+   "texte": "Jantes en premier (produit dédié, brosses), prélavage à la mousse et temps de pose, rinçage, lavage au gant avec la méthode des deux seaux, rinçage, décontamination si besoin, séchage, puis protection ou finition.",
+   "declencheur": "detailer qui démarre l'extérieur"
+  },
+  {
+   "theme": "exterieur",
+   "titre": "Haute pression et commandes",
+   "texte": "Pas de jet haute pression direct sur les commandes, joints et électronique (motos, utilitaires, portes) : y aller doucement et finir à la microfibre et au souffleur.",
+   "declencheur": "prestation extérieur"
+  },
+  {
+   "theme": "materiel",
+   "titre": "Le matériel pour démarrer",
+   "texte": "Aspirateur eau et poussières assez grand pour ne pas le vider sans cesse, compresseur avec soufflette et pistolet à air type tornador, shampouineuse (extracteur), perceuse avec brosses, lampe frontale. L'occasion convient pour commencer ; investir ensuite dans l'extérieur et la vapeur.",
+   "declencheur": "questionnaire : je démarre"
+  },
+  {
+   "theme": "materiel",
+   "titre": "Choisir son compresseur",
+   "texte": "Ce qui compte n'est pas la cuve mais le débit d'air restitué : un pistolet type tornador en demande beaucoup (des membres citent environ 200 à 270 L/min) ; préférer un modèle sans huile et le plus silencieux possible (plaintes de voisinage le soir). Sans pistolet à air, impossible de nettoyer correctement entre les sièges et la console.",
+   "declencheur": "questionnaire : je démarre / matériel"
+  },
+  {
+   "theme": "materiel",
+   "titre": "Travailler sans l'électricité du client",
+   "texte": "Groupe électrogène dimensionné pour le démarrage du compresseur (pic au démarrage bien supérieur à sa puissance) et cuve d'eau dans l'utilitaire avec pompe si besoin : plus d'autonomie, moins de dépendance au client.",
+   "declencheur": "detailer à domicile"
+  },
+  {
+   "theme": "materiel",
+   "titre": "Vapeur : quand investir",
+   "texte": "La vapeur aide sur les taches et les textiles, mais beaucoup démarrent sans et la proposent en option une fois équipés ; un modèle d'entrée de gamme pour particulier manque souvent de débit en usage pro.",
+   "declencheur": "souci taches répétées"
+  },
+  {
+   "theme": "plastiques",
+   "titre": "Plastiques plus rapides",
+   "texte": "Multi-usage dilué selon la saleté, pinceau ou tampon de récurage doux, puis soufflette pour chasser le surplus ; pinceaux séparés pour l'intérieur et la carrosserie. Un solvant peut blanchir certains plastiques : tester d'abord, et prévoir un rénovateur.",
+   "declencheur": "plastiques plus longs que prévu"
+  },
+  {
+   "theme": "textiles",
+   "titre": "Canapés et sièges clairs",
+   "texte": "Prétraitement au détachant textile sur les taches, extraction à la shampouineuse, plusieurs passages à sec ; demander des photos avant pour estimer le temps et le prix.",
+   "declencheur": "prestation textile"
+  },
+  {
+   "theme": "organisation",
+   "titre": "Demander des photos avant",
+   "texte": "Pour les véhicules très sales, avec poils ou sable, demander des photos avant de confirmer : on évite les mauvaises surprises de temps et de prix (et on facture le supplément dès le départ).",
+   "declencheur": "temps perdu au débrief"
+  },
+  {
+   "theme": "assurance",
+   "titre": "Être bien assuré",
+   "texte": "Vérifier auprès de son assureur que la responsabilité civile professionnelle couvre les dommages sur les véhicules des clients (démontage de sièges, polissage…) ; les règles varient selon le pays et l'activité.",
+   "declencheur": "questionnaire : je démarre"
+  },
+  {
+   "theme": "cuir",
+   "titre": "Céramique cuir : prendre le temps",
+   "texte": "Nettoyer, laisser sécher, conditionner, laisser sécher, dégraisser puis appliquer la protection : bâcler les temps de séchage gâche le résultat ; le prix doit refléter ce temps.",
+   "declencheur": "prestation cuir ou céramique"
+  }
+ ]
+}

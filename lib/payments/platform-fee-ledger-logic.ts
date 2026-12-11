@@ -18,9 +18,12 @@ export function buildCheckoutAttemptKey(input: {
   type: string
   grossAmountCents: number
   now: Date
+  /** L74 — hold de carte cadeau : un nouveau hold = une nouvelle tentative. */
+  giftRedemptionId?: number | null
 }): string {
   const bucket = Math.floor(input.now.getTime() / CHECKOUT_ATTEMPT_WINDOW_MS)
-  return `checkout:${input.companyId}:${input.bookingId}:${input.type}:${input.grossAmountCents}:${bucket}`
+  const base = `checkout:${input.companyId}:${input.bookingId}:${input.type}:${input.grossAmountCents}:${bucket}`
+  return input.giftRedemptionId ? `${base}:gift${input.giftRedemptionId}` : base
 }
 
 /**

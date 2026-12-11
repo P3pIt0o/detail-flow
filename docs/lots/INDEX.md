@@ -70,3 +70,5 @@ L1 ne bloque plus Performance (P10 confirme les règles existantes) ; L2 démarr
   (le kit le calcule à partir des chemins, voir `.claude/hooks/policy.json`).
 - Aucune décision commerciale, fiscale ou d'accès n'est prise par l'agent : `BLOQUANT — VALIDATION HUMAINE`.
 - Un test BDD **ignoré** n'est jamais présenté comme **réussi** ; les contrôles automatiques ne prouvent pas l'absence de faille.
+| L149 | Remettre les tests de main au vert | faible | — | non | `L149-tests-au-vert.md` |
+| L150 | Spirit ACS : corrections demandées par Corentin | faible | — | oui | `L150-spirit-corrections-corentin.md` |

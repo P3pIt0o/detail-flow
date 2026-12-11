@@ -88,14 +88,14 @@ describe("onboarding → persistance", () => {
 describe("widget : lien de réservation direct + « Voir mon site »", () => {
   const snippet = buildEmbedScriptSnippet("tenant-a", ROOT)
 
-  it("URL directe partageable = /reservation?tenant=<slug> (jamais /p/, jamais /book, jamais embed)", () => {
+  it("URL directe partageable = lien de réservation /r/<slug> (L108 ; jamais /p/, jamais /book, jamais embed)", () => {
     const a = buildWidgetPrimaryAction({ slug: "tenant-a", active: true, scriptSnippet: snippet, rootDomain: ROOT })
-    expect(a.bookingUrl).toBe("https://www.detailflow.fr/reservation?tenant=tenant-a")
+    expect(a.bookingUrl).toBe("https://www.detailflow.fr/r/tenant-a")
     expect(a.bookingUrl).not.toMatch(/\/p\/|\/book\/|embed=1|\/admin/)
   })
 
-  it("l'iframe d'intégration (technique) reste inchangée sur /p/<slug>/reservation?embed=1", () => {
-    expect(embedIframeSrc("tenant-a", ROOT)).toBe("https://www.detailflow.fr/p/tenant-a/reservation?embed=1")
+  it("l'iframe d'intégration pointe vers le tunnel /r/<slug>?embed=1 (L108)", () => {
+    expect(embedIframeSrc("tenant-a", ROOT)).toBe("https://www.detailflow.fr/r/tenant-a?embed=1")
   })
 
   it("bouton du dashboard : libellé/icône inchangés, copie UNIQUEMENT bookingUrl", () => {
@@ -137,7 +137,7 @@ describe("widget : lien de réservation direct + « Voir mon site »", () => {
   it("widget inactif → lien public toujours fourni + code d'intégration conservé", () => {
     const a = buildWidgetPrimaryAction({ slug: "tenant-a", active: false, scriptSnippet: snippet, rootDomain: ROOT })
     expect(a.active).toBe(false)
-    expect(a.bookingUrl).toBe("https://www.detailflow.fr/reservation?tenant=tenant-a")
+    expect(a.bookingUrl).toBe("https://www.detailflow.fr/r/tenant-a")
     expect(a.scriptSnippet).toContain('data-detailflow-slug="tenant-a"')
   })
 
@@ -167,7 +167,7 @@ describe("widget : lien de réservation direct + « Voir mon site »", () => {
     expect(a.bookingUrl).not.toContain("tenant-b")
     expect(b.bookingUrl).not.toContain("tenant-a")
     const evil = buildWidgetPrimaryAction({ slug: "x/../y?tenant=z", active: true, scriptSnippet: "", rootDomain: ROOT })
-    expect(evil.bookingUrl).toBe("https://www.detailflow.fr/reservation?tenant=x%2F..%2Fy%3Ftenant%3Dz")
+    expect(evil.bookingUrl).toBe("https://www.detailflow.fr/r/x%2F..%2Fy%3Ftenant%3Dz")
     const layout = read("app/admin/(dashboard)/layout.tsx")
     expect(layout).toMatch(/slug: ctx\.tenant\.slug/)
     expect(layout).toMatch(/resolveSiteLinkUrl\(bookingDistributionMode/)

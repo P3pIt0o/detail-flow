@@ -7,14 +7,19 @@ import { COMMISSION_RULES } from "@/lib/billing/commercial-rules"
 import {
   COMMERCIAL_PLANS,
   CUSTOM_SITE_OFFER,
+  LEGACY_COMMERCIAL_PLANS,
+  LEGACY_PRICING_COPY,
   PRICING_COPY,
   formatBpsPercent,
   formatPriceCents,
 } from "@/lib/pricing/plans"
-import { LANDING_FAQ } from "@/components/marketing/v4/faq-data"
+import { getLandingFaq } from "@/components/marketing/v4/faq-data"
 import { Pricing } from "@/components/marketing/v4/pricing"
 
 const unescape = (html: string) => html.replace(/&#x27;/g, "'")
+// L138 : date fixe (période de lancement) pour des textes stables.
+vi.stubEnv("STRIPE_PRICE_ALL_IN_YEARLY", "price_all_in_year") // l'annuel n'est annoncé qu'avec son Price
+const LANDING_FAQ = getLandingFaq(new Date("2026-12-01T12:00:00Z"))
 const faq = (q: string) => LANDING_FAQ.find((f) => f.q === q)?.a
 
 describe("L41 — formateur unique", () => {
@@ -36,31 +41,38 @@ describe("L41 — formateur unique", () => {
   })
 })
 
-describe("L41 — rendu identique au caractère près (littéraux d'avant)", () => {
+describe("L41 — rendu au caractère près (L112 : offre unique ; ancienne grille vérifiée à l'identique)", () => {
   it("textes de plans.ts", () => {
-    expect(PRICING_COPY.trialSub).toBe(
+    expect(LEGACY_PRICING_COPY.trialSub).toBe(
       "Ajoutez un moyen de paiement avant la fin de l'essai pour continuer sur Indépendant à 19,90 €/mois. Sinon, votre espace repasse automatiquement sur Essentiel.",
+    )
+    expect(PRICING_COPY.trialSub).toBe(
+      "Ajoutez un moyen de paiement avant la fin de l'essai pour continuer. Sinon, votre espace repasse automatiquement sur Essentiel.",
     )
     expect(COMMERCIAL_PLANS.find((p) => p.id === "starter")?.highlights).toContain(
       "Paiements en ligne : 2 % de commission DetailFlow, plafonnée à 19,90 €/mois (frais Stripe distincts)",
     )
-    expect(COMMERCIAL_PLANS.find((p) => p.id === "pro")?.monthlyPriceCents).toBe(1990)
+    expect(LEGACY_COMMERCIAL_PLANS.find((p) => p.id === "pro")?.monthlyPriceCents).toBe(1990)
+    expect(COMMERCIAL_PLANS.find((p) => p.id === "detailflow")?.monthlyPriceCents).toBe(3900)
     expect(CUSTOM_SITE_OFFER.fromPriceCents).toBe(79000)
   })
 
-  it("FAQ (L40 et L48)", () => {
-    expect(LANDING_FAQ.map((f) => f.a)).toContain(
-      "Essentiel est gratuit et disponible dès maintenant. Indépendant coûte 19,90 €/mois avec 30 jours gratuits et est également disponible. Les offres Performance et Équipe sont présentées dans la section Tarifs et seront bientôt disponibles. Automatisations avancées, Marketing avancé, Campagnes et relances clients et Domaine personnalisé sont en préparation et ne sont incluses dans aucune offre actuellement.",
+  it("FAQ (L112)", () => {
+    expect(faq("Combien coûte DetailFlow ?")).toBe(
+      "Essentiel est gratuit. L'offre DetailFlow coûte 39 €/mois tout compris, avec 30 jours gratuits. Prix garanti à vie si vous vous inscrivez avant le 31 janvier, tant que vous restez abonné. Ensuite 49 €/mois pour les nouvelles inscriptions.",
+    )
+    expect(faq("Puis-je payer à l'année ?")).toBe(
+      "Oui : 390 € par an, soit 2 mois offerts. Le paiement mensuel reste proposé par défaut.",
     )
     expect(faq("Comment fonctionne la commission DetailFlow ?")).toBe(
-      "Vous ne payez une commission DetailFlow que sur l'offre Essentiel, lorsque vous encaissez en ligne : 2 %, plafonnée à 19,90 €/mois. Indépendant, Performance et Équipe : 0 % de commission. Les frais Stripe restent distincts.",
+      "Vous ne payez une commission DetailFlow que sur l'offre Essentiel, lorsque vous encaissez en ligne : 2 %, plafonnée à 19,90 €/mois. Avec DetailFlow : 0 % de commission. Les frais Stripe restent distincts.",
     )
   })
 
   it("section prix (rendu serveur) : phrase sous les cartes et « 790 € »", () => {
     const html = unescape(renderToStaticMarkup(createElement(Pricing)))
     expect(html).toContain(
-      "Avec Essentiel, une commission DetailFlow s'applique uniquement lorsque vous encaissez en ligne, plafonnée chaque mois. Indépendant, Performance et Équipe : 0 % de commission. Les frais Stripe restent distincts.",
+      "Avec Essentiel, une commission DetailFlow s'applique uniquement lorsque vous encaissez en ligne, plafonnée chaque mois. Avec DetailFlow : 0 % de commission. Les frais Stripe restent distincts.",
     )
     expect(html).toMatch(/>À partir de<\/span><span[^>]*>790 €<\/span>/)
     expect(html).toContain(PRICING_COPY.trialSub)
@@ -86,12 +98,12 @@ describe("L41 — dérivation réelle (règles simulées)", () => {
       },
     }))
     const plans = await import("@/lib/pricing/plans")
-    const { LANDING_FAQ: mockedFaq } = await import("@/components/marketing/v4/faq-data")
+    const mockedFaq = (await import("@/components/marketing/v4/faq-data")).getLandingFaq(new Date("2026-12-01T12:00:00Z"))
     expect(plans.COMMERCIAL_PLANS[0].highlights).toContain(
       "Paiements en ligne : 2,5 % de commission DetailFlow, plafonnée à 24,90 €/mois (frais Stripe distincts)",
     )
     expect(mockedFaq.find((f) => f.q === "Comment fonctionne la commission DetailFlow ?")?.a).toContain(
-      "2,5 %, plafonnée à 24,90 €/mois. Indépendant, Performance et Équipe : 1 % de commission.",
+      "2,5 %, plafonnée à 24,90 €/mois. Avec DetailFlow : 1 % de commission.",
     )
     vi.doUnmock("@/lib/billing/commercial-rules")
     vi.resetModules()

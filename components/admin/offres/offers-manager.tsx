@@ -8,6 +8,7 @@
 import { useMemo, useState, useTransition } from "react"
 import { AlertTriangle, Copy, Info, Pencil, Plus, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { useConfirm } from "@/components/ui/confirm-dialog"
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -105,12 +106,17 @@ function useAction() {
       if (r.ok) onOk?.(r)
       else setError([r.error, ...(r.errors ?? [])].join(" "))
     })
-  return { pending, error, setError, run }
+  // L106 : suppression après le dialogue commun ; rendre `confirmDialog` dans l'onglet.
+  const [ask, confirmDialog] = useConfirm()
+  const removeAfterConfirm = async (title: string, fn: () => Promise<OfferActionResult>) => {
+    if (await ask({ title })) run(fn)
+  }
+  return { pending, error, setError, run, removeAfterConfirm, confirmDialog }
 }
 
 function StatusPill({ active, masculine }: { active: boolean; masculine?: boolean }) {
   return (
-    <span className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${active ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"}`}>
+    <span className={`rounded-full px-2 py-0.5 text-sm font-medium ${active ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"}`}>
       {active ? (masculine ? "Actif" : "Active") : masculine ? "Désactivé" : "Désactivée"}
     </span>
   )
@@ -160,6 +166,7 @@ function OffersTab({ lists, canEdit, timeZone, services, options }: Omit<Props, 
 
   return (
     <div className="space-y-4">
+      {act.confirmDialog}
       {canEdit && (
         <div className="flex justify-end">
           <Button size="sm" onClick={() => setEditing({ form: emptyForm() })}>
@@ -182,7 +189,7 @@ function OffersTab({ lists, canEdit, timeZone, services, options }: Omit<Props, 
                 <p className="text-xs text-destructive">Offre incomplète : elle n'est jamais appliquée. Supprimez-la puis recréez-la.</p>
               </div>
               {canEdit && (
-                <Button variant="ghost" size="icon" aria-label="Supprimer" disabled={act.pending} onClick={() => confirm(`Supprimer « ${p.name} » ?`) && act.run(() => deletePromotionAction(p.id))}>
+                <Button variant="ghost" size="icon" aria-label="Supprimer" disabled={act.pending} onClick={() => void act.removeAfterConfirm(`Supprimer « ${p.name} » ?`, () => deletePromotionAction(p.id))}>
                   <Trash2 className="h-4 w-4 text-destructive" />
                 </Button>
               )}
@@ -224,7 +231,7 @@ function OffersTab({ lists, canEdit, timeZone, services, options }: Omit<Props, 
                       size="icon"
                       aria-label="Supprimer"
                       disabled={act.pending}
-                      onClick={() => confirm(`Supprimer l'offre « ${p.name} » ?`) && act.run(() => deletePromotionAction(p.id))}
+                      onClick={() => void act.removeAfterConfirm(`Supprimer l'offre « ${p.name} » ?`, () => deletePromotionAction(p.id))}
                     >
                       <Trash2 className="h-4 w-4 text-destructive" />
                     </Button>
@@ -522,6 +529,7 @@ function EquivalencesTab({ lists, canEdit, services, options }: Omit<Props, "tim
   const act = useAction()
   return (
     <div className="space-y-4">
+      {act.confirmDialog}
       <p className="text-sm text-muted-foreground">
         Deux éléments qui correspondent au même traitement (ex. une prestation et une option « rénovation des phares »). Sur un même véhicule, votre client n'est facturé qu'une fois. Aucune règle n'est créée automatiquement.
       </p>
@@ -552,7 +560,7 @@ function EquivalencesTab({ lists, canEdit, services, options }: Omit<Props, "tim
                   disabled={act.pending}
                   onCheckedChange={(v) => act.run(() => setEquivalenceActiveAction(r.id, v === true))}
                 />
-                <Button variant="ghost" size="icon" aria-label="Supprimer" disabled={act.pending} onClick={() => confirm("Supprimer cette équivalence ?") && act.run(() => deleteEquivalenceAction(r.id))}>
+                <Button variant="ghost" size="icon" aria-label="Supprimer" disabled={act.pending} onClick={() => void act.removeAfterConfirm("Supprimer cette équivalence ?", () => deleteEquivalenceAction(r.id))}>
                   <Trash2 className="h-4 w-4 text-destructive" />
                 </Button>
               </div>
@@ -621,6 +629,7 @@ function UpsellsTab({ lists, canEdit, services, options }: Omit<Props, "timeZone
     setPicked((x) => (x.some((y) => y.type === r.type && y.id === r.id) ? x.filter((y) => !(y.type === r.type && y.id === r.id)) : x.length < 5 ? [...x, r] : x))
   return (
     <div className="space-y-4">
+      {act.confirmDialog}
       <p className="text-sm text-muted-foreground">Proposés au client quand il choisit une prestation (2 au plus à l'écran). Jamais ajoutés automatiquement.</p>
       {canEdit && (
         <div className="flex justify-end">
@@ -647,7 +656,7 @@ function UpsellsTab({ lists, canEdit, services, options }: Omit<Props, "timeZone
             {canEdit && (
               <div className="flex shrink-0 items-center gap-1">
                 <Switch aria-label="Activer" checked={u.active} disabled={act.pending} onCheckedChange={(v) => act.run(() => setUpsellActiveAction(u.id, v === true))} />
-                <Button variant="ghost" size="icon" aria-label="Supprimer" disabled={act.pending} onClick={() => confirm("Supprimer ce complément ?") && act.run(() => deleteUpsellAction(u.id))}>
+                <Button variant="ghost" size="icon" aria-label="Supprimer" disabled={act.pending} onClick={() => void act.removeAfterConfirm("Supprimer ce complément ?", () => deleteUpsellAction(u.id))}>
                   <Trash2 className="h-4 w-4 text-destructive" />
                 </Button>
               </div>

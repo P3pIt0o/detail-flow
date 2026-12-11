@@ -19,6 +19,7 @@ import { db } from "@/lib/db"
 import { promoCodes } from "@/lib/db/schema"
 import { and, eq, sql } from "drizzle-orm"
 import type { Quote } from "@/lib/booking/types"
+import { contactKey } from "@/lib/flow/automation/rules"
 
 export type PromoDiscountType = "percent" | "fixed"
 
@@ -32,6 +33,12 @@ export type PromoRules = {
   customerIds?: number[]
   autoApply?: boolean
   stackingAllowed?: boolean
+  /** L152 — offre personnelle : valable uniquement pour la réservation de CE jour (AAAA-MM-JJ). */
+  onlyDate?: string
+  /** L152 — code créé par Flow pour un seul client (usage unique). */
+  personal?: boolean
+  /** L152 — e-mail et mobile normalisés du destinataire (clés `contactKey`). */
+  contacts?: string[]
 }
 
 /** Snapshot durable stocké sur la réservation (jamais recalculé a posteriori). */
@@ -71,6 +78,10 @@ export type PromoInvalidReason =
   // L20 : une offre automatique non cumulable avec les codes est au moins aussi
   // avantageuse ; le code n'est ni appliqué ni consommé.
   | "not_combinable"
+  // L152 : offre personnelle valable pour un seul jour de rendez-vous.
+  | "wrong_date"
+  // L152 : offre personnelle réservée au client qui l'a reçue.
+  | "wrong_customer"
 
 /** Normalise un code : trim + MAJUSCULES (source de vérité serveur). */
 export function normalizePromoCode(code: string): string {
@@ -125,6 +136,10 @@ export async function validatePromoCode(input: {
   /** Devis courant : l'assiette éligible est recalculée ici selon les règles. */
   quote: Pick<Quote, "lines" | "servicesCents" | "optionsCents">
   now?: Date
+  /** Jour du rendez-vous (AAAA-MM-JJ), connu à la création de la réservation : exigé par un code `onlyDate`. */
+  date?: string
+  /** Client qui réserve, à la création : un code personnel exige l'e-mail ou le mobile du destinataire. */
+  contact?: { email?: string; phone?: string }
 }): Promise<PromoValidationResult> {
   const normalizedCode = normalizePromoCode(input.code)
   if (!normalizedCode) return { valid: false, reason: "empty" }
@@ -147,6 +162,13 @@ export async function validatePromoCode(input: {
   // fournie par le navigateur) : globale (services+options) ou ciblée (prix des
   // prestations visées, options/déplacement exclus).
   const rules = (row.rules ?? null) as PromoRules | null
+  // L152 : un code personnel ne vaut que pour son jour ; à la création (date connue) un autre jour est refusé.
+  if (rules?.onlyDate && input.date !== undefined && input.date !== rules.onlyDate) return { valid: false, reason: "wrong_date" }
+  // L152 : à la création (date connue), un lien transféré ne donne pas la remise ; sans contact : refus.
+  if (rules?.personal && input.date !== undefined) {
+    const mine = [contactKey(input.contact?.email, null), contactKey(null, input.contact?.phone)]
+    if (!mine.some((k) => k !== null && rules.contacts?.includes(k))) return { valid: false, reason: "wrong_customer" }
+  }
   const targeted = Boolean(rules?.serviceIds && rules.serviceIds.length > 0)
   const eligibleSubtotalCents = computePromoEligibleSubtotal(input.quote, rules)
 

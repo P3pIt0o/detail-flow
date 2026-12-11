@@ -1,5 +1,9 @@
 # L3 — Facturation annuelle des abonnements SaaS
 
+> **Remplacée (décision de Clément, 27/11/2026)** : une seule offre payante, 390 €/an, déjà en place sur `main` (L112/L138).
+> Les formules à 199 / 349 / 599 € sont abandonnées. Le reste de ce sujet (rappel 15 jours avant l'échéance, règles de
+> résiliation) est suivi dans la fiche L101.
+
 ## Objectif
 Un pro peut payer son abonnement DetailFlow à l'année depuis le checkout, avec le prix annuel que tu fixes.
 

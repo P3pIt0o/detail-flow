@@ -632,6 +632,23 @@ export async function getClients(companyId?: number) {
   }))
 }
 
+/**
+ * L106 : véhicules et plaques de chaque réservation du tenant (recherche client).
+ * Plaque lue via `to_jsonb` (colonne ajoutée par migration : jamais d'erreur si absente).
+ */
+async function getClientVehicles(companyId: number) {
+  return db
+    .select({
+      email: bookings.customerEmail,
+      phone: bookings.customerPhone,
+      vehicle: sql<string>`concat_ws(' ', nullif(btrim(${bookingItems.vehicleBrand}), ''), nullif(btrim(${bookingItems.vehicleModel}), ''),
+        nullif(btrim(to_jsonb(${sql.identifier("booking_items")})->>'vehiclePlate'), ''))`,
+    })
+    .from(bookingItems)
+    .innerJoin(bookings, eq(bookings.id, bookingItems.bookingId))
+    .where(eq(bookings.companyId, companyId))
+}
+
 /** Client fusionné pour l'affichage : carnet d'adresses + agrégat réservations. */
 export type MergedClient = {
   key: string
@@ -649,6 +666,8 @@ export type MergedClient = {
   reservedCents: number
   lastDate: string | null
   source: "manual" | "booking" | "both"
+  /** L106 : véhicules (marque, modèle, plaque) vus dans ses réservations, pour la recherche. */
+  vehicles: string[]
 }
 
 // Normalisations partagées (source unique de vérité dans le module CRM pur).
@@ -662,9 +681,10 @@ const normPhone = normalizePhone
  */
 export async function getMergedClients(companyId?: number): Promise<MergedClient[]> {
   const cid = companyId ?? (await requireAdminCompanyId())
-  const [manual, aggregated] = await Promise.all([
+  const [manual, aggregated, vehicleRows] = await Promise.all([
     db.select().from(clients).where(eq(clients.companyId, cid)).orderBy(desc(clients.createdAt)),
     getClients(cid),
+    getClientVehicles(cid),
   ])
 
   const records: MergedClient[] = []
@@ -700,6 +720,7 @@ export async function getMergedClients(companyId?: number): Promise<MergedClient
         reservedCents: 0,
         lastDate: null,
         source: "manual",
+        vehicles: [],
       }
       records.push(rec)
     } else {
@@ -732,6 +753,7 @@ export async function getMergedClients(companyId?: number): Promise<MergedClient
         reservedCents: a.reservedCents,
         lastDate: a.lastDate ?? null,
         source: "booking",
+        vehicles: [],
       }
       records.push(rec)
     } else {
@@ -745,6 +767,13 @@ export async function getMergedClients(companyId?: number): Promise<MergedClient
       rec.source = rec.source === "manual" ? "both" : rec.source
     }
     indexRecord(rec, email, phone)
+  }
+
+  // Véhicules rattachés réservation par réservation : les réservations sans e-mail,
+  // agrégées ensemble ci-dessus, sont départagées par leur téléphone.
+  for (const v of vehicleRows) {
+    const rec = findExisting(normEmail(v.email), normPhone(v.phone))
+    if (rec && v.vehicle && !rec.vehicles.includes(v.vehicle)) rec.vehicles.push(v.vehicle)
   }
 
   records.sort((a, b) => {

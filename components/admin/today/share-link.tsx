@@ -7,9 +7,6 @@ export function ShareLink({ url }: { url: string }) {
   const whatsapp = `https://wa.me/?text=${encodeURIComponent(`Réservez en ligne : ${url}`)}`
   return (
     <div className="flex flex-col gap-2">
-      <p className="truncate text-sm text-muted-foreground" title={url}>
-        {url.replace(/^https?:\/\//, "")}
-      </p>
       <CopyLinkButton url={url} label="Copier mon lien" primary />
       <div className="grid grid-cols-2 gap-2">
         <QrCodeButton url={url} />

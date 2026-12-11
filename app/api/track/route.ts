@@ -1,6 +1,8 @@
 import { type NextRequest, NextResponse } from "next/server"
-import { getCurrentTenant } from "@/lib/tenant"
+import { getCurrentTenant, isCurrentTenantPreviewer } from "@/lib/tenant"
 import { recordPageView, recordBookingClick } from "@/lib/analytics/queries"
+import { recordCampaignClick } from "@/lib/ad-campaigns/store"
+import { shouldCountCampaignClick, dedupeSourceFromHeaders } from "@/lib/ad-campaigns/click-dedupe"
 
 export const runtime = "nodejs"
 // Route purement analytique : jamais mise en cache.
@@ -8,7 +10,9 @@ export const dynamic = "force-dynamic"
 
 // Filtre anti-bot minimal (pas d'anti-bot complexe) : évite de compter les
 // crawlers et health checks évidents.
-const BOT_RE = /bot|crawl|spider|slurp|bingpreview|facebookexternalhit|headless|monitor|healthcheck|preview|lighthouse/i
+// WhatsApp et Slack-ImgProxy (aperçus de liens) ne contiennent pas « bot ».
+const BOT_RE =
+  /bot|crawl|spider|slurp|bingpreview|facebookexternalhit|whatsapp|slack-imgproxy|headless|monitor|healthcheck|preview|lighthouse/i
 
 type TrackBody = {
   // Identifiant anonyme de navigateur (cookie/localStorage) — sert UNIQUEMENT à
@@ -16,6 +20,8 @@ type TrackBody = {
   visitorId?: string
   // Événement : "pageview" (défaut) ou "booking_click" (préparé pour la V2).
   event?: "pageview" | "booking_click"
+  // L100 — code `utm_campaign` lu dans l'adresse de la page (jamais stocké).
+  campaign?: unknown
 }
 
 /**
@@ -42,6 +48,10 @@ function logTrack(
 }
 
 export async function POST(req: NextRequest) {
+  // Seule la production alimente les statistiques : une Preview (ou le local)
+  // n'écrit rien.
+  if (process.env.VERCEL_ENV !== "production") return new NextResponse(null, { status: 204 })
+
   let hasTenant = false
   const body = (await req.json().catch(() => ({}))) as TrackBody
   const event = body.event === "booking_click" ? "booking_click" : "pageview"
@@ -63,9 +73,31 @@ export async function POST(req: NextRequest) {
       return new NextResponse(null, { status: 204 })
     }
 
+    // Le detailer (ou un super-admin) sur son propre site n'est pas un visiteur.
+    // Vérifié côté serveur, scopé à CE tenant.
+    const isPreviewer = await isCurrentTenantPreviewer(tenant.id)
+
+    // L100 — ouverture d'un lien de campagne : code revérifié pour CE tenant
+    // (un code d'un autre tenant ne compte rien). Indépendant de l'identifiant
+    // navigateur : aucun cookie ni stockage n'est utilisé pour la campagne.
+    if (
+      !isPreviewer &&
+      event === "pageview" &&
+      body.campaign != null &&
+      shouldCountCampaignClick(tenant.id, dedupeSourceFromHeaders(req.headers), body.campaign)
+    ) {
+      await recordCampaignClick(tenant.id, body.campaign, tenant.timezone).catch((err) => {
+        logTrack("error", "campaign_click_failed", { hasTenant, event, message: err instanceof Error ? err.message : "unknown error" })
+      })
+    }
+
     const visitorId = typeof body.visitorId === "string" ? body.visitorId.slice(0, 64) : ""
     if (!visitorId) {
       logTrack("warn", "missing_visitor_id", { hasTenant, event })
+      return new NextResponse(null, { status: 204 })
+    }
+
+    if (isPreviewer) {
       return new NextResponse(null, { status: 204 })
     }
 

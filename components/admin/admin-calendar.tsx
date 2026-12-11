@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { createContext, useContext, useMemo, useState, type ReactNode } from "react"
 import Link from "next/link"
 import { ChevronLeft, ChevronRight, Smartphone } from "lucide-react"
 import { Button, buttonVariants } from "@/components/ui/button"
@@ -8,61 +8,81 @@ import { cn } from "@/lib/utils"
 import { statusMeta } from "@/lib/booking/status"
 import { formatPrice } from "@/lib/format"
 import { BookingDetailDialog } from "@/components/admin/booking-detail-dialog"
-import type { CalendarBooking } from "@/lib/admin/types"
+import { MyAvailability } from "@/components/admin/my-availability"
+import {
+  addDaysIso,
+  addMonthsIso,
+  countPlanned,
+  dayRevenueCents,
+  dayTimeline,
+  mondayOf,
+  plannedLabel,
+  slotHref,
+  slotsLabel,
+} from "@/lib/admin/agenda"
+import type { AgendaData, AgendaDay, CalendarBooking } from "@/lib/admin/types"
 
-type ViewMode = "day" | "week" | "fortnight" | "month"
+/* L103 — Jour / 7 jours / Mois (repris de GroomFlow L121, L133, L166, L227) ; l'ancienne vue sur deux semaines est retirée. */
+type ViewMode = "day" | "week" | "month"
 
 const VIEWS: { key: ViewMode; label: string }[] = [
   { key: "day", label: "Jour" },
   { key: "week", label: "7 jours" },
-  { key: "fortnight", label: "15 jours" },
   { key: "month", label: "Mois" },
 ]
 
 const WEEKDAYS = ["Lun", "Mar", "Mer", "Jeu", "Ven", "Sam", "Dim"]
-const MONTHS = [
-  "janvier", "février", "mars", "avril", "mai", "juin",
-  "juillet", "août", "septembre", "octobre", "novembre", "décembre",
-]
 
-/* ------------------------------- Utilitaires ------------------------------ */
+/** Message d'un jour sans créneau libre. */
+const NO_SLOT: Record<NonNullable<AgendaDay["reason"]>, string | null> = {
+  closed: "Fermé",
+  time_off: "Journée bloquée",
+  full: "Aucun créneau libre",
+  past: null,
+  no_duration: null,
+}
 
-function toISO(d: Date) {
+/* Données de l'agenda (créneaux libres, « Mes disponibilités ») fournies par la page ; absentes des captures. */
+const AgendaContext = createContext<AgendaData | null>(null)
+
+export function AgendaProvider({ value, children }: { value: AgendaData; children: ReactNode }) {
+  return <AgendaContext.Provider value={value}>{children}</AgendaContext.Provider>
+}
+
+const localToday = () => {
+  const d = new Date()
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
 }
-function addDays(d: Date, n: number) {
-  const r = new Date(d)
-  r.setDate(r.getDate() + n)
-  return r
-}
-/** Lundi de la semaine contenant `d` (semaine ISO, lundi = début). */
-function startOfWeek(d: Date) {
-  const r = new Date(d)
-  const day = (r.getDay() + 6) % 7 // 0 = lundi
-  r.setDate(r.getDate() - day)
-  r.setHours(0, 0, 0, 0)
-  return r
-}
-function isSameDay(a: Date, b: Date) {
-  return toISO(a) === toISO(b)
-}
+
+const longDate = (iso: string, withYear = false) =>
+  new Date(`${iso}T12:00:00Z`).toLocaleDateString("fr-FR", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    ...(withYear ? { year: "numeric" } : {}),
+    timeZone: "UTC",
+  })
+const monthTitle = (iso: string) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("fr-FR", { month: "long", year: "numeric", timeZone: "UTC" })
+const dayNum = (iso: string) => Number(iso.slice(8, 10))
 
 /* -------------------------------- Composant ------------------------------- */
 
 export function AdminCalendar({
   bookings,
   phoneSync = false,
+  initialDate = null,
 }: {
   bookings: CalendarBooking[]
   /** Bouton vers « Mon agenda » (absent des captures marketing). */
   phoneSync?: boolean
+  /** Jour demandé (AAAA-MM-JJ, déjà validé) : ouvre la vue « jour ». */
+  initialDate?: string | null
 }) {
-  const [view, setView] = useState<ViewMode>("week")
-  const [anchor, setAnchor] = useState(() => {
-    const d = new Date()
-    d.setHours(0, 0, 0, 0)
-    return d
-  })
+  const agenda = useContext(AgendaContext)
+  const today = agenda?.today ?? localToday()
+  // Fusion L103 + main : ?date=AAAA-MM-JJ ouvre directement ce jour (vue jour), sinon la semaine d'aujourd'hui.
+  const [view, setView] = useState<ViewMode>(initialDate ? "day" : "week")
+  const [anchor, setAnchor] = useState(initialDate ?? today)
   const [selected, setSelected] = useState<CalendarBooking | null>(null)
 
   // Regroupe les réservations par date ISO pour un accès O(1).
@@ -78,57 +98,67 @@ export function AdminCalendar({
     return map
   }, [bookings])
 
-  const today = new Date()
-  today.setHours(0, 0, 0, 0)
+  const slotsOf = (iso: string) => agenda?.days[iso]?.slots ?? []
 
   function shift(dir: number) {
-    if (view === "day") setAnchor(addDays(anchor, dir))
-    else if (view === "week") setAnchor(addDays(anchor, dir * 7))
-    else if (view === "fortnight") setAnchor(addDays(anchor, dir * 15))
-    else {
-      const r = new Date(anchor)
-      r.setMonth(r.getMonth() + dir)
-      setAnchor(r)
-    }
+    if (view === "day") setAnchor(addDaysIso(anchor, dir))
+    else if (view === "week") setAnchor(addDaysIso(anchor, dir * 7))
+    else setAnchor(addMonthsIso(anchor, dir))
   }
 
-  const title = useMemo(() => {
-    if (view === "month") return `${MONTHS[anchor.getMonth()]} ${anchor.getFullYear()}`
-    if (view === "day")
-      return anchor.toLocaleDateString("fr-FR", {
-        weekday: "long", day: "numeric", month: "long", year: "numeric",
-      })
-    const days = view === "week" ? 7 : 15
-    const startD = view === "month" ? anchor : view === "day" ? anchor : startOfWeek(anchor)
-    const endD = addDays(startD, days - 1)
-    return `${startD.getDate()} ${MONTHS[startD.getMonth()]} – ${endD.getDate()} ${MONTHS[endD.getMonth()]}`
+  // Jours de la période affichée (pour le titre et « N rendez-vous prévus · N créneaux libres »).
+  const period = useMemo(() => {
+    if (view === "day") return [anchor]
+    if (view === "week") return Array.from({ length: 7 }, (_, i) => addDaysIso(mondayOf(anchor), i))
+    const first = `${anchor.slice(0, 7)}-01`
+    const last = addDaysIso(addMonthsIso(first, 1), -1)
+    return Array.from({ length: dayNum(last) }, (_, i) => addDaysIso(first, i))
   }, [view, anchor])
+
+  const title =
+    view === "month"
+      ? monthTitle(anchor)
+      : view === "day"
+        ? longDate(anchor, true)
+        : `${longDate(period[0]).replace(/^\S+ /, "")} – ${longDate(period[6]).replace(/^\S+ /, "")}`
+  // Hors de la fenêtre chargée, l'agenda serait faux (« 0 rendez-vous ») : la navigation s'arrête à ses bornes.
+  const atStart = Boolean(agenda && period[0] <= agenda.from)
+  const atEnd = Boolean(agenda && period[period.length - 1] >= agenda.to)
+  const planned = period.reduce((n, d) => n + countPlanned(byDate.get(d) ?? []), 0)
+  const free = period.reduce((n, d) => n + slotsOf(d).length, 0)
+
+  const openDay = (iso: string) => {
+    setAnchor(iso)
+    setView("day")
+  }
 
   return (
     <div className="flex flex-col gap-6">
+      {/* « Mes disponibilités » au-dessus du titre, pleine largeur sur téléphone (aperçu validé). */}
+      {agenda && (
+        <div className="-mb-3 sm:flex sm:justify-end">
+          <MyAvailability text={agenda.myAvailability} />
+        </div>
+      )}
       {/* En-tête : navigation + sélecteur de vue */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight text-foreground">Calendrier</h1>
           <p className="mt-1 text-sm capitalize text-muted-foreground">{title}</p>
+          <p className="mt-1 text-sm font-semibold text-foreground">
+            {plannedLabel(planned)}
+            {agenda && ` · ${slotsLabel(free)}`}
+          </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-1">
-            <Button variant="outline" size="icon" onClick={() => shift(-1)} aria-label="Précédent">
+            <Button variant="outline" size="icon" onClick={() => shift(-1)} aria-label="Précédent" disabled={atStart}>
               <ChevronLeft className="h-4 w-4" />
             </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                const d = new Date()
-                d.setHours(0, 0, 0, 0)
-                setAnchor(d)
-              }}
-            >
+            <Button variant="outline" size="sm" onClick={() => setAnchor(today)}>
               Aujourd&apos;hui
             </Button>
-            <Button variant="outline" size="icon" onClick={() => shift(1)} aria-label="Suivant">
+            <Button variant="outline" size="icon" onClick={() => shift(1)} aria-label="Suivant" disabled={atEnd}>
               <ChevronRight className="h-4 w-4" />
             </Button>
           </div>
@@ -145,9 +175,7 @@ export function AdminCalendar({
                 onClick={() => setView(v.key)}
                 className={cn(
                   "rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
-                  view === v.key
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:text-foreground",
+                  view === v.key ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
                 )}
               >
                 {v.label}
@@ -158,23 +186,186 @@ export function AdminCalendar({
       </div>
 
       {view === "month" ? (
-        <MonthView anchor={anchor} today={today} byDate={byDate} onSelect={setSelected} />
-      ) : (
-        <ListView
-          view={view}
-          anchor={anchor}
+        <MonthView anchor={anchor} today={today} byDate={byDate} onOpenDay={openDay} />
+      ) : view === "day" ? (
+        <DayView
+          date={anchor}
           today={today}
+          bookings={byDate.get(anchor) ?? []}
+          day={agenda?.days[anchor]}
           byDate={byDate}
+          onOpenDay={setAnchor}
           onSelect={setSelected}
         />
+      ) : (
+        <WeekView days={period} today={today} byDate={byDate} agenda={agenda} onSelect={setSelected} />
       )}
 
-      <BookingDetailDialog
-        booking={selected}
-        open={selected !== null}
-        onOpenChange={(v) => !v && setSelected(null)}
-      />
+      <BookingDetailDialog booking={selected} open={selected !== null} onOpenChange={(v) => !v && setSelected(null)} />
     </div>
+  )
+}
+
+/* --------------------------------- Vue Jour -------------------------------- */
+
+function DayView({
+  date,
+  today,
+  bookings,
+  day,
+  byDate,
+  onOpenDay,
+  onSelect,
+}: {
+  date: string
+  today: string
+  bookings: CalendarBooking[]
+  day: AgendaDay | undefined
+  byDate: Map<string, CalendarBooking[]>
+  onOpenDay: (iso: string) => void
+  onSelect: (b: CalendarBooking) => void
+}) {
+  const week = Array.from({ length: 7 }, (_, i) => addDaysIso(mondayOf(date), i))
+  const timeline = dayTimeline(bookings, day?.slots ?? [])
+  const revenue = dayRevenueCents(bookings)
+  const empty = day?.reason ? NO_SLOT[day.reason] : null
+
+  return (
+    <div className="flex flex-col gap-4">
+      {/* Bandeau des jours de la semaine */}
+      <div className="grid grid-cols-7 gap-1">
+        {week.map((d, i) => {
+          const n = countPlanned(byDate.get(d) ?? [])
+          return (
+            <button
+              key={d}
+              type="button"
+              onClick={() => onOpenDay(d)}
+              aria-pressed={d === date}
+              className={cn(
+                "flex min-h-14 flex-col items-center justify-center rounded-lg border text-xs",
+                d === date ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-foreground hover:bg-muted",
+              )}
+            >
+              <span className={cn(d !== date && "text-muted-foreground")}>{WEEKDAYS[i]}</span>
+              <span className={cn("text-sm font-semibold", d === today && d !== date && "text-primary")}>{dayNum(d)}</span>
+              {n > 0 && <span className={cn("h-1.5 w-1.5 rounded-full", d === date ? "bg-primary-foreground" : "bg-primary")} />}
+            </button>
+          )
+        })}
+      </div>
+
+      {revenue > 0 && <p className="text-right text-xs font-medium text-muted-foreground">Total du jour : {formatPrice(revenue)}</p>}
+      {day?.reason === "no_duration" && (
+        <p className="text-sm text-muted-foreground">Ajoutez une prestation active pour voir vos créneaux libres.</p>
+      )}
+
+      {timeline.length === 0 ? (
+        <div className="rounded-xl border border-border p-4 text-sm text-muted-foreground">
+          <p>Aucune réservation.</p>
+          {empty && <p className="mt-1">{empty}</p>}
+        </div>
+      ) : (
+        <div className="overflow-hidden rounded-xl border border-border">
+          {timeline.map((e) => (
+            <div key={`${e.kind}-${e.time}-${e.kind === "booking" ? e.booking.id : ""}`} className="flex min-h-12 items-center gap-3 border-b border-border px-3 py-1.5 last:border-b-0">
+              <span className="w-12 shrink-0 text-sm text-muted-foreground">{e.time}</span>
+              {e.kind === "booking" ? (
+                <div className="min-w-0 flex-1">
+                  <EventChip booking={e.booking} onSelect={onSelect} />
+                </div>
+              ) : (
+                <Link
+                  href={slotHref(date, e.time)}
+                  className="flex min-h-10 flex-1 items-center justify-center rounded-lg border border-dashed border-primary/40 text-sm font-medium text-primary hover:bg-primary/5"
+                >
+                  + {e.time}
+                </Link>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+/* -------------------------------- Vue 7 jours ------------------------------- */
+
+function WeekView({
+  days,
+  today,
+  byDate,
+  agenda,
+  onSelect,
+}: {
+  days: string[]
+  today: string
+  byDate: Map<string, CalendarBooking[]>
+  agenda: AgendaData | null
+  onSelect: (b: CalendarBooking) => void
+}) {
+  return (
+    <>
+      {/* Téléphone : liste par jour */}
+      <div className="space-y-3 lg:hidden">
+        {days.map((iso) => {
+          const dayBookings = byDate.get(iso) ?? []
+          const revenue = dayRevenueCents(dayBookings)
+          return (
+            <div key={iso} className={cn("rounded-xl border border-border p-4", iso === today && "border-primary/40 bg-primary/5")}>
+              <div className="mb-3 flex items-center justify-between">
+                <div className="flex items-baseline gap-2">
+                  <span className="text-sm font-semibold capitalize text-foreground">{longDate(iso)}</span>
+                  {iso === today && (
+                    <span className="rounded-full bg-primary px-2 py-0.5 text-sm font-medium text-primary-foreground">Aujourd&apos;hui</span>
+                  )}
+                </div>
+                {revenue > 0 && <span className="text-xs font-medium text-muted-foreground">Total du jour : {formatPrice(revenue)}</span>}
+              </div>
+              {dayBookings.length === 0 ? (
+                <p className="text-sm text-muted-foreground">Aucune réservation.</p>
+              ) : (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {dayBookings.map((b) => (
+                    <EventChip key={b.id} booking={b} onSelect={onSelect} />
+                  ))}
+                </div>
+              )}
+            </div>
+          )
+        })}
+      </div>
+
+      {/* Ordinateur : semaine en colonnes, clic sur un créneau vide → Nouveau RDV prérempli */}
+      <div className="hidden grid-cols-7 gap-2 lg:grid">
+        {days.map((iso, i) => {
+          const dayBookings = byDate.get(iso) ?? []
+          const day = agenda?.days[iso]
+          const revenue = dayRevenueCents(dayBookings)
+          const empty = day?.reason ? NO_SLOT[day.reason] : null
+          return (
+            <div key={iso} className={cn("flex min-h-48 flex-col gap-1.5 rounded-xl border border-border p-2", iso === today && "border-primary/40 bg-primary/5")}>
+              <div className="flex items-baseline justify-between">
+                <span className="text-sm font-semibold text-foreground">
+                  {WEEKDAYS[i]} {dayNum(iso)}
+                </span>
+                {revenue > 0 && <span className="text-sm text-muted-foreground">{formatPrice(revenue)}</span>}
+              </div>
+              {dayBookings.map((b) => (
+                <EventChip key={b.id} booking={b} onSelect={onSelect} compact />
+              ))}
+              {(day?.slots ?? []).map((t) => (
+                <Link key={t} href={slotHref(iso, t)} className="rounded px-1 py-0.5 text-center text-xs font-medium text-primary hover:bg-primary/10">
+                  + {t}
+                </Link>
+              ))}
+              {dayBookings.length === 0 && !day?.slots.length && empty && <p className="text-center text-xs text-muted-foreground">{empty}</p>}
+            </div>
+          )
+        })}
+      </div>
+    </>
   )
 }
 
@@ -184,16 +375,15 @@ function MonthView({
   anchor,
   today,
   byDate,
-  onSelect,
+  onOpenDay,
 }: {
-  anchor: Date
-  today: Date
+  anchor: string
+  today: string
   byDate: Map<string, CalendarBooking[]>
-  onSelect: (b: CalendarBooking) => void
+  onOpenDay: (iso: string) => void
 }) {
-  const firstOfMonth = new Date(anchor.getFullYear(), anchor.getMonth(), 1)
-  const gridStart = startOfWeek(firstOfMonth)
-  const cells = Array.from({ length: 42 }, (_, i) => addDays(gridStart, i))
+  const gridStart = mondayOf(`${anchor.slice(0, 7)}-01`)
+  const cells = Array.from({ length: 42 }, (_, i) => addDaysIso(gridStart, i))
 
   return (
     <div className="overflow-hidden rounded-xl border border-border">
@@ -205,112 +395,35 @@ function MonthView({
         ))}
       </div>
       <div className="grid grid-cols-7">
-        {cells.map((date, i) => {
-          const iso = toISO(date)
-          const dayBookings = byDate.get(iso) ?? []
-          const inMonth = date.getMonth() === anchor.getMonth()
-          const isToday = isSameDay(date, today)
+        {cells.map((iso, i) => {
+          const n = countPlanned(byDate.get(iso) ?? [])
+          const inMonth = iso.slice(0, 7) === anchor.slice(0, 7)
           return (
-            <div
+            <button
               key={iso}
+              type="button"
+              onClick={() => onOpenDay(iso)}
+              aria-label={`${longDate(iso)} : ${plannedLabel(n)}`}
               className={cn(
-                "min-h-24 border-b border-r border-border p-1.5 last:border-r-0",
+                "flex min-h-16 flex-col items-center gap-1 border-b border-r border-border p-1.5 hover:bg-muted/50 sm:min-h-20",
                 i % 7 === 6 && "border-r-0",
                 !inMonth && "bg-muted/20",
               )}
             >
-              <div
+              <span
                 className={cn(
-                  "mb-1 flex h-6 w-6 items-center justify-center rounded-full text-xs font-medium",
-                  isToday ? "bg-primary text-primary-foreground" : "text-muted-foreground",
+                  "flex h-6 w-6 items-center justify-center rounded-full text-xs font-medium",
+                  iso === today ? "bg-primary text-primary-foreground" : "text-muted-foreground",
                   !inMonth && "opacity-40",
                 )}
               >
-                {date.getDate()}
-              </div>
-              <div className="space-y-1">
-                {dayBookings.slice(0, 3).map((b) => (
-                  <EventChip key={b.id} booking={b} onSelect={onSelect} compact />
-                ))}
-                {dayBookings.length > 3 && (
-                  <p className="px-1 text-[11px] text-muted-foreground">
-                    +{dayBookings.length - 3} autre{dayBookings.length - 3 > 1 ? "s" : ""}
-                  </p>
-                )}
-              </div>
-            </div>
+                {dayNum(iso)}
+              </span>
+              {n > 0 && <span className="rounded-full bg-primary px-1.5 text-sm font-semibold text-primary-foreground">{n}</span>}
+            </button>
           )
         })}
       </div>
-    </div>
-  )
-}
-
-/* -------------------- Vues Jour / 7 jours / 15 jours ---------------------- */
-
-function ListView({
-  view,
-  anchor,
-  today,
-  byDate,
-  onSelect,
-}: {
-  view: ViewMode
-  anchor: Date
-  today: Date
-  byDate: Map<string, CalendarBooking[]>
-  onSelect: (b: CalendarBooking) => void
-}) {
-  const count = view === "day" ? 1 : view === "week" ? 7 : 15
-  const start = view === "day" ? anchor : startOfWeek(anchor)
-  const days = Array.from({ length: count }, (_, i) => addDays(start, i))
-
-  return (
-    <div className="space-y-3">
-      {days.map((date) => {
-        const iso = toISO(date)
-        const dayBookings = byDate.get(iso) ?? []
-        const isToday = isSameDay(date, today)
-        const revenue = dayBookings
-          .filter((b) => b.status === "confirmed" || b.status === "completed")
-          .reduce((s, b) => s + b.totalCents, 0)
-        return (
-          <div
-            key={iso}
-            className={cn(
-              "rounded-xl border border-border p-4",
-              isToday && "border-primary/40 bg-primary/5",
-            )}
-          >
-            <div className="mb-3 flex items-center justify-between">
-              <div className="flex items-baseline gap-2">
-                <span className="text-sm font-semibold capitalize text-foreground">
-                  {date.toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long" })}
-                </span>
-                {isToday && (
-                  <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-medium text-primary-foreground">
-                    Aujourd&apos;hui
-                  </span>
-                )}
-              </div>
-              {revenue > 0 && (
-                <span className="text-xs font-medium text-muted-foreground">
-                  CA {formatPrice(revenue)}
-                </span>
-              )}
-            </div>
-            {dayBookings.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Aucune réservation.</p>
-            ) : (
-              <div className="grid gap-2 sm:grid-cols-2">
-                {dayBookings.map((b) => (
-                  <EventChip key={b.id} booking={b} onSelect={onSelect} />
-                ))}
-              </div>
-            )}
-          </div>
-        )
-      })}
     </div>
   )
 }
@@ -332,7 +445,7 @@ function EventChip({
       <button
         type="button"
         onClick={() => onSelect(booking)}
-        className="flex w-full items-center gap-1 rounded px-1 py-0.5 text-left text-[11px] hover:bg-muted"
+        className="flex w-full items-center gap-1 rounded px-1 py-0.5 text-left text-sm hover:bg-muted"
         title={`${booking.startTime} ${booking.customerName}`}
       >
         <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", meta.dot)} />
@@ -345,7 +458,7 @@ function EventChip({
     <button
       type="button"
       onClick={() => onSelect(booking)}
-      className="flex items-center gap-3 rounded-lg border border-border bg-card px-3 py-2 text-left transition-colors hover:border-primary/40 hover:bg-muted/50"
+      className="flex w-full items-center gap-3 rounded-lg border border-border bg-card px-3 py-2 text-left transition-colors hover:border-primary/40 hover:bg-muted/50"
     >
       <span className={cn("h-8 w-1 shrink-0 rounded-full", meta.dot)} />
       <div className="min-w-0 flex-1">
@@ -354,9 +467,7 @@ function EventChip({
           {booking.startTime}–{booking.endTime} · {booking.vehicles} véh.
         </p>
       </div>
-      <span className="shrink-0 text-xs font-medium text-muted-foreground">
-        {formatPrice(booking.totalCents)}
-      </span>
+      <span className="shrink-0 text-xs font-medium text-muted-foreground">{formatPrice(booking.totalCents)}</span>
     </button>
   )
 }

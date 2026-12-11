@@ -23,7 +23,7 @@ export function HelpTip({ label = "En savoir plus", children }: { label?: string
   return (
     <details className="group text-sm">
       <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-xs font-medium text-primary underline-offset-4 hover:underline [&::-webkit-details-marker]:hidden">
-        <span aria-hidden="true" className="inline-flex size-4 items-center justify-center rounded-full border border-primary/40 text-[10px]">
+        <span aria-hidden="true" className="inline-flex size-5 items-center justify-center rounded-full border border-primary/40 text-sm">
           ?
         </span>
         {label}

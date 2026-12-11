@@ -24,9 +24,14 @@ type NavbarProps = {
   /** Téléphone réel du tenant (affiché uniquement s'il est renseigné). */
   phone?: string | null
   phoneRaw?: string | null
+  /** L78 : « Blog » n'apparaît que s'il y a au moins un article publié. */
+  showBlog?: boolean
 }
 
-export function Navbar({ brandName, logoSrc, phone, phoneRaw }: NavbarProps = {}) {
+export function Navbar({ brandName, logoSrc, phone, phoneRaw, showBlog = false }: NavbarProps = {}) {
+  const navItems: { href: string; label: string }[] = [...siteConfig.nav]
+  // « Blog » juste avant « Contact ».
+  if (showBlog) navItems.splice(Math.max(navItems.findIndex((i) => i.href === "/contact"), 0), 0, { href: "/blog", label: "Blog" })
   const pathname = usePathname()
   const tenant = useSearchParams().get("tenant")
   const [scrolled, setScrolled] = useState(false)
@@ -67,7 +72,7 @@ export function Navbar({ brandName, logoSrc, phone, phoneRaw }: NavbarProps = {}
 
         {/* Liens — bureau */}
         <ul className="hidden items-center gap-1 lg:flex">
-          {siteConfig.nav.map((item) => {
+          {navItems.map((item) => {
             const active = pathname === item.href
             return (
               <li key={item.href}>
@@ -134,7 +139,7 @@ export function Navbar({ brandName, logoSrc, phone, phoneRaw }: NavbarProps = {}
             className="border-t border-border/60 bg-background/95 backdrop-blur-xl lg:hidden"
           >
             <ul className="flex flex-col gap-1 px-4 py-4">
-              {siteConfig.nav.map((item) => {
+              {navItems.map((item) => {
                 const active = pathname === item.href
                 return (
                   <li key={item.href}>

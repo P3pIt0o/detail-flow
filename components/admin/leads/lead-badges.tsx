@@ -1,9 +1,11 @@
 import { cn } from "@/lib/utils"
 import {
   FOLLOW_UP_BUCKET_LABELS,
+  LEAD_KIND_LABELS,
   LEAD_SOURCE_LABELS,
   LEAD_STATUS_LABELS,
   type FollowUpBucket,
+  type LeadKind,
   type LeadSource,
   type LeadStatus,
 } from "@/lib/leads/model"
@@ -45,6 +47,21 @@ export function LeadSourceBadge({ source, className }: { source: LeadSource; cla
       )}
     >
       {LEAD_SOURCE_LABELS[source]}
+    </span>
+  )
+}
+
+/** L125 : badge « Pro » — uniquement pour un prospect professionnel (rien pour un particulier). */
+export function LeadKindBadge({ kind, className }: { kind: LeadKind | null | undefined; className?: string }) {
+  if (kind !== "pro") return null
+  return (
+    <span
+      className={cn(
+        "inline-flex h-5 w-fit shrink-0 items-center rounded-full bg-primary/15 px-2 text-xs font-bold text-primary whitespace-nowrap",
+        className,
+      )}
+    >
+      {LEAD_KIND_LABELS.pro}
     </span>
   )
 }

@@ -1,0 +1,200 @@
+{
+ "messages_analyses": 12075,
+ "periode": "novembre 2026",
+ "source": "Retours de terrain du groupe d'entraide de detailers (export du 29/11/2026), anonymisés et reformulés. Usages rapportés par plusieurs detailers, pas des recommandations officielles ; aucune marque partenaire ni sponsorisée ; aucune dilution inventée (toujours renvoyer à l'étiquette du fabricant).",
+ "formulation": "Plusieurs detailers du terrain utilisent…",
+ "types_de_nettoyage": [
+  {
+   "type": "Ordre de travail intérieur",
+   "outils": [
+    "soufflette / pistolet à air",
+    "aspirateur"
+   ],
+   "produits": [],
+   "conseils": [
+    "Souffler d'abord, aspirer à sec, sièges et moquettes, puis plastiques, vitres et aspiration de finition ; toujours du haut vers le bas.",
+    "Shampouiner les sièges en premier pour leur laisser le temps de sécher."
+   ]
+  },
+  {
+   "type": "Plastiques et tableau de bord",
+   "outils": [
+    "pistolet de nettoyage à air (type Tornador)",
+    "pinceau",
+    "tampon de nettoyage (scrubpad)",
+    "microfibres"
+   ],
+   "produits": [
+    "nettoyant polyvalent Green Star (Koch Chemie), le plus cité",
+    "nettoyant tout usage (APC)",
+    "rénovateur plastique Koch Chemie (pour l'aspect brillant)"
+   ],
+   "conseils": [
+    "Un seul nettoyant polyvalent bien dilué suffit dans la plupart des cas ; le surdoser n'améliore pas le résultat.",
+    "Éviter les nettoyants grand public de supermarché : retours négatifs (plastiques plus ternes qu'avant)."
+   ]
+  },
+  {
+   "type": "Sièges en tissu et moquettes",
+   "outils": [
+    "injecteur-extracteur (type Puzzi 8/1 ou 10/1)",
+    "pistolet à air avec réservoir",
+    "nettoyeur vapeur",
+    "brosse sur visseuse"
+   ],
+   "produits": [
+    "nettoyant textile Kärcher",
+    "nettoyant textile Autosmart",
+    "nettoyant polyvalent Green Star (Koch Chemie)"
+   ],
+   "conseils": [
+    "L'injecteur-extracteur est l'outil de base des sièges et moquettes ; la vapeur est souvent proposée en option payante.",
+    "Moquettes très chargées : prévoir nettement plus de temps, et le facturer."
+   ]
+  },
+  {
+   "type": "Cuir",
+   "outils": [
+    "brosse douce",
+    "microfibres",
+    "vapeur (avec prudence)"
+   ],
+   "produits": [
+    "nettoyant polyvalent Green Star (Koch Chemie), dilution légère",
+    "produits cuir dédiés (nettoyant + hydratant)"
+   ],
+   "conseils": [
+    "Proposer l'hydratation du cuir en option."
+   ]
+  },
+  {
+   "type": "Vitres",
+   "outils": [
+    "deux microfibres (une pour nettoyer, une pour sécher)"
+   ],
+   "produits": [
+    "nettoyant vitres dédié (Koch Chemie cité)"
+   ],
+   "conseils": [
+    "Un nettoyant vitres dédié évite les traces que laissent les nettoyants polyvalents.",
+    "Travailler avec deux chiffons limite les traces."
+   ]
+  },
+  {
+   "type": "Prélavage et mousse",
+   "outils": [
+    "nettoyeur haute pression (Kärcher K7 cité pour débuter)",
+    "canon à mousse d'au moins 1 L"
+   ],
+   "produits": [
+    "Green Star combiné à un second produit (Koch Chemie)",
+    "prélavage Koch Chemie",
+    "shampoing Koch Chemie (AF, GSF cités)",
+    "finition Koch Chemie (PW) au canon à mousse"
+   ],
+   "conseils": [
+    "Des traces apparaissent souvent quand le prélavage est trop dosé ou sèche au soleil.",
+    "Rincer abondamment : le produit ne doit pas rester sur la carrosserie."
+   ]
+  },
+  {
+   "type": "Lavage extérieur",
+   "outils": [
+    "gant de lavage dédié",
+    "nettoyeur haute pression",
+    "serviette de séchage"
+   ],
+   "produits": [
+    "shampoing carrosserie (Koch Chemie, Alchimie cités)"
+   ],
+   "conseils": [
+    "Shampoing, temps de pose, gant à la main, puis rinçage haute pression."
+   ]
+  },
+  {
+   "type": "Jantes et pneus",
+   "outils": [
+    "pinceaux et brosses à jantes",
+    "nettoyeur haute pression"
+   ],
+   "produits": [
+    "nettoyant jantes Autosmart (cité comme très puissant)",
+    "nettoyant jantes Koch Chemie",
+    "nettoyant jantes CarPro",
+    "nettoyant jantes Alchimie"
+   ],
+   "conseils": [
+    "Laisser agir, puis rincer abondamment au nettoyeur haute pression."
+   ]
+  },
+  {
+   "type": "Polissage",
+   "outils": [
+    "polisseuse (Rupes très citée)",
+    "tampons de polissage"
+   ],
+   "produits": [
+    "polish de coupe Koch Chemie (One Cut cité)",
+    "lustrants Rupes",
+    "Labocosmetica"
+   ],
+   "conseils": [
+    "Décontaminer avant de polir (ferreux, goudron, gomme) ; voir les fiches techniques de Flow."
+   ]
+  },
+  {
+   "type": "Protection et céramique",
+   "outils": [
+    "applicateurs",
+    "microfibres dédiées"
+   ],
+   "produits": [
+    "céramique Gyeon (citée en premier)",
+    "finition Koch Chemie PW"
+   ],
+   "conseils": [
+    "Adapter le produit de finition selon que le véhicule a déjà une protection (céramique, film) ou non."
+   ]
+  },
+  {
+   "type": "Odeurs",
+   "outils": [
+    "nettoyeur vapeur (très cité)",
+    "générateur d'ozone"
+   ],
+   "produits": [],
+   "conseils": [
+    "La vapeur est l'outil le plus cité contre les odeurs ; souvent vendue en option.",
+    "Ozone : suivre les précautions du fabricant (aération)."
+   ]
+  },
+  {
+   "type": "Poils d'animaux",
+   "outils": [
+    "brosse spéciale poils sur visseuse",
+    "pistolet à air",
+    "lame passée bien à plat (moquette rase)"
+   ],
+   "produits": [],
+   "conseils": [
+    "Facturer les poils en option ou sur devis."
+   ]
+  },
+  {
+   "type": "Matériel de base pour débuter",
+   "outils": [
+    "aspirateur grand et puissant (Nilfisk cité, bon rapport qualité-prix)",
+    "compresseur au débit suffisant (environ 250 à 270 L/min pour un pistolet à air)",
+    "pistolet à air (un vrai modèle plutôt qu'une copie bon marché)",
+    "injecteur-extracteur",
+    "nettoyeur haute pression",
+    "enrouleur d'air",
+    "cuve d'eau et surpresseur pour le mobile (BigBoi cité)"
+   ],
+   "produits": [],
+   "conseils": [
+    "Commencer avec du matériel d'occasion si besoin, puis investir avec les premiers bénéfices."
+   ]
+  }
+ ]
+}

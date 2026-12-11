@@ -359,7 +359,7 @@ function ReviewRequestCard(props: Props) {
             <span className="mt-3 inline-flex items-center rounded-full bg-primary px-4 py-2 text-xs font-semibold text-primary-foreground">
               Laisser un avis
             </span>
-            <p className="mt-3 text-[11px] text-muted-foreground">
+            <p className="mt-3 text-sm text-muted-foreground">
               {effectiveLink ? "Le bouton pointera vers votre fiche Google." : "Configurez un lien pour activer le bouton."}
             </p>
           </div>

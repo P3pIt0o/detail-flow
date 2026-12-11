@@ -9,7 +9,7 @@
 import type { CustomSitePublicData } from "@/lib/custom-sites/types"
 import { ClzHostShell as CleanyzerShell } from "./site-base"
 import { CleanyzerHero } from "./hero"
-import { getClzGoogleProof } from "./google-proof"
+import { getClzGoogleProof, getClzLiveReviews } from "./google-proof"
 import {
   UniversSection,
   PrestationsPreview,
@@ -21,6 +21,8 @@ import {
   FinalCta,
 } from "./home-sections"
 import { CLZ_SITE_NAV_ITEMS } from "./nav"
+import Link from "next/link"
+import { isGiftCardSaleAvailable } from "@/lib/gift-cards/checkout"
 import { ClzReveal } from "./motion"
 import { PrestationsFilm } from "./prestations-film"
 import { VisitVideo } from "./visit-video"
@@ -42,7 +44,11 @@ export async function CleanyzerHome({ data }: { data?: CustomSitePublicData }) {
   const contact = data ? await data.getContact() : null
   // L79 : note + nombre d'avis Google en direct (serveur, cache existant), repli sur BRAND.
   const proof = await getClzGoogleProof(data?.tenant.id)
+  // L159 : avis Google réels pour le bandeau (même cache, ~1 h) ; null = bandeau masqué.
+  const liveReviews = await getClzLiveReviews(data?.tenant.id)
   // FAQPage : EXACTEMENT les questions/réponses affichées dans la section FAQ.
+  // L74 : bouton « Offrir » si la vente est ouverte pour ce tenant (aperçu sans tenant : rien).
+  const giftCards = data ? await isGiftCardSaleAvailable(data.tenant.id).catch(() => false) : false
   const faqJsonLd = buildFaqJsonLd(CLZ_FAQ.map((e) => ({ question: e.q, answer: e.a })))
   return (
     <CleanyzerShell
@@ -88,7 +94,7 @@ export async function CleanyzerHome({ data }: { data?: CustomSitePublicData }) {
         <ZoneSection />
       </div>
       <div className="clz-sec clz-sec-red">
-        <AvisSection />
+        <AvisSection liveReviews={liveReviews} />
       </div>
       <div className="clz-sec clz-sec-blue clz-tube">
         <TemoignagesSection />
@@ -98,6 +104,13 @@ export async function CleanyzerHome({ data }: { data?: CustomSitePublicData }) {
       </div>
       <div className="clz-sec clz-sec-blue clz-tube">
         <FinalCta />
+        {giftCards ? (
+          <p className="pb-10 text-center">
+            <Link href="/cartes-cadeaux" className="clz-btn clz-btn-ghost !px-7 !py-4 !text-base">
+              Offrir une carte cadeau
+            </Link>
+          </p>
+        ) : null}
       </div>
       <ClzReveal />
     </CleanyzerShell>

@@ -89,8 +89,8 @@ let B: { companyId: number; serviceId: number }
 beforeAll(async () => {
   pg = new PGlite()
   await pg.exec(`
-    CREATE TABLE companies (id serial PRIMARY KEY, slug text NOT NULL, "licensePlan" text, "stripeAccountId" text, "stripeChargesEnabled" boolean NOT NULL DEFAULT false, "paymentsEnabled" boolean NOT NULL DEFAULT false);
-    CREATE TABLE settings (id serial PRIMARY KEY, "companyId" integer NOT NULL UNIQUE, "businessName" text, "businessEmail" text);
+    CREATE TABLE companies (id serial PRIMARY KEY, slug text NOT NULL, "licensePlan" text, "stripeAccountId" text, "stripeChargesEnabled" boolean NOT NULL DEFAULT false, "paymentsEnabled" boolean NOT NULL DEFAULT false, "logoUrl" text);
+    CREATE TABLE settings (id serial PRIMARY KEY, "companyId" integer NOT NULL UNIQUE, "businessName" text, "businessEmail" text, "businessPhone" text);
     CREATE TABLE clients (id serial PRIMARY KEY, "companyId" integer NOT NULL);
     CREATE TABLE services (id serial PRIMARY KEY, "companyId" integer NOT NULL, name text NOT NULL, "basePriceCents" integer NOT NULL DEFAULT 0);
     CREATE TABLE bookings (id serial PRIMARY KEY);
@@ -191,6 +191,28 @@ describe("email de paiement", () => {
     expect(arg.html).toContain("Finaliser mon abonnement")
     expect(arg.html).toContain(`/abonnement-entretien/${s.token}`)
     expect(arg.html).toContain("39")
+  })
+
+  it("L119 : logo et téléphone du tenant A seulement, jamais ceux de B", async () => {
+    await pg.query(`UPDATE companies SET "logoUrl"='https://blob.example/a.png' WHERE id=$1`, [A.companyId])
+    await pg.query(`UPDATE settings SET "businessPhone"='06 11 11 11 11' WHERE "companyId"=$1`, [A.companyId])
+    await pg.query(`UPDATE companies SET "logoUrl"='https://blob.example/b.png' WHERE id=$1`, [B.companyId])
+    await pg.query(`UPDATE settings SET "businessPhone"='07 22 22 22 22' WHERE "companyId"=$1`, [B.companyId])
+    try {
+      const s = await seedPending(A)
+      const send = vi.fn(async () => ({ ok: true as const }))
+      expect(await sendPaymentLinkEmail(db, send, { companyId: A.companyId, subscriptionId: s.subscriptionId, manageToken: s.token }, { emailsAllowed: true, rootDomain: "www.detailflow.fr" })).toBe("sent")
+      const html = (send.mock.calls[0] as unknown as [Record<string, string>])[0].html
+      expect(html).toContain("/api/company-logo?company=atelier-a")
+      expect(html).toContain("06 11 11 11 11")
+      expect(html).not.toContain("atelier-b")
+      expect(html).not.toContain("07 22 22 22 22")
+      // Le blob brut n'est jamais exposé : seule la route publique est utilisée.
+      expect(html).not.toContain("blob.example")
+    } finally {
+      await pg.query(`UPDATE companies SET "logoUrl"=NULL`)
+      await pg.query(`UPDATE settings SET "businessPhone"=NULL`)
+    }
   })
 
   it("échec Resend → 'failed', jamais d'exception, contrat intact, token non journalisé", async () => {

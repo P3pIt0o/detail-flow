@@ -1,3 +1,4 @@
+import { getCustomSiteAdminProfile } from "@/lib/admin/custom-site-admin-profile"
 import { findCategoryByTab } from "@/lib/admin/settings-nav"
 
 /**
@@ -15,6 +16,8 @@ export type SettingsSearchEntry = {
   words: string
   /** Réglage du modèle de site standard : sans effet sur le site 100 % personnalisé Spirit ACS. */
   standardOnly?: boolean
+  /** Mots à utiliser quand le profil du site sur mesure masque les textes standard (L102). */
+  customSiteWords?: string
 }
 
 export const SETTINGS_SEARCH: SettingsSearchEntry[] = [
@@ -27,7 +30,7 @@ export const SETTINGS_SEARCH: SettingsSearchEntry[] = [
   { label: "Mode vacances", tab: "planning", bloc: "reglage-vacances", words: "vacances pause fermer reservations message" },
   { label: "Atelier ou à domicile", tab: "travel", words: "lieu atelier domicile mobile adresse intervention zone" },
   { label: "Frais de déplacement", tab: "travel", bloc: "reglage-frais-deplacement", words: "deplacement frais kilometres km distance maximale rayon prix aller retour" },
-  { label: "Contenu du site", tab: "site", words: "site page vitrine titre texte presentation" },
+  { label: "Contenu du site", tab: "site", words: "site page vitrine titre texte presentation", customSiteWords: "site page vitrine" },
   { label: "Logo de votre site", tab: "site", bloc: "reglage-logo-site", words: "logo image marque identite", standardOnly: true },
   { label: "Réseaux sociaux", tab: "site", bloc: "reglage-reseaux", words: "reseaux sociaux instagram facebook tiktok liens" },
   { label: "Conditions générales de vente", tab: "site", bloc: "reglage-cgv", words: "cgv conditions generales vente" },
@@ -35,6 +38,7 @@ export const SETTINGS_SEARCH: SettingsSearchEntry[] = [
   { label: "Galerie de photos", tab: "gallery", words: "galerie photos images realisations avant apres vehicules" },
   { label: "Avis des clients", tab: "reviews", words: "avis google etoiles temoignages notes" },
   { label: "Demandes spéciales", tab: "custom-requests", words: "demandes speciales devis sur mesure formulaire" },
+  { label: "Carte digitale", tab: "digital-card", words: "carte digitale visite qr code vcard contact partage" },
   { label: "Paiements en ligne", tab: "payments", words: "paiement carte bancaire stripe encaisser encaissement commission virement" },
   { label: "Factures et mentions légales", tab: "invoicing", words: "facture facturation devis siret iban bic mentions legales echeance" },
   { label: "Logo des factures", tab: "invoicing", bloc: "reglage-logo-factures", words: "logo facture factures devis image" },
@@ -42,6 +46,7 @@ export const SETTINGS_SEARCH: SettingsSearchEntry[] = [
   { label: "Codes promo", tab: "promo", words: "promo promotion remise reduction code bon" },
   { label: "Rappels par SMS", tab: "sms", words: "sms rappel message texto credits recharge" },
   { label: "Rappels par e-mail et demande d'avis", tab: "notifications", words: "rappel email e-mail mail demande avis notification" },
+  { label: "Mon coach", tab: "conseils", words: "conseil jour coach astuce suggestion niveau theme themes matin arreter" },
   { label: "Mot de passe et sécurité", tab: "security", words: "mot de passe securite connexion compte" },
   { label: "Télécharger mes données", tab: "data", words: "donnees export exporter telecharger sauvegarde zip csv" },
   { label: "Aide et support", tab: "support", words: "aide support probleme question contacter assistance" },
@@ -66,6 +71,14 @@ const SCREEN_SEARCH = [
     category: "Mon compte",
     tabLabel: "Abonnement",
     words: "abonnement formule detailflow resilier changer",
+    hiddenFor: null,
+  },
+  {
+    label: "Campagnes pub",
+    href: "/admin/campagnes",
+    category: "Me faire connaître",
+    tabLabel: "Campagnes pub",
+    words: "campagne campagnes pub publicite meta facebook instagram annonce sponsorise",
     hiddenFor: null,
   },
 ] as const
@@ -108,6 +121,8 @@ export function searchSettings(
   query: string,
   customSiteKey?: string | null,
   onboardingIntent?: string | null,
+  /** Droit `ad_campaigns` lu côté serveur : `false` masque « Campagnes pub » (défaut : visible). */
+  adCampaigns?: boolean,
 ): SettingsSearchResult[] {
   const terms = norm(query).split(/\s+/).filter(Boolean)
   if (terms.length === 0) return []
@@ -116,14 +131,18 @@ export function searchSettings(
     return terms.every((t) => haystack.includes(t))
   }
   const out: SettingsSearchResult[] = []
+  const { hideShareActions, hideStandardSiteContent } = getCustomSiteAdminProfile(customSiteKey)
   // Les écrans d'abord : « prix » doit mener à Mes prestations avant les frais.
   for (const screen of SCREEN_SEARCH) {
     if (screen.hiddenFor && customSiteKey === screen.hiddenFor) continue
+    if (screen.href === "/admin/campagnes" && adCampaigns === false) continue
     if (!matches(`${screen.label} ${screen.words}`)) continue
     out.push({ label: screen.label, href: screen.href, category: screen.category, tabLabel: screen.tabLabel })
   }
   for (const entry of SETTINGS_SEARCH) {
     if (entry.standardOnly && customSiteKey === "spirit-acs") continue
+    // L116 : le bloc « Votre lien de réservation » n'est pas affiché quand le partage est masqué.
+    if (entry.bloc === "reglage-lien" && hideShareActions) continue
     // `booking_only` n'a pas l'onglet « Contenu du site » : son lien est sous « Demandes spéciales ».
     const tab = entry.bloc === "reglage-lien" && onboardingIntent === "booking_only" ? "custom-requests" : entry.tab
     const category = findCategoryByTab(tab, customSiteKey, onboardingIntent)
@@ -131,7 +150,8 @@ export function searchSettings(
     const tabLabel = category.subTabs.find((t) => t.value === tab)?.label ?? ""
     // Un bloc précis ne se cherche pas par le nom de son onglet (« Créneaux » ferait
     // sortir Mode vacances quand on tape « creneaux »).
-    if (!matches(`${entry.label} ${entry.bloc ? "" : tabLabel} ${entry.words}`)) continue
+    const words = (hideStandardSiteContent && entry.customSiteWords) || entry.words
+    if (!matches(`${entry.label} ${entry.bloc ? "" : tabLabel} ${words}`)) continue
     out.push({
       label: entry.label,
       href: settingsSearchHref(tab, entry.bloc),

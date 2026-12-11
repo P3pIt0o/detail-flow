@@ -1,0 +1,334 @@
+{
+ "version": 2,
+ "note": "Bibliothèque de publications du pack detailing. Variables : {prestation} {vehicule} {ville} {duree} {detail} {saison}. Ne jamais mettre le nom du client ni une plaque lisible.",
+ "regles": [
+  "Même angle, même hauteur, même cadrage entre l'avant et l'après.",
+  "Même lumière : pas un avant à l'ombre et un après en plein soleil.",
+  "Aucun filtre : le client veut voir le vrai résultat.",
+  "Format vertical 4:5 pour le fil, 9:16 pour les stories.",
+  "Plaque d'immatriculation et visages floutés ou hors cadre ; accord du client pour publier.",
+  "Un détail qui parle vaut mieux qu'une vue d'ensemble : siège, jante, tapis, phare.",
+  "Aucun emoji dans les légendes, titres et messages : le texte seul, comme un artisan qui écrit."
+ ],
+ "formats": [
+  {
+   "id": "cote-a-cote",
+   "nom": "Avant / après côte à côte",
+   "quand": "Résultat très visible sur une seule zone (siège, jante, phare).",
+   "photos": 2,
+   "mise_en_page": "Une image 4:5 coupée verticalement, AVANT à gauche, APRÈS à droite, étiquettes discrètes en haut."
+  },
+  {
+   "id": "glisser",
+   "nom": "Carrousel à faire glisser",
+   "quand": "Transformation complète d'un véhicule.",
+   "photos": 2,
+   "mise_en_page": "Image 1 : avant, avec le texte « Glisse pour voir l'après ». Image 2 : après, même cadrage."
+  },
+  {
+   "id": "zoom-details",
+   "nom": "Vue générale + détails",
+   "quand": "Prestation complète avec plusieurs zones traitées.",
+   "photos": 3,
+   "mise_en_page": "Image 1 : vue générale après. Images 2 et 3 : gros plans avant/après des zones les plus parlantes."
+  },
+  {
+   "id": "temps-passe",
+   "nom": "Le travail derrière le résultat",
+   "quand": "Prestation longue (polissage, rénovation intérieure, céramique).",
+   "photos": 2,
+   "mise_en_page": "Après en grand, bandeau « {duree} de travail » en bas, avant en vignette dans un coin."
+  },
+  {
+   "id": "story-sondage",
+   "nom": "Story à deviner",
+   "quand": "Story du soir, pour faire réagir.",
+   "photos": 2,
+   "mise_en_page": "Story 1 : avant + « Combien de temps pour ça ? ». Story 2 : après + la réponse."
+  }
+ ],
+ "accroches": {
+  "interieur": [
+   "Cet intérieur revenait de loin.",
+   "Poils, sable, taches : on a tout repris.",
+   "Même voiture, même siège. {duree} plus tard."
+  ],
+  "exterieur": [
+   "Elle n'avait pas brillé comme ça depuis longtemps.",
+   "Le lavage qui change tout, à {ville}.",
+   "Avant / après : la différence se voit d'ici."
+  ],
+  "polissage": [
+   "Les micro-rayures, c'est fini.",
+   "Le reflet est revenu.",
+   "Lumière rasante, zéro tourbillon."
+  ],
+  "ceramique": [
+   "Protégée pour la saison.",
+   "L'eau glisse, la saleté accroche moins.",
+   "Une brillance qui dure."
+  ],
+  "jantes": [
+   "Jantes noires de frein ? Plus maintenant.",
+   "Les jantes, ce détail qu'on remarque en premier.",
+   "Avant / après sur les jantes de {vehicule}."
+  ],
+  "cuir": [
+   "Le cuir respire à nouveau.",
+   "Nettoyé, nourri, protégé.",
+   "Un cuir qui retrouve sa couleur."
+  ],
+  "odeurs-poils": [
+   "Les poils du chien ? Partis.",
+   "Une voiture qui sent le propre, enfin.",
+   "Un intérieur sain pour toute la famille."
+  ],
+  "pro": [
+   "Prête pour la livraison.",
+   "Un véhicule de société qui fait bonne impression.",
+   "Préparation complète, voiture prête à remettre."
+  ],
+  "entretien": [
+   "Le passage régulier qui garde tout impeccable.",
+   "L'entretien du mois, sans y penser.",
+   "Toujours propre, sans effort."
+  ]
+ },
+ "legendes": {
+  "interieur": [
+   "Rénovation intérieure sur {vehicule} à {ville} : aspiration complète, sièges et moquettes shampouinés, plastiques nettoyés. {detail}\nUn intérieur propre, c'est aussi plus agréable au quotidien.",
+   "{duree} pour redonner vie à cet habitacle. Sièges, tapis, coffre, rien n'a été oublié. {detail}",
+   "Nettoyage intérieur complet à {ville}. Le genre de résultat qui donne envie de reprendre le volant."
+  ],
+  "exterieur": [
+   "Lavage extérieur soigné sur {vehicule} : prélavage, lavage à la main, jantes, séchage sans trace. {detail}",
+   "Une carrosserie propre et protégée, à {ville}. {detail}",
+   "Le lavage fait main, sans brosses qui rayent. Le résultat parle de lui-même."
+  ],
+  "polissage": [
+   "Polissage sur {vehicule} : correction des micro-rayures et retour de la brillance. {duree} de travail. {detail}",
+   "Sous la lumière, la différence est nette. Polissage réalisé à {ville}.",
+   "Une peinture qui retrouve sa profondeur. {detail}"
+  ],
+  "ceramique": [
+   "Protection céramique posée sur {vehicule} à {ville}. La saleté accroche moins et l'entretien devient plus simple. {detail}",
+   "Préparation de la peinture puis céramique : une protection durable et une brillance qui reste.",
+   "{duree} de préparation pour une protection qui tient dans le temps. {detail}"
+  ],
+  "jantes": [
+   "Jantes décontaminées et nettoyées à fond sur {vehicule}. {detail}",
+   "La poussière de frein, ça s'incruste. On l'a enlevée, jante par jante.",
+   "Des jantes propres changent toute l'allure d'une voiture. {detail}"
+  ],
+  "cuir": [
+   "Nettoyage et soin du cuir sur {vehicule} à {ville}. {detail}",
+   "Le cuir encrassé retrouve sa souplesse et sa couleur.",
+   "Nettoyer, nourrir, protéger : les trois étapes d'un cuir qui dure."
+  ],
+  "odeurs-poils": [
+   "Intérieur débarrassé des poils et des odeurs sur {vehicule}. {detail}",
+   "Les poils d'animaux, c'est notre spécialité du moment. Résultat ci-dessus.",
+   "Un habitacle sain et sans odeur, à {ville}."
+  ],
+  "pro": [
+   "Préparation complète d'un véhicule professionnel à {ville} : intérieur, extérieur, prêt à livrer. {detail}",
+   "Pour les garages et les flottes : des véhicules prêts à remettre, à l'heure.",
+   "Une préparation qui fait bonne impression dès la remise des clés."
+  ],
+  "entretien": [
+   "Passage d'entretien sur {vehicule} : la voiture reste impeccable toute l'année. {detail}",
+   "L'entretien régulier évite les grosses remises en état. Résultat du passage du mois.",
+   "Propre, régulièrement, sans y penser. {detail}"
+  ]
+ },
+ "fins": [
+  "Réservation en ligne, lien dans la bio.",
+  "Des créneaux cette semaine : réservez depuis le lien en bio.",
+  "Envie du même résultat ? Le lien de réservation est dans la bio.",
+  "Je me déplace à {ville} et autour : réservation dans la bio."
+ ],
+ "hashtags": {
+  "base": [
+   "detailing",
+   "nettoyageauto"
+  ],
+  "par_prestation": {
+   "interieur": [
+    "nettoyageinterieur",
+    "renovationinterieure"
+   ],
+   "exterieur": [
+    "lavageauto",
+    "lavagemain"
+   ],
+   "polissage": [
+    "polissage",
+    "correctionpeinture"
+   ],
+   "ceramique": [
+    "ceramique",
+    "protectionceramique"
+   ],
+   "jantes": [
+    "jantes"
+   ],
+   "cuir": [
+    "soincuir"
+   ],
+   "odeurs-poils": [
+    "nettoyageinterieur"
+   ],
+   "pro": [
+    "preparationautomobile"
+   ],
+   "entretien": [
+    "entretienauto"
+   ]
+  },
+  "ville": "detailing{ville}",
+  "maximum": 6,
+  "regle": "4 à 6 hashtags : modèle du véhicule (ex. #Golf7GTI), technique (#Polissage), ville (#DetailingToulouse), métier (#Detailing). Jamais de hashtags génériques hors métier."
+ },
+ "correspondance_prestations": {
+  "interieur": [
+   "intérieur",
+   "interieur",
+   "habitacle",
+   "shampoing",
+   "siège",
+   "moquette"
+  ],
+  "exterieur": [
+   "extérieur",
+   "exterieur",
+   "lavage",
+   "carrosserie"
+  ],
+  "polissage": [
+   "polissage",
+   "lustrage",
+   "correction"
+  ],
+  "ceramique": [
+   "céramique",
+   "ceramique",
+   "coating"
+  ],
+  "jantes": [
+   "jante",
+   "jantes"
+  ],
+  "cuir": [
+   "cuir"
+  ],
+  "odeurs-poils": [
+   "poils",
+   "odeur",
+   "ozone",
+   "animaux"
+  ],
+  "pro": [
+   "pro",
+   "flotte",
+   "préparation",
+   "livraison",
+   "garage"
+  ],
+  "entretien": [
+   "entretien",
+   "abonnement",
+   "maintenance"
+  ]
+ },
+ "styles": [
+  {
+   "id": "atelier-premium",
+   "nom": "Atelier premium",
+   "par_defaut": true,
+   "description": "Une phrase-titre courte et affirmée, puis 2 à 3 phrases qui racontent le travail : ce qu'on a constaté, ce qu'on a fait, pourquoi. Puis le lieu, puis 4 à 6 hashtags (modèle du véhicule + technique + ville). Aucun emoji. Photos nettes, même fond, logo discret dans un coin.",
+   "structure": [
+    "titre",
+    "constat",
+    "travail",
+    "benefice",
+    "lieu",
+    "hashtags"
+   ]
+  },
+  {
+   "id": "collab-client",
+   "nom": "Publication avec le client",
+   "description": "Le detailer propose au client de publier en collaboration (le client remercie, le detailer est identifié). Rend le résultat crédible : c'est le client qui parle. Toujours avec l'accord du client."
+  },
+  {
+   "id": "coulisses",
+   "nom": "Coulisses et humour du métier",
+   "description": "Vidéo courte où l'on voit le detailer au travail, texte en haut de l'écran sur une situation vécue (« Quand le client dit que c'est juste un peu sale »). Humanise la marque, à alterner avec les avant/après."
+  }
+ ],
+ "anti_modeles": [
+  "Affiches chargées de prix, de polices différentes et de couleurs criardes : ça fait promotion, pas savoir-faire.",
+  "Aucun emoji, jamais (ni ✨ 🔥 🚀 💎 👌, ni pictogrammes en début de ligne) ; aucune suite de hashtags génériques (#car #instacar #love).",
+  "Photos prises de nuit sous lumière jaune, ou cadrage différent entre avant et après.",
+  "Textes promotionnels à chaque publication : réserver les offres à 1 publication sur 5 au maximum."
+ ],
+ "titres": {
+  "interieur": [
+   "Un intérieur qui repart de zéro.",
+   "Retour à l'état d'origine.",
+   "Chaque recoin repris à la main."
+  ],
+  "exterieur": [
+   "Propre, simplement.",
+   "Un lavage fait dans les règles.",
+   "Une carrosserie qui retrouve son éclat."
+  ],
+  "polissage": [
+   "Retrouver le reflet.",
+   "La lumière ne ment pas.",
+   "Corriger sans repeindre."
+  ],
+  "ceramique": [
+   "Protéger ce qui a été corrigé.",
+   "Une protection pour durer.",
+   "Préparer, puis protéger."
+  ],
+  "jantes": [
+   "Le détail qu'on remarque en premier.",
+   "Des jantes comme neuves.",
+   "Nettes jusqu'au fond des rayons."
+  ],
+  "cuir": [
+   "Un cuir qui respire.",
+   "Nettoyer, nourrir, protéger.",
+   "Le cuir retrouve sa couleur."
+  ],
+  "odeurs-poils": [
+   "Un habitacle sain.",
+   "Plus un poil, plus une odeur.",
+   "Propre pour toute la famille."
+  ],
+  "pro": [
+   "Prête à être livrée.",
+   "Préparée pour faire bonne impression.",
+   "Le soin d'un véhicule professionnel."
+  ],
+  "entretien": [
+   "L'entretien qui fait la différence.",
+   "Toujours impeccable.",
+   "Le passage du mois."
+  ]
+ },
+ "legendes_atelier_premium": {
+  "interieur": "{titre}\n\nSur ce {vehicule}, l'intérieur avait besoin d'une remise à zéro : {detail}. Aspiration complète, shampouinage des sièges et moquettes, plastiques nettoyés et protégés.\n\nUn habitacle propre se voit, se sent, et se garde plus longtemps.\n\n{ville}",
+  "exterieur": "{titre}\n\nLavage complet sur ce {vehicule} : prélavage, lavage à la main, jantes et séchage sans trace. {detail}\n\n{ville}",
+  "polissage": "{titre}\n\nSur ce {vehicule}, la lumière révélait micro-rayures et voile terne. {detail} Correction en plusieurs passes pour retrouver la profondeur de la peinture, sans la repeindre.\n\n{duree} de travail.\n\n{ville}",
+  "ceramique": "{titre}\n\nAprès décontamination et correction de la peinture, ce {vehicule} a reçu une protection céramique. {detail} La saleté accroche moins, l'entretien devient plus simple et la brillance reste.\n\n{ville}",
+  "jantes": "{titre}\n\nPoussière de frein incrustée sur ce {vehicule} : décontamination complète, jante par jante. {detail}\n\n{ville}",
+  "cuir": "{titre}\n\nCuir encrassé et terni sur ce {vehicule}. {detail} Nettoyage en douceur, nourrissage, puis protection pour qu'il reste souple.\n\n{ville}",
+  "odeurs-poils": "{titre}\n\nPoils incrustés et odeurs installées sur ce {vehicule}. {detail} Extraction à fond et traitement de l'habitacle.\n\n{ville}",
+  "pro": "{titre}\n\nPréparation complète de ce {vehicule} avant sa remise : intérieur, extérieur, contrôle final. {detail}\n\n{ville}",
+  "entretien": "{titre}\n\nPassage d'entretien sur ce {vehicule}. {detail} Un entretien régulier évite les grosses remises en état et garde la voiture impeccable toute l'année.\n\n{ville}"
+ },
+ "source": "Codes observés le 29/11/2026 sur des comptes de detailers francophones (ateliers premium, centres esthétiques, detailers à domicile), puis réécrits : aucun texte ni visuel copié."
+}

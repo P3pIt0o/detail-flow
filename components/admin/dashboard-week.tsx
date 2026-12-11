@@ -63,7 +63,7 @@ export function DashboardWeek({ week, planningHref }: { week: DashboardWeekDay[]
                 today && "ring-2 ring-primary ring-offset-1 ring-offset-background",
               )}
             >
-              <span className="text-[10px] font-medium uppercase text-muted-foreground sm:text-xs">
+              <span className="text-sm font-medium uppercase text-muted-foreground">
                 {WEEKDAYS[i]}
               </span>
               <span
@@ -76,11 +76,11 @@ export function DashboardWeek({ week, planningHref }: { week: DashboardWeekDay[]
               </span>
               <span className={cn("mt-1 size-2 shrink-0 rounded-full", meta.dot)} aria-hidden="true" />
               {d.bookingsCount > 0 ? (
-                <span className="mt-1 text-[10px] font-medium text-foreground sm:text-xs">
+                <span className="mt-1 text-sm font-medium text-foreground">
                   {d.bookingsCount} RDV
                 </span>
               ) : (
-                <span className="mt-1 hidden text-[10px] text-muted-foreground sm:block">{meta.label}</span>
+                <span className="mt-1 hidden text-sm text-muted-foreground sm:block">{meta.label}</span>
               )}
             </div>
           )
@@ -90,7 +90,7 @@ export function DashboardWeek({ week, planningHref }: { week: DashboardWeekDay[]
       {/* Légende sobre. */}
       <ul className="mt-4 flex flex-wrap gap-x-4 gap-y-1.5">
         {(["partial", "open", "full", "time_off", "closed"] as const).map((s) => (
-          <li key={s} className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+          <li key={s} className="flex items-center gap-1.5 text-sm text-muted-foreground">
             <span className={cn("size-2 rounded-full", STATE_META[s].dot)} aria-hidden="true" />
             {STATE_META[s].label}
           </li>

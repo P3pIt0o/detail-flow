@@ -2,6 +2,7 @@ import type { ReactNode } from "react"
 import Image from "next/image"
 import type { LucideIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { BRAND_ASSETS } from "@/lib/brand"
 
 /**
  * Primitives visuelles de la landing DetailFlow (v4).
@@ -13,7 +14,7 @@ import { cn } from "@/lib/utils"
 export function DetailFlowMark({ className }: { className?: string }) {
   return (
     <Image
-      src="/icons/icon-192.png"
+      src={BRAND_ASSETS.icon192}
       alt=""
       width={96}
       height={96}

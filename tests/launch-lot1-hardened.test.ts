@@ -4,10 +4,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { rejectUnauthorizedCron } from "@/lib/cron/auth"
 import { BillingOriginError, resolveBillingOrigin } from "@/lib/billing/billing-origin"
 import { BOOKING_RATE_LIMIT_ID, BOOKING_RATE_LIMITED_MESSAGE, isBookingRateLimited } from "@/lib/booking/rate-limit"
-import { SAAS_ADMIN_CHECKOUT_PLANS, SAAS_ADMIN_DISPLAY_PLANS, buildSaasAdminUrls } from "@/lib/billing/saas-admin"
+import {
+  LEGACY_SAAS_ADMIN_CHECKOUT_PLANS,
+  SAAS_ADMIN_CHECKOUT_PLANS,
+  SAAS_ADMIN_DISPLAY_PLANS,
+  buildSaasAdminUrls,
+} from "@/lib/billing/saas-admin"
 import { COMMISSION_RULES } from "@/lib/billing/commercial-rules"
 import { PLAN_MATRIX } from "@/lib/licensing/registry"
-import { ALL_COMMERCIAL_PLANS, PRICING_COPY, getSelfServePlans } from "@/lib/pricing/plans"
+import { ALL_COMMERCIAL_PLANS, LEGACY_COMMERCIAL_PLANS, PRICING_COPY, getSelfServePlans } from "@/lib/pricing/plans"
 import { DESIRED_PLANS, parseDesiredPlan } from "@/lib/pricing/desired-plan"
 
 const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8")
@@ -24,8 +29,11 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe("A — self-service : seul PRO est achetable", () => {
-  it("SAAS_ADMIN_CHECKOUT_PLANS = [PRO]", () => expect([...SAAS_ADMIN_CHECKOUT_PLANS]).toEqual(["PRO"]))
+describe("A — self-service : seule l'offre unique (ENTERPRISE, L112) est achetable", () => {
+  it("SAAS_ADMIN_CHECKOUT_PLANS = [ENTERPRISE] (L112) ; ancienne grille = [PRO]", () => {
+    expect([...SAAS_ADMIN_CHECKOUT_PLANS]).toEqual(["ENTERPRISE"])
+    expect([...LEGACY_SAAS_ADMIN_CHECKOUT_PLANS]).toEqual(["PRO"])
+  })
   it("Performance et Équipe restent affichées sur /admin/abonnement", () =>
     expect([...SAAS_ADMIN_DISPLAY_PLANS]).toEqual(["PRO", "BUSINESS", "ENTERPRISE"]))
   it("la page abonnement : bouton actif seulement pour un plan achetable, aucun prix codé en dur", () => {
@@ -47,18 +55,19 @@ describe("A — self-service : seul PRO est achetable", () => {
 })
 
 describe("C/D — marketing + intention", () => {
-  it("seuls starter et pro sont self_serve", () =>
-    expect(getSelfServePlans().map((p) => p.id)).toEqual(["starter", "pro"]))
-  it("Performance et Équipe : coming_soon, aucun href", () => {
+  it("L112 : seuls starter et detailflow sont self_serve", () =>
+    expect(getSelfServePlans().map((p) => p.id)).toEqual(["starter", "detailflow"]))
+  it("ancienne grille (retour arrière) : Performance et Équipe coming_soon, aucun href", () => {
     for (const id of ["ultime", "entreprise"]) {
-      const plan = ALL_COMMERCIAL_PLANS.find((p) => p.id === id)
+      const plan = LEGACY_COMMERCIAL_PLANS.find((p) => p.id === id)
       expect(plan?.availability).toBe("coming_soon")
       expect(plan?.cta.href).toBeNull()
     }
+    expect(ALL_COMMERCIAL_PLANS.some((p) => p.id === "ultime" || p.id === "entreprise")).toBe(false)
   })
-  it("trialHeadline ne parle que d'Indépendant", () => {
-    expect(PRICING_COPY.trialHeadline).toMatch(/Indépendant/)
-    expect(PRICING_COPY.trialHeadline).not.toMatch(/Performance/)
+  it("trialHeadline ne parle que de l'offre DetailFlow (L112)", () => {
+    expect(PRICING_COPY.trialHeadline).toMatch(/DetailFlow/)
+    expect(PRICING_COPY.trialHeadline).not.toMatch(/Indépendant|Performance/)
   })
   it("DESIRED_PLANS = [PRO] ; BUSINESS/ENTERPRISE => null", () => {
     expect([...DESIRED_PLANS]).toEqual(["PRO"])

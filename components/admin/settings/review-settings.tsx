@@ -4,6 +4,7 @@ import { useRef, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import { Loader2, Save, Trash2, Plus, X, Eye, EyeOff, Star } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { useConfirm } from "@/components/ui/confirm-dialog"
 import { cn } from "@/lib/utils"
 import {
   createReview,
@@ -177,12 +178,13 @@ function AddForm({ onDone }: { onDone: () => void }) {
 function ReviewRow({ item, onDone }: { item: AdminReview; onDone: () => void }) {
   const [editing, setEditing] = useState(false)
   const [pending, startTransition] = useTransition()
+  const [ask, confirmDialog] = useConfirm()
   const [error, setError] = useState<string | null>(null)
   const [rating, setRating] = useState(item.rating)
   const formRef = useRef<HTMLFormElement>(null)
 
-  function remove() {
-    if (!confirm("Supprimer cet avis ? Cette action est irréversible.")) return
+  async function remove() {
+    if (!(await ask({ title: "Supprimer cet avis ?", description: "Cette action est irréversible." }))) return
     startTransition(async () => {
       const res = await deleteReview(item.id)
       if (!res.ok) setError(res.error || "Erreur lors de la suppression.")
@@ -220,6 +222,7 @@ function ReviewRow({ item, onDone }: { item: AdminReview; onDone: () => void }) 
 
   return (
     <div className={cardClass}>
+      {confirmDialog}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">

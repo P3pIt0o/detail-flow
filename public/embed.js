@@ -6,8 +6,8 @@
  *   <div data-detailflow-reservation data-detailflow-slug="mon-garage"></div>
  *   <script src="https://www.detailflow.fr/embed.js" async></script>
  *
- * Le loader crée une iframe responsive vers la route canonique
- * /p/<slug>/reservation?embed=1 (UN seul moteur de réservation, jamais dupliqué)
+ * Le loader crée une iframe responsive vers le lien de réservation
+ * /r/<slug>?embed=1 (tunnel fermé, UN seul moteur de réservation)
  * et l'auto-redimensionne via postMessage. L'origine est déduite de la balise
  * <script> elle-même : seul le slug transite, l'isolation tenant est garantie.
  */
@@ -49,7 +49,7 @@
     container.setAttribute("data-detailflow-mounted", "1")
 
     var iframe = document.createElement("iframe")
-    iframe.src = ORIGIN + "/p/" + encodeURIComponent(slug) + "/reservation?embed=1"
+    iframe.src = ORIGIN + "/r/" + encodeURIComponent(slug) + "?embed=1"
     iframe.title = "Réservation en ligne"
     iframe.loading = "lazy"
     iframe.setAttribute("allow", "payment")
@@ -57,6 +57,13 @@
     iframe.style.border = "0"
     iframe.style.minHeight = "900px"
     iframe.style.display = "block"
+    // Chaque page du tunnel est un nouveau chargement dans l'iframe : si le haut
+    // du widget a été dépassé, on y ramène le site hôte. Jamais au premier.
+    var loaded = false
+    iframe.addEventListener("load", function () {
+      if (loaded && iframe.getBoundingClientRect().top < 0) iframe.scrollIntoView({ block: "start" })
+      loaded = true
+    })
     container.appendChild(iframe)
 
     // Auto-resize : n'accepte que les messages de hauteur provenant de l'origine

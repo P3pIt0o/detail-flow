@@ -6,6 +6,7 @@ import { and, asc, eq } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { auth } from "@/lib/auth"
 import { companies, companyMembers, user } from "@/lib/db/schema"
+import { CUSTOM_DOMAIN_KIND, customDomainHost, customDomainsEnabled } from "@/lib/custom-domains/shared"
 
 export type Tenant = typeof companies.$inferSelect
 
@@ -22,6 +23,9 @@ export type Tenant = typeof companies.$inferSelect
  */
 export const getCurrentTenant = cache(async (): Promise<Tenant | null> => {
   const h = await headers()
+  // L92 : domaine personnalisé. Seule la table des domaines VÉRIFIÉS fait foi,
+  // interrogée avec l'hôte réel de la requête (jamais un slug ni ?tenant=).
+  if (isCustomDomainRequest(h)) return resolveCustomDomainTenant(h.get("host"))
   const slug = h.get("x-tenant-slug")?.trim()
   if (!slug) return null
 
@@ -70,7 +74,28 @@ export const getTenantFromMembership = cache(async (): Promise<Tenant | null> =>
  * (sous-domaine / ?tenant=), sinon l'appartenance de l'utilisateur connecté.
  */
 export async function resolveRequestTenant(): Promise<Tenant | null> {
+  // L92 : sur un domaine personnalisé, jamais de repli sur l'entreprise de l'utilisateur connecté.
+  if (isCustomDomainRequest(await headers())) return getCurrentTenant()
   return (await getCurrentTenant()) ?? (await getTenantFromMembership())
+}
+
+/** L92 : requête marquée « domaine personnalisé » par le middleware, interrupteur allumé. */
+export function isCustomDomainRequest(h: Headers): boolean {
+  return h.get("x-tenant-kind") === CUSTOM_DOMAIN_KIND && customDomainsEnabled()
+}
+
+/** L92 : entreprise dont `host` est le domaine ACTIF ; null sinon (table absente comprise). */
+async function resolveCustomDomainTenant(host: string | null): Promise<Tenant | null> {
+  const domain = customDomainHost(host, process.env.NEXT_PUBLIC_ROOT_DOMAIN)
+  if (!domain) return null
+  try {
+    // Chargé seulement interrupteur allumé : aucun nouveau code sur le chemin historique.
+    const { findActiveTenantByDomain } = await import("@/lib/custom-domains/store")
+    return await findActiveTenantByDomain(domain, new Date())
+  } catch (e) {
+    console.error("[custom-domains] resolve_error", { kind: e instanceof Error ? e.name : "unknown" })
+    return null
+  }
 }
 
 /**

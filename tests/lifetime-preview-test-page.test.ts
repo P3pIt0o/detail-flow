@@ -63,7 +63,7 @@ describe("page /admin/abonnement/lifetime/test", () => {
     expect(pageSrc).toContain("Test Lifetime — Preview")
     expect(pageSrc).toContain("Ce paiement utilise Stripe TEST et la base Preview isolée.")
     expect(pageSrc).toContain("ENVIRONNEMENT TEST — aucun paiement réel")
-    expect(buttonSrc).toContain("Lancer le Checkout TEST — 1 290 €")
+    expect(buttonSrc).toContain("Lancer le paiement TEST — 1 290 €")
   })
 })
 

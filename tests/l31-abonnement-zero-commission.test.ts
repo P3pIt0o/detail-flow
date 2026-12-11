@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { describe, expect, it } from "vitest"
-import { INDEPENDANT_ZERO_COMMISSION_HIGHLIGHT, getCommercialPlanByLicensePlan } from "@/lib/pricing/plans"
+import { INDEPENDANT_ZERO_COMMISSION_HIGHLIGHT, getLegacyCommercialPlanByLicensePlan } from "@/lib/pricing/plans"
 
 /**
  * L31 — la carte Indépendant de « Mon abonnement » affiche « 0 % de commission »
@@ -15,8 +15,8 @@ describe("A2 — texte identique aux cartes de tarifs", () => {
     expect(INDEPENDANT_ZERO_COMMISSION_HIGHLIGHT).toBe("0 % de commission sur vos paiements et abonnements")
   })
 
-  it("les avantages de la carte Indépendant sont inchangés et utilisent la constante", () => {
-    expect(getCommercialPlanByLicensePlan("PRO")?.highlights).toEqual([
+  it("ancienne grille (retour arrière L112) : avantages de la carte Indépendant inchangés, constante utilisée", () => {
+    expect(getLegacyCommercialPlanByLicensePlan("PRO")?.highlights).toEqual([
       "Tout Essentiel",
       "Clients, devis et factures illimités",
       "Suivi des dépenses et analyse de rentabilité",
