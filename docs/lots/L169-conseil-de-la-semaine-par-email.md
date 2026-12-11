@@ -46,3 +46,6 @@ Clément veut **un seul ticket DetailFlow par semaine** : le conseil n'a plus d'
 « 01 ASTUCE TERRAIN » du ticket du **mardi 10 h** (L109), suivie de « 02 CODE PARTENAIRE » (offres actives de la boutique) et « 03 NOUVEAUTÉS ». Le
 ticket part même sans nouveauté. Garder le stock de 12 semaines, la règle « Flow s'occupe de ça » (comptes seulement) et les tests ; supprimer l'envoi
 du jeudi. L174 ajoute les inscrits publics (detailflow.fr/ticket).
+
+## Délégation de Clément (26/11)
+Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
