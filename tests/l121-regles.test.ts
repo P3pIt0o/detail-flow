@@ -200,3 +200,14 @@ describe("export CSV", () => {
     expect(line).toContain("'=HYPERLINK(1)")
   })
 })
+
+describe("branchements L121 dans les écrans existants", () => {
+  const read = (p: string) => readFileSync(p, "utf8")
+  it("Clients, Aujourd'hui et Analyse affichent les ajouts, derrière le droit", () => {
+    expect(read("app/admin/(dashboard)/clients/page.tsx")).toMatch(/prospectsTabVisible[\s\S]*ClientsTabs/)
+    const today = read("app/admin/(dashboard)/page.tsx")
+    expect(today).toMatch(/pro_prospecting/)
+    expect(today).toMatch(/listDueReminders\(companyId, data\.today\)/)
+    expect(read("app/admin/(dashboard)/analyse/page.tsx")).toMatch(/Votre avis compte[\s\S]*particulierTip/)
+  })
+})

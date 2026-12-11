@@ -14,6 +14,7 @@ import {
 import { requireAdminCompanyId } from "@/lib/admin/admin-company"
 import { withTenant } from "@/lib/tenant-link"
 import { canUseFeature } from "@/lib/licensing/enforce"
+import { particulierTip } from "@/lib/prospection/conseils"
 import { formatMoney } from "@/lib/format"
 import { resolveAnalyseAccess } from "@/lib/analytics/access"
 import { loadAnalyseData } from "@/lib/analytics/business"
@@ -322,6 +323,10 @@ export default async function AnalysePage({
               <InsightsList insights={adv.insights} />
             </Section>
           </div>
+
+          <Section title="Votre avis compte" description="Retour de terrain, pas une garantie.">
+            <p className="text-sm text-foreground text-pretty">{particulierTip(Math.floor(Date.now() / 86_400_000))}</p>
+          </Section>
         </>
       ) : null}
     </div>
