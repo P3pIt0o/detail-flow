@@ -228,7 +228,7 @@ describe("L102 — les autres tenants ne changent pas (tenant B ≠ A)", () => {
       "app/admin/page-publique/page.tsx",
     ]) {
       const src = read(file)
-      expect(src, file).toMatch(/requireCompanyMember\(\)/)
+      expect(src, file).toMatch(/requireCompanyMember\((ALL_ROLES)?\)/)
       expect(src, file).toMatch(/(getCustomSiteAdminProfile|isAdminRouteHidden|isSettingsTabHidden)\([^)]*(ctx\.tenant|tenant|company)\.customSiteKey/)
     }
   })
@@ -361,7 +361,7 @@ describe("L102 — câblage des pages", () => {
     ]) {
       const src = read(file)
       const guard = src.indexOf(`"${route}"`)
-      expect(guard, file).toBeGreaterThan(src.indexOf("await requireCompanyMember()"))
+      expect(guard, file).toBeGreaterThan(src.indexOf("await requireCompanyMember("))
       expect(src.slice(guard), file).toMatch(/redirect\(withTenant\("\/admin\/parametres"/)
     }
   })

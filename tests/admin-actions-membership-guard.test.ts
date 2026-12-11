@@ -24,7 +24,7 @@ const MEMBERSHIP_GUARD = /\b(requireCompanyMember|getCompanyMemberContext|requir
 const TENANT_ONLY = /\b(requireCompanyId|getCompanyIdOrNull|resolveRequestTenant)\s*\(/
 
 // Actions sans tenant existant (création du premier espace) : session seule, par conception.
-const NO_TENANT_YET = new Set(["app/admin/creer-mon-espace/actions.ts"])
+const NO_TENANT_YET = new Set(["app/admin/creer-mon-espace/actions.ts", "app/admin/invitation/[token]/actions.ts"])
 
 const adminFiles = [...walk(path.join(ROOT, "app/admin")), ...walk(path.join(ROOT, "lib/admin"))]
 const serverActionFiles = walk(path.join(ROOT, "app/admin")).filter((f) =>
