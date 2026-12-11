@@ -49,6 +49,8 @@ export type CreatePaymentInput = {
   returnUrl: string
   /** Clé STABLE : un double clic partageant la réservation obtient la même session. */
   idempotencyKey?: string
+  /** L74 — durée de vie de la session en minutes (défaut du provider sinon). */
+  expiresInMinutes?: number
 }
 
 /** Résultat de création d'un encaissement (checkout). */
@@ -95,6 +97,14 @@ export interface PaymentProvider {
     connectedAccountId: string,
     options?: RefundOptions,
   ): Promise<RefundResult>
+  /**
+   * L74 — Remboursements RÉUSSIS d'un paiement, lus sur le compte connecté
+   * (lecture seule). Une erreur est propagée à l'appelant (jamais une liste vide).
+   */
+  listSucceededRefunds?(
+    paymentIntentId: string,
+    connectedAccountId: string,
+  ): Promise<{ externalRefundId: string; amountCents: number }[]>
 }
 
 /** Calcule la commission plateforme (centimes) à partir d'un taux en bps. */

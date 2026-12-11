@@ -110,6 +110,8 @@ export async function reservePlatformFee(
   input: {
     companyId: number
     bookingId: number
+    /** L74 — hold de carte cadeau rattaché à cette tentative (entre dans la clé). */
+    giftRedemptionId?: number | null
     type: string
     grossAmountCents: number
     /** Commission globale historique (platform_settings), lue côté serveur. */
@@ -128,6 +130,7 @@ export async function reservePlatformFee(
     type: input.type,
     grossAmountCents: input.grossAmountCents,
     now,
+    giftRedemptionId: input.giftRedemptionId,
   })
 
   const attempt = () =>

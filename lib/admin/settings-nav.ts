@@ -8,6 +8,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 import { withTenant } from "@/lib/tenant-link"
+import { getCustomSiteAdminProfile, isSettingsTabHidden } from "@/lib/admin/custom-site-admin-profile"
 
 /**
  * Organisation des Paramètres (L97) : « Mes prestations et prix » (écran à part)
@@ -70,6 +71,7 @@ export const SETTINGS_CATEGORIES: SettingsCategory[] = [
       { value: "gallery", label: "Galerie" },
       { value: "reviews", label: "Avis" },
       { value: "custom-requests", label: "Demandes spéciales" },
+      { value: "digital-card", label: "Carte digitale" },
     ],
   },
   {
@@ -86,12 +88,14 @@ export const SETTINGS_CATEGORIES: SettingsCategory[] = [
   },
   {
     id: "communications",
-    label: "Messages aux clients",
+    label: "Messages",
     description: "Les rappels et demandes d'avis envoyés automatiquement.",
     icon: MessageSquare,
     subTabs: [
       { value: "sms", label: "Rappels SMS" },
       { value: "notifications", label: "Rappels & avis" },
+      // L110 : conseil du jour (réglages par personne).
+      { value: "conseils", label: "Mon coach" },
     ],
   },
   {
@@ -135,6 +139,8 @@ const SPIRIT_ACS_HIDDEN_TABS = new Set([
   // pour Spirit. Les seuls textes éditables (titre/description) passent par
   // « Textes du site ». L'action serveur est également protégée.
   "custom-requests",
+  // L110 : pas de conseil du jour sur le tableau de bord sur mesure de Spirit.
+  "conseils",
 ])
 
 /**
@@ -147,6 +153,12 @@ const SPIRIT_ACS_TAB_LABELS: Record<string, string> = {
 }
 
 /**
+ * Seuls onglets de « Site public » conservés en `booking_only` : outils utiles même sans
+ * vitrine DetailFlow (page /demande, carte digitale à partager).
+ */
+const BOOKING_ONLY_SITE_TABS = new Set(["custom-requests", "digital-card"])
+
+/**
  * Catégories visibles pour un tenant.
  *
  * - Standard (`customSiteKey` nul/autre, intention nulle) : liste complète
@@ -154,8 +166,8 @@ const SPIRIT_ACS_TAB_LABELS: Record<string, string> = {
  * - Spirit ACS : sous-onglets masqués retirés, et toute catégorie devenue vide
  *   (« Mes disponibilités ») disparaît de l'accueil.
  * - `booking_only` : le professionnel a déjà son site ; DetailFlow ne fournit
- *   que le moteur de réservation. La catégorie « Ma page de réservation » est réduite au
- *   seul sous-onglet « Demandes spéciales » (lien /demande à poser sur son site) ;
+ *   que le moteur de réservation. La catégorie « Ma page de réservation » est réduite aux
+ *   sous-onglets de BOOKING_ONLY_SITE_TABS (demandes spéciales, carte digitale) ;
  *   contenu, apparence, galerie et avis (réglages de VITRINE) restent masqués.
  *   Aucune donnée n'est supprimée, aucune route n'est retirée.
  *
@@ -176,13 +188,18 @@ export function getVisibleSettingsCategories(
   }
 
   if (onboardingIntent === "booking_only") {
-    // Widget : seule la page /demande est utile (lien à poser sur son propre site).
+    // Widget : seuls les outils à partager sont utiles (page /demande, carte digitale).
     return SETTINGS_CATEGORIES.map((c) =>
-      c.id === "site" ? { ...c, subTabs: c.subTabs.filter((t) => t.value === "custom-requests") } : c,
+      c.id === "site" ? { ...c, subTabs: c.subTabs.filter((t) => BOOKING_ONLY_SITE_TABS.has(t.value)) } : c,
     )
   }
 
-  return SETTINGS_CATEGORIES
+  // L102 : sous-onglets masqués par le profil du site sur mesure (profil vide => liste intacte).
+  if (getCustomSiteAdminProfile(customSiteKey).hiddenSettingsTabs.length === 0) return SETTINGS_CATEGORIES
+  return SETTINGS_CATEGORIES.map((c) => ({
+    ...c,
+    subTabs: c.subTabs.filter((t) => !isSettingsTabHidden(customSiteKey, t.value)),
+  })).filter((c) => c.subTabs.length > 0)
 }
 
 /**

@@ -28,12 +28,14 @@ const MOVES: [tab: string, categoryId: string, categoryLabel: string][] = [
   ["gallery", "site", "Ma page de réservation"],
   ["reviews", "site", "Ma page de réservation"],
   ["custom-requests", "site", "Ma page de réservation"],
+  ["digital-card", "site", "Ma page de réservation"],
   ["deposit", "billing", "Paiements et factures"],
   ["payments", "billing", "Paiements et factures"],
   ["invoicing", "billing", "Paiements et factures"],
   ["promo", "billing", "Paiements et factures"],
-  ["sms", "communications", "Messages aux clients"],
-  ["notifications", "communications", "Messages aux clients"],
+  ["sms", "communications", "Messages"],
+  ["notifications", "communications", "Messages"],
+  ["conseils", "communications", "Messages"],
   ["security", "account", "Mon compte"],
   ["data", "account", "Mon compte"],
   ["support", "account", "Mon compte"],
@@ -109,7 +111,7 @@ describe("L97 — accueil : 6 entrées + Mon compte", () => {
       "Mes disponibilités",
       "Ma page de réservation",
       "Paiements et factures",
-      "Messages aux clients",
+      "Messages",
     ])
     expect(home.account.map((e) => e.label)).toEqual(["Sécurité", "Mes données", "Abonnement", "Assistance"])
     expect(home.main.find((e) => e.id === "services")?.href).toBe("/admin/prestations")
@@ -119,18 +121,18 @@ describe("L97 — accueil : 6 entrées + Mon compte", () => {
 
   it("Spirit ACS : ni prestations, ni disponibilités ; mêmes réglages masqués", () => {
     const home = getSettingsHome("spirit-acs", null)
-    expect(labels(home)).toEqual(["Mon entreprise", "Ma page de réservation", "Paiements et factures", "Messages aux clients"])
+    expect(labels(home)).toEqual(["Mon entreprise", "Ma page de réservation", "Paiements et factures", "Messages"])
     for (const tab of ["hours", "timeoff", "planning", "travel", "deposit", "payments", "promo", "appearance", "custom-requests"]) {
       expect(findCategoryByTab(tab, "spirit-acs"), tab).toBeNull()
     }
     expect(home.main.find((e) => e.id === "billing")?.href).toBe("/admin/parametres?tab=invoicing")
   })
 
-  it("booking_only : page de réservation réduite aux demandes spéciales", () => {
+  it("booking_only : page de réservation réduite aux demandes spéciales et à la carte digitale", () => {
     const home = getSettingsHome(null, "booking_only")
     expect(labels(home)).toHaveLength(6)
     expect(home.main.find((e) => e.id === "site")?.href).toBe("/admin/parametres?tab=custom-requests")
-    expect(getVisibleSettingsCategories(null, "booking_only").find((c) => c.id === "site")?.subTabs).toHaveLength(1)
+    expect(getVisibleSettingsCategories(null, "booking_only").find((c) => c.id === "site")?.subTabs).toHaveLength(2)
   })
 })
 
@@ -138,7 +140,7 @@ describe("L97 — recherche", () => {
   it.each([
     ["acompte", "/admin/parametres?tab=deposit&bloc=reglage-acompte", "Paiements et factures"],
     ["horaires", "/admin/parametres?tab=hours&bloc=reglage-hours", "Mes disponibilités"],
-    ["SMS", "/admin/parametres?tab=sms&bloc=reglage-sms", "Messages aux clients"],
+    ["SMS", "/admin/parametres?tab=sms&bloc=reglage-sms", "Messages"],
   ])("« %s » mène au réglage exact", (q, href, category) => {
     expect(searchSettings(q)[0]).toMatchObject({ href, category })
   })

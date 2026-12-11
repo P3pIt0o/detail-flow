@@ -76,6 +76,50 @@ export function isCreditNote(documentType: string | null | undefined): boolean {
   return documentType === CREDIT_NOTE_DOCUMENT_TYPE
 }
 
+/**
+ * L107 — part de la remise d'origine portée par un avoir : au prorata du montant
+ * des lignes créditées, arrondie au centime. Calculée sur le CUMUL (avoirs déjà
+ * émis + celui-ci) : la somme rend exactement la remise d'origine, jamais plus.
+ */
+export function creditDiscountCents(
+  original: { originalDiscountCents: number; originalItemsCents: number },
+  creditItemsCents: number,
+  alreadyCredited: { itemsCents: number; discountCents: number },
+): number {
+  const { originalDiscountCents: discount, originalItemsCents: items } = original
+  if (!(discount > 0) || !(items > 0)) return 0
+  const cumulatedItems = Math.min(items, alreadyCredited.itemsCents + creditItemsCents)
+  const cumulatedDiscount = Math.round((discount * cumulatedItems) / items)
+  return Math.max(0, Math.min(cumulatedDiscount, discount) - alreadyCredited.discountCents)
+}
+
+export type CreditLineAmount = { kind: string; quantity: number; unitPriceCents: number }
+
+/** Données figées nécessaires au calcul de la remise d'un avoir (serveur ET écran). */
+export type CreditDiscountBasis = {
+  originalDiscountCents: number
+  originalLines: CreditLineAmount[]
+  /** Lignes et remise des avoirs DÉJÀ ÉMIS sur la même facture. */
+  issuedLines: CreditLineAmount[]
+  issuedDiscountCents: number
+}
+
+/**
+ * Remise d'un avoir. Le déplacement n'est pas remisé à la facturation (L20) : il
+ * est exclu du prorata, sauf si la remise d'origine dépasse les autres lignes
+ * (remise saisie à la main, qui porte alors aussi sur le déplacement).
+ */
+export function creditNoteDiscountCents(basis: CreditDiscountBasis, creditLines: CreditLineAmount[]): number {
+  const sum = (lines: CreditLineAmount[], withTravel: boolean) =>
+    lines.reduce((total, l) => (!withTravel && l.kind === "travel" ? total : total + l.quantity * l.unitPriceCents), 0)
+  const withTravel = basis.originalDiscountCents > sum(basis.originalLines, false)
+  return creditDiscountCents(
+    { originalDiscountCents: basis.originalDiscountCents, originalItemsCents: sum(basis.originalLines, withTravel) },
+    sum(creditLines, withTravel),
+    { itemsCents: sum(basis.issuedLines, withTravel), discountCents: basis.issuedDiscountCents },
+  )
+}
+
 /* -------------------------------------------------------------------------- */
 /*  Plafonnement PAR LIGNE (avoirs partiels multiples)                        */
 /* -------------------------------------------------------------------------- */

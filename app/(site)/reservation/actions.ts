@@ -13,6 +13,7 @@
 import { db } from "@/lib/db"
 import { bookings, bookingItems, bookingItemOptions } from "@/lib/db/schema"
 import { sendBookingCreatedEmails } from "@/lib/email/notifications"
+import { notifyPushEvent } from "@/lib/push/notify"
 import {
   getSettings,
   getServices,
@@ -23,7 +24,9 @@ import {
   getBookingByReference,
 } from "@/lib/booking/queries"
 import { buildQuote, computeDeposit } from "@/lib/booking/pricing"
-import { computeTravel } from "@/lib/booking/travel"
+import { computeTravel, geocodeAddress } from "@/lib/booking/travel"
+import { sameDayPoints } from "@/lib/flow/store"
+import { nearbySlots } from "@/lib/flow/tour"
 import { validatePromoCode, consumePromoCode, normalizePromoCode, type PromoInvalidReason } from "@/lib/promo/service"
 import type { AppliedPromo } from "@/lib/booking/types"
 import { getAvailability, createAvailabilityContext, timeToMinutes, minutesToTime } from "@/lib/booking/availability"
@@ -54,6 +57,7 @@ import { headers } from "next/headers"
 import { notFound } from "next/navigation"
 import { eq, sql } from "drizzle-orm"
 import { randomBytes } from "crypto"
+import { recordCampaignBooking } from "@/lib/ad-campaigns/store"
 
 /* -------------------------------------------------------------------------- */
 /*  Devis en direct (appelé quand le client modifie ses choix)               */
@@ -78,10 +82,11 @@ export async function getQuoteAction(selections: BookingSelection[], address?: s
   if (!Array.isArray(selections) || selections.length > MAX_BOOKING_LINES) throw new Error("Trop de prestations.")
   const settings = await getSettings()
   const travel = address && address.trim().length >= 5 ? await computeTravel(address, settings) : null
-  const quote = await buildQuote(selections, settings, travel)
-  // L20 : offres automatiques du tenant (aperçu tolérant : indisponibles = aucune).
+  // L159 : le tenant est obligatoire (comme validatePromoCodeAction et createBookingAction) : sans entreprise, aucun devis.
   const tenant = await resolveRequestTenant()
-  const data = tenant ? await getPromotionData(tenant) : { promotions: [], equivalences: [], upsells: [] }
+  if (!tenant) notFound()
+  const quote = await buildQuote(selections, settings, travel, null, tenant)
+  const data = await getPromotionData(tenant)
   // L22 : regroupement de confiance des lignes d'un même véhicule (même calcul que la réservation).
   const vehicleKeys = trustedVehicleKeys(quote.lines, selections)
   const p = priceBooking({ quote, promotions: data.promotions, equivalences: data.equivalences, code: null, vehicleKeys })
@@ -189,7 +194,7 @@ export async function validatePromoCodeAction(input: {
 
   if (!Array.isArray(input?.selections) || input.selections.length > MAX_BOOKING_LINES) return { ok: false, reason: "empty" }
   const settings = await getSettings(tenant.id)
-  const quote = await buildQuote(input.selections, settings, null)
+  const quote = await buildQuote(input.selections, settings, null, null, tenant)
   // L20/L22 : offres du tenant et panier normalisé (même calcul que la réservation).
   const data = await getPromotionData(tenant)
   const vehicleKeys = trustedVehicleKeys(quote.lines, input.selections)
@@ -268,6 +273,34 @@ export async function findFirstAvailableDateAction(
   })
 }
 
+/**
+ * L131 — créneaux conseillés (3 au plus) d'une date : ceux proches en heure d'un
+ * rendez-vous déjà prévu à 5 km au plus. Le serveur géocode lui-même l'adresse et
+ * recalcule les créneaux ; seules des heures déjà proposées sont renvoyées (ni
+ * adresse, ni distance, ni nombre de rendez-vous). Limite anti-abus L84.
+ * Risque accepté (plan L131) : une liste non vide laisse deviner qu'un rendez-vous
+ * existe à 5 km ce jour-là, et l'ordre son heure approximative. La limite L84
+ * (par IP) freine le sondage d'adresses sans l'empêcher totalement.
+ */
+export async function getAdvisedSlotsAction(
+  address: string,
+  dateStr: string,
+  durationMin: number,
+  vehicleCount: number,
+): Promise<string[]> {
+  if (typeof address !== "string" || address.trim().length < 5 || address.length > 300) return []
+  if (typeof dateStr !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr) || !isValidSearch(durationMin, vehicleCount)) return []
+  const tenant = await resolvePublicRequestTenant()
+  if (!tenant) return []
+  if (await isSearchRateLimited(await headers(), tenant.id)) return []
+  const sameDay = await sameDayPoints(tenant.id, dateStr)
+  if (!sameDay.length) return []
+  const day = await getAvailability(dateStr, durationMin, vehicleCount)
+  if (!day.slots.length) return []
+  const client = await geocodeAddress(address)
+  return client ? nearbySlots(day.slots, sameDay, client) : []
+}
+
 /* -------------------------------------------------------------------------- */
 /*  Récapitulatif d'une réservation créée (écran de succès Booking V2)        */
 /* -------------------------------------------------------------------------- */
@@ -342,6 +375,8 @@ export type CreateBookingInput = {
   promoCode?: string
   /** Lieu choisi par le client (revalidé contre la config du tenant). */
   locationType?: LocationType
+  /** L100 — `utm_campaign` de la page (revérifié pour le tenant ; jamais bloquant). */
+  campaignCode?: string
 }
 
 export type CreateBookingResult =
@@ -460,7 +495,7 @@ export async function createBookingAction(input: CreateBookingInput): Promise<Cr
   }
 
   // 3. Recalcul du devis (autorité serveur).
-  const quote = await buildQuote(selections, settings, travel)
+  const quote = await buildQuote(selections, settings, travel, null, tenant)
   if (!quote.lines.length) return { ok: false, error: "Prestations invalides.", code: "invalid" }
 
   // 3a. Offres automatiques du tenant (L20). Base de promotions en erreur alors
@@ -485,12 +520,18 @@ export async function createBookingAction(input: CreateBookingInput): Promise<Cr
       companyId,
       code: promoCode,
       quote: { ...quote, ...billedQuote(base) },
+      date,
+      contact: customer,
     })
     if (!promoRes.valid) {
       const msg =
         promoRes.reason === "not_applicable_services"
           ? "Ce code ne s'applique pas à la prestation sélectionnée."
-          : "Code promo invalide ou indisponible."
+          : promoRes.reason === "wrong_customer"
+            ? "Cette offre est personnelle : réservez avec l'e-mail ou le mobile auquel vous l'avez reçue, ou retirez le code."
+            : promoRes.reason === "wrong_date"
+              ? "Cette offre est valable uniquement le jour indiqué dans votre message."
+              : "Code promo invalide ou indisponible."
       return { ok: false, error: msg, code: "invalid" }
     }
     codeInput = {
@@ -694,6 +735,10 @@ export async function createBookingAction(input: CreateBookingInput): Promise<Cr
     // l'adresse enregistrée suffit.
     await setBookingLocationType(result.id, locationType === "workshop" && location.workshopAddress ? "workshop" : "client")
 
+    // L100 — réservation arrivée par le lien d'une campagne pub. Ne lève jamais :
+    // sans migration ou avec un code inconnu, la réservation reste valide.
+    if (input.campaignCode) await recordCampaignBooking(companyId, result.id, input.campaignCode).catch(() => false)
+
     // Analytics (V1) : réservation terminée. companyId résolu côté serveur.
     // Non bloquant : un échec de compteur n'invalide jamais la réservation.
     void recordBookingCompleted(companyId).catch(() => {})
@@ -722,6 +767,9 @@ export async function createBookingAction(input: CreateBookingInput): Promise<Cr
     })
     if (!requiresOnlinePayment) {
       await sendBookingCreatedEmails(result.id)
+      // L123 : notification au pro. Avec paiement en ligne, elle part du webhook
+      // à l'encaissement (comme les e-mails). Non bloquante.
+      await notifyPushEvent({ kind: "booking_created", companyId, bookingId: result.id }).catch(() => {})
     }
 
     if (paymentsReady) {

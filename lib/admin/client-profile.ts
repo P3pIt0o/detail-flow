@@ -16,7 +16,7 @@ import { requireAdminCompanyId } from "@/lib/admin/admin-company"
 import {
   classifyMatch,
   daysSince,
-  dedupeVehicles,
+  vehiclesWithVisits,
   normalizeEmail,
   normalizePhone,
   sumCollectedNetCents,
@@ -24,6 +24,8 @@ import {
   type AnchorContact,
   type KnownVehicle,
 } from "@/lib/admin/client-crm"
+import { visitReportsFor } from "@/lib/visits/store"
+import type { VisitPhoto } from "@/lib/visits/rules"
 
 /**
  * Construction de la FICHE CLIENT calculée (LOT clients v1).
@@ -66,7 +68,19 @@ export interface TimelineEntry {
   vehicle: string | null
   /** Chemin admin de base (sans ?tenant=), la vue applique withTenant. */
   href: string | null
+  /** L160 — photos Avant / Après de la visite (une seule ligne par réservation). */
+  photos?: VisitPhoto[]
 }
+
+/** L160 — une visite dans l'historique d'un véhicule. */
+export interface VehicleVisit {
+  bookingId: number
+  day: string
+  note: string
+  photos: VisitPhoto[]
+}
+
+export type ProfileVehicle = KnownVehicle & { visits?: VehicleVisit[] }
 
 export interface ClientPhoto {
   id: number
@@ -107,7 +121,7 @@ export interface ClientProfile {
     reservedCents: number
     collectedNetCents: number
   }
-  vehicles: KnownVehicle[]
+  vehicles: ProfileVehicle[]
   invoices: ClientInvoiceRow[]
   photos: ClientPhoto[]
   timeline: TimelineEntry[]
@@ -377,7 +391,23 @@ async function buildProfile(input: {
       lastDate: isoDay(r.createdAt),
     })
   }
-  const vehicles = dedupeVehicles(vehicleInputs)
+
+  // L160 — comptes rendus des seules réservations déjà rapprochées (filtrés companyId).
+  const reports = await visitReportsFor(companyId, bookingIds)
+  const bookingById = new Map(matchedBookings.map((b) => [b.id, b]))
+  const vehicles: ProfileVehicle[] = vehiclesWithVisits<VehicleVisit>(
+    vehicleInputs,
+    items.flatMap((it) => {
+      const booking = bookingById.get(it.bookingId)
+      if (!booking) return []
+      const report = reports.get(it.bookingId)
+      return [{
+        vehicle: { type: it.vehicleTypeName, brand: it.vehicleBrand, model: it.vehicleModel, plate: it.vehiclePlate },
+        status: booking.status,
+        visit: { bookingId: booking.id, day: isoDay(booking.date) ?? "", note: report?.note ?? "", photos: report?.photos ?? [] },
+      }]
+    }),
+  )
 
   // --- Chronologie (récente → ancienne). Chaque item = donnée réelle. ---
   const vehicleByBooking = new Map<number, string | null>()
@@ -425,6 +455,7 @@ async function buildProfile(input: {
       amountCents: b.totalCents,
       vehicle: vehicleByBooking.get(b.id) ?? null,
       href: `/admin/reservations/${b.id}`,
+      photos: b.status === "completed" ? undefined : reports.get(b.id)?.photos,
     })
     if (b.status === "completed") {
       timeline.push({
@@ -437,6 +468,7 @@ async function buildProfile(input: {
         amountCents: null,
         vehicle: vehicleByBooking.get(b.id) ?? null,
         href: `/admin/reservations/${b.id}`,
+        photos: reports.get(b.id)?.photos,
       })
     }
   }
