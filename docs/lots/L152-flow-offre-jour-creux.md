@@ -66,3 +66,6 @@ autorise (10 € par exemple). Il faut que ce soit fait automatiquement par le c
 
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
+
+## Pour les clients
+Un jour vide dans l'agenda ? Flow propose à vos clients habitués leur prestation habituelle à prix réduit, par défaut, vous validez d'un toucher.
