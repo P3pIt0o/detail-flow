@@ -120,7 +120,7 @@ describe("écrans", () => {
     expect(form).toContain("!slots.includes(time)")
   })
   it("fiche client initiale pré-remplie ; choix suivants masqués avant la fiche ; plaque affichée", () => {
-    expect(form).toContain("start ? linesFor(start, gabarits)")
+    expect(form).toContain("start ? linesFor(start, gabarits, services)")
     expect(form).toContain("start ? addressFor(start)")
     expect(form).toContain("Les choix suivants apparaissent après la fiche client.")
     expect(form).toContain('v.plate].filter(Boolean).join(" · ")')
