@@ -239,6 +239,12 @@ async function handleInvoiceCreated(eventInvoice: Stripe.Invoice, deps: Subscrip
     throw new SubscriptionError("INCOHERENT", `Facture ${eventInvoice.id} d'un abonnement non lié au tenant ${company.id}.`, true)
   }
 
+  // L88 : facture de prorata d'un changement de formule : jamais de remise fidélité (pas d'erreur 500).
+  if (eventInvoice.billing_reason === "subscription_update") {
+    console.warn(`[billing-subscription] facture ${eventInvoice.id} de prorata (subscription_update) : remise fidélité non appliquée.`)
+    return { loyalty: "none", reason: "subscription_update", discountBps: 0 }
+  }
+
   // L112 : aucune remise fidélité sur une facture annuelle (non cumulable). Aucun appel Stripe dans ce cas.
   if (isYearlySubscriptionInvoice(eventInvoice, company, env)) return { loyalty: "none", reason: "yearly", discountBps: 0 }
 

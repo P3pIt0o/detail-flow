@@ -16,9 +16,12 @@ import {
 
 export interface SubscriptionPortalDeps {
   stripe: Pick<SubscriptionCheckoutStripeClient, "customers"> & {
-    billingPortal: { sessions: { create(params: Stripe.BillingPortal.SessionCreateParams): Promise<Stripe.BillingPortal.Session> } }
+    billingPortal: {
+      configurations: { retrieve(id: string): Promise<Stripe.BillingPortal.Configuration> }
+      sessions: { create(params: Stripe.BillingPortal.SessionCreateParams): Promise<Stripe.BillingPortal.Session> } }
   }
   store: Pick<SubscriptionStore, "getCompany">
+  env?: Record<string, string | undefined>
 }
 
 export async function createSubscriptionPortalSession(
@@ -33,7 +36,15 @@ export async function createSubscriptionPortalSession(
     throw new SubscriptionError("NO_CUSTOMER", "Aucun compte de facturation Stripe pour cette entreprise.")
   }
   await assertCustomerBelongsToCompany(company.stripeCustomerId, company.id, deps.stripe)
+  // L88 : configuration du portail imposée par le code, vérifiée avant chaque session (échec sûr).
+  const configurationId = (deps.env ?? process.env).STRIPE_BILLING_PORTAL_CONFIGURATION_ID?.trim()
+  if (!configurationId) throw new SubscriptionError("INCOHERENT", "Portail de facturation non configuré.")
+  const config = await deps.stripe.billingPortal.configurations.retrieve(configurationId)
+  if (!config.active || config.features?.subscription_update?.enabled !== false) {
+    throw new SubscriptionError("INCOHERENT", "Configuration du portail non conforme (inactive ou changement de formule autorisé).")
+  }
   const session = await deps.stripe.billingPortal.sessions.create({
+    configuration: configurationId,
     customer: company.stripeCustomerId,
     return_url: input.returnUrl,
   })

@@ -420,6 +420,11 @@ export function buildSubscriptionStatePatch(
   if (!isSubscriptionPlan(plan)) {
     throw new SubscriptionError("UNKNOWN_PRICE", `Price ${priceId} ne correspond à aucune formule payante.`)
   }
+  // L88 : liste blanche — le Price Équipe historique n'est plus accepté (seuls les Prices ALL_IN donnent ENTERPRISE).
+  if (!resolveAllInIntervalForPriceId(priceId, env)) {
+    if (plan === "ENTERPRISE") throw new SubscriptionError("UNKNOWN_PRICE", `Price ${priceId} (Équipe historique) refusé.`)
+    console.warn(`[billing-subscription] ALERTE : ${subscription.id} sur un Price historique (${plan}) ; droits conservés.`)
+  }
 
   return {
     terminal: false,
