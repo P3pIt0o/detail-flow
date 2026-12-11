@@ -137,7 +137,7 @@ export function renderNewsletter(input: NewsletterRenderInput): { subject: strin
     )
     .join("\n")
 
-  const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(subject)}</title></head>
+  const html = keepColorsInDarkMode(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><style>:root{color-scheme:light dark;supported-color-schemes:light dark}</style><title>${escapeHtml(subject)}</title></head>
 <body style="margin:0;padding:0;background:${BRAND.edge};color:#DCE6F7;font-family:${MONO}">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${BRAND.edge}"><tr><td align="center" style="padding:24px 8px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:420px;background:${BRAND.bg};border-top:2px dashed #2A3956;border-bottom:2px dashed #2A3956"><tr><td style="padding:34px 26px 30px">
@@ -155,7 +155,7 @@ ${cut}
 ${cut}
 <tr><td align="center" style="padding:18px 0 0;font:11.5px/2 ${MONO};letter-spacing:.18em;color:#9FB0CE">MERCI DE TRAVAILLER AVEC NOUS<br>À MARDI PROCHAIN</td></tr>
 <tr><td align="center" style="padding:12px 0 0;font:10.5px/1.7 ${MONO};color:#7686A3">Une question ? Répondez à cet e-mail.<br>${escapeHtml(reason)}<br><a href="${escapeHtml(input.unsubscribeUrl)}" style="color:#9FB0CE">Me désinscrire en un clic</a><br>${escapeHtml(footer)}</td></tr>
-</table></td></tr></table></td></tr></table></body></html>`
+</table></td></tr></table></td></tr></table></body></html>`)
 
   const text = [
     `${BRAND.name.toUpperCase()}${part ? ` — relevé ${part.index}/${part.total}` : ""}`,
@@ -192,4 +192,19 @@ ${cut}
   ].join("\n")
 
   return { subject, html, text }
+}
+
+/**
+ * Mode sombre des messageries (Gmail iPhone et Android, Apple Mail) : la couleur posée sur une cellule
+ * (`<td style="color:…">`) est assombrie alors que le fond du ticket reste sombre, et le texte devient illisible.
+ * La couleur portée par un `<span>` est conservée : on recopie donc la couleur de chaque cellule de texte sur un
+ * `<span>` qui entoure son contenu. Le fond reçoit aussi l'attribut `bgcolor`.
+ */
+export function keepColorsInDarkMode(html: string): string {
+  const leafTd = /<td([^>]*?)style="([^"]*?)color:(#[0-9A-Fa-f]{3,6})([^"]*)"([^>]*)>((?:(?!<\/?td|<table)[\s\S])*?)<\/td>/g
+  return html
+    .replace(leafTd, (_m, a, b, color, c, d, inner) =>
+      `<td${a}style="${b}color:${color}${c}"${d}><span style="color:${color}">${inner}</span></td>`,
+    )
+    .replace(/<table([^>]*?)style="([^"]*?)background:(#[0-9A-Fa-f]{3,6})/g, '<table$1bgcolor="$3" style="$2background:$3')
 }
