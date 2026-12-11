@@ -14,14 +14,19 @@ import { getCurrentTenant } from "@/lib/tenant"
 import { withTenant } from "@/lib/tenant-link"
 import { requireWebsiteFeature } from "@/lib/licensing/website-guard"
 import { db } from "@/lib/db"
+import { buildCleanyzerPageMetadata } from "@/lib/seo/tenant-seo.server"
 import { loadPublicOffer } from "@/lib/customer-subscriptions/public-offer"
 import { PublicPlans } from "@/components/subscriptions/public-plans"
 
-export const metadata: Metadata = {
+const legacyMetadata: Metadata = {
   title: "Prestations",
   description:
     "Découvrez nos prestations de detailing : lavage premium, rénovation carrosserie, protection céramique et nettoyage intérieur. Tarifs selon le type de véhicule.",
   alternates: { canonical: "/prestations" },
+}
+
+export async function generateMetadata(): Promise<Metadata> {
+  return buildCleanyzerPageMetadata({ path: "/prestations", title: "Prestations", legacy: legacyMetadata })
 }
 
 function formatPrice(cents: number): string {

@@ -1,13 +1,18 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
+import { buildCleanyzerPageMetadata } from "@/lib/seo/tenant-seo.server"
 import { getPublicCustomRequestsConfig } from "@/lib/site-content"
 import { activeTypes, findRequestType, resolveCustomRequestTexts } from "@/lib/custom-requests"
 import { CustomRequestForm } from "@/components/custom-request-form"
 import { clzNeonPage } from "@/components/custom-sites/cleanyzer/neon-page"
 
-export const metadata: Metadata = {
+const legacyMetadata: Metadata = {
   title: "Demande personnalisée",
   description: "Décrivez votre besoin et recevez une proposition adaptée.",
+}
+
+export async function generateMetadata(): Promise<Metadata> {
+  return buildCleanyzerPageMetadata({ path: "/demande", title: "Demande personnalisée", legacy: legacyMetadata })
 }
 
 export const dynamic = "force-dynamic"

@@ -1,12 +1,23 @@
 import type { Metadata } from "next"
 import { ConditionsContent } from "@/components/legal/conditions-content"
 
-export const metadata: Metadata = {
+import { buildCleanyzerPageMetadata } from "@/lib/seo/tenant-seo.server"
+
+const legacyMetadata: Metadata = {
   title: "Conditions générales DetailFlow",
   description:
     "Conditions générales d'utilisation et de vente de la plateforme DetailFlow pour les professionnels du detailing.",
   alternates: { canonical: "/conditions" },
   robots: { index: false, follow: true },
+}
+
+export async function generateMetadata(): Promise<Metadata> {
+  return buildCleanyzerPageMetadata({
+    path: "/conditions",
+    title: "Conditions générales",
+    legacy: legacyMetadata,
+    robots: { index: false, follow: true },
+  })
 }
 
 /**
