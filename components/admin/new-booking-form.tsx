@@ -494,7 +494,7 @@ export function NewBookingForm({
           {(error || message) && <p role="alert" className="text-xs text-destructive">{error ?? message}</p>}
           <div className="text-center text-sm">
             {preview || missing ? (
-              <p className="font-semibold text-foreground">Total {formatPrice(preview?.totalCents ?? 0)}</p>
+              <p className="font-semibold text-foreground">Total {preview ? formatPrice(preview.totalCents) : "—"}</p>
             ) : (
               <p className="text-xs text-muted-foreground">Calcul du prix…</p>
             )}
