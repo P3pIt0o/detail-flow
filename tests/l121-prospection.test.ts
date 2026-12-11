@@ -329,7 +329,8 @@ describe("recherche de pros (API simulée)", () => {
   })
 
   it("« Ajouter à ma liste » reprend les données du serveur, une seule fois", async () => {
-    await searchPros(A, "garages", 10, { fetchImpl: apiFetch(), now: NOW })
+    // L'action lit le cache avec l'heure réelle : la recherche doit être récente.
+    await searchPros(A, "garages", 10, { fetchImpl: apiFetch(), now: new Date() })
     const r = await addProspectFromSearchAction("11111111100011")
     expect(r.ok).toBe(true)
     const p = await prospect(r.id!)
@@ -337,7 +338,7 @@ describe("recherche de pros (API simulée)", () => {
     expect(p.stage).toBe("to_contact")
     expect((await addProspectFromSearchAction("11111111100011")).message).toBe("Déjà dans votre liste.")
     expect((await addProspectFromSearchAction("99999999900099")).ok).toBe(false)
-    const again = await searchPros(A, "garages", 10, { fetchImpl: apiFetch(), now: NOW })
+    const again = await searchPros(A, "garages", 10, { fetchImpl: apiFetch(), now: new Date() })
     expect(again.ok && again.results.find((x) => x.siret === "11111111100011")?.inList).toBe(true)
   })
 
