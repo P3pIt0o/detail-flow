@@ -39,4 +39,10 @@ Choix du conseil (jamais deux fois, pas deux thèmes identiques d'affilée, stoc
 rebond = aucun envoi, idempotence du cron, campagne envoyée une seule fois, chaque fonction Flow citée existe (test qui vérifie le chemin d'écran).
 
 ## Pour les clients
-Rien à annoncer.
+- Chaque jeudi, un conseil de terrain par e-mail, et ce que Flow fait à votre place sur ce sujet.
+
+## Décision du 11/12/2026, 11 h 20 (remplace ce qui est contraire ci-dessus)
+Clément veut **un seul ticket DetailFlow par semaine** : le conseil n'a plus d'envoi séparé le jeudi. Le conseil de la semaine devient la section
+« 01 ASTUCE TERRAIN » du ticket du **mardi 10 h** (L109), suivie de « 02 CODE PARTENAIRE » (offres actives de la boutique) et « 03 NOUVEAUTÉS ». Le
+ticket part même sans nouveauté. Garder le stock de 12 semaines, la règle « Flow s'occupe de ça » (comptes seulement) et les tests ; supprimer l'envoi
+du jeudi. L174 ajoute les inscrits publics (detailflow.fr/ticket).
