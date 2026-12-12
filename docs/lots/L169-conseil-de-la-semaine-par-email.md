@@ -39,7 +39,7 @@ Choix du conseil (jamais deux fois, pas deux thèmes identiques d'affilée, stoc
 rebond = aucun envoi, idempotence du cron, campagne envoyée une seule fois, chaque fonction Flow citée existe (test qui vérifie le chemin d'écran).
 
 ## Pour les clients
-- Chaque mardi, un conseil de terrain dans votre ticket, et ce que Flow fait à votre place quand il le peut.
+- Chaque jeudi, un conseil de terrain par e-mail, et ce que Flow fait à votre place sur ce sujet.
 
 ## Décision du 11/12/2026, 11 h 20 (remplace ce qui est contraire ci-dessus)
 Clément veut **un seul ticket DetailFlow par semaine** : le conseil n'a plus d'envoi séparé le jeudi. Le conseil de la semaine devient la section
@@ -59,11 +59,6 @@ avec tous les tests). Avant tout autre travail :
 4. Committe la modification restée non committée (sauf `docs/lots/*-medias`, ignorés par git).
 5. Les 2 alertes « update sans filtre companyId » sur `newsletterScheduledCampaigns` : si la table est propre à la plateforme (sans `companyId`), dis-le
    en commentaire au-dessus de la requête ; sinon ajoute le filtre.
-
-## Décisions de relecture (12/12/2026, par délégation)
-- Une fois le ticket du mardi créé, un ancien ticket déjà distribué et resté ouvert ne sert plus que les prospects : un compte ne reçoit jamais un ticket
-  périmé le même jour, ni ensuite ce jour-là.
-- Historique : les rebonds sont affichés à part des envoyés, comme sur la maquette validée.
 
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
