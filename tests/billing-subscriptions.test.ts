@@ -1061,7 +1061,10 @@ describe("Fidélité automatique (invoice.created)", () => {
 describe("Customer Portal", () => {
   const portalStripe = () => ({
     customers: { retrieve: vi.fn(async () => ({ id: "cus_7", metadata: { company_id: "7" } })), create: vi.fn() },
-    billingPortal: { sessions: { create: vi.fn(async () => ({ url: "https://billing.stripe.test/p" })) } },
+    billingPortal: {
+      configurations: { retrieve: vi.fn(async () => ({ active: true, features: { subscription_update: { enabled: false } } })) },
+      sessions: { create: vi.fn(async () => ({ url: "https://billing.stripe.test/p" })) },
+    },
   })
 
   it("OWNER + Customer du tenant => session", async () => {
@@ -1069,10 +1072,14 @@ describe("Customer Portal", () => {
     const stripe = portalStripe()
     const res = await createSubscriptionPortalSession(
       { companyId: 7, role: "OWNER", returnUrl: "https://x.test/back" },
-      { stripe: stripe as never, store },
+      { stripe: stripe as never, store, env: { STRIPE_BILLING_PORTAL_CONFIGURATION_ID: "bpc_1" } },
     )
     expect(res.url).toContain("billing.stripe.test")
-    expect(stripe.billingPortal.sessions.create).toHaveBeenCalledWith({ customer: "cus_7", return_url: "https://x.test/back" })
+    expect(stripe.billingPortal.sessions.create).toHaveBeenCalledWith({
+      configuration: "bpc_1",
+      customer: "cus_7",
+      return_url: "https://x.test/back",
+    })
   })
 
   it("non-OWNER / sans Customer => refus", async () => {

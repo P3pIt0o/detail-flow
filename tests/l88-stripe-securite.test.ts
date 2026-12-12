@@ -182,7 +182,7 @@ describe("L88 — invariants d'affichage", () => {
     const included = ALL_IN_PLAN.includedFeatures ?? []
     const upcoming = ALL_IN_PLAN.upcomingFeatures ?? []
     expect(upcoming.filter((f: string) => included.includes(f))).toEqual([])
-    for (const f of included) expect(ALL_IN_FEATURES).toContain(f)
+    for (const f of included) expect(ALL_IN_FEATURES as readonly string[]).toContain(f)
     expect(included.length).toBeGreaterThan(0)
   })
   it("FREE n'a pas les droits ALL_IN", () => {
