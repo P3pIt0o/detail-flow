@@ -169,7 +169,7 @@ describe("L175 — Plus › Formation et référencement", () => {
   const plus = (o = {}) => buildPlusGroups({ intent: null, customSiteKey: null, ...o })
   it("Formation présente pour un compte DetailFlow (sans droit de plan à vérifier)", () => {
     const items = plus().flatMap((g) => g.items)
-    expect(items.some((i) => i.href === "/formation" && i.label === "Formation")).toBe(true)
+    expect(items.some((i) => i.href === "/admin/formation" && i.label === "Formation")).toBe(true)
   })
   it("aucune vérification de plan dans le module", () => {
     for (const f of ["lib/formation/store.ts", "lib/formation/flow-import.ts", "app/marketing/formation/actions.ts"]) {

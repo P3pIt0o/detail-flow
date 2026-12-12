@@ -11,7 +11,7 @@
 import { createHash } from "node:crypto"
 import { pickFreshNews, NEWS, type NewsItem } from "./news"
 import { buildAudience, type AccountInput, type BetaLeadInput, type BlockReason, type ImportedInput } from "./recipients"
-import { renderNewsletter, siteBaseUrl, ticketParts, type NewsletterItem } from "./template"
+import { renderNewsletter, siteBaseUrl, ticketParts, type FormationStepLine, type NewsletterItem } from "./template"
 import { newsletterSubject } from "./template"
 import type { NewsletterConfig, NewsletterSender, NewsletterSendResult } from "./send"
 import { createUnsubscribeToken, normalizeEmail } from "./token"
@@ -176,6 +176,21 @@ export type TickDeps = {
   copyTo?: string[]
   /** Délai minimal entre deux envois (limite de débit du service d'e-mails) ; 0 dans les tests. */
   minIntervalMs?: number
+  /** L175 : prochaine étape de formation par adresse (absent : aucune ligne). */
+  formationSteps?: FormationLookup
+}
+
+export type FormationLookup = (emails: string[]) => Promise<Map<string, FormationStepLine>>
+
+/** L175 : la ligne est un bonus ; si la lecture échoue (migration pas encore appliquée), le Ticket part sans elle. */
+export async function loadFormationLines(lookup: FormationLookup | undefined, emails: string[]): Promise<Map<string, FormationStepLine>> {
+  if (!lookup || emails.length === 0) return new Map()
+  try {
+    return await lookup(emails)
+  } catch (error) {
+    console.error("[newsletter] progression de formation illisible", { code: (error as { code?: string })?.code ?? "unknown" })
+    return new Map()
+  }
 }
 
 /** Délai par défaut entre deux envois : reste sous la limite de 2 requêtes par seconde de Resend. */
@@ -259,6 +274,8 @@ export async function runNewsletterTick(deps: TickDeps): Promise<TickResult> {
     ? pendingAccounts.slice(0, Math.max(0, Math.min(accountRoom, RUN_MAX_SENDS)))
     : pending.slice(0, runBudget(prospectRoom, clock.hour))
 
+  const formationLines = await loadFormationLines(deps.formationSteps, batch.map((r) => r.email))
+
   let sent = 0
   let failed = 0
   // Les compteurs reprennent la série d'échecs des passages précédents : au premier palier un passage ne compte
@@ -282,6 +299,7 @@ export async function runNewsletterTick(deps: TickDeps): Promise<TickResult> {
     if (deliveryId === null) continue
     const message = renderNewsletter({
       items: parts[0],
+      formationStep: formationLines.get(r.email),
       kind: r.kind,
       source: r.source,
       unsubscribeUrl,
@@ -458,6 +476,7 @@ export async function runScheduledNewsletter(now: Date = new Date()): Promise<Ti
       config: send.newsletterConfig(),
       copyTo: superAdminCopyList(),
       minIntervalMs: SEND_INTERVAL_MS,
+      formationSteps: async (emails) => (await import("@/lib/formation/store")).nextStepsForTicket(emails),
     })
   } catch (error) {
     console.error("[newsletter] passage en échec", { code: (error as { code?: string })?.code ?? "unknown" })

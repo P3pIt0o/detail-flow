@@ -4,10 +4,11 @@ import "server-only"
  * (`getFormationUser`), jamais d'un formulaire, d'une URL ou du navigateur. Toute requête filtre `userId`.
  * Aucune donnée d'entreprise (tenant) n'est lue ou écrite ici.
  */
-import { and, eq } from "drizzle-orm"
+import { and, eq, inArray, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
-import { formationAnswers, formationChecks, formationProgress } from "@/lib/db/schema"
-import { parseAnswer, parseCheck, parseStepKey } from "./progress"
+import { formationAnswers, formationChecks, formationProgress, user } from "@/lib/db/schema"
+import { nextStep, parseAnswer, parseCheck, parseStepKey } from "./progress"
+import { stepPath } from "./seo"
 import type { Answers } from "./types"
 
 export async function listDoneSteps(userId: string): Promise<Set<string>> {
@@ -69,4 +70,31 @@ export async function saveAnswer(userId: string, key: unknown, value: unknown): 
     .values({ userId, key: a.key, value: a.value })
     .onConflictDoUpdate({ target: [formationAnswers.userId, formationAnswers.key], set: { value: a.value, updatedAt: new Date() } })
   return true
+}
+
+/**
+ * Ticket hebdomadaire : prochaine étape des seules adresses qui ont commencé la formation. Seule lecture par
+ * adresse : la liste vient de l'audience construite par le serveur (envoi programmé), jamais du navigateur.
+ */
+export async function nextStepsForTicket(emails: readonly string[]): Promise<Map<string, { title: string; href: string }>> {
+  const out = new Map<string, { title: string; href: string }>()
+  if (emails.length === 0) return out
+  const accounts = await db
+    .select({ userId: user.id, email: user.email })
+    .from(user)
+    .where(inArray(sql`lower(${user.email})`, [...emails]))
+  if (accounts.length === 0) return out
+  const ids = accounts.map((a) => a.userId)
+  const [progress, checks, answers] = await Promise.all([
+    db.select({ userId: formationProgress.userId, stepKey: formationProgress.stepKey }).from(formationProgress).where(inArray(formationProgress.userId, ids)),
+    db.select({ userId: formationChecks.userId }).from(formationChecks).where(inArray(formationChecks.userId, ids)),
+    db.select({ userId: formationAnswers.userId }).from(formationAnswers).where(inArray(formationAnswers.userId, ids)),
+  ])
+  const started = new Set([...progress, ...checks, ...answers].map((r) => r.userId))
+  for (const a of accounts) {
+    if (!started.has(a.userId)) continue
+    const step = nextStep(new Set(progress.filter((p) => p.userId === a.userId).map((p) => p.stepKey)))
+    if (step) out.set(a.email.toLowerCase(), { title: step.title, href: stepPath(step.key) })
+  }
+  return out
 }
