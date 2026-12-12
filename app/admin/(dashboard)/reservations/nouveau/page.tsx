@@ -11,6 +11,7 @@ import { minutesToTime } from "@/lib/booking/slot-times"
 import { isValidIsoDate, nextRoundTime } from "@/lib/booking/admin-booking"
 import { NewBookingForm } from "@/components/admin/new-booking-form"
 import { getBookingPrefill } from "@/lib/admin/rebook"
+import { clientVehicleChoices, getPastItemRows, homeAddress } from "@/lib/admin/last-service"
 
 export const metadata = { title: "Nouveau RDV" }
 export const dynamic = "force-dynamic"
@@ -36,7 +37,7 @@ export default async function NewBookingPage({ searchParams }: { searchParams: P
     )
   }
 
-  const [clientRows, gabarits, services, options, location] = await Promise.all([
+  const [clientRows, gabarits, services, options, location, pastRows] = await Promise.all([
     db
       .select({ id: clients.id, name: clients.name, phone: clients.phone, email: clients.email, address: clients.address })
       .from(clients)
@@ -46,12 +47,21 @@ export default async function NewBookingPage({ searchParams }: { searchParams: P
     getServices(companyId),
     getOptions(companyId),
     getLocationConfig(companyId).then(toPublicLocation),
+    getPastItemRows(companyId),
   ])
 
   // L106 : `?client=` n'est retenu que s'il figure parmi les fiches de CETTE entreprise ;
   // `?booking=` (client sans fiche) est relu en base avec le même filtre `companyId`.
   const defaultClientId = clientRows.find((c) => String(c.id) === pre.client)?.id ?? null
-  const prefill = defaultClientId == null ? await getBookingPrefill(companyId, pre.booking) : null
+  const found = defaultClientId == null ? await getBookingPrefill(companyId, pre.booking) : null
+  const prefill = found && { ...found, address: homeAddress(found.address, location.workshopAddress) ?? "" }
+
+  // L104 : véhicules déjà vus, par fiche ; l'id 0 est le client sans fiche repris de `?booking=`.
+  const vehicles = clientVehicleChoices(
+    prefill ? [...clientRows, { id: 0, email: prefill.email, phone: prefill.phone }] : clientRows,
+    pastRows,
+    new Set(services.map((s) => s.id)),
+  )
 
   const now = zonedNow(tenant.timezone)
   const date = isValidIsoDate(pre.date) ? pre.date : now.date
@@ -60,6 +70,7 @@ export default async function NewBookingPage({ searchParams }: { searchParams: P
   return (
     <NewBookingForm
       clients={clientRows}
+      vehicles={vehicles}
       gabarits={gabarits.map((g) => ({ id: g.id, name: g.name }))}
       services={services.map((s) => ({ id: s.id, name: s.name, durationMin: s.durationMin }))}
       options={options.map((o) => ({ id: o.id, name: o.name, priceCents: o.priceCents }))}
