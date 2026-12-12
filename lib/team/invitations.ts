@@ -112,7 +112,9 @@ export async function removeMember(companyId: number, userId: string): Promise<T
   await removeUserSubscriptions(companyId, userId)
   // L94 : son agenda est délié et désactivé (les rendez-vous restent attribués pour l'historique).
   try {
-    await db.update(teamStaff).set({ active: false, userId: null }).where(and(eq(teamStaff.companyId, companyId), eq(teamStaff.userId, userId)))
+    await db.transaction(async (tx) => {
+      await tx.update(teamStaff).set({ active: false, userId: null }).where(and(eq(teamStaff.companyId, companyId), eq(teamStaff.userId, userId)))
+    })
   } catch (e) {
     if (!isMissingTableError(e)) throw e
   }

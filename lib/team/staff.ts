@@ -9,7 +9,8 @@ import { and, eq, inArray } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { bookings } from "@/lib/db/schema"
 import { canUseFeature } from "@/lib/licensing/enforce"
-import { BLOCKING_STATUSES } from "@/lib/booking/queries"
+// Liste pure : `lib/booking/queries` chargerait tenant → auth dans tout module qui lit ce fichier (factures, etc.).
+import { AGENDA_BLOCKING_STATUSES } from "@/lib/admin/agenda-slots"
 import { timeToMinutes } from "@/lib/booking/slot-times"
 import { can } from "./permissions"
 import { attributeLegacy, type StaffBusy, type StaffProfile } from "./staff-availability"
@@ -79,7 +80,7 @@ export async function loadStaffBusy(
     .select({ id: bookings.id, start: bookings.startTime, end: bookings.endTime, staffId: bookingStaff.staffId })
     .from(bookings)
     .leftJoin(bookingStaff, and(eq(bookingStaff.bookingId, bookings.id), eq(bookingStaff.companyId, companyId)))
-    .where(and(eq(bookings.companyId, companyId), eq(bookings.date, date), inArray(bookings.status, BLOCKING_STATUSES)))
+    .where(and(eq(bookings.companyId, companyId), eq(bookings.date, date), inArray(bookings.status, AGENDA_BLOCKING_STATUSES)))
   return attributeLegacy(
     rows.filter((r) => r.id !== excludeBookingId).map((r) => ({ staffId: r.staffId, start: timeToMinutes(r.start), end: timeToMinutes(r.end) })),
     staff,
