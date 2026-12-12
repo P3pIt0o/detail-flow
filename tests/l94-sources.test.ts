@@ -78,6 +78,16 @@ describe("L94 — tests de source (garde-fous)", () => {
     expect(src("lib/admin/queries.ts")).toContain('if (staff === "none") return []')
   })
 
+  it("tunnel v2 : les prestations du panier filtrent les créneaux affichés (compétence)", () => {
+    const tunnel = src("components/booking-v2/booking-v2.tsx")
+    expect(tunnel.match(/serviceIds(=\{|: )selectionsPayload\(\)\.map\(\(s\) => s\.serviceId\)/g)).toHaveLength(2)
+    const step = src("components/booking-v2/step-datetime.tsx")
+    expect(step).toContain("getAvailabilityRangeAction(dates, durationMin, vehicleCount, serviceIds)")
+    expect(step).toContain("getAdvisedSlotsAction(travel?.address ?? address, activeDate as string, durationMin, vehicleCount, serviceIds)")
+    // La clé SWR change avec le panier : pas de créneaux resservis d'une autre prestation.
+    expect(step.match(/reloadKey, serviceKey\]/g)).toHaveLength(2)
+  })
+
   it("fiche d'un rendez-vous : un Collaborateur ne peut ouvrir que les siens", () => {
     const p = src("app/admin/(dashboard)/reservations/[id]/page.tsx")
     expect(p).toContain("if (!mine || current !== mine.id) notFound()")

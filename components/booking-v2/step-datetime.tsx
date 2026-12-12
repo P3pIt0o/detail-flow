@@ -73,6 +73,8 @@ type Props = {
   startTime: string | null
   durationMin: number
   vehicleCount: number
+  /** L94 : prestations du panier, pour n'afficher que les créneaux d'un collaborateur compétent. */
+  serviceIds?: number[]
   onSelectSlot: (date: string, time: string) => void
   location: PublicLocation
   locationType: LocationType | null
@@ -94,6 +96,7 @@ export function StepDateTime({
   startTime,
   durationMin,
   vehicleCount,
+  serviceIds,
   onSelectSlot,
   location,
   locationType,
@@ -112,6 +115,7 @@ export function StepDateTime({
   const [offset, setOffset] = useState(0)
   const [pickedDate, setPickedDate] = useState<string | null>(date)
   const [calculating, setCalculating] = useState(false)
+  const serviceKey = (serviceIds ?? []).join(",")
   const paramsKey = `${durationMin}|${vehicleCount}|${reloadKey}`
   const [searchedKey, setSearchedKey] = useState<string | null>(null)
   const [searchFailed, setSearchFailed] = useState(false)
@@ -125,8 +129,8 @@ export function StepDateTime({
 
   const dates = dateWindow(new Date(), offset, WINDOW_DAYS)
   const { data, error, isLoading } = useSWR(
-    showSlots && durationMin > 0 ? ["bv2-availability", dates[0], durationMin, vehicleCount, reloadKey] : null,
-    () => getAvailabilityRangeAction(dates, durationMin, vehicleCount),
+    showSlots && durationMin > 0 ? ["bv2-availability", dates[0], durationMin, vehicleCount, reloadKey, serviceKey] : null,
+    () => getAvailabilityRangeAction(dates, durationMin, vehicleCount, serviceIds),
     { revalidateOnFocus: false, keepPreviousData: false },
   )
 
@@ -178,8 +182,8 @@ export function StepDateTime({
   // L131 : créneaux conseillés (rendez-vous déjà prévu dans le secteur), chez le client avec adresse validée.
   const adviceOn = showSlots && locationType === "client" && Boolean(travel?.ok) && Boolean(activeDate) && Boolean(activeDay?.slots.length)
   const { data: advisedRaw } = useSWR(
-    adviceOn ? ["bv2-advised", travel?.address ?? address, activeDate, durationMin, vehicleCount, reloadKey] : null,
-    () => getAdvisedSlotsAction(travel?.address ?? address, activeDate as string, durationMin, vehicleCount),
+    adviceOn ? ["bv2-advised", travel?.address ?? address, activeDate, durationMin, vehicleCount, reloadKey, serviceKey] : null,
+    () => getAdvisedSlotsAction(travel?.address ?? address, activeDate as string, durationMin, vehicleCount, serviceIds),
     { revalidateOnFocus: false },
   )
   const advised = adviceOn ? (advisedRaw ?? []).filter((s) => activeDay?.slots.includes(s)) : []

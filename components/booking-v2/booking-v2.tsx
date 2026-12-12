@@ -474,6 +474,7 @@ export function BookingV2(props: BookingV2Props) {
     startTime,
     durationMin: estimate.durationMin,
     vehicleCount: selectionsPayload().length,
+    serviceIds: selectionsPayload().map((s) => s.serviceId),
     onSelectSlot: (d: string, t: string) => {
       setDate(d)
       setStartTime(t)
@@ -658,6 +659,7 @@ export function BookingV2(props: BookingV2Props) {
             durationMin={estimate.durationMin}
             // Capacité journalière inchangée (L22) : une prestation = une place, comme à la réservation.
             vehicleCount={selectionsPayload().length}
+            serviceIds={selectionsPayload().map((s) => s.serviceId)}
             onSelectSlot={(d, t) => {
               setDate(d)
               setStartTime(t)
