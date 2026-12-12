@@ -728,7 +728,7 @@ export const SPIRIT_SERVICES: ServiceContent[] = [
     vehicles: ["Véhicules neufs ou récents", "Zones exposées (avant, arêtes, seuils)", "Véhicules soignés"],
     priceKind: "from",
     formules: [
-      { label: "Peinture d'étriers", priceCents: 20000, priceKind: "exact", note: "220 € avec sticker/logo." },
+      { label: "Peinture d'étriers", priceCents: 25000, priceKind: "exact", note: "220 € avec sticker/logo." },
       { label: "PPF (phares, montants de portes, vitres, bas de coffre, pare-pierre latéraux)", priceKind: "quote" },
       { label: "Traitement des passages de roues", priceKind: "quote" },
       { label: "Dépose de covering", priceKind: "quote" },
@@ -753,7 +753,7 @@ export const SPIRIT_SERVICES: ServiceContent[] = [
       {
         question: "Combien coûte la peinture des étriers ?",
         answer:
-          "La peinture d'étriers est proposée à 200 €, ou 220 € avec un sticker/logo. Les autres prestations de personnalisation sont établies sur devis.",
+          "La peinture d'étriers est proposée à 250 €, ou 220 € avec un sticker/logo. Les autres prestations de personnalisation sont établies sur devis.",
       },
     ],
   },
