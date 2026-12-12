@@ -469,7 +469,9 @@ describe("SEO — sitemap tenant-aware", async () => {
       const ok =
         u.startsWith("https://www.spiritacs.com") ||
         /[?&]tenant=rozancleaningservice/.test(u) ||
-        /^https:\/\/www\.cleanyzer\.fr\//.test(u)
+        /^https:\/\/www\.cleanyzer\.fr\//.test(u) ||
+        // L175 : le centre de formation est une page de DetailFlow, pas un site client.
+        /^https:\/\/www\.detailflow\.fr\/formation(\/|$)/.test(u)
       expect(ok, `URL tenant ambiguë: ${u}`).toBe(true)
     }
   })
