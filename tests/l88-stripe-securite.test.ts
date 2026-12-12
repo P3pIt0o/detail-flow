@@ -31,6 +31,7 @@ function sub(priceId: string): Stripe.Subscription {
 }
 
 beforeEach(() => {
+  vi.restoreAllMocks()
   vi.spyOn(console, "error").mockImplementation(() => {})
   vi.spyOn(console, "log").mockImplementation(() => {})
   vi.spyOn(console, "warn").mockImplementation(() => {})
@@ -41,6 +42,15 @@ describe("L88 — liste blanche des Prices", () => {
     expect(() => buildSubscriptionStatePatch(sub("price_equipe"), ENV)).toThrowError(
       expect.objectContaining({ code: "UNKNOWN_PRICE" }),
     )
+  })
+  it("Price Équipe déjà lié : unpaid → FREE, retour active → droits, avec alerte", () => {
+    const unpaid = { ...sub("price_equipe"), status: "unpaid" } as Stripe.Subscription
+    expect(buildSubscriptionStatePatch(unpaid, ENV, new Date(), "price_equipe").licensePlan).toBe("FREE")
+    expect(buildSubscriptionStatePatch(sub("price_equipe"), ENV, new Date(), "price_equipe").licensePlan).toBe("ENTERPRISE")
+    expect(console.warn).toHaveBeenCalledTimes(2)
+  })
+  it("entreprise liée à un autre Price : bascule vers Équipe refusée", () => {
+    expect(() => buildSubscriptionStatePatch(sub("price_equipe"), ENV, new Date(), "price_allin_m")).toThrow(SubscriptionError)
   })
   it("Price inconnu refusé", () => {
     expect(() => buildSubscriptionStatePatch(sub("price_x"), ENV)).toThrow(SubscriptionError)
@@ -161,39 +171,49 @@ describe("L88 — facture de prorata et webhook", () => {
   const evt = (id: string, invoice: Stripe.Invoice) =>
     ({ id, type: "invoice.created", created: unix("2026-10-01T01:00:00Z"), data: { object: invoice } }) as unknown as Stripe.Event
 
-  for (const status of ["draft", "open"]) {
-    it(`subscription_update (${status}) → 200 sans coupon ni appel Stripe`, async () => {
-      const d = deps(inv("subscription_update", status))
-      const res = await handleSubscriptionWebhookEvent(evt("e1", inv("subscription_update", status)), d)
-      expect(res.status).toBe(200)
-      expect(res.body).toMatchObject({ loyalty: "none", reason: "subscription_update" })
-      expect((d as never as { stripe: { coupons: { retrieve: unknown }; invoices: { update: unknown } } }).stripe.invoices.update).not.toHaveBeenCalled()
+  for (const reason of ["subscription_cycle", "subscription_update"]) {
+    it(`${reason} en brouillon : coupon du palier appliqué`, async () => {
+      const d = deps(inv(reason))
+      d.stripe.coupons.retrieve.mockImplementation((async (id: string) => {
+        const spec = LOYALTY_COUPONS.find((c) => c.couponId === id)!
+        const metadata = { app: "detailflow", kind: "loyalty", discount_bps: String(spec.discountBps) }
+        return { id, valid: true, percent_off: spec.percentOff, duration: "forever", metadata }
+      }) as never)
+      d.stripe.invoices.update.mockImplementation((async (_id: string, params: { discounts?: unknown[] }) => ({
+        ...inv(reason),
+        auto_advance: true,
+        discounts: (params.discounts as { coupon: string }[] | undefined)?.map((d) => ({ source: { coupon: d.coupon } })) ?? [],
+      })) as never)
+      const res = await handleSubscriptionWebhookEvent(evt("e2", inv(reason)), d)
+      expect(res.body).toMatchObject({ loyalty: "applied" })
+      expect(d.stripe.invoices.update).toHaveBeenLastCalledWith(
+        "in_1",
+        expect.objectContaining({ discounts: [{ coupon: (res.body as { couponId: string }).couponId }] }),
+        expect.anything(),
+      )
     })
   }
-  it("renouvellement (subscription_cycle) : coupon du palier appliqué", async () => {
+  it("subscription_update déjà finalisée → 200 sans coupon ni modification", async () => {
+    const d = deps(inv("subscription_update", "open"))
+    const res = await handleSubscriptionWebhookEvent(evt("e1", inv("subscription_update", "open")), d)
+    expect(res.status).toBe(200)
+    expect(res.body).toMatchObject({ loyalty: "none", reason: "subscription_update" })
+    expect(d.stripe.coupons.retrieve).not.toHaveBeenCalled()
+    expect(d.stripe.invoices.update).not.toHaveBeenCalled()
+  })
+  it("abonné Équipe déjà lié : unpaid synchronisé en FREE par le webhook", async () => {
     const d = deps(inv("subscription_cycle"))
-    d.stripe.coupons.retrieve.mockImplementation((async (id: string) => {
-      const spec = LOYALTY_COUPONS.find((c) => c.couponId === id)!
-      const metadata = { app: "detailflow", kind: "loyalty", discount_bps: String(spec.discountBps) }
-      return { id, valid: true, percent_off: spec.percentOff, duration: "forever", metadata }
-    }) as never)
-    d.stripe.invoices.update.mockImplementation((async (_id: string, params: { discounts?: unknown[] }) => ({
-      ...inv("subscription_cycle"),
-      auto_advance: true,
-      discounts: (params.discounts as { coupon: string }[] | undefined)?.map((d) => ({ source: { coupon: d.coupon } })) ?? [],
-    })) as never)
-    const res = await handleSubscriptionWebhookEvent(evt("e2", inv("subscription_cycle")), d)
-    expect(res.body).toMatchObject({ loyalty: "applied" })
-    expect(d.stripe.invoices.update).toHaveBeenLastCalledWith(
-      "in_1",
-      expect.objectContaining({ discounts: [{ coupon: (res.body as { couponId: string }).couponId }] }),
-      expect.anything(),
-    )
+    const unpaid = { ...sub("price_equipe"), status: "unpaid" } as Stripe.Subscription
+    d.stripe.subscriptions.retrieve.mockResolvedValue(unpaid)
+    d.store.findCompanyBySubscriptionId = (async () => ({ ...company, subscriptionPriceId: "price_equipe" })) as never
+    const e = { id: "e6", type: "customer.subscription.updated", created: 1, data: { object: unpaid } } as unknown as Stripe.Event
+    await handleSubscriptionWebhookEvent(e, d)
+    expect(d.store.applySubscriptionState).toHaveBeenCalledWith(7, "sub_1", expect.objectContaining({ licensePlan: "FREE" }))
   })
   it("palier 0 : aucune remise", async () => {
     const d = deps(inv("subscription_cycle"))
     const recent = { ...company, continuousSubscriptionStartedAt: new Date("2026-09-15T00:00:00Z") }
-    d.store.findCompanyBySubscriptionId = async () => recent
+    d.store.findCompanyBySubscriptionId = (async () => recent) as never
     const res = await handleSubscriptionWebhookEvent(evt("e5", inv("subscription_cycle")), d)
     expect(res.body).toMatchObject({ loyalty: "none", discountBps: 0 })
     expect(d.stripe.invoices.update).not.toHaveBeenCalled()

@@ -175,7 +175,7 @@ async function syncSubscription(
       })
       return { canceledDuplicate: subscription.id }
     case "apply": {
-      const patch = buildSubscriptionStatePatch(subscription, deps.env ?? process.env)
+      const patch = buildSubscriptionStatePatch(subscription, deps.env ?? process.env, new Date(), company.subscriptionPriceId)
       const applied = await deps.store.applySubscriptionState(company.id, subscription.id, patch)
       if (!applied) {
         throw new SubscriptionError("APPLY_CONFLICT", `État du tenant ${company.id} modifié en parallèle.`, true)
@@ -239,12 +239,6 @@ async function handleInvoiceCreated(eventInvoice: Stripe.Invoice, deps: Subscrip
     throw new SubscriptionError("INCOHERENT", `Facture ${eventInvoice.id} d'un abonnement non lié au tenant ${company.id}.`, true)
   }
 
-  // L88 : facture de prorata d'un changement de formule : jamais de remise fidélité (pas d'erreur 500).
-  if (eventInvoice.billing_reason === "subscription_update") {
-    console.warn(`[billing-subscription] facture ${eventInvoice.id} de prorata (subscription_update) : remise fidélité non appliquée.`)
-    return { loyalty: "none", reason: "subscription_update", discountBps: 0 }
-  }
-
   // L112 : aucune remise fidélité sur une facture annuelle (non cumulable). Aucun appel Stripe dans ce cas.
   if (isYearlySubscriptionInvoice(eventInvoice, company, env)) return { loyalty: "none", reason: "yearly", discountBps: 0 }
 
@@ -258,6 +252,11 @@ async function handleInvoiceCreated(eventInvoice: Stripe.Invoice, deps: Subscrip
     const existing = extractInvoiceDiscountCouponIds(invoice)
     if (expected && existing.length === 1 && existing[0] === expected) {
       return { loyalty: "already_applied", discountBps, couponId: expected }
+    }
+    // L88 : un prorata déjà finalisé n'est plus modifiable ; un 500 ferait boucler Stripe.
+    if (eventInvoice.billing_reason === "subscription_update") {
+      console.warn(`[billing-subscription] facture ${invoice.id} de prorata déjà finalisée : remise fidélité non appliquée.`)
+      return { loyalty: "none", reason: "subscription_update", discountBps: 0 }
     }
     throw new SubscriptionError(
       "INVOICE_NOT_DRAFT",

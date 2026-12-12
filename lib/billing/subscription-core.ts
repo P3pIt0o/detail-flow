@@ -386,6 +386,7 @@ export function buildSubscriptionStatePatch(
   subscription: Stripe.Subscription,
   env: EnvLike,
   now: Date = new Date(),
+  linkedPriceId: string | null = null,
 ): SubscriptionStatePatch {
   const status = subscription.status
   if (!isSubscriptionStatus(status)) {
@@ -420,10 +421,13 @@ export function buildSubscriptionStatePatch(
   if (!isSubscriptionPlan(plan)) {
     throw new SubscriptionError("UNKNOWN_PRICE", `Price ${priceId} ne correspond à aucune formule payante.`)
   }
-  // L88 : liste blanche — le Price Équipe historique n'est plus accepté (seuls les Prices ALL_IN donnent ENTERPRISE).
+  // L88 : liste blanche. Le Price Équipe historique n'ouvre plus de nouveaux droits ; une entreprise déjà liée reste
+  // synchronisée, sinon un impayé garderait ses droits faute de patch.
   if (!resolveAllInIntervalForPriceId(priceId, env)) {
-    if (plan === "ENTERPRISE") throw new SubscriptionError("UNKNOWN_PRICE", `Price ${priceId} (Équipe historique) refusé.`)
-    console.warn(`[billing-subscription] ALERTE : ${subscription.id} sur un Price historique (${plan}) ; droits conservés.`)
+    if (plan === "ENTERPRISE" && linkedPriceId !== priceId) {
+      throw new SubscriptionError("UNKNOWN_PRICE", `Price ${priceId} (Équipe historique) refusé.`)
+    }
+    console.warn(`[billing-subscription] ALERTE : ${subscription.id} sur un Price historique (${plan}).`)
   }
 
   return {
