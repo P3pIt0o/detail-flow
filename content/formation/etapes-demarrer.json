@@ -129,7 +129,7 @@
       { "key": "supplements", "label": "J'ai prévu mes suppléments" }
     ],
     "daf": {
-      "text": "Retrouve et modifie tes prestations et leurs prix dans DetailFlow.",
+      "text": "Retrouve et modifie tes prestations et leurs prix dans Plus › Mes prestations.",
       "label": "Ouvrir Mes prestations",
       "href": "/admin/prestations"
     }
@@ -156,7 +156,7 @@
       { "key": "lien", "label": "J'ai mis mon lien dans ma bio" }
     ],
     "daf": {
-      "text": "Crée ton espace gratuitement, puis retrouve ton lien dans DetailFlow.",
+      "text": "Crée ton espace gratuitement, puis retrouve ton lien dans Plus › Mon lien de réservation.",
       "label": "Ouvrir Mon lien de réservation",
       "href": "/admin/mon-lien"
     }

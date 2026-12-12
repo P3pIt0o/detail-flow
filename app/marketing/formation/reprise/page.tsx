@@ -21,7 +21,7 @@ export default async function Reprise({ searchParams }: { searchParams: Promise<
     return (
       <FormationShell active={null} signedIn>
         <h1 className="text-[26px] font-extrabold tracking-tight">Reprise par Flow</h1>
-        <p className="fm-muted mt-3 text-[16px]">Quand tu ouvres ton espace DetailFlow, Flow peut reprendre tes réponses de la formation. Tu gardes la main : rien n&apos;est copié sans ton accord.</p>
+        <p className="fm-muted mt-3 text-[16px]">Quand tu ouvres ton espace DetailFlow, Flow peut reprendre tes formules de la formation. Tu gardes la main : rien n&apos;est copié sans ton accord.</p>
         <Link href="/formation" className="fm-btn mt-5">Retour à la formation</Link>
       </FormationShell>
     )
@@ -55,6 +55,7 @@ export default async function Reprise({ searchParams }: { searchParams: Promise<
           {proposal.resume ? <p className="mt-3 text-[16px]">Tu en étais à l&apos;étape {proposal.resume.n} : {proposal.resume.title}.</p> : null}
           {proposal.services.length ? (
             <form action={confirmFlowImportAction} className="mt-4">
+              <p className="mb-2 text-[16px]">Entreprise : <strong>{ctx.tenant.name}</strong></p>
               <button type="submit" className="fm-btn w-full sm:w-auto">Ajouter mes formules à mes prestations</button>
             </form>
           ) : null}

@@ -39,6 +39,8 @@ export function computeHourlyRate(input: HourlyInput): HourlyResult | null {
   const { chargesCents, revenuCents, heures } = input
   if (!isMoney(chargesCents) || !isMoney(revenuCents)) return null
   if (typeof heures !== "number" || !Number.isFinite(heures) || heures <= 0 || heures > MAX_HOURS) return null
+  // Taux vide ou illisible : aucun résultat (jamais compté comme 0 %).
+  if (!Number.isFinite(input.tauxBp)) return null
   const tauxBp = clampContributionBp(input.tauxBp)
   const gross = Math.round((revenuCents * 10_000) / (10_000 - tauxBp))
   const rateCents = Math.round((chargesCents + gross) / heures)
@@ -72,6 +74,14 @@ export function computeTravelFee(input: TravelInput): { kmCents: number; timeCen
   const kmCents = Math.round(billedKm * costPerKmCents)
   const timeCents = Math.round((travelMinutes * hourlyRateCents) / 60)
   return { kmCents, timeCents, totalCents: kmCents + timeCents, billedKm }
+}
+
+/** Saisie « 21,2 » ou « 1 200 » → nombre. Champ vide ou illisible (« 21,2% ») → NaN, jamais 0. */
+export function parseDecimalInput(raw: string): number {
+  const s = raw.replace(/\s/g, "").replace(",", ".")
+  if (!s) return Number.NaN
+  const n = Number(s)
+  return Number.isFinite(n) ? n : Number.NaN
 }
 
 /** « 62,50 € » à partir de centimes entiers. */

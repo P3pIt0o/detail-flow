@@ -31,6 +31,17 @@ export async function sendResetPasswordEmail({
 }
 
 /**
+ * Case « Ticket » cochée : le retour demandé est `/formation/ticket`, qui inscrit. L'e-mail propose alors deux
+ * boutons : « Ouvrir » (retour simple, n'inscrit pas) et « Confirmer » (inscrit). Sinon le lien est inchangé.
+ */
+function magicLinkUrls(url: string): { url: string; ticketUrl?: string } {
+  const open = new URL(url)
+  if (!open.searchParams.get("callbackURL")?.startsWith("/formation/ticket?")) return { url }
+  open.searchParams.set("callbackURL", "/formation")
+  return { url: open.toString(), ticketUrl: url }
+}
+
+/**
  * L175 — lien de connexion par e-mail (centre de formation gratuit).
  * Même règle que le mot de passe oublié : aucune erreur n'est renvoyée (elle n'apparaîtrait que pour
  * certaines adresses). Un compte créé ainsi n'a AUCUNE entreprise : il ne voit aucune donnée de tenant.
@@ -38,7 +49,7 @@ export async function sendResetPasswordEmail({
 export async function sendMagicLinkEmail({ email, url }: { email: string; url: string }) {
   try {
     const brand = siteConfig.brand.name
-    const { subject, html } = magicLinkEmail({ url, businessName: brand })
+    const { subject, html } = magicLinkEmail({ ...magicLinkUrls(url), businessName: brand })
     const res = await sendEmail({ to: email, subject, html, fromName: brand })
     if (!res.ok && !res.skipped) console.error("[auth] Lien de connexion non envoyé")
   } catch (e) {

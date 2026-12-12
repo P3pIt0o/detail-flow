@@ -8,6 +8,7 @@ import {
   computeHourlyRate,
   computeTravelFee,
   formatEuroCents,
+  parseDecimalInput,
   parseEuroInput,
 } from "@/lib/formation/calculators"
 import { saveAnswerAction } from "@/app/marketing/formation/actions"
@@ -29,11 +30,6 @@ function Field({ label, hint, value, onChange, suffix, inputMode = "decimal" }: 
       {hint ? <span className="fm-muted text-sm font-normal">{hint}</span> : null}
     </label>
   )
-}
-
-function num(raw: string): number {
-  const n = Number(raw.replace(",", ".").replace(/\s/g, ""))
-  return Number.isFinite(n) ? n : Number.NaN
 }
 
 /** Champs d'un calculateur : `touched` reste faux tant que la personne n'a rien saisi (les exemples ne sont pas les siens). */
@@ -68,7 +64,7 @@ function Keep({ onSave, disabled }: { onSave: () => Promise<boolean>; disabled: 
       <p role="status" className="min-h-5 text-sm" style={{ color: state === "ko" ? "var(--fm-danger)" : "var(--fm-ok)" }}>
         {state === "ok" ? "C'est gardé sur ton compte." : state === "ko" ? "Impossible de garder ce résultat pour le moment." : ""}
       </p>
-      <p className="fm-muted text-sm">Tes réponses sont gardées sur ton compte. Si tu ouvres ton espace DetailFlow, Flow s&apos;en sert pour le préparer.</p>
+      <p className="fm-muted text-sm">Tes réponses sont gardées sur ton compte. Si tu ouvres ton espace DetailFlow, Flow peut ajouter tes formules à tes prestations, avec ton accord.</p>
     </div>
   )
 }
@@ -84,8 +80,8 @@ function HourlyRate({ signedIn, answers }: { signedIn: boolean; answers: Answers
   const input = useMemo(() => {
     const c = parseEuroInput(values.charges)
     const r = parseEuroInput(values.revenu)
-    const t = num(values.taux)
-    return { c, r, tauxBp: Number.isFinite(t) ? clampContributionBp(Math.round(t * 100)) : Number.NaN, h: num(values.heures) }
+    const t = parseDecimalInput(values.taux)
+    return { c, r, tauxBp: Number.isFinite(t) ? clampContributionBp(Math.round(t * 100)) : Number.NaN, h: parseDecimalInput(values.heures) }
   }, [values])
   const result = input.c !== null && input.r !== null ? computeHourlyRate({ chargesCents: input.c, revenuCents: input.r, tauxBp: input.tauxBp, heures: input.h }) : null
   return (
@@ -116,7 +112,7 @@ function HourlyRate({ signedIn, answers }: { signedIn: boolean; answers: Answers
             </p>
           </>
         ) : (
-          <p className="fm-muted text-[15px]">Indique au moins une heure facturée et des montants valides pour voir le résultat.</p>
+          <p className="fm-muted text-[15px]">Indique au moins une heure facturée, un taux de cotisations (chiffres seuls) et des montants valides pour voir le résultat.</p>
         )}
       </div>
       {signedIn ? (
@@ -140,7 +136,7 @@ function Ceramic({ signedIn, answers }: { signedIn: boolean; answers: Answers })
   })
   const p = parseEuroInput(values.produit)
   const t = parseEuroInput(values.taux)
-  const r = p !== null && t !== null ? computeCeramicPrice({ productCostCents: p, laborMinutes: num(values.minutes), hourlyRateCents: t }) : null
+  const r = p !== null && t !== null ? computeCeramicPrice({ productCostCents: p, laborMinutes: parseDecimalInput(values.minutes), hourlyRateCents: t }) : null
   return (
     <div className="fm-card p-5">
       <Examples saved={!!saved} />
@@ -163,7 +159,7 @@ function Ceramic({ signedIn, answers }: { signedIn: boolean; answers: Answers })
       {signedIn ? (
         <Keep
           disabled={!touched || !r}
-          onSave={async () => (await saveAnswerAction("ceramique", { productCents: p, minutes: num(values.minutes), hourlyRateCents: t, totalCents: r!.totalCents })).ok}
+          onSave={async () => (await saveAnswerAction("ceramique", { productCents: p, minutes: parseDecimalInput(values.minutes), hourlyRateCents: t, totalCents: r!.totalCents })).ok}
         />
       ) : null}
     </div>
@@ -181,7 +177,7 @@ function Travel({ signedIn, answers }: { signedIn: boolean; answers: Answers }) 
   })
   const c = parseEuroInput(values.kmCost)
   const t = parseEuroInput(values.taux)
-  const r = c !== null && t !== null ? computeTravelFee({ distanceKm: num(values.km), costPerKmCents: c, freeKm: num(values.free), travelMinutes: num(values.minutes), hourlyRateCents: t }) : null
+  const r = c !== null && t !== null ? computeTravelFee({ distanceKm: parseDecimalInput(values.km), costPerKmCents: c, freeKm: parseDecimalInput(values.free), travelMinutes: parseDecimalInput(values.minutes), hourlyRateCents: t }) : null
   return (
     <div className="fm-card p-5">
       <Examples saved={false} />
@@ -207,7 +203,7 @@ function Travel({ signedIn, answers }: { signedIn: boolean; answers: Answers }) 
       {signedIn ? (
         <Keep
           disabled={!touched || !r}
-          onSave={async () => (await saveAnswerAction("deplacement", { zoneKm: num(values.free), fraisCents: r!.totalCents })).ok}
+          onSave={async () => (await saveAnswerAction("deplacement", { zoneKm: parseDecimalInput(values.free), fraisCents: r!.totalCents })).ok}
         />
       ) : null}
     </div>

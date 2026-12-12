@@ -85,7 +85,9 @@ export async function confirmFlowImport(userId: string, companyId: number): Prom
   const answers = await getAnswers(userId)
   const formules = answers.formules ?? []
   let created = 0
-  const used = new Set<string>()
+  // Slugs déjà pris dans CETTE entreprise : une prestation existante ne doit pas faire perdre une formule.
+  const existing = await db.select({ slug: services.slug }).from(services).where(eq(services.companyId, companyId))
+  const used = new Set<string>(existing.map((s) => s.slug))
   for (const [i, f] of formules.entries()) {
     // Deux noms proches (« Premium » et « Premium + ») donnent le même slug : on suffixe pour n'en perdre aucune.
     const base = slugOf(f.nom)

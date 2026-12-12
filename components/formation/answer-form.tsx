@@ -20,7 +20,7 @@ function SaveLine({ state }: { state: "idle" | "ok" | "ko" }) {
   )
 }
 
-const KEEP = "Tes réponses sont gardées sur ton compte. Si tu ouvres ton espace DetailFlow, Flow s'en sert pour le préparer."
+const KEEP = "Tes réponses sont gardées sur ton compte. Si tu ouvres ton espace DetailFlow, Flow peut ajouter tes formules à tes prestations, avec ton accord."
 
 function Choice({ stepKey, answers }: { stepKey: string; answers: Answers }) {
   const cfg = OPTIONS[stepKey]

@@ -136,6 +136,10 @@ export default async function EtapePage({ params }: { params: Promise<{ key: str
               <h2 id="s-daf" className="text-base font-bold">Le faire dans DetailFlow</h2>
               <p className="fm-muted mt-1 text-[15px]">{step.daf.text}</p>
               <Link href={step.daf.href} className="fm-link mt-2 inline-flex min-h-12 items-center text-[15px] font-semibold underline" style={{ color: "var(--fm-blue)" }}>{step.daf.label}</Link>
+              <p className="fm-muted text-[15px]">
+                Pas encore d&apos;espace ?{" "}
+                <Link href="/demarrer" className="fm-link inline-flex min-h-12 items-center underline">Crée-le gratuitement.</Link>
+              </p>
             </section>
           ) : null}
         </div>

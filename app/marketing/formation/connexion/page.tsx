@@ -56,7 +56,11 @@ export default async function Connexion({ searchParams }: { searchParams: Promis
               Recevoir le Ticket DetailFlow chaque semaine, avec les nouveautés. Désinscription en un clic.
             </label>
             <button type="submit" className="fm-btn">Recevoir mon lien de connexion</button>
-            <p className="fm-muted text-sm">Déjà un accès ou un compte DetailFlow ? Utilise la même adresse : le lien te reconnecte. Aucun mot de passe à saisir.</p>
+            <p className="fm-muted text-sm">Déjà un accès ou un compte DetailFlow ? Utilise la même adresse : le lien te reconnecte.</p>
+            <p className="fm-muted text-sm">
+              Si tu n&apos;avais jamais confirmé ton e-mail, ton ancien mot de passe est effacé : recrée-le avec{" "}
+              <a href="/admin/mot-de-passe-oublie" className="underline">mot de passe oublié</a>.
+            </p>
           </form>
         )}
       </div>

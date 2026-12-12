@@ -8,6 +8,7 @@ import { isAnswerKey, type AnswerKey, type Answers, type Formula, type PathId, t
 
 const MAX_TEXT = 400
 const MAX_CENTS = 10_000_000_000
+const MAX_SERVICE_PRICE_CENTS = 2_147_483_647
 
 function cleanText(v: unknown, max = MAX_TEXT): string | null {
   if (typeof v !== "string") return null
@@ -42,8 +43,9 @@ export function parseAnswer(key: unknown, value: unknown): { key: AnswerKey; val
       const revenu = cents(v.revenuCents)
       const result = cents(v.resultCents)
       const heures = typeof v.heures === "number" && Number.isFinite(v.heures) && v.heures > 0 && v.heures <= 744 ? v.heures : null
-      if (charges === null || revenu === null || result === null || heures === null) return null
-      return { key, value: { chargesCents: charges, revenuCents: revenu, tauxBp: clampContributionBp(v.tauxBp), heures, resultCents: result } }
+      const taux = typeof v.tauxBp === "number" && Number.isFinite(v.tauxBp) ? clampContributionBp(v.tauxBp) : null
+      if (charges === null || revenu === null || result === null || heures === null || taux === null) return null
+      return { key, value: { chargesCents: charges, revenuCents: revenu, tauxBp: taux, heures, resultCents: result } }
     }
     case "deplacement": {
       const v = value as Record<string, unknown> | null
@@ -73,7 +75,8 @@ export function parseAnswer(key: unknown, value: unknown): { key: AnswerKey; val
         const contenu = cleanText(f.contenu, 300)
         const prix = cents(f.prixCents)
         const duree = typeof f.dureeMin === "number" && Number.isInteger(f.dureeMin) && f.dureeMin > 0 && f.dureeMin <= 1440 ? f.dureeMin : null
-        if (!nom || contenu === null || prix === null || duree === null) return null
+        // Le prix finit dans `services.basePriceCents` (entier SQL).
+        if (!nom || contenu === null || prix === null || prix > MAX_SERVICE_PRICE_CENTS || duree === null) return null
         out.push({ nom, contenu, prixCents: prix, dureeMin: duree })
       }
       return { key, value: out }

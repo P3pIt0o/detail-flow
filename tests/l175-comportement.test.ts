@@ -171,6 +171,24 @@ describe("L175 — B ne voit ni ne modifie les données de A", () => {
     expect(new Set(rows(services).map((s) => s.slug)).size).toBe(2)
   })
 
+  it("formule de même nom qu'une prestation déjà là : suffixée, pas perdue", async () => {
+    state.tables.set(services, [
+      { id: 1, companyId: 1, slug: "premium-formation" },
+      { id: 2, companyId: 2, slug: "premium-formation-2" },
+    ])
+    await saveAnswer("a", "formules", [formule("Premium")])
+    expect(await confirmFlowImport("a", 1)).toEqual({ ok: true, created: 1 })
+    expect(rows(services).at(-1)).toMatchObject({ companyId: 1, slug: "premium-formation-2" })
+  })
+
+  it("prix au-delà de l'entier SQL : refusé à l'enregistrement, jamais copié", async () => {
+    const trop = { ...formule("Or"), prixCents: 2_147_483_648 }
+    expect(await saveAnswer("a", "formules", [trop])).toBe(false)
+    state.tables.set(formationAnswers, [{ id: 1, userId: "a", key: "formules", value: [trop] }])
+    expect((await getAnswers("a")).formules).toBeUndefined()
+    expect(rows(services)).toEqual([])
+  })
+
   it("Ticket : chaque adresse reçoit sa propre étape, rien pour qui n'a pas commencé", async () => {
     await markStepDone("a", "statut")
     await saveAnswer("b", "statut", "micro")
