@@ -20,7 +20,7 @@ vi.mock("@/app/super-admin/nouveautes/actions", () => ({
   setNewsletterPausedAction: vi.fn(),
 }))
 
-import { findCampaignConflict, newsletterStore } from "@/lib/newsletter/store"
+import { findCampaignConflict, listNewsletterJournal, newsletterStore } from "@/lib/newsletter/store"
 import { NewsletterPanel, type NewsletterPanelData } from "@/components/super-admin/newsletter-panel"
 
 const pg = new PGlite()
@@ -50,6 +50,17 @@ describe("L169 — store.ts réel", () => {
     expect(Object.fromEntries(without)).toEqual({ "b@x.fr": 1 })
   })
 
+  it("ticket du jour : reconnu même terminé, jamais un autre jour", async () => {
+    expect(await newsletterStore.hasTicketOn!("2026-12-01")).toBe(true)
+    expect(await newsletterStore.hasTicketOn!("2026-12-02")).toBe(false)
+  })
+
+  it("journal : un rebond est compté à part, pas dans les envoyés", async () => {
+    await pg.exec(`INSERT INTO "newsletter_deliveries" ("campaignId","email","dayKey","status") VALUES (1,'r@x.fr','2026-11-30','bounced')`)
+    const row = (await listNewsletterJournal()).find((j) => j.id === 1)!
+    expect(row).toMatchObject({ sent: 1, bounced: 1 })
+  })
+
   it("campagne à date : la plus ancienne arrivée à échéance, jamais une future", async () => {
     expect(await newsletterStore.findDueScheduled!("2026-12-03")).toBeNull()
     expect((await newsletterStore.findDueScheduled!("2026-12-12"))?.subject).toBe("tot")
@@ -75,7 +86,7 @@ describe("L169 — panneau super-admin", () => {
     freshCount: 0,
     dailyCap: 20,
     stats: null,
-    journal: [{ id: 1, sendDate: "2026-12-01", newsIds: ["N1"], adviceId: "C01", status: "done", sent: 1, failed: 0, opened: 0, unsubscribed: 0, pending: null }],
+    journal: [{ id: 1, sendDate: "2026-12-01", newsIds: ["N1"], adviceId: "C01", status: "done", sent: 1, failed: 0, bounced: 2, opened: 0, unsubscribed: 0, pending: null }],
     advice: {
       stock: 1,
       next: { id: "C01", titre: "Titre du conseil" },
@@ -95,6 +106,10 @@ describe("L169 — panneau super-admin", () => {
     expect(html).toContain("Aperçu de la campagne « Annonce »")
     expect(html).toContain("Corps de la campagne")
     expect(html).toContain("BOUTON CHOISI")
+  })
+  it("journal : les rebonds sont affichés", () => {
+    expect(html).toContain("2 rebonds")
+    expect(html).toContain("Rebonds")
   })
   it("journal : le conseil parti reste indiqué à côté des nouveautés", () => {
     expect(html).toContain("N1 · Conseil C01")

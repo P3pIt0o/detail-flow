@@ -128,6 +128,15 @@ export const newsletterStore: NewsletterStore & WebhookStore = {
     return row ? toCampaign(row) : null
   },
 
+  async hasTicketOn(dayKey) {
+    const [row] = await db
+      .select({ id: newsletterCampaigns.id })
+      .from(newsletterCampaigns)
+      .where(and(eq(newsletterCampaigns.sendDate, dayKey), eq(newsletterCampaigns.kind, "nouveautes")))
+      .limit(1)
+    return Boolean(row)
+  },
+
   async listSentAdviceIds() {
     const rows = await db
       .select({ adviceId: newsletterCampaigns.adviceId })
@@ -437,6 +446,7 @@ export type JournalRow = {
   status: string
   sent: number
   failed: number
+  bounced?: number
   opened: number
   unsubscribed: number
   adviceId: string | null
@@ -455,6 +465,7 @@ export async function listNewsletterJournal(limit = 20): Promise<JournalRow[]> {
       status: newsletterCampaigns.status,
       sent: sql<number>`count(${newsletterDeliveries.id}) filter (where ${newsletterDeliveries.status} in ('sent','complained'))::int`,
       failed: sql<number>`count(${newsletterDeliveries.id}) filter (where ${newsletterDeliveries.status} in ('failed','sending'))::int`,
+      bounced: sql<number>`count(${newsletterDeliveries.id}) filter (where ${newsletterDeliveries.status} = 'bounced')::int`,
       opened: sql<number>`count(${newsletterDeliveries.openedAt})::int`,
       unsubscribed: sql<number>`count(${newsletterDeliveries.unsubscribedAt})::int`,
     })

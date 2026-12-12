@@ -118,6 +118,9 @@ function fakeStore(opts: { audience?: Partial<Audience>; scheduled?: ScheduledCa
     async canUseFeature() {
       return state.rights
     },
+    async hasTicketOn(dayKey) {
+      return state.campaigns.some((c) => c.sendDate === dayKey && c.kind !== "campagne")
+    },
     async weekSendCounts(from, to, exclude) {
       const m = new Map<string, number>()
       for (const d of state.deliveries) {
@@ -507,6 +510,11 @@ describe("L169 — correctifs de revue", () => {
     await tick(new Date("2026-12-08T09:00:00Z"), store)
     expect(state.campaigns.at(-1)).toMatchObject({ sendDate: "2026-12-08", adviceId: "A2" })
     expect(sent.find((m) => m.to === "owner1@garage.fr")!.html).toContain("Titre A2")
+    // 2e passage du même mardi : l'ancien ticket resté ouvert ne sert plus que les prospects.
+    const before = sent.length
+    await tick(new Date("2026-12-08T10:00:00Z"), store)
+    expect(sent.length).toBeGreaterThan(before)
+    expect(sent.filter((m) => m.to === "owner1@garage.fr")).toHaveLength(1)
   })
 
   it("la majorité des comptes au plafond : la campagne attend, puis part la semaine suivante", async () => {

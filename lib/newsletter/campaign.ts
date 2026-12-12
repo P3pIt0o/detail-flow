@@ -81,6 +81,8 @@ export interface NewsletterStore {
   }): Promise<CampaignRow | null>
   /** L169 (facultatifs pour les tests L109 ; toujours fournis par store.ts). Conseils déjà envoyés, du plus ancien au plus récent. */
   listSentAdviceIds?(): Promise<string[]>
+  /** Un ticket « nouveautés » existe à cette date, même terminé. */
+  hasTicketOn?(dayKey: string): Promise<boolean>
   /** La plus ancienne campagne planifiée arrivée à date (statut « scheduled », `sendOn` ≤ jour). */
   findDueScheduled?(dayKey: string): Promise<ScheduledCampaign | null>
   /** Réserve la campagne planifiée ; false si annulée ou déjà prise entre-temps. */
@@ -263,11 +265,15 @@ export async function runNewsletterTick(deps: TickDeps): Promise<TickResult> {
   const week = weekBounds(clock.dayKey)
   const weekCountsFor = async (excludeId: number) =>
     (await store.weekSendCounts?.(week.from, week.to, excludeId)) ?? new Map<string, number>()
+  // Ticket du jour déjà là : un ancien ticket déjà distribué ne sert plus de nouveau compte (il est périmé).
+  const ticketToday = Boolean(await store.hasTicketOn?.(clock.dayKey))
+  const outdated = async (c: CampaignRow) =>
+    ticketToday && c.sendDate !== clock.dayKey && c.kind !== "campagne" && (await store.hasSuccessfulDelivery(c.id))
   const hasAccountWork = async (c: CampaignRow) => {
     const accounts = (await loadRecipients()).filter((r) => r.kind === "account")
     const done = await store.listCampaignEmails(c.id)
     const counts = await weekCountsFor(c.id)
-    if (accounts.some((r) => !done.has(r.email) && (counts.get(r.email) ?? 0) < MAX_WEEKLY_COLLECTIVE)) return true
+    if (!(await outdated(c)) && accounts.some((r) => !done.has(r.email) && (counts.get(r.email) ?? 0) < MAX_WEEKLY_COLLECTIVE)) return true
     if (ticketParts(newsRows(c.items)).length < 2) return false
     const emails = new Set(accounts.map((r) => r.email))
     return (await store.listPart2Pending(c.id)).some(
@@ -387,7 +393,10 @@ export async function runNewsletterTick(deps: TickDeps): Promise<TickResult> {
   const done = await store.listCampaignEmails(campaign.id)
   // L169 : plafond de 2 e-mails collectifs par semaine et par adresse ; l'adresse sautée n'est pas rattrapée.
   const weekCounts = await weekCountsFor(campaign.id)
-  const pending = eligible.filter((r) => !done.has(r.email) && (weekCounts.get(r.email) ?? 0) < MAX_WEEKLY_COLLECTIVE)
+  const prospectsOnly = await outdated(campaign)
+  const pending = eligible.filter(
+    (r) => !done.has(r.email) && !(prospectsOnly && r.kind === "account") && (weekCounts.get(r.email) ?? 0) < MAX_WEEKLY_COLLECTIVE,
+  )
 
   // Bloc Flow : droit de la formule contrôlé côté serveur, entreprise par entreprise (refus par défaut).
   const companyOf = new Map<string, number>()

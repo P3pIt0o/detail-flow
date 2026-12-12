@@ -41,6 +41,7 @@ export type NewsletterPanelData = {
     status: string
     sent: number
     failed: number
+    bounced?: number
     opened: number
     unsubscribed: number
     pending: number | null
@@ -378,7 +379,7 @@ export function NewsletterPanel({ data: input }: { data: NewsletterPanelData }) 
                       : `${j.newsIds.length} nouveauté${j.newsIds.length > 1 ? "s" : ""}${j.adviceId ? ` · Conseil ${j.adviceId}` : ""}`}
                 </p>
                 <p className="tabular-nums">
-                  {`${j.sent} envoyés${j.failed ? ` (+${j.failed} en échec)` : ""} · ouverts ${j.opened || "—"} · ${j.unsubscribed} désinscription${j.unsubscribed > 1 ? "s" : ""}`}
+                  {`${j.sent} envoyés${j.failed ? ` (+${j.failed} en échec)` : ""}${j.bounced ? ` · ${j.bounced} rebond${j.bounced > 1 ? "s" : ""}` : ""} · ouverts ${j.opened || "—"} · ${j.unsubscribed} désinscription${j.unsubscribed > 1 ? "s" : ""}`}
                 </p>
               </li>
             ))}
@@ -392,6 +393,7 @@ export function NewsletterPanel({ data: input }: { data: NewsletterPanelData }) 
                 <th className="py-2 pr-3 font-medium">Nouveautés</th>
                 <th className="py-2 pr-3 font-medium">Envoyés</th>
                 <th className="py-2 pr-3 font-medium">En attente</th>
+                <th className="py-2 pr-3 font-medium">Rebonds</th>
                 <th className="py-2 pr-3 font-medium">Ouverts</th>
                 <th className="py-2 font-medium">Désinscriptions</th>
               </tr>
@@ -408,6 +410,7 @@ export function NewsletterPanel({ data: input }: { data: NewsletterPanelData }) 
                     {j.failed ? ` (+${j.failed} en échec)` : ""}
                   </td>
                   <td className="py-2 pr-3 tabular-nums">{j.pending ?? "—"}</td>
+                  <td className="py-2 pr-3 tabular-nums">{j.bounced || "—"}</td>
                   <td className="py-2 pr-3 tabular-nums">{j.opened ? j.opened : "—"}</td>
                   <td className="py-2 tabular-nums">{j.unsubscribed}</td>
                 </tr>
