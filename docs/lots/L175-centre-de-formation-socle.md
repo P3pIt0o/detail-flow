@@ -95,3 +95,8 @@ le 12/12 : n'ajoute ici que ce qui suit ; les kits PDF sont dans L178, les anima
 
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
+
+## Décision de Clément (12/12 21:24) — tranchée par Apollon par délégation
+**Option A, on ne code pas la reprise des réglages :** dans `components/formation/answer-form.tsx:23` et `components/formation/calculators.tsx:71`, remplacer la seconde phrase par « Si tu ouvres ton espace DetailFlow, Flow peut ajouter tes formules à tes prestations, avec ton accord. », et à `app/marketing/formation/reprise/page.tsx:24`, « reprendre tes réponses de la formation » par « reprendre tes formules de la formation ».
+
+Le taux horaire et les frais de déplacement restent affichés « pour mémoire » sur la page de reprise, sans écriture dans les réglages ; noter dans le rapport du lot cet écart avec la phrase de la fiche, à relire par Clément avant fusion (les rapports de relecture n'ont pas été lus : la Garde DetailFlow a refusé ma commande de recherche qui incluait `.lot-state/`).
