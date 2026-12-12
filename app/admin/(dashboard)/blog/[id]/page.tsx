@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
-import { requireCompanyMember, ALL_ROLES } from "@/lib/admin"
+import { requireCompanyMember } from "@/lib/admin"
+import { ALL_ROLES } from "@/lib/team/permissions"
 import { blogEnabledFor, getOwnPost, listOwnServicesForBlog } from "@/lib/blog/server"
 import { BlogEditor } from "@/components/admin/blog/blog-editor"
 import { canManageBlog } from "@/lib/blog/model"

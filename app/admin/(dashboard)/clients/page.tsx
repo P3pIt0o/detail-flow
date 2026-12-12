@@ -1,7 +1,8 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { UserPlus } from "lucide-react"
-import { requireCompanyMember, ALL_ROLES } from "@/lib/admin"
+import { requireCompanyMember } from "@/lib/admin"
+import { ALL_ROLES } from "@/lib/team/permissions"
 import { getMergedClients } from "@/lib/admin/queries"
 import { canUseCampaignFeature } from "@/lib/campaigns/store"
 import { RELAUNCH_AFTER_DAYS } from "@/lib/admin/today"
@@ -22,6 +23,8 @@ export default async function ClientsPage({
   const { tenant: company } = await requireCompanyMember(ALL_ROLES)
   const { tenant, relance } = await searchParams
   const lapsedOnly = relance === "1"
+  // L93 — la liste « à relancer » vient de l'Accueil, fermé au Collaborateur : gérant seulement.
+  if (lapsedOnly) await requireCompanyMember()
   const clients = lapsedOnly
     ? await loadLapsedClients(company.id, { timezone: company.timezone })
     : await getMergedClients(company.id)

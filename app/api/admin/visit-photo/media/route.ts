@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { get } from "@vercel/blob"
-import { requireCompanyMember, ALL_ROLES } from "@/lib/admin"
+import { requireCompanyMember } from "@/lib/admin"
+import { ALL_ROLES } from "@/lib/team/permissions"
 import { parseVisitPhotoPath } from "@/lib/visits/rules"
 import { hasVisitPhoto } from "@/lib/visits/store"
 

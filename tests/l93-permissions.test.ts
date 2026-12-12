@@ -93,6 +93,11 @@ describe("L93 — contrat : seuls les fichiers de la liste blanche passent ALL_R
     for (const f of callers) for (const x of forbidden) expect(f.includes(`(dashboard)/${x}/`), f).toBe(false)
   })
 
+  it("la liste « à relancer » exige un gérant", () => {
+    const src = readFileSync(path.join(root, "app/admin/(dashboard)/clients/page.tsx"), "utf8")
+    expect(src).toContain("if (lapsedOnly) await requireCompanyMember()")
+  })
+
   it("les actions d'équipe exigent un gérant (aucun ALL_ROLES)", () => {
     const src = readFileSync(path.join(root, "app/admin/(dashboard)/equipe/actions.ts"), "utf8")
     expect(src).not.toMatch(/ALL_ROLES/)

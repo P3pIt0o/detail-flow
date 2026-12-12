@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache"
 import { and, eq } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { blogPosts } from "@/lib/db/schema"
-import { requireCompanyMember, ALL_ROLES } from "@/lib/admin"
+import { requireCompanyMember } from "@/lib/admin"
+import { ALL_ROLES } from "@/lib/team/permissions"
 import { blogEnabledFor, serviceBelongsToCompany } from "@/lib/blog/server"
 import {
   BLOG_EDIT_PUBLISHED_DENIED,

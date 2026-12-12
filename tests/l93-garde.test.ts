@@ -32,7 +32,8 @@ vi.mock("@/lib/db", () => {
   return { db: chain }
 })
 
-import { requireCompanyMember, requireAdmin, getCompanyMemberContext, ALL_ROLES } from "@/lib/admin"
+import { requireCompanyMember, requireAdmin, getCompanyMemberContext } from "@/lib/admin"
+import { ALL_ROLES } from "@/lib/team/permissions"
 
 /** File : 1) drapeau super-admin, 2) appartenance. */
 function as(role: string | null, superAdmin = false) {

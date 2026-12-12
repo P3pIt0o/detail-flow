@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
-import { requireCompanyMember, ALL_ROLES } from "@/lib/admin"
+import { requireCompanyMember } from "@/lib/admin"
+import { ALL_ROLES } from "@/lib/team/permissions"
 import { getAllBookings } from "@/lib/admin/queries"
 import { ReservationsTable } from "@/components/admin/reservations-table"
 

@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
-import { requireCompanyMember, ALL_ROLES } from "@/lib/admin"
+import { requireCompanyMember } from "@/lib/admin"
+import { ALL_ROLES } from "@/lib/team/permissions"
 import { getClientProfileByClientId } from "@/lib/admin/client-profile"
 import { ClientProfileView } from "@/components/admin/client-profile-view"
 import { ClientAutomationJournal } from "@/components/admin/automations/client-journal"

@@ -1,5 +1,6 @@
 import type React from "react"
-import { requireCompanyMember, ALL_ROLES } from "@/lib/admin"
+import { requireCompanyMember } from "@/lib/admin"
+import { ALL_ROLES } from "@/lib/team/permissions"
 import { AdminShell } from "@/components/admin/admin-shell"
 import { buildEmployeeMainNav, buildMainNav, buildPlusGroups, canExportData, showFlow } from "@/lib/admin/nav"
 import { canUseFeature } from "@/lib/licensing/enforce"

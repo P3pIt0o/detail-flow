@@ -28,7 +28,8 @@ import {
   settings as settingsTable,
   clients,
 } from "@/lib/db/schema"
-import { requireCompanyMember, ALL_ROLES } from "@/lib/admin"
+import { requireCompanyMember } from "@/lib/admin"
+import { ALL_ROLES } from "@/lib/team/permissions"
 import { computeInvoice, type InvoiceLineKind } from "@/lib/invoice/calc"
 import { getBookingGiftSummary } from "@/lib/gift-cards/queries"
 import { invoiceGiftSettlementCents } from "@/lib/gift-cards/logic"

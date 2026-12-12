@@ -6,10 +6,7 @@ import { and, count, eq } from "drizzle-orm"
 import { headers } from "next/headers"
 import { redirect, notFound } from "next/navigation"
 import { getCurrentTenant, getTenantFromMembership, type Tenant } from "@/lib/tenant"
-import { ALL_ROLES, MANAGER_ROLES } from "@/lib/team/permissions"
-
-// L93 : refus par défaut pour EMPLOYEE (Collaborateur). Les appelants ouverts passent ALL_ROLES.
-export { ALL_ROLES, MANAGER_ROLES }
+import { MANAGER_ROLES } from "@/lib/team/permissions"
 
 /**
  * Authentification + autorisation multi-tenant du dashboard.
