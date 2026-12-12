@@ -422,7 +422,7 @@ export const FAMILIES: Family[] = [
       "Le PPF est réalisé sur devis, après analyse des zones à traiter. Sélectionnez ci-dessous les zones PPF et/ou les prestations de personnalisation souhaitées.",
     options: [
       { id: "peinture-etriers", label: "Peinture d'étriers", benefit: "Étriers repeints, aspect sportif", price: "250 €", priceCents: 25000, kind: "exact" },
-      { id: "peinture-etriers-sticker", label: "Peinture d'étriers avec sticker", benefit: "Étriers repeints + logo/sticker", price: "220 €", priceCents: 22000, kind: "exact" },
+      { id: "peinture-etriers-sticker", label: "Peinture d'étriers avec sticker", benefit: "Étriers repeints + logo/sticker", price: "270 €", priceCents: 27000, kind: "exact" },
       { id: "passages-roues", label: "Traitement des passages de roues", benefit: "Passages de roues protégés et nets", price: "Sur devis", kind: "quote" },
       { id: "depose-covering", label: "Dépose de covering", benefit: "Retrait du covering sans abîmer la peinture", price: "Sur devis", kind: "quote" },
       { id: "destickage", label: "Destickage / dépose d'autocollants", benefit: "Retrait des autocollants et adhésifs", price: "Sur devis", kind: "quote" },
