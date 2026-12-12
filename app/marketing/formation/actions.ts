@@ -4,10 +4,9 @@ import { headers } from "next/headers"
 import { redirect } from "next/navigation"
 import { revalidatePath } from "next/cache"
 import { auth } from "@/lib/auth"
-import { importNewsletterContacts } from "@/lib/newsletter/store"
 import { parseFormationSignup } from "@/lib/formation/progress"
 import { getFormationUser } from "@/lib/formation/session"
-import { markStepDone, saveAnswer, setCheck, unmarkStepDone } from "@/lib/formation/store"
+import { markStepDone, saveAnswer, setCheck, signTicketChoice, unmarkStepDone } from "@/lib/formation/store"
 import { confirmFlowImport } from "@/lib/formation/flow-import"
 import { requireCompanyMember } from "@/lib/admin"
 
@@ -22,20 +21,20 @@ export async function requestFormationLink(formData: FormData): Promise<void> {
     email: formData.get("email"),
     firstName: formData.get("prenom"),
     ticket: formData.get("ticket"),
+    country: formData.get("pays"),
     trap: formData.get("site"),
   })
   if (!parsed.ok) redirect(`/formation/connexion?erreur=${parsed.error}`)
   if (!parsed.robot) {
+    // Case « Ticket » : rien n'est inscrit ici. Le choix part, signé, dans le lien (double confirmation).
+    const choix = parsed.ticket.ok && parsed.ticket.contact ? signTicketChoice(parsed.email, parsed.ticket.contact.country) : null
     try {
       await auth.api.signInMagicLink({
-        body: { email: parsed.email, name: parsed.firstName, callbackURL: "/formation" },
+        body: { email: parsed.email, name: parsed.firstName, callbackURL: choix ? `/formation/ticket?t=${choix}` : "/formation" },
         headers: await headers(),
       })
     } catch {
       // Aucune différence visible selon l'adresse : on ne révèle rien.
-    }
-    if (parsed.ticket.ok && parsed.ticket.contact) {
-      await importNewsletterContacts([{ ...parsed.ticket.contact, source: "inscription formation detailflow.fr/formation" }]).catch(() => undefined)
     }
   }
   redirect("/formation/connexion?envoye=1")

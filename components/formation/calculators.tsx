@@ -60,7 +60,7 @@ function Keep({ onSave, disabled }: { onSave: () => Promise<boolean>; disabled: 
       <button
         type="button"
         disabled={disabled || pending}
-        className="fm-btn disabled:opacity-50"
+        className="fm-btn fm-btn-sec disabled:opacity-50"
         onClick={() => start(async () => setState((await onSave()) ? "ok" : "ko"))}
       >
         Garder ce résultat

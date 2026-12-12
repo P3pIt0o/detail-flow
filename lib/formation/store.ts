@@ -4,12 +4,52 @@ import "server-only"
  * (`getFormationUser`), jamais d'un formulaire, d'une URL ou du navigateur. Toute requête filtre `userId`.
  * Aucune donnée d'entreprise (tenant) n'est lue ou écrite ici.
  */
+import { createHmac, timingSafeEqual } from "node:crypto"
 import { and, eq, inArray, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
-import { formationAnswers, formationChecks, formationProgress, user } from "@/lib/db/schema"
+import { formationAnswers, formationChecks, formationProgress, newsletterContacts, user } from "@/lib/db/schema"
+import type { ImportedContact } from "@/lib/newsletter/csv"
 import { nextStep, parseAnswer, parseCheck, parseStepKey } from "./progress"
 import { stepPath } from "./seo"
 import type { Answers } from "./types"
+
+/**
+ * Ticket demandé à l'inscription : double confirmation. La case n'inscrit personne tout de suite ; le choix voyage,
+ * signé, dans le lien de connexion. L'abonnement n'a lieu qu'au clic, pour l'adresse réellement connectée.
+ */
+const TICKET_TTL_MS = 24 * 60 * 60 * 1000
+
+function ticketSignature(email: string, body: string, secret: string): string {
+  return createHmac("sha256", secret).update(`formation-ticket:${email.trim().toLowerCase()}:${body}`).digest("base64url")
+}
+
+/** Jeton sans adresse en clair (pays et échéance) : l'adresse n'entre que dans la signature. Null sans secret. */
+export function signTicketChoice(email: string, country: string | null, now = Date.now(), secret = process.env.BETTER_AUTH_SECRET): string | null {
+  if (!secret) return null
+  const body = Buffer.from(JSON.stringify({ p: country, e: now + TICKET_TTL_MS })).toString("base64url")
+  return `${body}.${ticketSignature(email, body, secret)}`
+}
+
+export function readTicketChoice(token: unknown, email: string, now = Date.now(), secret = process.env.BETTER_AUTH_SECRET): { country: string | null } | null {
+  if (!secret || typeof token !== "string") return null
+  const [body, signature] = token.split(".")
+  if (!body || !signature) return null
+  const expected = Buffer.from(ticketSignature(email, body, secret))
+  const received = Buffer.from(signature)
+  if (expected.length !== received.length || !timingSafeEqual(expected, received)) return null
+  try {
+    const v = JSON.parse(Buffer.from(body, "base64url").toString()) as { p?: unknown; e?: unknown }
+    if (typeof v.e !== "number" || v.e < now) return null
+    return { country: typeof v.p === "string" ? v.p : null }
+  } catch {
+    return null
+  }
+}
+
+/** Abonnement au Ticket depuis la formation : une fiche déjà connue n'est JAMAIS modifiée. */
+export async function subscribeFromFormation(contact: ImportedContact): Promise<void> {
+  await db.insert(newsletterContacts).values({ ...contact, updatedAt: new Date() }).onConflictDoNothing()
+}
 
 export async function listDoneSteps(userId: string): Promise<Set<string>> {
   const rows = await db.select({ stepKey: formationProgress.stepKey }).from(formationProgress).where(eq(formationProgress.userId, userId))

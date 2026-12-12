@@ -27,7 +27,7 @@ export default async function Connexion({ searchParams }: { searchParams: Promis
         {sp.envoye === "1" ? (
           <div className="fm-card mt-6 p-5" role="status">
             <p className="text-[17px] font-semibold">Regarde ta boîte e-mail.</p>
-            <p className="fm-muted mt-2 text-[16px]">Si l&apos;adresse est correcte, un lien de connexion vient de partir. Il est valable 15 minutes et ne fonctionne qu&apos;une fois.</p>
+            <p className="fm-muted mt-2 text-[16px]">Si l&apos;adresse est correcte, un lien de connexion vient de partir. Il est valable 15 minutes et ne fonctionne qu&apos;une fois. Rien reçu ? Réessaie dans 15 minutes.</p>
           </div>
         ) : (
           <form action={requestFormationLink} className="fm-card mt-6 flex flex-col gap-4 p-5">
@@ -40,13 +40,23 @@ export default async function Connexion({ searchParams }: { searchParams: Promis
               Ton e-mail
               <input name="email" type="email" required autoComplete="email" inputMode="email" className="fm-field" />
             </label>
+            <label className="flex flex-col gap-1.5 text-[15px] font-semibold">
+              Ton pays
+              <select name="pays" defaultValue="FR" className="fm-field">
+                <option value="FR">France</option>
+                <option value="BE">Belgique</option>
+                <option value="CH">Suisse</option>
+                <option value="LU">Luxembourg</option>
+                <option value="AUTRE">Autre pays</option>
+              </select>
+            </label>
             <input name="site" tabIndex={-1} autoComplete="off" aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 opacity-0" />
             <label className="flex items-start gap-3 text-[15px] leading-snug">
               <input name="ticket" type="checkbox" value="oui" className="mt-0.5 h-5 w-5 shrink-0" />
-              Recevoir le Ticket DetailFlow chaque semaine (une astuce de terrain, un code partenaire, les nouveautés). Désinscription en un clic.
+              Recevoir le Ticket DetailFlow chaque semaine, avec les nouveautés. Désinscription en un clic.
             </label>
             <button type="submit" className="fm-btn">Recevoir mon lien de connexion</button>
-            <p className="fm-muted text-sm">Déjà un accès ? Utilise la même adresse : le lien te reconnecte. Aucun mot de passe.</p>
+            <p className="fm-muted text-sm">Déjà un accès ou un compte DetailFlow ? Utilise la même adresse : le lien te reconnecte. Aucun mot de passe à saisir.</p>
           </form>
         )}
       </div>

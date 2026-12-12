@@ -55,7 +55,9 @@ export default async function FormationHome() {
               <div className="mt-4">
                 <SegmentedBar done={pathProgress(next.path, done).done} total={num.total} label="Progression du parcours" />
               </div>
-              <Link href={stepPath(next.key)} className="fm-btn mt-5 w-full sm:w-auto">Continuer</Link>
+              <div className="mt-5 hidden lg:block">
+                <Link href={stepPath(next.key)} className="fm-btn">Continuer</Link>
+              </div>
             </section>
           ) : (
             <section className="fm-card p-5">
@@ -127,6 +129,12 @@ export default async function FormationHome() {
           <p className="fm-muted mt-3 text-sm">Tes réponses sont gardées sur ton compte.</p>
         </aside>
       </div>
+      {/* Téléphone : « Continuer » toujours au même endroit, en bas. */}
+      {next ? (
+        <div className="fm-sticky-cta mt-6 py-3 lg:hidden" style={{ background: "linear-gradient(transparent, var(--fm-bg) 30%)" }}>
+          <Link href={stepPath(next.key)} className="fm-btn w-full">Continuer</Link>
+        </div>
+      ) : null}
     </FormationShell>
   )
 }
@@ -141,6 +149,9 @@ function Public() {
         Quatre parcours, des calculateurs et des checklists, écrits pour les detailers. Gratuit, sans abonnement : tu crées ton accès avec ton prénom et ton e-mail.
       </p>
       <Link href="/formation/connexion" className="fm-btn mt-6 w-full sm:w-auto">Commencer gratuitement</Link>
+      <p className="mt-2">
+        <Link href="/formation/connexion" className="fm-link fm-muted inline-flex min-h-12 items-center text-[16px] underline">J&apos;ai déjà un compte DetailFlow</Link>
+      </p>
 
       <div className="mt-10 grid gap-8 lg:grid-cols-2">
         <section aria-labelledby="pub-parcours">

@@ -92,7 +92,7 @@ export type FormationSignup =
  * Inscription gratuite : prénom + e-mail. La case « Ticket » est NON cochée par défaut ; l'inscription au Ticket
  * n'a lieu que si elle est cochée (même accord explicite que L174). Champ piège rempli = robot, rien n'est fait.
  */
-export function parseFormationSignup(input: { email: unknown; firstName: unknown; ticket: unknown; trap?: unknown }): FormationSignup {
+export function parseFormationSignup(input: { email: unknown; firstName: unknown; ticket: unknown; country?: unknown; trap?: unknown }): FormationSignup {
   const str = (v: unknown) => (typeof v === "string" ? v.trim() : "")
   if (str(input.trap)) return { ok: true, robot: true }
   const email = str(input.email).toLowerCase()
@@ -100,7 +100,7 @@ export function parseFormationSignup(input: { email: unknown; firstName: unknown
   const firstName = str(input.firstName).slice(0, 40)
   if (!firstName) return { ok: false, error: "prenom" }
   const wantsTicket = str(input.ticket) === "oui"
-  const ticket = parseTicketSignup({ email, firstName, country: "", consent: wantsTicket ? "oui" : "" })
+  const ticket = parseTicketSignup({ email, firstName, country: input.country, consent: wantsTicket ? "oui" : "" })
   return { ok: true, robot: false, email, firstName, ticket }
 }
 
@@ -173,6 +173,9 @@ const DOSSIER: Array<{ id: string; label: string; stepKey: string; answer: Answe
   { id: "client", label: "Premier client", stepKey: "premiers-clients", answer: "premier-client" },
 ]
 
+/** Réponse négative : même si l'étape est passée, la ligne du dossier n'est pas cochée. */
+const NEGATIVE = new Set<unknown>(["non", "pas-encore"])
+
 const STATUT_LABEL = { micro: "Micro-entreprise", societe: "Société", autre: "Autre statut", "pas-encore": "Pas encore choisi" } as const
 
 /** « Ton dossier d'entreprise » : cochée quand l'étape est faite (`done`), en pointillés sinon ; `value` = réponse lisible. */
@@ -188,6 +191,6 @@ export function buildDossier(answers: Answers, doneKeys: ReadonlySet<string> = n
       else if (d.answer === "formules") value = `${(raw as Formula[]).length} formule${(raw as Formula[]).length > 1 ? "s" : ""}`
       else value = raw === "oui" ? "Oui" : "Pas encore"
     }
-    return { id: d.id, label: d.label, stepKey: d.stepKey, stepNumber: i + 1, value, done: doneKeys.has(d.stepKey) }
+    return { id: d.id, label: d.label, stepKey: d.stepKey, stepNumber: i + 1, value, done: doneKeys.has(d.stepKey) && !NEGATIVE.has(raw) }
   })
 }

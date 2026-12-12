@@ -65,7 +65,7 @@ function TextAnswer({ answers, answerKey }: { answers: Answers; answerKey: keyof
     <div className="flex flex-col gap-2">
       <label className="text-[15px] font-semibold" htmlFor={`fm-${answerKey}`}>{TEXTS[answerKey].label}</label>
       <textarea id={`fm-${answerKey}`} className="fm-field py-3" rows={4} maxLength={400} value={text} onChange={(e) => setText(e.target.value)} />
-      <button type="button" className="fm-btn disabled:opacity-50" disabled={pending || !text.trim()} onClick={() => start(async () => setState((await saveAnswerAction(answerKey, text)).ok ? "ok" : "ko"))}>
+      <button type="button" className="fm-btn fm-btn-sec disabled:opacity-50" disabled={pending || !text.trim()} onClick={() => start(async () => setState((await saveAnswerAction(answerKey, text)).ok ? "ok" : "ko"))}>
         {TEXTS[answerKey].button}
       </button>
       <SaveLine state={state} />
@@ -109,7 +109,7 @@ function Formules({ answers }: { answers: Answers }) {
           Ajouter une formule
         </button>
       ) : null}
-      <button type="button" className="fm-btn disabled:opacity-50" disabled={pending || !ready} onClick={() => start(async () => setState((await saveAnswerAction("formules", ready)).ok ? "ok" : "ko"))}>
+      <button type="button" className="fm-btn fm-btn-sec disabled:opacity-50" disabled={pending || !ready} onClick={() => start(async () => setState((await saveAnswerAction("formules", ready)).ok ? "ok" : "ko"))}>
         Garder mes formules
       </button>
       <SaveLine state={state} />
