@@ -92,3 +92,6 @@ le 12/12 : n'ajoute ici que ce qui suit ; les kits PDF sont dans L178, les anima
 - **Flow** : une seule ligne discrète quand il apporte quelque chose (« Flow · … »), jamais de publicité pour l'abonnement.
 - **Animations minimales dès ce lot** (le reste dans L179) : barre de progression qui se remplit, case cochée avec un trait animé, résultat du
   calculateur mis à jour en direct ; 150 à 300 ms ; aucune si `prefers-reduced-motion`.
+
+## Délégation de Clément (26/11)
+Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
