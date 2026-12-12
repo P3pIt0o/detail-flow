@@ -166,7 +166,7 @@ export default async function ConfirmationPage({
         <div className="mt-8 flex flex-col items-center gap-3 sm:flex-row sm:justify-center">
           {booking.status !== "cancelled" && (
             <a
-              href={withTenant(`/reservation/agenda?ref=${encodeURIComponent(booking.reference)}`, tenant?.slug)}
+              href={withTenant(`/reservation/agenda?ref=${encodeURIComponent(booking.reference)}`, tenant?.slug ?? null)}
               className="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-primary px-5 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 sm:w-auto"
             >
               <Calendar className="h-4 w-4" />
