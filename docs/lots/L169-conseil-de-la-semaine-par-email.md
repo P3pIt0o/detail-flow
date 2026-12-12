@@ -60,5 +60,10 @@ avec tous les tests). Avant tout autre travail :
 5. Les 2 alertes « update sans filtre companyId » sur `newsletterScheduledCampaigns` : si la table est propre à la plateforme (sans `companyId`), dis-le
    en commentaire au-dessus de la requête ; sinon ajoute le filtre.
 
+## Décisions de relecture (12/12/2026, par délégation)
+- Une fois le ticket du mardi créé, un ancien ticket déjà distribué et resté ouvert ne sert plus que les prospects : un compte ne reçoit jamais un ticket
+  périmé le même jour, ni ensuite ce jour-là.
+- Historique : les rebonds sont affichés à part des envoyés, comme sur la maquette validée.
+
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
