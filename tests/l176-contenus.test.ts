@@ -34,7 +34,7 @@ describe("L176 contenus de formation : validité générale", () => {
   it("chaque dossier contient des fiches", () => {
     expect(charger("kit").length).toBeGreaterThanOrEqual(8);
     expect(charger("methodes-us").length).toBe(8);
-    expect(charger("manuel").length).toBe(13);
+    expect(charger("manuel").length).toBeGreaterThanOrEqual(13);
     expect(charger("parcours").length).toBeGreaterThanOrEqual(10);
   });
 
@@ -88,6 +88,42 @@ describe("L176 kit commercial", () => {
   });
 });
 
+describe("L176 décisions du 12/12 : kit pros et légal", () => {
+  const kit = charger("kit");
+  const email = kit.find((f) => f.meta.id === "kit-sequence-email-pros")!;
+  it("séquence e-mail : J0/J+3/J+7, désinscription, objets honnêtes, source CNIL datée", () => {
+    expect(email).toBeTruthy();
+    expect(/J0[\s\S]*J\+3[\s\S]*J\+7/.test(email.brut)).toBe(true);
+    expect(/stop/.test(email.brut)).toBe(true);
+    expect(/cnil\.fr/.test(email.brut) && /vérifié le 11\/12\/2026/i.test(email.brut)).toBe(true);
+    const objets = section(email, "Objets à tester")!;
+    expect(objets.match(/^- /gm)?.length).toBe(3);
+    for (const f of kit) {
+      const bloc = f.brut.match(/```text\n([\s\S]*?)```/)?.[1] ?? "";
+      expect(/urgent|(^|\n)re ?:/i.test(bloc), f.fichier).toBe(false);
+    }
+    expect(/Jamais « URGENT »/.test(email.brut)).toBe(true);
+  });
+  it("30 cibles, rappel Meta, réponses aux objections présents", () => {
+    const cibles = kit.find((f) => f.meta.id === "kit-liste-30-cibles-pros")!;
+    expect(cibles.brut.match(/^\d+\. /gm)?.length).toBe(30);
+    expect(kit.some((f) => f.meta.id === "kit-rappel-contact-meta")).toBe(true);
+    expect(kit.some((f) => f.meta.id === "kit-reponse-deja-prestataire")).toBe(true);
+    expect(kit.some((f) => f.meta.id === "kit-reponse-cest-cher")).toBe(true);
+  });
+  it("manuel : fiches de la partie 5 présentes, sécurité avec lien INRS daté", () => {
+    const ids = charger("manuel").map((f) => f.meta.id).join(" ");
+    for (const m of ["taches", "ciel-de-toit", "phares", "dilutions", "microfibres", "controle-final", "hiver", "sante-securite"])
+      expect(ids.includes(m), m).toBe(true);
+    const s = charger("manuel").find((f) => f.meta.id === "manuel-sante-securite")!;
+    expect(/inrs\.fr/.test(s.brut) && /vérifié le 11\/12\/2026/i.test(s.brut)).toBe(true);
+  });
+  it("avis Google : aucune contrepartie", () => {
+    const a = kit.find((f) => f.meta.id === "kit-demande-avis-google")!;
+    expect(/jamais de contrepartie/i.test(a.brut)).toBe(true);
+  });
+});
+
 describe("L176 méthodes US", () => {
   const liens = (f: Fiche) => f.brut.match(/https:\/\/[^\s)]+/g) ?? [];
   it("sections obligatoires et au moins une source https", () => {
@@ -117,7 +153,7 @@ describe("L176 manuel technique", () => {
   const manuel = charger("manuel");
   const marques = /koch|k[äa]rcher|gyeon|rupes|autosmart|carpro|alchimie|nilfisk|tornador|puzzi|bigboi|green ?star|labocosmetica|one cut|chemical guys|meguiar/i;
   it("13 pages avec les sections obligatoires et un temps marqué « exemple »", () => {
-    expect(manuel.length).toBe(13);
+    expect(manuel.length).toBeGreaterThanOrEqual(13);
     for (const f of manuel) {
       for (const t of ["Le problème", "Ordre de travail", "Outils", "Produits par usage", "Erreurs fréquentes", "Temps"])
         expect(section(f, t), `${f.fichier} : ${t}`).not.toBeNull();

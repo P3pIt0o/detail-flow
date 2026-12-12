@@ -26,7 +26,7 @@ Aucun emoji, aucune mention d'IA, aucun texte copié d'une autre formation. Chaq
 Tests : chaque fichier de contenu est valide (titre, résumé, sections), chaque lien de source répond en https.
 
 ## Pour les clients
-Rien à annoncer.
+- Formation DetailFlow : scripts de vente prêts à copier, méthodes américaines adaptées et manuel technique par prestation.
 
 ## Décisions du 11/12/2026, 11 h 30
 Rédiger aussi en entier les parcours **3. Développer** et **4. Structurer** définis dans L175 (même format d'étape : texte court, outil, cases à cocher,
@@ -59,3 +59,23 @@ bloc « Le faire dans DetailFlow » seulement pour une fonction existante). DA D
   phares, polissage et céramique, canapés et tapis, utilitaires) avec leur matériel.
 Le **Manuel technique** et le module « Matériel pour démarrer » partent de ces deux fichiers (une page par type de nettoyage : ordre de travail, outils,
 produits par usage, erreurs fréquentes), complétés par les conversations Vista récentes. Ne rien réinventer de ce qui y est déjà.
+
+## Décisions du 12/12/2026, 0 h 20 (Clément) — formation n° 1 : contenus fondés sur Vista et sources vérifiées
+Lire d'abord `docs/lots/L175-medias/PLAN-FORMATION-N1.md` (parties 2, 4 et 5) : besoins réels classés (4 analyses complètes de Vista), cadre légal 2026
+vérifié avec liens, catalogue des kits. Ce lot écrit les **contenus texte** (`content/formation/…`) ; L178 en fait les PDF au nom du detailer.
+- Priorité des contenus = ordre des besoins de la partie 2. Chaque fiche répond à un problème réellement vécu (jamais cité mot pour mot).
+- **Kit commercial** : ajouter la liste de 30 cibles pros avec une accroche chacune, la séquence e-mail J0 / J+3 / J+7, le rappel d'un contact
+  Meta en moins de 5 min, les réponses à « on a déjà quelqu'un » et « c'est trop cher ». **Objets d'e-mail : jamais « URGENT », jamais de fausse
+  collaboration ni de « Re: » trompeur** (le pro se sent piégé, classe en indésirable, les filtres pénalisent ensuite tous les envois). On fait
+  tester 3 objets honnêtes et précis, et on garde le plus ouvert. Chaque e-mail de prospection : qui écrit + moyen de se désinscrire (CNIL).
+  Téléphone vers les particuliers : interdit sans consentement depuis le 11/08/2026 (Bloctel supprimé) : le kit ne propose d'appeler que des pros.
+- **Avis Google** : jamais de contrepartie ni d'échange d'avis (interdit) ; QR, carte, SMS après la prestation.
+- **Ce qui marche ailleurs** (ex-Méthodes US) : formules en paliers, prix par taille et état, plans d'entretien, démarchage des concessions
+  (tenir son prix, proposer une offre d'essai plutôt qu'une remise), inspection photo à l'arrivée. Aucune promesse de revenu.
+- **Repères de prix** : uniquement des fourchettes déclarées par des detailers, marquées « repères déclarés, non vérifiés, à adapter » ;
+  jamais un prix conseillé par DetailFlow.
+- **Manuel technique** : fiches de la partie 5 (intérieur pas à pas, moquettes et sable, poils, tableau des taches, odeurs et ozone avec la
+  sécurité, ciel de toit, jantes et produits interdits par surface, lavage 2 seaux, vitres, phares, préparation polissage/céramique,
+  dilutions, microfibres, contrôle final, hiver) + santé et sécurité (EPI, FDS, dos, genoux).
+- Tout point légal porte le lien officiel et « Vérifié le 11/12/2026 » ; les points marqués ⚠ dans le plan sont écrits avec prudence
+  (« à confirmer auprès de la CMA / de votre commune »).
