@@ -207,7 +207,9 @@ export default async function ConcoursPage({ searchParams }: Props) {
           </div>
           <Reveal className="rounded-3xl border border-border bg-card p-6 md:p-8">
             <p className="text-sm font-medium text-muted-foreground">En bonus, offert par notre partenaire</p>
-            <h3 className="mt-1 text-2xl font-semibold">Le pack découverte Algopure</h3>
+            <h3 className="mt-1 text-2xl font-semibold">
+              <a href="https://algopure.fr/" target="_blank" rel="noopener" className="underline-offset-4 hover:underline">Le pack découverte Algopure</a>
+            </h3>
             <div className="mt-6 grid grid-cols-2 gap-4">
               {PACK.map((p) => (
                 <figure key={p.n} className="flex flex-col items-center rounded-2xl bg-white p-3">
