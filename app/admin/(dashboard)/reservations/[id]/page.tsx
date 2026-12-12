@@ -1,7 +1,8 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { notFound } from "next/navigation"
-import { ArrowLeft, Calendar, ClipboardCheck, Clock, Mail, MapPin, Navigation, Phone, User } from "lucide-react"
+import { ArrowLeft, Calendar, ClipboardCheck, Clock, Mail, MapPin, Phone, User } from "lucide-react"
+import { BookingContactActions } from "@/components/admin/booking-contact-actions"
 import { getVisitReport } from "@/lib/visits/store"
 import { buildMapsDirectionsUrl, ADDRESS_INCOMPLETE_LABEL } from "@/lib/notifications/maps"
 import { requireCompanyMember } from "@/lib/admin"
@@ -134,6 +135,9 @@ export default async function ReservationDetailPage({
         </div>
       </div>
 
+      {/* L104 — joindre le client ou s'y rendre, d'un pouce. */}
+      <BookingContactActions phone={booking.customerPhone} address={booking.address} />
+
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Colonne principale */}
         <div className="space-y-6 lg:col-span-2">
@@ -151,24 +155,10 @@ export default async function ReservationDetailPage({
               />
               <div className="sm:col-span-2">
                 <Info icon={MapPin} label="Adresse" value={booking.address} />
-                {/* Itinéraire Google Maps (LOT D #2) : lien direct si l'adresse
-                    est exploitable, sinon mention non trompeuse. Le lien ne
-                    contient QUE l'adresse (aucune donnée personnelle). */}
-                {(() => {
-                  const mapsUrl = buildMapsDirectionsUrl(booking.address)
-                  return mapsUrl ? (
-                    <a
-                      href={mapsUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="mt-2 inline-flex min-h-11 items-center gap-2 rounded-lg border border-border bg-secondary px-4 py-2 text-sm font-medium text-secondary-foreground transition-colors hover:bg-secondary/80"
-                    >
-                      <Navigation className="h-4 w-4" /> Me rendre à l&apos;adresse
-                    </a>
-                  ) : (
-                    <p className="mt-2 text-xs text-muted-foreground">{ADDRESS_INCOMPLETE_LABEL}</p>
-                  )
-                })()}
+                {/* Adresse inexploitable : mention non trompeuse (le bouton « Itinéraire » est alors masqué). */}
+                {!buildMapsDirectionsUrl(booking.address) && (
+                  <p className="mt-2 text-xs text-muted-foreground">{ADDRESS_INCOMPLETE_LABEL}</p>
+                )}
               </div>
             </div>
           </section>
@@ -253,8 +243,18 @@ export default async function ReservationDetailPage({
             </h2>
             <div className="space-y-3">
               <Info icon={User} label="Nom" value={booking.customerName} />
-              <Info icon={Mail} label="Email" value={booking.customerEmail} href={`mailto:${booking.customerEmail}`} />
-              <Info icon={Phone} label="Téléphone" value={booking.customerPhone} href={`tel:${booking.customerPhone}`} />
+              <Info
+                icon={Mail}
+                label="E-mail"
+                value={booking.customerEmail || "Aucun e-mail"}
+                href={booking.customerEmail ? `mailto:${booking.customerEmail}` : undefined}
+              />
+              <Info
+                icon={Phone}
+                label="Téléphone"
+                value={booking.customerPhone || "Aucun téléphone"}
+                href={booking.customerPhone ? `tel:${booking.customerPhone}` : undefined}
+              />
             </div>
           </section>
 
