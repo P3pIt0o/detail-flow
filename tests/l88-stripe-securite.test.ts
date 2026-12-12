@@ -179,9 +179,9 @@ describe("L88 — facture de prorata et webhook", () => {
 
 describe("L88 — invariants d'affichage", () => {
   it("à venir ∩ inclus = ∅ ; inclus ⊂ droits ALL_IN", () => {
-    const included = ALL_IN_PLAN.includedFeatures ?? []
-    const upcoming = ALL_IN_PLAN.upcomingFeatures ?? []
-    expect(upcoming.filter((f: string) => included.includes(f))).toEqual([])
+    const included: readonly string[] = ALL_IN_PLAN.includedFeatures ?? []
+    const upcoming: readonly string[] = ALL_IN_PLAN.upcomingFeatures ?? []
+    expect(upcoming.filter((f) => included.includes(f))).toEqual([])
     for (const f of included) expect(ALL_IN_FEATURES as readonly string[]).toContain(f)
     expect(included.length).toBeGreaterThan(0)
   })
