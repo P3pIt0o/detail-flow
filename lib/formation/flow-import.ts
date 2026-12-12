@@ -20,8 +20,9 @@ export type FlowFormationProposal = {
   line: string
 }
 
-/** Fonction pure : ce que Flow peut proposer à partir des réponses (rien si rien n'a été répondu). */
+/** Fonction pure : ce que Flow peut proposer à partir des réponses (rien si rien n'a été répondu ni fait). */
 export function buildFlowProposal(answers: Answers, doneKeys: ReadonlySet<string>): FlowFormationProposal | null {
+  if (Object.keys(answers).length === 0 && doneKeys.size === 0) return null
   const formules = answers.formules ?? []
   const hourly = answers["taux-horaire"]?.resultCents ?? null
   const travel = answers.deplacement?.fraisCents ?? null

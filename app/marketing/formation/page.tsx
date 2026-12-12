@@ -45,8 +45,8 @@ export default async function FormationHome() {
           {proposal.line}
         </Link>
       ) : null}
-      <div className="mt-6 grid gap-5 lg:grid-cols-[1.4fr_1fr]">
-        <div className="flex flex-col gap-5">
+      {/* Téléphone : dossier juste après la prochaine étape. Ordinateur : colonne de droite. */}
+      <div className="mt-6 grid gap-5 lg:grid-cols-[1.4fr_1fr] lg:grid-rows-[auto_auto_1fr]">
           {next && num ? (
             <section className="fm-card p-5" aria-labelledby="next-title">
               <p className="fm-muted text-sm">Ta prochaine étape · {next.minutes} min de lecture</p>
@@ -66,7 +66,30 @@ export default async function FormationHome() {
             </section>
           )}
 
-          <section aria-labelledby="parcours-title">
+          <aside className="fm-card h-fit p-5 lg:col-start-2 lg:row-start-1 lg:row-span-3" aria-labelledby="dossier-title">
+            <h2 id="dossier-title" className="text-lg font-bold">Ton dossier d&apos;entreprise</h2>
+            <p className="fm-muted mt-1 text-sm">{demarrer.done} sur {demarrer.total} étapes de départ faites</p>
+            <ul className="mt-3 divide-y fm-line">
+              {dossier.map((l) => (
+                <li key={l.id} className="flex min-h-12 items-center justify-between gap-3 py-2 text-[15px]">
+                  <span className="font-semibold">{l.label}</span>
+                  {l.done ? (
+                    <span style={{ color: "var(--fm-ok)" }}>{l.value ?? "Fait"} <span aria-hidden="true">✓</span></span>
+                  ) : (
+                    <span className="flex items-center gap-2">
+                      {l.value ? <span className="fm-muted text-sm">{l.value}</span> : null}
+                      <Link href={stepPath(l.stepKey)} className="fm-link fm-muted rounded border border-dashed px-2 py-1 text-sm" style={{ borderColor: "var(--fm-line)" }}>
+                        étape {l.stepNumber}
+                      </Link>
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <p className="fm-muted mt-3 text-sm">Tes réponses sont gardées sur ton compte.</p>
+          </aside>
+
+          <section aria-labelledby="parcours-title" className="lg:col-start-1">
             <h2 id="parcours-title" className="mb-3 text-lg font-bold">Tes quatre parcours</h2>
             <ul className="grid gap-3 sm:grid-cols-2">
               {PATHS.map((p) => {
@@ -86,7 +109,7 @@ export default async function FormationHome() {
             <Link href="/formation/parcours" className="fm-link mt-3 inline-flex min-h-12 items-center text-[15px] font-semibold underline">Voir tous les parcours</Link>
           </section>
 
-          <nav aria-label="Ressources">
+          <nav aria-label="Ressources" className="lg:col-start-1">
             <ul className="divide-y fm-line border-y fm-line">
               {[{ href: "/formation/outils", title: "Tes outils" }, { href: "/formation/bibliotheque", title: "Bibliothèque" }].map((r) => (
                 <li key={r.href}>
@@ -104,30 +127,6 @@ export default async function FormationHome() {
               ))}
             </ul>
           </nav>
-        </div>
-
-        <aside className="fm-card h-fit p-5" aria-labelledby="dossier-title">
-          <h2 id="dossier-title" className="text-lg font-bold">Ton dossier d&apos;entreprise</h2>
-          <p className="fm-muted mt-1 text-sm">{demarrer.done} sur {demarrer.total} étapes de départ faites</p>
-          <ul className="mt-3 divide-y fm-line">
-            {dossier.map((l) => (
-              <li key={l.id} className="flex min-h-12 items-center justify-between gap-3 py-2 text-[15px]">
-                <span className="font-semibold">{l.label}</span>
-                {l.done ? (
-                  <span style={{ color: "var(--fm-ok)" }}>{l.value ?? "Fait"} <span aria-hidden="true">✓</span></span>
-                ) : (
-                  <span className="flex items-center gap-2">
-                    {l.value ? <span className="fm-muted text-sm">{l.value}</span> : null}
-                    <Link href={stepPath(l.stepKey)} className="fm-link fm-muted rounded border border-dashed px-2 py-1 text-sm" style={{ borderColor: "var(--fm-line)" }}>
-                      étape {l.stepNumber}
-                    </Link>
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
-          <p className="fm-muted mt-3 text-sm">Tes réponses sont gardées sur ton compte.</p>
-        </aside>
       </div>
       {/* Téléphone : « Continuer » toujours au même endroit, en bas. */}
       {next ? (

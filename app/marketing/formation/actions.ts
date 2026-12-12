@@ -3,9 +3,8 @@
 import { headers } from "next/headers"
 import { redirect } from "next/navigation"
 import { revalidatePath } from "next/cache"
-import { auth } from "@/lib/auth"
 import { parseFormationSignup } from "@/lib/formation/progress"
-import { getFormationUser } from "@/lib/formation/session"
+import { getFormationUser, requestMagicLink } from "@/lib/formation/session"
 import { markStepDone, saveAnswer, setCheck, signTicketChoice, unmarkStepDone } from "@/lib/formation/store"
 import { confirmFlowImport } from "@/lib/formation/flow-import"
 import { requireCompanyMember } from "@/lib/admin"
@@ -29,12 +28,13 @@ export async function requestFormationLink(formData: FormData): Promise<void> {
     // Case « Ticket » : rien n'est inscrit ici. Le choix part, signé, dans le lien (double confirmation).
     const choix = parsed.ticket.ok && parsed.ticket.contact ? signTicketChoice(parsed.email, parsed.ticket.contact.country) : null
     try {
-      await auth.api.signInMagicLink({
-        body: { email: parsed.email, name: parsed.firstName, callbackURL: choix ? `/formation/ticket?t=${choix}` : "/formation" },
-        headers: await headers(),
-      })
-    } catch {
-      // Aucune différence visible selon l'adresse : on ne révèle rien.
+      await requestMagicLink(
+        { email: parsed.email, name: parsed.firstName, callbackURL: choix ? `/formation/ticket?t=${choix}` : "/formation" },
+        await headers(),
+      )
+    } catch (e) {
+      // Aucune différence visible selon l'adresse (on ne révèle rien), mais la panne est journalisée, sans l'adresse.
+      console.error("[formation] Lien de connexion non demandé :", e instanceof Error ? e.message : e)
     }
   }
   redirect("/formation/connexion?envoye=1")

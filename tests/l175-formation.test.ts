@@ -185,8 +185,8 @@ describe("L175 — Plus › Formation et référencement", () => {
 
 describe("L175 — reprise par Flow (proposition)", () => {
   const formule = { nom: "Essentiel", contenu: "Lavage", prixCents: 5000, dureeMin: 90 }
-  it("rien à proposer sans réponse, hors étape suivante", () => {
-    expect(buildFlowProposal({}, new Set())!.services).toEqual([])
+  it("rien à proposer sans réponse ni étape faite", () => {
+    expect(buildFlowProposal({}, new Set())).toBeNull()
   })
   it("propose formules, taux horaire et frais ; une seule ligne « Flow · … »", () => {
     const p = buildFlowProposal(

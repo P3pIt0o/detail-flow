@@ -194,7 +194,7 @@ function Travel({ signedIn, answers }: { signedIn: boolean; answers: Answers }) 
           <>
             <p className="fm-muted text-sm">Frais de déplacement à facturer</p>
             <p className="text-3xl font-extrabold">{formatEuroCents(r.totalCents)}</p>
-            <p className="fm-muted mt-2 text-sm">{r.billedKm} km facturés : {formatEuroCents(r.kmCents)}, temps de trajet : {formatEuroCents(r.timeCents)}</p>
+            <p className="fm-muted mt-2 text-sm">{String(r.billedKm).replace(".", ",")} km facturés : {formatEuroCents(r.kmCents)}, temps de trajet : {formatEuroCents(r.timeCents)}</p>
           </>
         ) : (
           <p className="fm-muted text-[15px]">Entre des valeurs positives pour voir les frais.</p>

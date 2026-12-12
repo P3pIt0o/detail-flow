@@ -70,7 +70,8 @@ export function computeTravelFee(input: TravelInput): { kmCents: number; timeCen
   const nums = [distanceKm, freeKm, travelMinutes]
   if (nums.some((n) => typeof n !== "number" || !Number.isFinite(n) || n < 0 || n > 5000)) return null
   if (!isMoney(costPerKmCents) || !isMoney(hourlyRateCents)) return null
-  const billedKm = Math.max(0, distanceKm * 2 - freeKm)
+  // Au dixième de kilomètre : pas de « 14.600000000000001 km » à l'écran, et le montant suit le chiffre affiché.
+  const billedKm = Math.round(Math.max(0, distanceKm * 2 - freeKm) * 10) / 10
   const kmCents = Math.round(billedKm * costPerKmCents)
   const timeCents = Math.round((travelMinutes * hourlyRateCents) / 60)
   return { kmCents, timeCents, totalCents: kmCents + timeCents, billedKm }
