@@ -21,5 +21,9 @@ Formules + options (ex. essentielle / complète / prestige ; options céramique,
 Dans `getClients`, regrouper par e-mail, sinon téléphone normalisé, sinon id du RDV (comme `today-query.ts:66`), avec des tests « modification sans e-mail », « deux clients sans e-mail restent distincts » et « tenant B ≠ A », sans migration ni réécriture des données.
 Enregistrer ensuite les modifications en attente avec ces corrections dans un commit local sur la branche du lot, puis relancer la vérification et les relectures.
 
+## Décisions prises par délégation (revue métier, 12/12)
+- Heure : aucune heure n'est présélectionnée dans le formulaire (choix volontaire) ; la « 11:00 » de la maquette n'est qu'un exemple d'état rempli. L'utilisatrice choisit l'heure dans la grille ou « Autre heure », ce qui évite de réserver un créneau par erreur.
+- Ordinateur : le récapitulatif (total + « Créer le RDV ») est une colonne à droite ; sur mobile il est fixé en bas.
+
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
