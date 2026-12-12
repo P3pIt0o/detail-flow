@@ -70,7 +70,13 @@ describe("L88 — portail", () => {
       },
     }
   }
-  const good = { active: true, features: { subscription_update: { enabled: false } } }
+  const features = {
+    subscription_update: { enabled: false },
+    subscription_cancel: { enabled: true, mode: "at_period_end" },
+    payment_method_update: { enabled: true },
+    invoice_history: { enabled: true },
+  }
+  const good = { active: true, features }
   const run = (s: ReturnType<typeof stripe>, env: Record<string, string> | undefined, role = "OWNER") =>
     createSubscriptionPortalSession(
       { companyId: 7, role, returnUrl: "https://x.test/b" },
@@ -89,6 +95,16 @@ describe("L88 — portail", () => {
     const open = { active: true, features: { subscription_update: { enabled: true } } }
     const s = stripe(open)
     await expect(run(s, ENVP)).rejects.toBeInstanceOf(SubscriptionError)
+    expect(s.billingPortal.sessions.create).not.toHaveBeenCalled()
+  })
+  it.each([
+    ["sans résiliation", { subscription_cancel: { enabled: false, mode: "at_period_end" } }],
+    ["résiliation immédiate", { subscription_cancel: { enabled: true, mode: "immediately" } }],
+    ["sans changement de carte", { payment_method_update: { enabled: false } }],
+    ["sans factures", { invoice_history: { enabled: false } }],
+  ])("configuration %s → refus, message neutre avec contact", async (_label, patch) => {
+    const s = stripe({ active: true, features: { ...features, ...patch } })
+    await expect(run(s, ENVP)).rejects.toThrow(/contact@detailflow\.fr/)
     expect(s.billingPortal.sessions.create).not.toHaveBeenCalled()
   })
   it("non-OWNER et Customer d'un autre tenant refusés", async () => {
@@ -154,11 +170,33 @@ describe("L88 — facture de prorata et webhook", () => {
       expect((d as never as { stripe: { coupons: { retrieve: unknown }; invoices: { update: unknown } } }).stripe.invoices.update).not.toHaveBeenCalled()
     })
   }
-  it("renouvellement (subscription_cycle) toujours remisé", async () => {
+  it("renouvellement (subscription_cycle) : coupon du palier appliqué", async () => {
     const d = deps(inv("subscription_cycle"))
-    // la facture reste draft : le traitement tente d'appliquer le coupon (appel Stripe)
-    await handleSubscriptionWebhookEvent(evt("e2", inv("subscription_cycle")), d)
-    expect((d as never as { stripe: { invoices: { retrieve: unknown } } }).stripe.invoices.retrieve).toHaveBeenCalled()
+    d.stripe.coupons.retrieve.mockImplementation((async (id: string) => {
+      const spec = LOYALTY_COUPONS.find((c) => c.couponId === id)!
+      const metadata = { app: "detailflow", kind: "loyalty", discount_bps: String(spec.discountBps) }
+      return { id, valid: true, percent_off: spec.percentOff, duration: "forever", metadata }
+    }) as never)
+    d.stripe.invoices.update.mockImplementation((async (_id: string, params: { discounts?: unknown[] }) => ({
+      ...inv("subscription_cycle"),
+      auto_advance: true,
+      discounts: (params.discounts as { coupon: string }[] | undefined)?.map((d) => ({ source: { coupon: d.coupon } })) ?? [],
+    })) as never)
+    const res = await handleSubscriptionWebhookEvent(evt("e2", inv("subscription_cycle")), d)
+    expect(res.body).toMatchObject({ loyalty: "applied" })
+    expect(d.stripe.invoices.update).toHaveBeenLastCalledWith(
+      "in_1",
+      expect.objectContaining({ discounts: [{ coupon: (res.body as { couponId: string }).couponId }] }),
+      expect.anything(),
+    )
+  })
+  it("palier 0 : aucune remise", async () => {
+    const d = deps(inv("subscription_cycle"))
+    const recent = { ...company, continuousSubscriptionStartedAt: new Date("2026-09-15T00:00:00Z") }
+    d.store.findCompanyBySubscriptionId = async () => recent
+    const res = await handleSubscriptionWebhookEvent(evt("e5", inv("subscription_cycle")), d)
+    expect(res.body).toMatchObject({ loyalty: "none", discountBps: 0 })
+    expect(d.stripe.invoices.update).not.toHaveBeenCalled()
   })
   it("événement rejoué sans double effet ; Price Équipe rejeté en 200", async () => {
     const d = deps(inv("subscription_cycle"))
@@ -178,10 +216,8 @@ describe("L88 — facture de prorata et webhook", () => {
 })
 
 describe("L88 — invariants d'affichage", () => {
-  it("à venir ∩ inclus = ∅ ; inclus ⊂ droits ALL_IN", () => {
-    const included: readonly string[] = ALL_IN_PLAN.includedFeatures ?? []
-    const upcoming: readonly string[] = ALL_IN_PLAN.upcomingFeatures ?? []
-    expect(upcoming.filter((f) => included.includes(f))).toEqual([])
+  it("inclus ⊂ droits ALL_IN", () => {
+    const included: readonly string[] = ALL_IN_PLAN.includedFeatures
     for (const f of included) expect(ALL_IN_FEATURES as readonly string[]).toContain(f)
     expect(included.length).toBeGreaterThan(0)
   })

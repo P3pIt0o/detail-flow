@@ -1062,7 +1062,17 @@ describe("Customer Portal", () => {
   const portalStripe = () => ({
     customers: { retrieve: vi.fn(async () => ({ id: "cus_7", metadata: { company_id: "7" } })), create: vi.fn() },
     billingPortal: {
-      configurations: { retrieve: vi.fn(async () => ({ active: true, features: { subscription_update: { enabled: false } } })) },
+      configurations: {
+        retrieve: vi.fn(async () => ({
+          active: true,
+          features: {
+            subscription_update: { enabled: false },
+            subscription_cancel: { enabled: true, mode: "at_period_end" },
+            payment_method_update: { enabled: true },
+            invoice_history: { enabled: true },
+          },
+        })),
+      },
       sessions: { create: vi.fn(async () => ({ url: "https://billing.stripe.test/p" })) },
     },
   })

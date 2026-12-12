@@ -24,6 +24,15 @@ export interface SubscriptionPortalDeps {
   env?: Record<string, string | undefined>
 }
 
+/** Le détail va au journal ; le client (message affiché tel quel) reçoit un contact. */
+function portalUnavailable(detail: string): SubscriptionError {
+  console.error(`[billing-portal] ${detail}`)
+  return new SubscriptionError(
+    "INCOHERENT",
+    "La gestion de l'abonnement est momentanément indisponible. Écrivez-nous à contact@detailflow.fr.",
+  )
+}
+
 export async function createSubscriptionPortalSession(
   input: { companyId: number; role: string; returnUrl: string },
   deps: SubscriptionPortalDeps,
@@ -38,10 +47,19 @@ export async function createSubscriptionPortalSession(
   await assertCustomerBelongsToCompany(company.stripeCustomerId, company.id, deps.stripe)
   // L88 : configuration du portail imposée par le code, vérifiée avant chaque session (échec sûr).
   const configurationId = (deps.env ?? process.env).STRIPE_BILLING_PORTAL_CONFIGURATION_ID?.trim()
-  if (!configurationId) throw new SubscriptionError("INCOHERENT", "Portail de facturation non configuré.")
+  if (!configurationId) throw portalUnavailable("STRIPE_BILLING_PORTAL_CONFIGURATION_ID absente")
   const config = await deps.stripe.billingPortal.configurations.retrieve(configurationId)
-  if (!config.active || config.features?.subscription_update?.enabled !== false) {
-    throw new SubscriptionError("INCOHERENT", "Configuration du portail non conforme (inactive ou changement de formule autorisé).")
+  const f = config.features
+  // Ni changement de formule, ni résiliation immédiate (L101) ; carte, factures et résiliation doivent rester possibles.
+  if (
+    !config.active ||
+    f?.subscription_update?.enabled !== false ||
+    f.subscription_cancel?.enabled !== true ||
+    f.subscription_cancel.mode !== "at_period_end" ||
+    f.payment_method_update?.enabled !== true ||
+    f.invoice_history?.enabled !== true
+  ) {
+    throw portalUnavailable(`configuration ${configurationId} non conforme`)
   }
   const session = await deps.stripe.billingPortal.sessions.create({
     configuration: configurationId,
