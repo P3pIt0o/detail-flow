@@ -24,5 +24,16 @@ Formules + options (ex. essentielle / complète / prestige ; options céramique,
 - L'e-mail du client reste facultatif (décision du 10/12).
 - Aucun prix, montant ni texte de vente nouveau.
 
+## Décisions prises à l'audit (délégation)
+- « Ajout du 27/11 » : formules et options existent déjà au catalogue, et « Modifier » recalcule un RDV.
+- Implémentation de `main` conservée : ajouts uniquement.
+- Véhicules reconstruits des réservations non annulées avec `vehiclesWithVisits` (même regroupement que la fiche client). Prestation de la dernière visite terminée si encore active ; options non reprises.
+- Recherche sur les fiches enregistrées ; client sans fiche via `?booking=`.
+- « Dernière visite » = première entrée « Prestation terminée » de la chronologie déjà calculée.
+- SMS = `sms:` sans texte. E-mail facultatif.
+- Fiche virtuelle : adresse de l'atelier non présentée comme celle du client.
+- Ajustement libre du prix sur place (photo + accord) : reporté dans un lot à part.
+- Correction de revue (sécurité) : la plaque du véhicule choisi est enregistrée avec le RDV (facultative, 20 caractères au plus ; plus envoyée dès que la marque ou le modèle est retapé). Aucun effet sur le prix.
+
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.

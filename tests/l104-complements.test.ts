@@ -41,6 +41,7 @@ import { BookingContactActions } from "@/components/admin/booking-contact-action
 import { ClientProfileView } from "@/components/admin/client-profile-view"
 import { NewBookingForm, matchClients, nextServiceId } from "@/components/admin/new-booking-form"
 import type { ClientProfile } from "@/lib/admin/client-profile"
+import { prepareAdminBooking, type AdminBookingDeps } from "@/lib/booking/admin-booking"
 
 const render = (el: Parameters<typeof renderToStaticMarkup>[0]) =>
   renderToStaticMarkup(el).replace(/&#x27;/g, "'").replace(/&amp;/g, "&")
@@ -117,6 +118,38 @@ describe("L104 — tenants", () => {
     const day = await freeSlotsAction("2099-01-05")
     expect(holder.dayCalls).toEqual([["2099-01-05", "2099-01-05", 1]])
     expect(day?.booked).toEqual([{ startTime: "10:00", endTime: "11:30", customerName: "Paul D." }])
+  })
+})
+
+describe("L104 — plaque du véhicule choisi", () => {
+  const input = (plate?: unknown) => ({
+    client: { id: 7 },
+    vehicle: { vehicleTypeId: 3, brand: "Peugeot", model: "3008", plate },
+    serviceId: 5,
+    optionIds: [],
+    date: "2099-01-05",
+    startTime: "09:00",
+    address: "12 rue des Lilas, Lyon",
+  })
+  const deps = {
+    findClient: async () => ({ ...julie, name: "Julie Martin", address: null }),
+    catalog: async () => ({ gabaritIds: [3], serviceIds: [5], optionIds: [] }),
+    location: async () => ({ mobile: true, workshop: false, workshopAddress: null }),
+    travel: async () => ({ ok: true, address: "12 rue des Lilas, Lyon", lat: null, lng: null, distanceKm: 0, billedDistanceKm: 0, feeCents: 0 }),
+    quote: async () => ({ lines: [{ uid: "v1", serviceId: 5, serviceName: "Lavage", vehicleTypeId: 3, vehicleTypeName: "SUV", priceCents: 5000, durationMin: 60, options: [], lineTotalCents: 5000, lineDurationMin: 60 }], servicesCents: 5000, optionsCents: 0, travelFeeCents: 0, subtotalCents: 5000, eligibleSubtotalCents: 5000, discountCents: 0, promo: null, totalCents: 5000, depositCents: 0, totalDurationMin: 60 }),
+    promotions: async () => ({ ok: true, promotions: [], equivalences: [] }),
+    schedule: async () => ({ hours: [], timeOff: [], active: [], external: { fullDay: false, ranges: [] }, bookedCount: 0, bufferMin: 0, maxPerDay: 4 }),
+  } as unknown as AdminBookingDeps
+  const linePlate = async (plate?: unknown) => {
+    const r = await prepareAdminBooking(deps, 1, input(plate))
+    if (!r.ok) throw new Error(r.error)
+    return r.draft.item.vehiclePlate
+  }
+
+  it("reprise dans la ligne du RDV, bornée à 20 caractères, absente si non fournie", async () => {
+    expect(await linePlate(" AB-123-CD ")).toBe("AB-123-CD")
+    expect(await linePlate("X".repeat(50))).toBe("X".repeat(20))
+    for (const none of [undefined, "", 42]) expect(await linePlate(none)).toBeNull()
   })
 })
 

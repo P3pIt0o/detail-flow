@@ -49,7 +49,7 @@ import type { Tenant } from "@/lib/tenant"
 /** Saisie du formulaire (sans entreprise : elle vient de la session). */
 export type NewBookingFormInput = {
   client: { id: number } | { name: string; phone: string; email: string }
-  vehicle: { vehicleTypeId: number; brand: string; model: string }
+  vehicle: { vehicleTypeId: number; brand: string; model: string; plate?: string }
   serviceId: number
   optionIds: number[]
   date: string
@@ -197,6 +197,7 @@ function buildDeps(tenant: Tenant): AdminBookingDeps {
             vehicleTypeName: it.vehicleTypeName,
             vehicleBrand: it.vehicleBrand,
             vehicleModel: it.vehicleModel,
+            vehiclePlate: it.vehiclePlate,
             priceCents: it.priceCents,
             durationMin: it.durationMin,
           })

@@ -158,7 +158,7 @@ export function NewBookingForm(props: {
 
   const input = (confirmWarnings: boolean): NewBookingFormInput => ({
     client: client ? { id: client.id } : { name: newClient.name, phone: newClient.phone, email: newClient.email },
-    vehicle: { vehicleTypeId: vehicleTypeId ?? 0, brand, model },
+    vehicle: { vehicleTypeId: vehicleTypeId ?? 0, brand, model, plate: picked?.plate },
     serviceId: serviceId ?? 0,
     optionIds,
     date,

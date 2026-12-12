@@ -21,7 +21,7 @@ import { normalizeEmail, normalizePhone } from "@/lib/admin/client-crm"
 
 export type AdminBookingInput = {
   client: { id: number } | { name: string; phone: string; email: string | null }
-  vehicle: { vehicleTypeId: number; brand: string; model: string }
+  vehicle: { vehicleTypeId: number; brand: string; model: string; plate?: string }
   serviceId: number
   optionIds: number[]
   date: string
@@ -75,6 +75,8 @@ export function validateAdminBookingInput(raw: unknown): Parsed {
   const model = str(rv.model).slice(0, 60)
   if (!brand || !model) return { ok: false, error: "Indiquez la marque et le modèle du véhicule." }
 
+  const plate = str(rv.plate).slice(0, 20)
+
   const serviceId = posInt(r.serviceId)
   if (!serviceId) return { ok: false, error: "Choisissez une prestation." }
   const rawOptions = Array.isArray(r.optionIds) ? r.optionIds.slice(0, 50) : []
@@ -90,7 +92,7 @@ export function validateAdminBookingInput(raw: unknown): Parsed {
     ok: true,
     value: {
       client,
-      vehicle: { vehicleTypeId, brand, model },
+      vehicle: { vehicleTypeId, brand, model, ...(plate && { plate }) },
       serviceId,
       optionIds: optionIds as number[],
       date,
@@ -220,6 +222,7 @@ export type AdminBookingDraft = {
     vehicleTypeName: string
     vehicleBrand: string
     vehicleModel: string
+    vehiclePlate: string | null
     priceCents: number
     durationMin: number
     options: { optionId: number; optionName: string; priceCents: number; durationMin: number }[]
@@ -341,6 +344,7 @@ export async function prepareAdminBooking(deps: AdminBookingDeps, companyId: num
       vehicleTypeName: billed.vehicleTypeName,
       vehicleBrand: input.vehicle.brand,
       vehicleModel: input.vehicle.model,
+      vehiclePlate: input.vehicle.plate ?? null,
       priceCents: billed.priceCents,
       durationMin: billed.durationMin,
       options: billed.options,
