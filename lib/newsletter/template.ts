@@ -21,6 +21,7 @@ export type NewsletterItem = {
   flowTitle?: string
   flowBody?: string
   feature?: "flow" | "expense_management"
+  zeroMin?: boolean
   /** L169 : contenu figé hors nouveautés (absent = ligne de nouveauté). */
   block?: "advice" | "partner"
   /** L169 : code d'une offre partenaire (`title` = produit, `body` = partenaire, `href` = lien). */
@@ -162,8 +163,12 @@ export function renderNewsletter(input: NewsletterRenderInput): { subject: strin
 <tr><td style="padding:0 0 8px;font:11.5px ${MONO};color:#7F8FAD">Où : <span style="color:#C8D4EA">${escapeHtml(oneLine(advice.where))}</span></td></tr>`
                 : ""
             }
-<tr><td><a class="cta" href="${escapeHtml(adviceUrl)}" style="display:inline-block;text-align:center;background:${BRAND.accent};color:#ffffff;font:800 13px Arial,Helvetica,sans-serif;padding:14px 20px;text-decoration:none">${escapeHtml(adviceCta)}</a></td></tr>
+<tr><td><a class="cta" href="${escapeHtml(adviceUrl)}" style="display:inline-block;text-align:center;background:${BRAND.accent};color:#ffffff;font:800 13px Arial,Helvetica,sans-serif;padding:14px 20px;text-decoration:none">${escapeHtml(adviceCta)}</a></td></tr>${
+              advice.zeroMin
+                ? `
 <tr><td style="padding:10px 0 0;font:11.5px ${MONO};letter-spacing:.1em;color:#C8D4EA">Temps passé de votre côté : 0 min</td></tr>`
+                : ""
+            }`
           : ""
       }
 </table></td></tr>`
@@ -224,7 +229,7 @@ ${adviceFlow ? `<tr><td align="center" style="padding:18px 0 0;font:11.5px/2 ${M
 
   const text = [
     `${BRAND.name.toUpperCase()}${part ? ` — relevé ${part.index}/${part.total}` : ""}`,
-    "Les nouveautés de votre espace qui se lisent en un coup d'œil",
+    input.items.length ? "Les nouveautés de votre espace qui se lisent en un coup d'œil" : "Le conseil de la semaine pour gagner du temps",
     "",
     `RELEVÉ N° ${number} · ${when}`,
     `DE LA PART DE : ${BRAND.name.toUpperCase()}`,
@@ -238,7 +243,7 @@ ${adviceFlow ? `<tr><td align="center" style="padding:18px 0 0;font:11.5px/2 ${M
           oneLine(advice.title),
           advice.body,
           ...(adviceFlow
-            ? ["", "FLOW S'OCCUPE DE ÇA", oneLine(advice.flowTitle ?? ""), advice.flowBody ?? "", ...(advice.where ? [`Où : ${oneLine(advice.where)}`] : []), `→ ${adviceCta} : ${adviceUrl}`, "Temps passé de votre côté : 0 min"]
+            ? ["", "FLOW S'OCCUPE DE ÇA", oneLine(advice.flowTitle ?? ""), advice.flowBody ?? "", ...(advice.where ? [`Où : ${oneLine(advice.where)}`] : []), `→ ${adviceCta} : ${adviceUrl}`, ...(advice.zeroMin ? ["Temps passé de votre côté : 0 min"] : [])]
             : []),
           "",
         ]

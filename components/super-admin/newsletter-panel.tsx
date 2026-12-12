@@ -260,7 +260,7 @@ export function NewsletterPanel({ data: input }: { data: NewsletterPanelData }) 
         </div>
       </div>
 
-      <div className={`${card} ${data.advice.stock === 0 ? "border-amber-500" : ""}`}>
+      <div className={`${card} ${data.advice.next ? "" : "border-amber-500"}`}>
         <p className="font-semibold">Conseil de la semaine : {data.advice.nextSend}</p>
         {data.advice.next ? (
           <p className="mt-1 text-sm text-muted-foreground">
@@ -269,7 +269,7 @@ export function NewsletterPanel({ data: input }: { data: NewsletterPanelData }) 
           </p>
         ) : (
           <p className="mt-1 text-sm text-muted-foreground">
-            Aucun conseil relu en stock : le ticket du mardi part sans conseil. Passez des entrées à « valide: true » dans lib/newsletter/packs/conseils-semaine.json.
+            {data.advice.stock === 0 ? "Aucun conseil relu en stock" : "Les conseils en stock sont de la même catégorie que le dernier envoyé"} : le ticket du mardi part sans conseil. Passez des entrées à « valide: true » dans lib/newsletter/packs/conseils-semaine.json.
           </p>
         )}
         {data.advice.preview?.map((html, i) => (

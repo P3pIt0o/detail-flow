@@ -54,9 +54,10 @@ const entry = (id: string, theme: string, valide = true): AdviceEntry => ({
   href: "/admin/factures",
   cta: "Ouvrir",
   feature: "flow",
+  zeroMin: true,
   valide,
 })
-const PACK: AdviceEntry[] = [entry("A1", "t1"), entry("A2", "t2"), entry("A3", "t3")]
+const PACK: AdviceEntry[] = [entry("A1", "t1"), { ...entry("A2", "t2"), categorie: "business" }, entry("A3", "t3")]
 
 type Delivery = { id: number; campaignId: number; email: string; dayKey: string; status: string }
 
@@ -187,9 +188,24 @@ describe("L169 — choix du conseil", () => {
     expect(pickAdvice(["A1"], PACK)?.id).toBe("A2")
     expect(pickAdvice(["A1", "A2", "A3"], PACK)).toBeNull()
   })
-  it("jamais deux thèmes identiques d'affilée", () => {
-    const pack = [entry("A1", "x"), entry("A2", "x"), entry("A3", "y")]
+  it("jamais deux catégories identiques d'affilée", () => {
+    const pack = [entry("A1", "x"), entry("A2", "y"), { ...entry("A3", "z"), categorie: "business" as const }]
     expect(pickAdvice(["A1"], pack)?.id).toBe("A3")
+  })
+  it("vrai pack, seuls C01 et C04 relus (deux « technique ») : C04 ne suit pas C01", () => {
+    const pack = ADVICE_PACK.map((a) => ({ ...a, valide: a.id === "C01" || a.id === "C04" }))
+    expect(pickAdvice([], pack)?.id).toBe("C01")
+    expect(pickAdvice(["C01"], pack)).toBeNull()
+  })
+  it("« 0 min » seulement si l'entrée est déclarée sans action restante ; aucune entrée du pack actuel ne l'est", () => {
+    const render = (a: AdviceEntry) =>
+      renderNewsletter({ items: [], advice: adviceToItem(a), kind: "account", source: null, unsubscribeUrl: "u" })
+    for (const a of ADVICE_PACK.filter((x) => x.flowTitre)) {
+      const m = render(a)
+      expect(m.html, a.id).toContain("FLOW VOUS FAIT GAGNER TANT DE TEMPS")
+      expect(m.html + m.text, a.id).not.toContain("0 min")
+    }
+    expect(render(PACK[0]).text).toContain("Temps passé de votre côté : 0 min")
   })
   it("entrée non relue = jamais envoyée ; stock vide = rien", () => {
     const pack = [entry("A1", "x", false), entry("A2", "y", false)]
