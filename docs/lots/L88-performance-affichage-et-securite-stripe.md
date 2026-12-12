@@ -22,3 +22,6 @@ Elles remplacent ce qui est contraire plus haut.
 - Garder la partie sécurité Stripe Billing (signature, idempotence, licence par webhook uniquement) : elle vaut pour l'offre unique.
 - Aucun montant, quota ou remise qui ne figure pas déjà dans le code : ne pas l'inventer, l'écrire dans le rapport.
 - Les anciennes formules (Performance, Équipe) restent masquées comme aujourd'hui ; les clients Lifetime et BUSINESS existants gardent leurs droits.
+
+## Délégation de Clément (26/11)
+Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
