@@ -16,6 +16,7 @@ const COLUMNS = [
     links: [
       { href: "#tarifs", label: "Tarifs" },
       { href: "#faq", label: "FAQ" },
+      { href: "/partenaires", label: "Partenaires" },
       { href: "mailto:contact@detailflow.fr", label: "Contact" },
     ],
   },

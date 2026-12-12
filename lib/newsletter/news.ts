@@ -29,6 +29,14 @@ export type NewsItem = {
 /** Ordre : la plus récente en premier ; à date égale, l'ordre de la liste fait foi. */
 export const NEWS: readonly NewsItem[] = [
   {
+    id: "L170",
+    date: "2026-12-12",
+    title: "Une page Partenaires",
+    body: "Découvrez les marques de produits que DetailFlow recommande, à commencer par Algopure.",
+    kind: "new",
+    href: "/partenaires",
+  },
+  {
     id: "L160",
     date: "2026-12-11",
     title: "Les photos de vos véhicules, gardées et partagées",
