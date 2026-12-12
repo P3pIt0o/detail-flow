@@ -12,6 +12,10 @@ const nextConfig = {
     /** L110 : bibliothèque du conseil du jour, lue sur disque (accueil et envoi du matin). */
     "/admin": ["./content/conseils/**"],
     "/api/cron/notifications": ["./content/conseils/**"],
+    /** L178 : textes et polices des kits PDF, lus sur disque (route PDF et listes des kits). */
+    "/api/formation/kits/**": ["./content/formation/**", "./public/facturx-assets/**"],
+    "/marketing/formation": ["./content/formation/**"],
+    "/marketing/formation/**": ["./content/formation/**"],
   },
   typescript: {
     ignoreBuildErrors: true,

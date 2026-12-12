@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { eq } from "drizzle-orm"
+import { KitList } from "@/components/formation/kits"
 import { FormationShell, SegmentedBar } from "@/components/formation/shell"
 import { requireCompanyMember } from "@/lib/admin"
 import { db } from "@/lib/db"
@@ -143,6 +144,12 @@ function Public() {
           <p className="fm-muted mt-3 text-sm">{ready.length} outils prêts à l&apos;ouverture.</p>
         </section>
       </div>
+
+      <section aria-labelledby="pub-documents" className="mt-10">
+        <h2 id="pub-documents" className="text-lg font-bold">Documents à imprimer</h2>
+        <p className="fm-muted mt-1 text-[16px]">Version vierge, sans compte. Inscris-toi pour les avoir à ton nom.</p>
+        <KitList signedIn={false} />
+      </section>
     </FormationShell>
   )
 }

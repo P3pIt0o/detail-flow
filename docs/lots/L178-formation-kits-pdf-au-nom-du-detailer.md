@@ -35,3 +35,14 @@ fait échouer le test, isolation entre utilisateurs, champs manquants rendus vid
 
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
+
+## Décisions prises par délégation
+- PDF avec `@react-pdf/renderer` (déjà installé), police Lato déjà embarquée ; aucune dépendance ajoutée.
+- Métadonnées des 14 kits dans `content/formation/kits.json` ; textes en markdown, un seul lecteur et une seule mise en page.
+- Textes L176 (non fusionné) : six fichiers copiés à l'identique. Kits 5, 10, 11 et 19 : un complément court (`kits-pdf/`) couvre ce que le catalogue demande en plus (paliers, plan sur 30 jours, fiche Google et carte QR, conditions et valeur annuelle).
+- Mention des documents juridiques datée du 11/12/2026 (date des recherches du plan). La décision de justice sur le véhicule confié n'a pas de lien dans le plan : elle est citée par sa référence, avec le lien officiel sur les assurances.
+- Aucun prix inventé : prix du detailer, sinon « [TON PRIX] » ; acompte, délais, préavis et budgets à remplir.
+- Assureur et médiateur : aucune donnée enregistrée aujourd'hui, ligne à remplir.
+- Données d'entreprise pour un OWNER ou ADMIN membre seulement ; logo PNG ou JPEG, sinon nom en texte.
+- Aperçu de la première page : vignette construite depuis le contenu, pas une image du PDF.
+- L'outil « Modèle de conditions de vente — Bientôt » est retiré : le kit le remplace.

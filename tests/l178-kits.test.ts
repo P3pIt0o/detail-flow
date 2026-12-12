@@ -1,0 +1,82 @@
+import { describe, expect, it } from "vitest"
+import { TOOLS } from "@/lib/formation/content"
+import { KITS, LEGAL_NOTE, getKit,kitProblems, renderText, type Kit } from "@/lib/formation/kits/content"
+import { renderKitPdf, type KitProfile } from "@/lib/formation/kits/pdf"
+
+const textOf = (k: Kit, p: KitProfile | null = null) =>
+  renderText(JSON.stringify([k.titre, k.resume, k.blocks]), p)
+
+const PROFIL: KitProfile = {
+  logo: null,
+  fields: { prenom: "Léa", nom: "Léa Martin", entreprise: "Éclat Auto", siren: "912345678", telephone: "0600000000" },
+  formules: [{ nom: "Essentiel", contenu: "Lavage", prix: "50,00 €" }],
+}
+
+describe("L178 — catalogue", () => {
+  it("14 kits, dans l'ordre de priorité", () => {
+    expect(KITS.map((k) => k.ordre)).toEqual([9, 8, 4, 3, 2, 1, 7, 17, 12, 13, 10, 11, 5, 19])
+    expect(new Set(KITS.map((k) => k.id)).size).toBe(14)
+    for (const k of KITS) expect(k.blocks.length, k.id).toBeGreaterThan(2)
+    expect(getKit("inconnu")).toBeNull()
+    expect(getKit("__proto__")).toBeNull()
+  })
+  it("chaque document juridique a son lien officiel", () => {
+    expect(KITS.filter((k) => k.juridique).map((k) => k.ordre)).toEqual([9, 8, 4, 3, 2, 1, 17])
+    for (const k of KITS) expect(kitProblems(k), k.id).toEqual([])
+  })
+  it("un document juridique sans lien officiel est refusé", () => {
+    const faux = { ...KITS[0], blocks: [{ type: "p" as const, text: "Voir https://exemple.fr/loi" }] }
+    expect(kitProblems(faux)).toHaveLength(1)
+  })
+  it("mention « modèle à adapter » datée", () => {
+    expect(LEGAL_NOTE).toMatch(/^Modèle à adapter\. Ne remplace pas un conseil juridique\. Vérifié le \d{2}\/\d{2}\/\d{4}$/)
+  })
+  it("facture : mentions obligatoires", () => {
+    const t = textOf(getKit("facture")!)
+    for (const m of [/num[ée]ro/i, /date de la prestation/i, /SIREN/, /EI/, /adresse/i, /prix unitaire/i, /293 B/, /40 €/, /L441-10/, /assurance/i, /échéance/i]) {
+      expect(t).toMatch(m)
+    }
+  })
+  it("conditions de vente : acompte, annulation, rétractation, médiateur, 7 jours", () => {
+    const t = textOf(getKit("cgv-annulation")!)
+    for (const m of [/acompte/i, /annulation/i, /non honoré/i, /rétractation/i, /14 jours/, /médiateur/i, /7 jours/, /hors établissement/i]) {
+      expect(t).toMatch(m)
+    }
+  })
+  it("état des lieux : photos, signature, objets trouvés", () => {
+    const t = textOf(getKit("etat-des-lieux")!)
+    for (const m of [/photo/i, /signature/i, /objets trouvés/i]) expect(t).toMatch(m)
+  })
+  it("aucun emoji, aucune mention d'IA, aucun revenu promis, aucun montant inventé", () => {
+    for (const k of KITS) {
+      const t = textOf(k)
+      expect(t, k.id).not.toMatch(/\p{Extended_Pictographic}/u)
+      expect(t, k.id).not.toMatch(/\b(claude|chatgpt|openai|intelligence artificielle)\b/i)
+      expect(t, k.id).not.toMatch(/\bIA\b/)
+      expect(t, k.id).not.toMatch(/gagne[zr]? .{0,20}(€|euros)|revenu garanti/i)
+    }
+    expect(textOf(getKit("grille-prix")!)).toContain("[TON PRIX]")
+  })
+  it("champs inconnus : ligne vide ; connus : remplis", () => {
+    expect(renderText("SIREN : {{siren}}", null)).toMatch(/^SIREN : _{8,}$/)
+    expect(renderText("SIREN : {{siren}}", PROFIL)).toBe("SIREN : 912345678")
+    expect(renderText("{{inconnu}} {{__proto__}}", PROFIL)).toMatch(/^_+ _+$/)
+    expect(renderText("[Prénom Nom], [entreprise], [ville]. Bonjour [Prénom]", PROFIL)).toBe("Léa Martin, Éclat Auto, [ville]. Bonjour [Prénom]")
+  })
+  it("le modèle « Bientôt » des conditions de vente a disparu des outils", () => {
+    expect(TOOLS.some((t) => t.id === "cgv")).toBe(false)
+  })
+})
+
+describe("L178 — PDF", () => {
+  it.each(KITS.map((k) => [k.id, k] as const))("%s : vierge et pré-rempli", async (_id, kit) => {
+    for (const profile of [null, PROFIL, { logo: null, fields: {}, formules: [] }]) {
+      const pdf = await renderKitPdf(kit, profile)
+      expect(pdf.subarray(0, 5).toString()).toBe("%PDF-")
+    }
+  })
+  it("un logo illisible ne bloque pas le document", async () => {
+    const pdf = await renderKitPdf(KITS[0], { ...PROFIL, logo: "data:image/png;base64,AAAA" })
+    expect(pdf.subarray(0, 5).toString()).toBe("%PDF-")
+  })
+})
