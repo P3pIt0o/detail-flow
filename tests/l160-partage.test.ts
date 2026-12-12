@@ -19,6 +19,7 @@ vi.mock("@/lib/db", () => ({
   },
 }))
 vi.mock("@/lib/admin", () => ({
+  ALL_ROLES: ["OWNER", "ADMIN", "EMPLOYEE"],
   requireCompanyMember: async () => ({ tenant: { id: h.tenantId }, role: "OWNER", user: { id: "u1" }, isSuperAdmin: false }),
 }))
 vi.mock("@vercel/blob", () => ({

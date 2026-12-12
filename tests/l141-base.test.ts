@@ -19,6 +19,7 @@ vi.mock("@/lib/db", () => ({
 }))
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }))
 vi.mock("@/lib/admin", () => ({
+  ALL_ROLES: ["OWNER", "ADMIN", "EMPLOYEE"],
   requireCompanyMember: async (roles?: string[]) => {
     if (roles && !roles.includes(holder.role)) throw new Error("forbidden")
     return { tenant: { id: holder.companyId, timezone: "Europe/Paris", customSiteKey: null }, role: holder.role, isSuperAdmin: holder.superAdmin }

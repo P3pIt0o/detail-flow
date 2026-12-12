@@ -9,6 +9,7 @@ const read = (f: string) => readFileSync(path.join(process.cwd(), f), "utf8")
 const calls = vi.hoisted(() => ({ cids: [] as unknown[], requireCompanyId: 0, external: [] as unknown[] }))
 
 vi.mock("server-only", () => ({}))
+vi.mock("@/lib/team/staff", () => ({ getTeamContext: async () => null, loadStaffBusy: async () => [] })) // L94 : mode équipe désactivé
 vi.mock("@/lib/tenant", () => ({
   requireCompanyId: async () => {
     calls.requireCompanyId += 1
@@ -97,7 +98,7 @@ describe("L103 — entreprise de la session uniquement (agenda et Nouveau RDV)",
       expect(src).toContain("const companyId = tenant.id")
       expect(src).not.toMatch(/requireCompanyId|resolvePublicRequestTenant|searchParams.*companyId/)
     }
-    expect(calendarPage).toContain("getBookingsBetween(start, end, companyId)")
+    expect(calendarPage).toContain("getBookingsBetween(start, end, companyId, scope)") // L94 : portée collaborateur
     expect(calendarPage).toContain("eq(calendarExternalBlocks.companyId, companyId)")
     expect(newPage).toContain("where(eq(clients.companyId, companyId))")
   })

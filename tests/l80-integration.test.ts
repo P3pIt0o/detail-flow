@@ -41,6 +41,7 @@ const storeMock = {
   saveExternalCalendar: vi.fn(async () => undefined),
 }
 vi.mock("@/lib/calendar-sync/store", () => storeMock)
+vi.mock("@/lib/team/staff", () => ({ getTeamContext: async () => null, loadStaffBusy: async () => [] })) // L94 : mode équipe désactivé
 
 const TOKEN_A = "A".repeat(43)
 const TOKEN_B = "B".repeat(43)

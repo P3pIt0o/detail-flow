@@ -23,6 +23,7 @@ const h = vi.hoisted(() => ({
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ host: "www.detailflow.fr" }) }))
 vi.mock("@/lib/admin", () => ({
+  ALL_ROLES: ["OWNER", "ADMIN", "EMPLOYEE"],
   requireCompanyMember: async () => ({
     tenant: { id: h.tenantId, slug: h.tenantId === 1 ? "garage-a" : "garage-b", customSiteKey: h.customSiteKey },
     role: h.role,

@@ -339,7 +339,7 @@ describe("prénom avant nom", () => {
 describe("après revues", () => {
   it("la page Clients filtre « relance » avec le tenant du membre, et le dit", () => {
     const page = readFileSync("app/admin/(dashboard)/clients/page.tsx", "utf8")
-    expect(page).toContain("requireCompanyMember()")
+    expect(page).toContain("requireCompanyMember(ALL_ROLES)")
     expect(page).toContain("loadLapsedClients(company.id, { timezone: company.timezone })")
     expect(page).toContain("Voir tous les clients")
     // Comme l'aperçu validé : titre et sous-titre propres à la liste filtrée, bouton d'au moins 44 px.

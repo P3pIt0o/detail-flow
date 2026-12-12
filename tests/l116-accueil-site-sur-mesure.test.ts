@@ -16,7 +16,7 @@ vi.mock("next/navigation", () => ({
 }))
 vi.mock("@/app/admin/(dashboard)/actions", () => ({ updateBookingStatus: vi.fn() }))
 vi.mock("@/lib/invoice/actions", () => ({ createInvoiceFromBooking: vi.fn() }))
-vi.mock("@/lib/admin", () => ({ requireCompanyMember: memberMock }))
+vi.mock("@/lib/admin", () => ({ ALL_ROLES: ["OWNER", "ADMIN", "EMPLOYEE"], requireCompanyMember: memberMock }))
 vi.mock("@/lib/company/booking-distribution", () => ({ getBookingDistributionMode: vi.fn(async () => "widget") }))
 vi.mock("@/lib/company/publication", () => ({
   getPublicationFlags: vi.fn(async () => ({ bookingLinkEnabled: true })),

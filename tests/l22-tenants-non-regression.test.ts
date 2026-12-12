@@ -45,6 +45,7 @@ vi.mock("drizzle-orm", () => {
   sql.raw = (t: string) => ({ text: t, values: [] })
   return { eq: () => ({}), sql }
 })
+vi.mock("@/lib/team/staff", () => ({ getTeamContext: async () => null, loadStaffBusy: async () => [] })) // L94 : mode équipe désactivé
 vi.mock("@/lib/db", () => {
   let id = 100
   const tx = {

@@ -21,6 +21,7 @@ vi.mock("@/lib/booking/queries", () => ({
 vi.mock("@/lib/calendar-sync/store", () => ({ getExternalBusyForDate: async () => ({ fullDay: false, ranges: [] }) }))
 vi.mock("@/lib/tenant", () => ({ requireCompanyId: async () => 1 }))
 vi.mock("@/lib/admin/admin-company", () => ({ requireAdminCompanyId: async () => 1 }))
+vi.mock("@/lib/team/staff", () => ({ getTeamContext: async () => null, loadStaffBusy: async () => [] })) // L94 : mode équipe désactivé
 vi.mock("@/lib/db", () => ({ db: { select: () => ({ from: () => ({ where: () => ({ orderBy: async () => [] }) }) }) } }))
 vi.mock("swr", () => ({ default: (key: unknown[] | null) => ({ data: key?.[0] === "bv2-availability" ? h.days : undefined }) }))
 vi.mock("@/app/(site)/reservation/actions", () => ({

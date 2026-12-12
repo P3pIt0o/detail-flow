@@ -10,7 +10,7 @@ export type StaffProfile = {
   sortOrder: number
   /** Horaires propres ; aucune ligne pour le jour = suit l'entreprise. */
   hours: Array<{ dayOfWeek: number; isOpen: boolean; openTime: string; closeTime: string }>
-  timeOff: Array<{ startDate: string; endDate: string; startTime: string | null; endTime: string | null }>
+  timeOff: Array<{ id?: number; startDate: string; endDate: string; startTime: string | null; endTime: string | null }>
   /** Vide = compétent pour toute prestation. */
   serviceIds: number[]
 }

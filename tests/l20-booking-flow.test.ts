@@ -38,6 +38,7 @@ vi.mock("@/lib/promo/service", () => promo)
 vi.mock("@/lib/booking/promotions-store", () => promoStore)
 vi.mock("@/lib/db/schema", () => ({ bookings: { __t: "bookings", id: "b.id", reference: "b.ref" }, bookingItems: { __t: "booking_items", id: "bi.id" }, bookingItemOptions: { __t: "booking_item_options" } }))
 vi.mock("drizzle-orm", () => ({ eq: () => ({}), sql: () => ({}) }))
+vi.mock("@/lib/team/staff", () => ({ getTeamContext: async () => null, loadStaffBusy: async () => [] })) // L94 : mode équipe désactivé
 vi.mock("@/lib/db", () => {
   let id = 100
   const tx = {

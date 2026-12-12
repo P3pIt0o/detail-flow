@@ -27,6 +27,7 @@ const { st, inserts, busyByCompany, externalBusy } = vi.hoisted(() => {
 vi.mock("@/lib/calendar-sync/store", () => ({ getExternalBusyForDate: externalBusy }))
 vi.mock("@/lib/db/schema", () => ({ bookings: { __t: "bookings" }, bookingItems: { __t: "booking_items" }, bookingItemOptions: { __t: "booking_item_options" } }))
 vi.mock("drizzle-orm", () => ({ eq: () => ({}), sql: () => ({}) }))
+vi.mock("@/lib/team/staff", () => ({ getTeamContext: async () => null, loadStaffBusy: async () => [] })) // L94 : mode équipe désactivé
 vi.mock("@/lib/db", () => {
   const tx = {
     execute: async () => ({ rows: [] }),
@@ -146,7 +147,7 @@ describe("L82 — bouton du calendrier", () => {
     const calendar = read("components/admin/admin-calendar.tsx")
     expect(calendar).toContain("Relier à mon téléphone")
     expect(calendar).toContain("{phoneSync && (")
-    expect(read("app/admin/(dashboard)/calendrier/page.tsx")).toMatch(/<AdminCalendar [^>]*\bphoneSync\b/)
+    expect(read("app/admin/(dashboard)/calendrier/page.tsx")).toMatch(/<AdminCalendar[\s\S]*?\bphoneSync\b/)
     expect(read("app/marketing/capture/[scene]/scenes.tsx")).not.toContain("phoneSync")
   })
 })

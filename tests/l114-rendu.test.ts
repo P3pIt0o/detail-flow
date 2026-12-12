@@ -29,6 +29,7 @@ vi.mock("@/app/admin/(dashboard)/prestations/actions", () => ({
   setServicePrice: async () => ({ ok: true }),
 }))
 vi.mock("@/lib/admin", () => ({
+  ALL_ROLES: ["OWNER", "ADMIN", "EMPLOYEE"],
   requireCompanyMember: async () => ({ tenant: { id: 1, timezone: "Europe/Paris" } }),
   requireAdmin: async () => ({}),
 }))

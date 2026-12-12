@@ -50,6 +50,7 @@ vi.mock("@/lib/tenant", () => ({ resolvePublicRequestTenant: async () => st.tena
 // L102 : la disponibilité lit aussi les blocages de l'agenda du téléphone (base) → aucun blocage dans ces tests
 vi.mock("@/lib/calendar-sync/store", () => ({ getExternalBusyForDate: async () => ({ fullDay: false, ranges: [] }) }))
 vi.mock("@/lib/booking/queries", () => ({ ...q, getServices: async () => [], getOptions: async () => [], getServicePrices: async () => [], getBookingByReference: async () => null }))
+vi.mock("@/lib/team/staff", () => ({ getTeamContext: async () => null, loadStaffBusy: async () => [] })) // L94 : mode équipe désactivé
 vi.mock("@/lib/db", () => ({ db: {} }))
 vi.mock("@/lib/booking/pricing", () => ({ buildQuote: async () => ({}), computeDeposit: () => 0 }))
 vi.mock("@/lib/booking/travel", () => ({ computeTravel: async () => ({}) }))
