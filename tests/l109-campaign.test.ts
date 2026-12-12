@@ -319,7 +319,7 @@ describe("L109 — conditions d'envoi", () => {
   it("nouveautés déjà envoyées → rien de nouveau", async () => {
     const { state, store } = fakeStore({ accounts: accounts(3) })
     state.campaigns.push({ id: 1, sendDate: "2026-11-29", subject: "s", newsIds: NEWS.map((n) => n.id), items: [], status: "done" })
-    const r = await runNewsletterTick({ now: TUE_WINTER_10H, store, sender, config: READY, news: NEWS })
+    const r = await runNewsletterTick({ now: TUE_WINTER_10H, store, sender, config: READY, news: NEWS, advice: [] })
     expect(r).toEqual({ status: "skipped", reason: "rien-de-nouveau" })
     expect(sender).not.toHaveBeenCalled()
   })
@@ -641,7 +641,7 @@ describe("L109 — premier envoi : toutes les nouveautés depuis le 15/11/2026",
 
     const { state, store } = fakeStore({ accounts: accounts(1) })
     state.campaigns.push({ id: 1, sendDate: "2026-12-03", subject: "s", newsIds: sentIds, items: [], status: "done" })
-    expect(await runNewsletterTick({ now: TUE_WINTER_10H, store, sender, config: READY, news: REAL_NEWS })).toEqual({
+    expect(await runNewsletterTick({ now: TUE_WINTER_10H, store, sender, config: READY, news: REAL_NEWS, advice: [] })).toEqual({
       status: "skipped",
       reason: "rien-de-nouveau",
     })
