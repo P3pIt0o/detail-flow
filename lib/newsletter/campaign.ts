@@ -275,19 +275,23 @@ export async function runNewsletterTick(deps: TickDeps): Promise<TickResult> {
     )
   }
 
-  // 2. Le reste d'une campagne précédente part d'abord tant qu'il reste des comptes à servir. Un reliquat de
-  // prospects ne bloque ni une campagne planifiée ni le ticket suivant : il reprend ensuite.
+  // 2. Le reste d'une campagne précédente part tant qu'il reste des comptes à servir, la campagne du jour d'abord.
   // Hors mardi, seule une campagne ouverte le jour même se poursuit.
   const resumable = open.filter((c) => regular || c.sendDate === clock.dayKey)
-  let campaign: CampaignRow | null = null
-  for (const c of resumable) {
-    if (await hasAccountWork(c)) {
-      campaign = c
-      break
+  const withAccountWork = async (onlyNeverSent = false) => {
+    const todayFirst = [...resumable].sort((a, b) => Number(b.sendDate === clock.dayKey) - Number(a.sendDate === clock.dayKey))
+    for (const c of todayFirst) {
+      if (onlyNeverSent && (await store.hasSuccessfulDelivery(c.id))) continue
+      if (await hasAccountWork(c)) return c
     }
+    return null
   }
 
   const sentToday = await store.countDeliveriesOnDay(clock.dayKey)
+  // Mardi sans ticket du jour ni envoi : le ticket de la semaine passe avant les reliquats d'une campagne déjà
+  // distribuée (nouvel inscrit, compte sauté, prospects). Une campagne dont rien n'est parti reste prioritaire.
+  const ticketDue = regular && sentToday === 0 && !open.some((c) => c.sendDate === clock.dayKey)
+  let campaign: CampaignRow | null = await withAccountWork(ticketDue)
   const accountRoom = ACCOUNT_DAILY_CAP - sentToday
   const prospectRoom = dailyCap(await store.countSendDaysBefore(clock.dayKey)) - sentToday
   let created = false
@@ -299,18 +303,21 @@ export async function runNewsletterTick(deps: TickDeps): Promise<TickResult> {
     const due = !regular && dayWindow ? ((await store.findDueScheduled?.(clock.dayKey)) ?? null) : null
     const sentNewsIds = due ? [] : await store.listSentNewsIds()
     const firstSend = !regular && !due && !open.length && sentNewsIds.length === 0 && clock.hour <= FIRST_SEND_LAST_HOUR
-    // Un compte peut-il recevoir un nouvel envoi cette semaine ?
-    const accountWaiting = async () => {
+    // Comptes qui peuvent encore recevoir un envoi cette semaine (et total des comptes).
+    const accountsFree = async () => {
       const counts = await weekCountsFor(0)
-      return (await loadRecipients()).some((r) => r.kind === "account" && (counts.get(r.email) ?? 0) < MAX_WEEKLY_COLLECTIVE)
+      const accounts = (await loadRecipients()).filter((r) => r.kind === "account")
+      return { free: accounts.filter((r) => (counts.get(r.email) ?? 0) < MAX_WEEKLY_COLLECTIVE).length, total: accounts.length }
     }
     if (regular || due || firstSend) {
       if (Math.max(accountRoom, prospectRoom) <= 0) nothing = { status: "skipped", reason: "plafond-atteint" }
       else if (sentToday > 0) nothing = { status: "skipped", reason: "deja-envoye-aujourdhui" }
       // Un reliquat de prospects ne passe après le nouveau ticket que si un compte attend celui-ci.
-      else if (!due && resumable.length && !(await accountWaiting())) campaign = resumable[0]
+      else if (!due && resumable.length && !(await accountsFree()).free) campaign = resumable[0]
       else if (due) {
-        if (!(await accountWaiting())) nothing = { status: "skipped", reason: "rien-de-nouveau" }
+        // Envoi unique : attend (« en retard ») tant que la majorité des comptes est au plafond de la semaine.
+        const { free, total } = await accountsFree()
+        if (free * 2 <= total) nothing = { status: "skipped", reason: "rien-de-nouveau" }
         else if (!store.claimScheduled || (await store.claimScheduled(due.id))) {
           try {
             campaign = await store.createCampaign({
@@ -358,7 +365,7 @@ export async function runNewsletterTick(deps: TickDeps): Promise<TickResult> {
         }
       }
     }
-    campaign ??= resumable[0] ?? null
+    campaign ??= (ticketDue ? await withAccountWork() : null) ?? resumable[0] ?? null
     if (!campaign) return nothing
   }
 

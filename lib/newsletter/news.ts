@@ -34,7 +34,7 @@ export const NEWS: readonly NewsItem[] = [
     id: "L169",
     date: "2026-12-11",
     title: "Un conseil de terrain chaque semaine",
-    body: "Votre ticket du mardi s'ouvre sur un conseil de terrain et sur ce que Flow fait à votre place sur ce sujet.",
+    body: "Chaque mardi, un conseil de terrain dans votre ticket, et ce que Flow fait à votre place quand il le peut.",
     kind: "new",
   },
   {

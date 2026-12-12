@@ -1,6 +1,6 @@
 "use client"
 
-import { useActionState, useState } from "react"
+import { startTransition, useActionState, useState } from "react"
 import { Loader2 } from "lucide-react"
 import { campaignToItem } from "@/lib/newsletter/conseils"
 import { renderTicket } from "@/lib/newsletter/template"
@@ -122,7 +122,16 @@ function CampaignForm() {
     ? renderTicket({ type: "campagne", item: campaignToItem(draft), subject: draft.subject, unsubscribeUrl: "#", companyName: "Votre entreprise" }).html
     : null
   return (
-    <form action={action} className="flex flex-col gap-3">
+    <form
+      action={action}
+      // Envoi manuel : React ne vide pas le formulaire, la saisie reste après un refus.
+      onSubmit={(e) => {
+        e.preventDefault()
+        const data = new FormData(e.currentTarget)
+        startTransition(() => action(data))
+      }}
+      className="flex flex-col gap-3"
+    >
       <input name="subject" required maxLength={150} placeholder="Objet de l'e-mail" className={field} aria-label="Objet" />
       <textarea name="body" required maxLength={2000} rows={5} placeholder="Texte" className={field} aria-label="Texte" />
       <div className="grid gap-3 sm:grid-cols-2">
@@ -300,6 +309,17 @@ export function NewsletterPanel({ data: input }: { data: NewsletterPanelData }) 
                     {c.status === "scheduled" ? (data.today && c.sendOn < data.today ? "en retard" : "planifiée") : c.status === "sent" ? "envoyée" : "annulée"}
                   </span>
                   {c.status === "scheduled" ? <CancelForm id={c.id} /> : null}
+                  {c.status === "scheduled" ? (
+                    <details className="w-full">
+                      <summary className="min-h-11 cursor-pointer content-center text-muted-foreground">Voir l&apos;e-mail</summary>
+                      <iframe
+                        title={`Aperçu de la campagne « ${c.subject} »`}
+                        srcDoc={renderTicket({ type: "campagne", item: campaignToItem(c), subject: c.subject, unsubscribeUrl: "#", companyName: "Votre entreprise" }).html}
+                        sandbox=""
+                        className="h-[520px] w-full rounded-lg border border-border bg-white"
+                      />
+                    </details>
+                  ) : null}
                 </li>
               ))}
             </ul>
@@ -355,7 +375,7 @@ export function NewsletterPanel({ data: input }: { data: NewsletterPanelData }) 
                     ? `Campagne : ${j.subject ?? ""}`
                     : !j.newsIds.length && j.adviceId
                       ? `Conseil ${j.adviceId}`
-                      : `${j.newsIds.length} nouveauté${j.newsIds.length > 1 ? "s" : ""}`}
+                      : `${j.newsIds.length} nouveauté${j.newsIds.length > 1 ? "s" : ""}${j.adviceId ? ` · Conseil ${j.adviceId}` : ""}`}
                 </p>
                 <p className="tabular-nums">
                   {`${j.sent} envoyés${j.failed ? ` (+${j.failed} en échec)` : ""} · ouverts ${j.opened || "—"} · ${j.unsubscribed} désinscription${j.unsubscribed > 1 ? "s" : ""}`}
@@ -381,7 +401,7 @@ export function NewsletterPanel({ data: input }: { data: NewsletterPanelData }) 
                 <tr key={j.id} className="border-t border-border/60">
                   <td className="py-2 pr-3">{j.sendDate.split("-").reverse().slice(0, 2).join("/")}</td>
                   <td className="py-2 pr-3">
-                    {j.kind === "campagne" ? (j.subject ?? "Campagne") : j.newsIds.join(", ") || (j.adviceId ? `Conseil ${j.adviceId}` : "")}
+                    {j.kind === "campagne" ? (j.subject ?? "Campagne") : [j.newsIds.join(", "), j.adviceId ? `Conseil ${j.adviceId}` : ""].filter(Boolean).join(" · ")}
                   </td>
                   <td className="py-2 pr-3 tabular-nums">
                     {j.sent}

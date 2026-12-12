@@ -498,6 +498,49 @@ describe("L169 — correctifs de revue", () => {
     expect(sent.filter((m) => m.to === "owner0@garage.fr")).toHaveLength(3)
   })
 
+  it("compte inscrit entre deux mardis : le ticket de la semaine part avant le reliquat", async () => {
+    const imported = Array.from({ length: 400 }, (_, i) => ({ email: `p${i}@x.fr`, firstName: "P", country: "FR", consent: true, source: "csv" }))
+    const { state, store } = fakeStore({ sentNews: ["L1"], audience: { accounts: accounts(1), imported } })
+    await tick(TUE_10H, store)
+    await tick(new Date(TUE_10H.getTime() + 3600_000), store)
+    state.audience.accounts = accounts(2)
+    await tick(new Date("2026-12-08T09:00:00Z"), store)
+    expect(state.campaigns.at(-1)).toMatchObject({ sendDate: "2026-12-08", adviceId: "A2" })
+    expect(sent.find((m) => m.to === "owner1@garage.fr")!.html).toContain("Titre A2")
+  })
+
+  it("la majorité des comptes au plafond : la campagne attend, puis part la semaine suivante", async () => {
+    const { state, store } = fakeStore({ sentNews: ["L1"], scheduled: [camp], audience: { accounts: accounts(3) } })
+    for (const [id, owner] of [[1, 0], [2, 0], [3, 1], [4, 1]]) {
+      state.deliveries.push({ id, campaignId: 80 + id, email: `owner${owner}@garage.fr`, dayKey: "2026-11-30", status: "sent" })
+    }
+    await tick(SAT_11H, store)
+    expect(sent).toHaveLength(0)
+    expect(state.scheduledSent).toEqual([])
+    await tick(new Date("2026-12-07T10:00:00Z"), store)
+    expect(sent).toHaveLength(3)
+  })
+
+  it("ticket : titre NOUVEAUTÉS numéroté, « 0 min » dans le bloc Flow, 640 px, bouton pleine largeur sur mobile", () => {
+    const base = { items: [{ title: "Nouvelle chose", body: "b" }], source: null, unsubscribeUrl: "u", advice: adviceToItem(PACK[0]) }
+    const offers = [{ title: "Produit", body: "Partenaire", code: "C", href: "https://x.fr", block: "partner" as const }]
+    for (const [extra, num] of [[{}, "02"], [{ offers }, "03"]] as const) {
+      const m = renderNewsletter({ ...base, ...extra, kind: "account" })
+      expect(m.html).toContain(`>${num}</span>&nbsp; NOUVEAUTÉS`)
+      expect(m.text).toContain(`${num} NOUVEAUTÉS`)
+      expect(m.html.indexOf("0 min")).toBeLessThan(m.html.indexOf("Nouvelle chose"))
+      expect(m.text.indexOf("0 min")).toBeLessThan(m.text.indexOf("Nouvelle chose"))
+      expect(m.html).toContain("max-width:640px")
+      expect(m.html).toMatch(/@media[^{]*max-width:480px[^<]*\.cta\{display:block!important/)
+    }
+    expect(renderNewsletter({ ...base, advice: null, kind: "account" }).html).not.toContain("&nbsp; NOUVEAUTÉS")
+  })
+
+  it("annonce : la réserve « quand il le peut » de la fiche", () => {
+    const src = readFileSync(join(process.cwd(), "lib/newsletter/news.ts"), "utf8")
+    expect(src).toContain("Chaque mardi, un conseil de terrain dans votre ticket, et ce que Flow fait à votre place quand il le peut.")
+  })
+
   it("aucun compte éligible : campagne ni créée, ni marquée envoyée, ni copiée", async () => {
     const { state, store } = fakeStore({ sentNews: ["L1"], scheduled: [camp], audience: { accounts: accounts(1) } })
     state.deliveries.push(
@@ -541,7 +584,7 @@ describe("L169 — correctifs de revue", () => {
 
   it("bouton du conseil : bleu et pleine largeur", () => {
     const m = renderNewsletter({ items: [], kind: "account", source: null, unsubscribeUrl: "u", advice: adviceToItem(PACK[0]) })
-    expect(m.html).toMatch(/<a href="[^"]*\/admin\/factures" style="display:block;[^"]*background:#3B82FF/)
+    expect(m.html).toMatch(/<a class="cta" href="[^"]*\/admin\/factures" style="display:inline-block;[^"]*background:#3B82FF/)
   })
 })
 
