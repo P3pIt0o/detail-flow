@@ -39,7 +39,7 @@ import { clientVehicleChoices, getPastItemRows, homeAddress, type PastItemRow } 
 import { freeSlotsAction } from "@/app/admin/(dashboard)/reservations/nouveau/actions"
 import { BookingContactActions } from "@/components/admin/booking-contact-actions"
 import { ClientProfileView } from "@/components/admin/client-profile-view"
-import { NewBookingForm, matchClients } from "@/components/admin/new-booking-form"
+import { NewBookingForm, matchClients, nextServiceId } from "@/components/admin/new-booking-form"
 import type { ClientProfile } from "@/lib/admin/client-profile"
 
 const render = (el: Parameters<typeof renderToStaticMarkup>[0]) =>
@@ -181,6 +181,25 @@ describe("L104 — Nouveau RDV", () => {
     }
     expect(matchClients(clients, vehicles, "").map((c) => c.id)).toEqual([7, 8])
     expect(matchClients(clients, vehicles, "zzz")).toEqual([])
+  })
+
+  it("un véhicule cherché ne remonte pas les numéros ; 06… trouve +33 6…", () => {
+    const clients = [
+      { id: 1, name: "Sans rapport", phone: "06 30 20 80 00", email: null, address: null },
+      { id: 2, name: "Lea", phone: "+33 6 12 34 56 78", email: null, address: null },
+    ]
+    const vehicles = { 2: [{ type: "SUV", brand: "Peugeot", model: "3008", plate: "", last: null }] }
+    expect(matchClients(clients, vehicles, "Peugeot 30").map((c) => c.id)).toEqual([2])
+    expect(matchClients(clients, vehicles, "06 12").map((c) => c.id)).toEqual([2])
+  })
+
+  it("la prestation proposée part avec son véhicule ; celle choisie à la main reste", () => {
+    const car = (serviceId: number) => ({ type: "SUV", brand: "P", model: "1", plate: "", last: { serviceId, serviceName: "x", date: "2026-01-01" } })
+    expect(nextServiceId(5, car(5), null)).toBeNull()
+    expect(nextServiceId(5, car(5), car(6))).toBe(6)
+    expect(nextServiceId(9, car(5), car(6))).toBe(9)
+    expect(nextServiceId(9, null, car(6))).toBe(9)
+    expect(nextServiceId(null, null, car(6))).toBe(6)
   })
 
   it("véhicule unique choisi d'office, avec la prestation de sa dernière visite", () => {

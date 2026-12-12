@@ -48,6 +48,7 @@ export async function getPastItemRows(companyId: number): Promise<PastItemRow[]>
     .from(bookingItems)
     .innerJoin(bookings, eq(bookings.id, bookingItems.bookingId))
     .where(and(eq(bookings.companyId, companyId), ne(bookings.status, "cancelled")))
+    .orderBy(bookingItems.id)
 }
 
 const clean = (s: string | null) => (s ?? "").trim()

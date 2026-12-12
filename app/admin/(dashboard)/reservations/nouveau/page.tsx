@@ -6,7 +6,7 @@ import { requireCompanyMember } from "@/lib/admin"
 import { zonedNow } from "@/lib/admin/agenda"
 import { getOptions, getServices, getVehicleTypes } from "@/lib/booking/queries"
 import { getLocationConfig } from "@/lib/booking/location"
-import { toPublicLocation } from "@/lib/booking/location-shared"
+import { formatWorkshopAddress, toPublicLocation } from "@/lib/booking/location-shared"
 import { minutesToTime } from "@/lib/booking/slot-times"
 import { isValidIsoDate, nextRoundTime } from "@/lib/booking/admin-booking"
 import { NewBookingForm } from "@/components/admin/new-booking-form"
@@ -37,7 +37,7 @@ export default async function NewBookingPage({ searchParams }: { searchParams: P
     )
   }
 
-  const [clientRows, gabarits, services, options, location, pastRows] = await Promise.all([
+  const [clientRows, gabarits, services, options, locationConfig, pastRows] =await Promise.all([
     db
       .select({ id: clients.id, name: clients.name, phone: clients.phone, email: clients.email, address: clients.address })
       .from(clients)
@@ -46,15 +46,16 @@ export default async function NewBookingPage({ searchParams }: { searchParams: P
     getVehicleTypes(companyId),
     getServices(companyId),
     getOptions(companyId),
-    getLocationConfig(companyId).then(toPublicLocation),
+    getLocationConfig(companyId),
     getPastItemRows(companyId),
   ])
+  const location = toPublicLocation(locationConfig)
 
   // L106 : `?client=` n'est retenu que s'il figure parmi les fiches de CETTE entreprise ;
   // `?booking=` (client sans fiche) est relu en base avec le même filtre `companyId`.
   const defaultClientId = clientRows.find((c) => String(c.id) === pre.client)?.id ?? null
   const found = defaultClientId == null ? await getBookingPrefill(companyId, pre.booking) : null
-  const prefill = found && { ...found, address: homeAddress(found.address, location.workshopAddress) ?? "" }
+  const prefill = found && { ...found, address: homeAddress(found.address, formatWorkshopAddress(locationConfig)) ?? "" }
 
   // L104 : véhicules déjà vus, par fiche ; l'id 0 est le client sans fiche repris de `?booking=`.
   const vehicles = clientVehicleChoices(

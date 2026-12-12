@@ -11,7 +11,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
 import { formatDateShort, formatPrice } from "@/lib/format"
 import { timeChoices } from "@/lib/admin/agenda"
-import { normalizeSearchText, vehicleLabel } from "@/lib/admin/client-crm"
+import { clientMatchesQuery, vehicleLabel } from "@/lib/admin/client-crm"
 import type { VehicleChoice } from "@/lib/admin/last-service"
 import type { AdminBookingPreview } from "@/lib/booking/admin-booking"
 import {
@@ -32,22 +32,16 @@ const chipClass = (active: boolean) =>
     active ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-foreground hover:bg-muted",
   )
 
-const compact = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "")
-
 /** Recherche par nom, téléphone ou véhicule (marque, modèle, plaque) ; saisie vide = toutes les fiches. */
 export function matchClients(clients: ClientRow[], vehicles: Record<number, VehicleChoice[]>, search: string): ClientRow[] {
-  const q = normalizeSearchText(search)
-  if (!q) return clients
-  const digits = q.replace(/\D/g, "")
-  const plate = compact(q)
-  return clients.filter(
-    (c) =>
-      normalizeSearchText(c.name).includes(q) ||
-      (digits.length >= 2 && (c.phone ?? "").replace(/\D/g, "").includes(digits)) ||
-      (vehicles[c.id] ?? []).some(
-        (v) => normalizeSearchText(`${v.brand} ${v.model}`).includes(q) || (plate.length >= 3 && compact(v.plate).includes(plate)),
-      ),
+  return clients.filter((c) =>
+    clientMatchesQuery({ ...c, vehicles: (vehicles[c.id] ?? []).flatMap((v) => [`${v.brand} ${v.model}`, v.plate]) }, search),
   )
+}
+
+/** Au changement de véhicule : la prestation proposée part avec l'ancien, celle choisie à la main reste. */
+export function nextServiceId(current: number | null, previous: VehicleChoice | null, next: VehicleChoice | null): number | null {
+  return current == null || current === previous?.last?.serviceId ? (next?.last?.serviceId ?? null) : current
 }
 
 export function NewBookingForm(props: {
@@ -80,6 +74,8 @@ export function NewBookingForm(props: {
   const only = (list: VehicleChoice[]) => (list.length === 1 ? list[0] : null)
   const [first] = useState(() => only(vehiclesOf(props.defaultClientId ?? (props.defaultNewClient ? 0 : null))))
   const [picked, setPicked] = useState<VehicleChoice | null>(first)
+  // Vrai même après retouche de la marque : ce véhicule reste celui de la fiche et ne suit pas une autre.
+  const [fromChip, setFromChip] = useState(Boolean(first))
   const [vehicleTypeId, setVehicleTypeId] = useState<number | null>(() => gabaritOf(first))
   const [brand, setBrand] = useState(first?.brand ?? "")
   const [model, setModel] = useState(first?.model ?? "")
@@ -124,17 +120,27 @@ export function NewBookingForm(props: {
   /** Remplit (ou vide, `null` = « Autre véhicule ») gabarit, marque, modèle et prestation. */
   function applyVehicle(v: VehicleChoice | null) {
     setPicked(v)
+    setFromChip(Boolean(v))
     setVehicleTypeId(gabaritOf(v))
     setBrand(v?.brand ?? "")
     setModel(v?.model ?? "")
-    // Une prestation choisie à la main reste ; celle proposée par l'ancien véhicule part avec lui.
-    setServiceId(v?.last?.serviceId ?? (serviceId === picked?.last?.serviceId ? null : serviceId))
+    setServiceId(nextServiceId(serviceId, picked, v))
   }
   /** Changement de client : son véhicule ne suit pas une autre fiche ; une saisie à la main est gardée. */
   function switchVehicles(key: number | null) {
     const next = only(vehiclesOf(key))
-    if (picked) applyVehicle(next)
+    if (fromChip) applyVehicle(next)
     else if (next && !brand && !model) applyVehicle(next)
+  }
+
+  /** Marque ou modèle retapé : c'est un autre véhicule, son gabarit et sa prestation proposée ne valent plus. */
+  function typeVehicle(set: (value: string) => void, value: string) {
+    if (picked) {
+      setPicked(null)
+      setVehicleTypeId(soleGabarit)
+      setServiceId(nextServiceId(serviceId, picked, null))
+    }
+    set(value)
   }
 
   const needsAddress = !atWorkshop
@@ -220,7 +226,8 @@ export function NewBookingForm(props: {
   const hasEmail = client ? Boolean(client.email) : Boolean(newClient.email.trim())
 
   return (
-    <div className="mx-auto flex max-w-xl flex-col gap-6 pb-44 lg:pb-16">
+    // La barre fixe grandit avec l'erreur : la réserve suit, pour ne pas masquer les derniers champs.
+    <div className={cn("mx-auto flex max-w-xl flex-col gap-6 lg:pb-16", error ? "pb-96" : "pb-44")}>
       <div className="flex items-center gap-3">
         <Link href="/admin/calendrier" aria-label="Retour au calendrier" className="rounded-lg p-2 text-muted-foreground hover:bg-muted">
           <ArrowLeft className="size-5" />
@@ -296,7 +303,7 @@ export function NewBookingForm(props: {
                 {v.plate ? ` · ${v.plate}` : ""}
               </button>
             ))}
-            <button type="button" aria-pressed={!picked} onClick={() => applyVehicle(null)} className={chipClass(!picked)}>
+            <button type="button" aria-pressed={!picked} onClick={() => picked && applyVehicle(null)} className={chipClass(!picked)}>
               Autre véhicule
             </button>
           </div>
@@ -310,14 +317,8 @@ export function NewBookingForm(props: {
           ))}
         </select>
         <div className="grid grid-cols-2 gap-2">
-          <Input className={fieldClass} placeholder="Marque" value={brand} onChange={(e) => {
-            setPicked(null)
-            setBrand(e.target.value)
-          }} />
-          <Input className={fieldClass} placeholder="Modèle" value={model} onChange={(e) => {
-            setPicked(null)
-            setModel(e.target.value)
-          }} />
+          <Input className={fieldClass} placeholder="Marque" value={brand} onChange={(e) => typeVehicle(setBrand, e.target.value)} />
+          <Input className={fieldClass} placeholder="Modèle" value={model} onChange={(e) => typeVehicle(setModel, e.target.value)} />
         </div>
       </section>
 
