@@ -1,6 +1,11 @@
 import type { Metadata } from "next"
 import Link from "next/link"
+import { eq } from "drizzle-orm"
 import { FormationShell, SegmentedBar } from "@/components/formation/shell"
+import { requireCompanyMember } from "@/lib/admin"
+import { db } from "@/lib/db"
+import { companyMembers } from "@/lib/db/schema"
+import { loadFlowProposal } from "@/lib/formation/flow-import"
 import { PATHS, STEPS, TOOLS, stepsOfPath } from "@/lib/formation/content"
 import { buildDossier, homeHeadline, isPathUnlocked, nextStep, pathProgress, stepNumber } from "@/lib/formation/progress"
 import { stepPath } from "@/lib/formation/seo"
@@ -22,10 +27,18 @@ export default async function FormationHome() {
   const dossier = buildDossier(answers)
   const first = user.name.split(" ")[0]
   const demarrer = pathProgress("demarrer", done)
+  // Proposition de Flow : seulement pour un membre d'entreprise, entreprise lue dans la session.
+  const [membership] = await db.select({ id: companyMembers.id }).from(companyMembers).where(eq(companyMembers.userId, user.id)).limit(1)
+  const proposal = membership ? await loadFlowProposal(user.id, (await requireCompanyMember()).tenant.id) : null
   return (
     <FormationShell active="accueil" signedIn>
       <p className="fm-muted text-sm">Bonjour {first}</p>
       <h1 className="mt-1 text-[28px] font-extrabold leading-tight tracking-tight lg:text-4xl">{homeHeadline(done)}</h1>
+      {proposal ? (
+        <Link href="/formation/reprise" className="fm-link fm-muted mt-2 inline-flex min-h-12 items-center text-sm underline">
+          {proposal.line}
+        </Link>
+      ) : null}
       <div className="mt-6 grid gap-5 lg:grid-cols-[1.4fr_1fr]">
         <div className="flex flex-col gap-5">
           {next && num ? (
