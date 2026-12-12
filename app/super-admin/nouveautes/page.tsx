@@ -1,11 +1,12 @@
 import Link from "next/link"
 import { ArrowLeft } from "lucide-react"
 import { requireSuperAdmin } from "@/lib/admin"
-import { dailyCap, nextSendLabel } from "@/lib/newsletter/campaign"
+import { dailyCap, MAX_PARTNER_OFFERS, nextSendLabel, parisClock } from "@/lib/newsletter/campaign"
+import { renderNewsletter, ticketParts } from "@/lib/newsletter/template"
 import { pickFreshNews } from "@/lib/newsletter/news"
 import { buildAudience } from "@/lib/newsletter/recipients"
 import { newsletterConfig } from "@/lib/newsletter/send"
-import { adviceStock, pickAdvice } from "@/lib/newsletter/conseils"
+import { ADVICE_PACK, adviceStock, adviceToItem, pickAdvice } from "@/lib/newsletter/conseils"
 import {
   countSendDaysSoFar,
   listNewsletterJournal,
@@ -50,6 +51,28 @@ export default async function SuperAdminNewsletterPage() {
         listScheduledCampaigns(),
       ])
       const next = pickAdvice(adviceIds)
+      // Aperçu complet du prochain ticket (vue d'un compte ayant tous les droits, désinscription factice).
+      const offers = ((await newsletterStore.listPartnerOffers?.(parisClock(now).dayKey)) ?? [])
+        .slice(0, MAX_PARTNER_OFFERS)
+        .map((o) => ({ block: "partner" as const, title: o.name, body: o.partnerName, code: o.promoCode, href: o.url }))
+      const fresh = pickFreshNews(sentIds).shown
+      const parts = ticketParts(fresh)
+      const preview =
+        next || fresh.length
+          ? parts.map(
+              (items, i) =>
+                renderNewsletter({
+                  items,
+                  kind: "account",
+                  source: null,
+                  unsubscribeUrl: "#",
+                  companyName: "Votre entreprise",
+                  part: { index: i + 1, total: parts.length },
+                  advice: next ? adviceToItem(next) : null,
+                  offers,
+                }).html,
+            )
+          : []
       const { recipients, stats } = buildAudience(audience)
       const journalWithPending = await Promise.all(
         journal.map(async (j) => {
@@ -67,9 +90,12 @@ export default async function SuperAdminNewsletterPage() {
         journal: journalWithPending,
         advice: {
           stock: adviceStock(adviceIds),
-          next: next ? { id: next.id, titre: next.titre, texte: next.texte, flowTitre: next.flowTitre } : null,
+          next: next ? { id: next.id, titre: next.titre } : null,
           nextSend: "mardi, 10 h",
+          preview,
+          toReview: ADVICE_PACK.filter((a) => !a.valide),
         },
+        today: parisClock(now).dayKey,
         scheduled,
       }
     } catch {

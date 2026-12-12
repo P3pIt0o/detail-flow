@@ -1,98 +1,80 @@
 [
   {
-    "id": "C01", "categorie": "technique", "theme": "lavage-methode",
-    "titre": "Toujours laver de haut en bas",
-    "texte": "La saleté descend : commencez par le toit et les vitres, finissez par les bas de caisse et les jantes. Vous évitez de resalir ce qui est déjà propre et de rayer avec un gant chargé de gravillons.",
-    "flowTitre": "Vos prestations déjà détaillées",
-    "flowTexte": "Décrivez une fois chaque étape dans Prestations : votre page de réservation et vos devis reprennent la même description, sans la retaper.",
-    "where": "Plus › Prestations", "href": "/admin/prestations", "cta": "Ouvrir mes prestations", "valide": false
-  },
-  {
-    "id": "C02", "categorie": "business", "theme": "devis-rapide",
-    "titre": "Un devis envoyé vite est un devis signé",
-    "texte": "Le client qui demande un prix contacte souvent deux ou trois professionnels. Celui qui répond le premier, clairement, part avec l'avantage. Répondez le jour même, même pour dire quand vous chiffrerez.",
-    "flowTitre": "Vos demandes dans votre espace",
-    "flowTexte": "Retrouvez les demandes de vos clients dans votre espace.",
-    "where": "Plus › Demandes", "href": "/admin/demandes", "cta": "Voir mes demandes", "valide": false
-  },
-  {
-    "id": "C03", "categorie": "organisation", "theme": "planning-marge",
-    "titre": "Gardez une marge entre deux rendez-vous",
-    "texte": "Un véhicule plus sale que prévu, un client en retard : sans marge, tout le planning glisse. Prévoir un battement entre deux prestations protège votre journée et la qualité de finition.",
-    "flowTitre": "Vos créneaux sous contrôle",
-    "flowTexte": "Les créneaux proposés à vos clients tiennent compte de vos disponibilités et de ce qui est déjà réservé.",
-    "where": "Plus › Paramètres", "href": "/admin/parametres", "cta": "Régler mes créneaux", "valide": false
-  },
-  {
-    "id": "C04", "categorie": "technique", "theme": "produits-dilution",
+    "id": "C01", "categorie": "technique", "theme": "dilution",
     "titre": "Diluer juste, c'est de la trésorerie",
-    "texte": "Un produit concentré dilué à l'œil se gaspille vite. Mesurez avec un doseur et notez le ratio utilisé pour chaque usage : vous gardez le résultat et vous rachetez moins souvent.",
-    "flowTitre": "Vos achats de produits au même endroit",
-    "flowTexte": "Gardez la trace de vos produits et de vos achats, pour savoir quand racheter.",
-    "where": "Plus › Produits", "href": "/admin/produits", "cta": "Ouvrir mes produits", "valide": false
+    "texte": "Un nettoyant trop concentré laisse des traces et coûte cher. Respectez les dilutions indiquées par le fabricant et adaptez-les au niveau de saleté.",
+    "flowTitre": "Flow surveille votre consommation",
+    "flowTexte": "Une fois vos achats de produits et la dose conseillée notés, Flow compare ce que vous consommez réellement à cette dose et vous alerte quand l'écart est net.",
+    "where": "Plus › Produits", "href": "/admin/produits", "cta": "Suivre mes produits", "feature": "expense_management", "valide": false
   },
   {
-    "id": "C05", "categorie": "business", "theme": "facturer-sur-place",
-    "titre": "Facturez le jour de la prestation",
-    "texte": "Une facture envoyée trois semaines après se règle trois semaines après. Émise sur place ou le soir même, elle part quand la satisfaction du client est à son maximum.",
-    "flowTitre": "Vos factures au même endroit",
-    "flowTexte": "Créez et retrouvez vos factures depuis votre espace.",
-    "where": "Plus › Factures", "href": "/admin/factures", "cta": "Voir mes factures", "valide": false
+    "id": "C02", "categorie": "business", "theme": "panier",
+    "titre": "Proposez la suite au bon moment",
+    "texte": "Faire peu de véhicules mais bien, puis proposer le polissage, la protection céramique ou un entretien régulier quand le client est satisfait : c'est ce qui le fait revenir.",
+    "flowTitre": "Flow prépare les relances d'entretien",
+    "flowTexte": "Quand un client arrive à l'échéance d'entretien, Flow prépare le message. Vous le validez, ou il part seul si vous l'avez choisi.",
+    "where": "Plus › Flow", "href": "/admin/flow", "cta": "Ouvrir Flow", "feature": "flow", "valide": false
   },
   {
-    "id": "C06", "categorie": "organisation", "theme": "fiche-client",
-    "titre": "Notez ce que chaque client vous a dit",
-    "texte": "Le véhicule, la couleur de la peinture, la demande particulière, le sujet de discussion : retrouver ces détails au rendez-vous suivant donne l'image d'un professionnel qui s'investit.",
-    "flowTitre": "Vos clients au même endroit",
-    "flowTexte": "Retrouvez vos clients et leurs rendez-vous au même endroit.",
-    "where": "Plus › Clients", "href": "/admin/clients", "cta": "Ouvrir mes clients", "valide": false
+    "id": "C03", "categorie": "organisation", "theme": "organisation",
+    "titre": "Demandez des photos avant",
+    "texte": "Pour un véhicule très sale, avec des poils ou du sable, demandez des photos avant de confirmer. Vous évitez les mauvaises surprises de temps et vous annoncez le supplément dès le départ.",
+    "valide": false
   },
   {
-    "id": "C07", "categorie": "technique", "theme": "eclairage-controle",
-    "titre": "Contrôlez la peinture sous un bon éclairage",
-    "texte": "Les défauts se voient sous une lampe dédiée, pas à la lumière du garage. Contrôlez avant, pendant et après le polissage : vous évitez de reprendre une pièce chez le client.",
-    "flowTitre": "Vos rendez-vous dans votre espace",
-    "flowTexte": "Retrouvez vos rendez-vous dans votre espace.",
-    "where": "Plus › Réservations", "href": "/admin/reservations", "cta": "Voir mes rendez-vous", "valide": false
+    "id": "C04", "categorie": "technique", "theme": "ceramique",
+    "titre": "Ce qu'il faut dire de la céramique",
+    "texte": "Une céramique protège, facilite le lavage et rend la carrosserie hydrophobe, mais elle n'empêche pas les micro-rayures d'un mauvais lavage. Dites-le au client et donnez-lui les consignes d'entretien.",
+    "flowTitre": "Flow prépare le rappel après la céramique",
+    "flowTexte": "Après une protection céramique, Flow prépare la relance d'entretien à l'échéance. Vous la validez, ou elle part seule si vous l'avez choisi.",
+    "where": "Plus › Flow", "href": "/admin/flow", "cta": "Ouvrir Flow", "feature": "flow", "valide": false
   },
   {
-    "id": "C08", "categorie": "business", "theme": "offres-saison",
-    "titre": "Proposez une offre au bon moment de l'année",
-    "texte": "Avant les vacances, après l'hiver, à la rentrée : chaque période a son besoin. Une offre claire, limitée dans le temps, déclenche plus de réservations qu'un tarif affiché toute l'année.",
-    "flowTitre": "Vos offres dans votre espace",
-    "flowTexte": "Créez une offre ou une réduction et choisissez à qui elle s'applique.",
-    "where": "Plus › Offres & réductions", "href": "/admin/offres", "cta": "Créer une offre", "valide": false
+    "id": "C05", "categorie": "business", "theme": "tarif",
+    "titre": "Poils et sable : en supplément",
+    "texte": "Beaucoup de detailers facturent les poils, le sable ou la saleté excessive en option ou sur devis plutôt que dans le prix de base : un intérieur très chargé prend bien plus de temps.",
+    "valide": false
   },
   {
-    "id": "C09", "categorie": "organisation", "theme": "agenda-telephone",
-    "titre": "Un seul agenda pour tout",
-    "texte": "Entre l'agenda du téléphone, le carnet et les messages, un rendez-vous finit par être oublié ou doublé. Choisissez un endroit unique et gardez-le à jour.",
-    "flowTitre": "Votre agenda relié",
-    "flowTexte": "Reliez votre agenda depuis votre espace.",
-    "where": "Plus › Mon agenda", "href": "/admin/mon-agenda", "cta": "Relier mon agenda", "valide": false
+    "id": "C06", "categorie": "organisation", "theme": "interieur",
+    "titre": "Un ordre fixe pour l'intérieur",
+    "texte": "Soufflez tout l'habitacle, aspirez à sec, traitez sièges et moquettes, puis plastiques, vitres et aspiration de finition. Toujours du haut vers le bas.",
+    "valide": false
   },
   {
-    "id": "C10", "categorie": "technique", "theme": "microfibres-entretien",
-    "titre": "Une microfibre sale raye plus qu'elle ne nettoie",
-    "texte": "Lavez vos microfibres à part, sans adoucissant, et retirez celles qui sont tombées au sol. Un gant ou une microfibre contaminée marque la peinture au prochain passage.",
-    "flowTitre": "Vos consommables sous la main",
-    "flowTexte": "Gardez la liste de vos produits dans votre espace pour renouveler vos microfibres avant d'en manquer.",
-    "where": "Plus › Produits", "href": "/admin/produits", "cta": "Ouvrir mes produits", "valide": false
+    "id": "C07", "categorie": "technique", "theme": "textiles",
+    "titre": "Taches sur sièges en tissu",
+    "texte": "Décollez à la vapeur, brossez, puis extrayez à la shampouineuse. Pour les taches tenaces, utilisez un détachant textile dédié.",
+    "valide": false
   },
   {
-    "id": "C11", "categorie": "business", "theme": "analyse-prestations",
-    "titre": "Regardez ce qui se vend vraiment",
-    "texte": "Toutes les prestations ne rapportent pas autant. Repérez celles que vos clients choisissent le plus et celles qui vous prennent beaucoup de temps pour peu de résultat, puis ajustez votre carte.",
-    "flowTitre": "Votre activité en chiffres",
-    "flowTexte": "Consultez l'analyse de votre activité dans votre espace.",
-    "where": "Plus › Analyse", "href": "/admin/analyse", "cta": "Voir mon analyse", "valide": false
+    "id": "C08", "categorie": "business", "theme": "assurance",
+    "titre": "Vérifiez votre assurance",
+    "texte": "Demandez à votre assureur si votre responsabilité civile professionnelle couvre les dommages sur les véhicules de vos clients. Les règles varient selon le pays et l'activité.",
+    "valide": false
   },
   {
-    "id": "C12", "categorie": "organisation", "theme": "reglages-reservation",
-    "titre": "Faites réserver sans vous appeler",
-    "texte": "Chaque appel manqué pendant une prestation est un client qui hésite. Une page de réservation claire permet au client de choisir son créneau à toute heure, sans que vous interrompiez votre travail.",
-    "flowTitre": "Votre page de réservation",
-    "flowTexte": "Réglez vos disponibilités et vos prestations : vos clients réservent seuls et vous retrouvez le rendez-vous dans votre planning.",
-    "where": "Plus › Paramètres", "href": "/admin/parametres", "cta": "Ouvrir mes réglages", "valide": false
+    "id": "C09", "categorie": "organisation", "theme": "microfibres",
+    "titre": "Une microfibre par usage",
+    "texte": "Séchage carrosserie, vitres, intérieur, polissage et céramique : chacun sa microfibre, jamais mélangées. Celles de la carrosserie ne servent jamais sur les jantes.",
+    "valide": false
+  },
+  {
+    "id": "C10", "categorie": "technique", "theme": "phares",
+    "titre": "Phares rénovés : protégez-les",
+    "texte": "Poncez avec des grains de plus en plus fins, polissez, dégraissez, puis posez une protection. Sans elle, le résultat ne tient pas longtemps.",
+    "valide": false
+  },
+  {
+    "id": "C11", "categorie": "business", "theme": "materiel",
+    "titre": "Vapeur : quand investir",
+    "texte": "La vapeur aide sur les taches et les textiles, mais beaucoup démarrent sans et la proposent en option une fois équipés. Un modèle pour particulier manque souvent de débit.",
+    "valide": false
+  },
+  {
+    "id": "C12", "categorie": "organisation", "theme": "entretien-microfibres",
+    "titre": "Faites durer vos microfibres",
+    "texte": "Lavez-les à température modérée, sans adoucissant, et secouez-les bien avant de les étendre. Une serviette qui laisse des traces d'eau est souvent abîmée par un lavage trop chaud.",
+    "valide": false
   }
 ]

@@ -13,11 +13,14 @@ export type AdviceEntry = {
   theme: string
   titre: string
   texte: string
-  flowTitre: string
-  flowTexte: string
-  where: string
-  href: string
-  cta: string
+  /** « Flow s'occupe de ça » : seulement pour une action réellement automatique ; sinon tout le bloc est absent. */
+  flowTitre?: string
+  flowTexte?: string
+  where?: string
+  href?: string
+  cta?: string
+  /** Droit de la formule exigé pour montrer le bloc Flow. */
+  feature?: "flow" | "expense_management"
   valide: boolean
 }
 
@@ -49,6 +52,8 @@ export function adviceToItem(a: AdviceEntry): NewsletterItem {
     where: a.where,
     href: a.href,
     cta: a.cta,
+    feature: a.feature,
+    block: "advice",
   }
 }
 

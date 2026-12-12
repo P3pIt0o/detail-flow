@@ -19,6 +19,8 @@ import {
   type AdviceEntry,
 } from "@/lib/newsletter/conseils"
 import { renderNewsletter, renderTicket } from "@/lib/newsletter/template"
+import { listNews, pickFreshNews } from "@/lib/newsletter/news"
+import { buildPlusGroups } from "@/lib/admin/nav"
 import type { NewsletterConfig, NewsletterMessage } from "@/lib/newsletter/send"
 
 process.env.BETTER_AUTH_SECRET = "test-secret-for-newsletter-0123456789"
@@ -51,6 +53,7 @@ const entry = (id: string, theme: string, valide = true): AdviceEntry => ({
   where: "Plus › Factures",
   href: "/admin/factures",
   cta: "Ouvrir",
+  feature: "flow",
   valide,
 })
 const PACK: AdviceEntry[] = [entry("A1", "t1"), entry("A2", "t2"), entry("A3", "t3")]
@@ -63,6 +66,9 @@ function fakeStore(opts: { audience?: Partial<Audience>; scheduled?: ScheduledCa
     deliveries: [] as Delivery[],
     scheduled: [...(opts.scheduled ?? [])],
     scheduledSent: [] as number[],
+    part2: new Set<number>(),
+    offers: [] as { partnerName: string; name: string; promoCode: string; url: string }[],
+    rights: true,
     seq: 1000,
     audience: { accounts: [], betaLeads: [], imported: [], blocked: new Map(), ...opts.audience } as Audience,
   }
@@ -96,16 +102,26 @@ function fakeStore(opts: { audience?: Partial<Audience>; scheduled?: ScheduledCa
       return state.campaigns.filter((c) => (c.kind ?? "nouveautes") === "nouveautes" && c.adviceId).map((c) => c.adviceId!)
     },
     async findDueScheduled(day) {
-      return state.scheduled.find((s) => s.sendOn === day) ?? null
+      return state.scheduled.filter((s) => s.sendOn <= day && !state.scheduledSent.includes(s.id)).sort((a, b) => a.sendOn.localeCompare(b.sendOn))[0] ?? null
     },
-    async markScheduledSent(id) {
+    async claimScheduled(id) {
+      if (state.scheduledSent.includes(id)) return false
       state.scheduledSent.push(id)
-      state.scheduled = state.scheduled.filter((s) => s.id !== id)
+      return true
+    },
+    async releaseScheduled(id) {
+      state.scheduledSent = state.scheduledSent.filter((x) => x !== id)
+    },
+    async listPartnerOffers() {
+      return state.offers
+    },
+    async canUseFeature() {
+      return state.rights
     },
     async weekSendCounts(from, to, exclude) {
       const m = new Map<string, number>()
       for (const d of state.deliveries) {
-        if (d.dayKey >= from && d.dayKey <= to && d.status !== "failed" && d.campaignId !== exclude) m.set(d.email, (m.get(d.email) ?? 0) + 1)
+        if (d.dayKey >= from && d.dayKey <= to && d.status !== "failed" && d.campaignId !== exclude) m.set(d.email, (m.get(d.email) ?? 0) + (state.part2.has(d.id) ? 2 : 1))
       }
       return m
     },
@@ -178,9 +194,8 @@ describe("L169 — choix du conseil", () => {
     expect(adviceStock([], pack)).toBe(0)
     expect(adviceStock(["A1"], PACK)).toBe(2)
   })
-  it("le pack livré n'est pas relu : aucun envoi tant que Clément ne valide pas", () => {
-    expect(pickAdvice([], ADVICE_PACK)).toBeNull()
-    expect(ADVICE_PACK.every((a) => a.valide === false)).toBe(true)
+  it("un conseil non validé n'est jamais envoyé", () => {
+    for (const a of ADVICE_PACK.filter((x) => !x.valide)) expect(pickAdvice([], [a])).toBeNull()
   })
 })
 
@@ -194,11 +209,16 @@ describe("L169 — pack conseils-semaine.json", () => {
       expect(ADVICE_PACK[i].theme).not.toBe(ADVICE_PACK[i - 1].theme)
     }
   })
-  it("chaque fonction Flow citée existe (chemin d'écran admin vérifié)", () => {
+  it("bloc Flow : complet ou absent, libellé exact du menu, droit déclaré", () => {
+    const menu = buildPlusGroups({ intent: null, customSiteKey: null }).flatMap((g) => g.items)
     for (const a of ADVICE_PACK) {
-      expect(a.href, a.id).toMatch(/^\/admin\/[a-z-]+$/)
-      expect(pages(a.href), `${a.id} ${a.href}`).toBe(true)
-      expect(a.where, a.id).toMatch(/^Plus › /)
+      if (!a.flowTitre) {
+        expect([a.flowTexte, a.where, a.href, a.cta, a.feature], a.id).toEqual([undefined, undefined, undefined, undefined, undefined])
+        continue
+      }
+      expect(pages(a.href!), `${a.id} ${a.href}`).toBe(true)
+      expect(a.where, a.id).toBe(`Plus › ${menu.find((i) => i.href === a.href)?.label}`)
+      expect(a.feature, a.id).toBe(a.href === "/admin/produits" ? "expense_management" : "flow")
     }
   })
   it("rédaction : aucun emoji, aucune mention d'IA, aucun chiffre, pas de « Flow sait tout » ni de questions Flow", () => {
@@ -432,6 +452,99 @@ describe("L169 — campagne", () => {
   })
 })
 
+describe("L169 — correctifs de revue", () => {
+  const camp: ScheduledCampaign = { id: 5, subject: "Annonce", body: "B", ctaLabel: "Voir", ctaHref: "/admin", sendOn: "2026-12-04" }
+
+  it("sans le droit de la formule : le conseil part, sans bloc Flow ni phrase de fin", async () => {
+    const { state, store } = fakeStore({ sentNews: ["L1"], audience: { accounts: accounts(1).map((a) => ({ ...a, companyId: 3 })) } })
+    state.rights = false
+    const spy = vi.spyOn(store, "canUseFeature")
+    await tick(TUE_10H, store)
+    expect(spy).toHaveBeenCalledWith(3, "flow")
+    expect(sent[0].html).toContain("Titre A1")
+    expect(sent[0].html).not.toContain("FLOW S'OCCUPE DE ÇA")
+    expect(sent[0].html).not.toContain("0 min")
+  })
+
+  it("code partenaire : comptes seulement, 3 au plus, numéroté 02", async () => {
+    const { state, store } = fakeStore({
+      sentNews: ["L1"],
+      audience: { accounts: accounts(1), imported: [{ email: "p@x.fr", firstName: "P", country: "FR", consent: true, source: "csv" }] },
+    })
+    state.offers = [1, 2, 3, 4].map((n) => ({ partnerName: "Fournisseur", name: `Produit ${n}`, promoCode: `CODE${n}`, url: `https://x.fr/${n}` }))
+    await tick(TUE_10H, store)
+    await tick(new Date(TUE_10H.getTime() + 3600_000), store)
+    const account = sent.find((m) => m.to === "owner0@garage.fr")!
+    expect(account.html).toContain(">02</span>&nbsp; CODE PARTENAIRE")
+    expect(account.text).toContain("CODE3")
+    expect(account.html).not.toContain("CODE4")
+    expect(sent.find((m) => m.to === "p@x.fr")!.html).not.toContain("CODE PARTENAIRE")
+  })
+
+  it("campagne en retard : reprise", async () => {
+    const { state, store } = fakeStore({ sentNews: ["L1"], scheduled: [camp], audience: { accounts: accounts(1) } })
+    expect(await tick(SAT_11H, store)).toMatchObject({ status: "sent", sent: 1 })
+    expect(state.campaigns.at(-1)?.adviceId).toBe("S5")
+  })
+
+  it("un reliquat de prospects ne bloque ni la campagne ni le ticket suivant", async () => {
+    const imported = Array.from({ length: 400 }, (_, i) => ({ email: `p${i}@x.fr`, firstName: "P", country: "FR", consent: true, source: "csv" }))
+    const { state, store } = fakeStore({ sentNews: ["L1"], scheduled: [{ ...camp, sendOn: "2026-12-05" }], audience: { accounts: accounts(1), imported } })
+    await tick(TUE_10H, store)
+    await tick(new Date(TUE_10H.getTime() + 3600_000), store)
+    await tick(SAT_11H, store)
+    await tick(new Date("2026-12-08T09:00:00Z"), store)
+    expect(state.campaigns.slice(1).map((c) => c.sendDate)).toEqual(["2026-12-01", "2026-12-05", "2026-12-08"])
+    expect(sent.filter((m) => m.to === "owner0@garage.fr")).toHaveLength(3)
+  })
+
+  it("aucun compte éligible : campagne ni créée, ni marquée envoyée, ni copiée", async () => {
+    const { state, store } = fakeStore({ sentNews: ["L1"], scheduled: [camp], audience: { accounts: accounts(1) } })
+    state.deliveries.push(
+      { id: 1, campaignId: 8, email: "owner0@garage.fr", dayKey: "2026-11-30", status: "sent" },
+      { id: 2, campaignId: 9, email: "owner0@garage.fr", dayKey: "2026-12-01", status: "sent" },
+    )
+    await runNewsletterTick({ now: SAT_11H, store, sender, config: READY, advice: PACK, news: [], copyTo: ["c@detailflow.fr"] })
+    expect(sent).toHaveLength(0)
+    expect(state.scheduledSent).toEqual([])
+    expect(state.campaigns).toHaveLength(1)
+  })
+
+  it("annulation concurrente : rien n'est créé", async () => {
+    const { state, store } = fakeStore({ sentNews: ["L1"], scheduled: [camp], audience: { accounts: accounts(1) } })
+    await tick(SAT_11H, { ...store, claimScheduled: async () => false })
+    expect(sent).toHaveLength(0)
+    expect(state.campaigns).toHaveLength(1)
+  })
+
+  it("le ticket 2/2 compte comme un envoi de plus", async () => {
+    const { state, store } = fakeStore({ sentNews: ["L1"], audience: { accounts: accounts(1) } })
+    state.deliveries.push({ id: 1, campaignId: 8, email: "owner0@garage.fr", dayKey: "2026-11-30", status: "sent" })
+    state.part2.add(1)
+    await tick(TUE_10H, store)
+    expect(sent).toHaveLength(0)
+  })
+
+  it("contenu figé : le conseil retiré du pack reste envoyé aux destinataires restants", async () => {
+    const { store } = fakeStore({ sentNews: ["L1"], audience: { accounts: accounts(100) } })
+    await tick(TUE_10H, store)
+    await tick(new Date(TUE_10H.getTime() + 3600_000), store, [])
+    expect(sent).toHaveLength(100)
+    expect(sent.at(-1)!.html).toContain("Titre A1")
+  })
+
+  it("entrée L169 des nouveautés écartée tant qu'aucun conseil n'est validé", () => {
+    const valide = ADVICE_PACK.some((a) => a.valide)
+    expect(listNews().some((n) => n.id === "L169")).toBe(valide)
+    expect(pickFreshNews([]).all.some((n) => n.id === "L169")).toBe(valide)
+  })
+
+  it("bouton du conseil : bleu et pleine largeur", () => {
+    const m = renderNewsletter({ items: [], kind: "account", source: null, unsubscribeUrl: "u", advice: adviceToItem(PACK[0]) })
+    expect(m.html).toMatch(/<a href="[^"]*\/admin\/factures" style="display:block;[^"]*background:#3B82FF/)
+  })
+})
+
 describe("L169 — rendu du ticket", () => {
   it("ticket du mardi avec conseil : 01 ASTUCE TERRAIN, Flow pour les comptes, texte échappé, désinscription, POUR", () => {
     const item = { ...adviceToItem(PACK[0]), body: "Texte <b>gras</b>" }
@@ -467,10 +580,12 @@ describe("L169 — actions super-admin", () => {
   const requireSuperAdmin = vi.fn()
   const createScheduledCampaign = vi.fn()
   const cancelScheduledCampaign = vi.fn()
+  const findCampaignConflict = vi.fn()
   vi.doMock("@/lib/admin", () => ({ requireSuperAdmin }))
   vi.doMock("@/lib/newsletter/store", () => ({
     createScheduledCampaign,
     cancelScheduledCampaign,
+    findCampaignConflict,
     importNewsletterContacts: vi.fn(),
     setNewsletterPaused: vi.fn(),
   }))
@@ -510,6 +625,17 @@ describe("L169 — actions super-admin", () => {
     expect(createScheduledCampaign).toHaveBeenCalledTimes(1)
     expect(await a.cancelCampaignAction(null, form({ id: "4" }))).toMatchObject({ ok: true })
     expect(await a.cancelCampaignAction(null, form({ id: "abc" }))).toMatchObject({ ok: false })
+  })
+
+  it("date déjà prise ou 2e campagne la même semaine : refusée", async () => {
+    requireSuperAdmin.mockResolvedValue({ id: "u1" })
+    createScheduledCampaign.mockClear()
+    const a = await import("@/app/super-admin/nouveautes/actions")
+    for (const conflict of ["date", "semaine"]) {
+      findCampaignConflict.mockResolvedValueOnce(conflict)
+      expect(await a.createCampaignAction(null, form(valid))).toMatchObject({ ok: false })
+    }
+    expect(createScheduledCampaign).not.toHaveBeenCalled()
   })
 
   it("chaque action commence par requireSuperAdmin()", () => {

@@ -9,6 +9,7 @@ import { newsletterConfig } from "@/lib/newsletter/send"
 import {
   cancelScheduledCampaign,
   createScheduledCampaign,
+  findCampaignConflict,
   importNewsletterContacts,
   setNewsletterPaused,
 } from "@/lib/newsletter/store"
@@ -82,6 +83,9 @@ export async function createCampaignAction(_prev: NewsletterActionState, formDat
   )
   if (!checked.ok) return { ok: false, error: checked.error }
   try {
+    const conflict = await findCampaignConflict(checked.value.sendOn)
+    if (conflict === "date") return { ok: false, error: "Un envoi existe déjà à cette date : choisissez un autre jour." }
+    if (conflict === "semaine") return { ok: false, error: "Une campagne est déjà prévue cette semaine-là (une par semaine)." }
     await createScheduledCampaign(checked.value)
   } catch {
     return { ok: false, error: "Enregistrement impossible : la migration L169 est-elle appliquée ?" }

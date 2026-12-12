@@ -20,6 +20,11 @@ export type NewsletterItem = {
   /** L169 : bloc « Flow s'occupe de ça » du conseil de la semaine. */
   flowTitle?: string
   flowBody?: string
+  feature?: "flow" | "expense_management"
+  /** L169 : contenu figé hors nouveautés (absent = ligne de nouveauté). */
+  block?: "advice" | "partner"
+  /** L169 : code d'une offre partenaire (`title` = produit, `body` = partenaire, `href` = lien). */
+  code?: string
 }
 
 export type NewsletterRenderInput = {
@@ -37,6 +42,8 @@ export type NewsletterRenderInput = {
   part?: { index: number; total: number }
   /** L169 : conseil de la semaine (« 01 ASTUCE TERRAIN », ticket 1/2 seulement). « Flow s'occupe de ça » : comptes seulement. */
   advice?: NewsletterItem | null
+  /** L169 : « CODE PARTENAIRE » (comptes seulement, ticket 1/2). */
+  offers?: NewsletterItem[]
 }
 
 // À rebrancher sur lib/brand.ts après l'intégration de main (absent de cette branche).
@@ -107,8 +114,11 @@ export function renderNewsletter(input: NewsletterRenderInput): { subject: strin
   const openUrl = account ? `${base}/admin/login` : `${base}/nouveautes`
   const openLabel = account ? "OUVRIR MON ESPACE DETAILFLOW" : "VOIR LES NOUVEAUTÉS"
   const advice = !part || part.index === 1 ? (input.advice ?? null) : null
-  // Avec un conseil (« 01 »), les nouveautés commencent à « 02 ».
-  const offset = input.advice ? 1 : 0
+  // Les nouveautés sont numérotées après le conseil et les codes partenaires.
+  const offers = account ? (input.offers ?? []) : []
+  const offset = (input.advice ? 1 : 0) + (offers.length ? 1 : 0)
+  const partners = !part || part.index === 1 ? offers : []
+  const partnerNum = input.advice ? "02" : "01"
   const newCount = input.items.filter((i) => i.kind !== "improved").length
   const upCount = input.items.length - newCount
   const summary = [
@@ -150,13 +160,25 @@ export function renderNewsletter(input: NewsletterRenderInput): { subject: strin
 <tr><td style="padding:0 0 8px;font:11.5px ${MONO};color:#7F8FAD">Où : <span style="color:#C8D4EA">${escapeHtml(oneLine(advice.where))}</span></td></tr>`
                 : ""
             }
-<tr><td><a href="${escapeHtml(adviceUrl)}" style="font:12.5px ${MONO};letter-spacing:.1em;color:#ffffff;text-decoration:underline">→ ${escapeHtml(adviceCta)}</a></td></tr>`
+<tr><td><a href="${escapeHtml(adviceUrl)}" style="display:block;text-align:center;background:${BRAND.accent};color:#ffffff;font:800 13px Arial,Helvetica,sans-serif;padding:14px;text-decoration:none">${escapeHtml(adviceCta)}</a></td></tr>`
           : ""
       }
 </table></td></tr>`
     : ""
+  const partnerBlock = partners.length
+    ? `<tr><td style="padding:0 0 24px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+<tr><td style="padding:0 0 12px;font:700 12px ${MONO};letter-spacing:.14em;color:#ffffff"><span style="background:${BRAND.accent};color:#ffffff;padding:2px 8px">${partnerNum}</span>&nbsp; CODE PARTENAIRE</td></tr>${partners
+        .map(
+          (o) => `
+<tr><td style="font:700 13px ${MONO};color:#ffffff">${escapeHtml(oneLine(o.body))} · ${escapeHtml(oneLine(o.title))}</td></tr>
+<tr><td style="padding:6px 0 14px;font:12.5px/1.75 ${MONO};color:#A9B7D0">Code : <span style="color:#ffffff">${escapeHtml(oneLine(o.code ?? ""))}</span> · <a href="${escapeHtml(o.href ?? "")}" style="color:#ffffff">Voir l'offre</a></td></tr>`,
+        )
+        .join("")}
+</table></td></tr>`
+    : ""
   const block =
     adviceBlock +
+    partnerBlock +
     rows
     .map(
       (r) => `<tr><td style="padding:0 0 24px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">
@@ -212,6 +234,9 @@ ${adviceFlow ? `<tr><td align="center" style="padding:18px 0 0;font:11.5px/2 ${M
             : []),
           "",
         ]
+      : []),
+    ...(partners.length
+      ? [`${partnerNum} CODE PARTENAIRE`, ...partners.map((o) => `${oneLine(o.body)} · ${oneLine(o.title)} : code ${oneLine(o.code ?? "")} (${o.href ?? ""})`), ""]
       : []),
     ...rows.flatMap((r) => [
       `${r.num} ${r.section} [${r.label}]`,

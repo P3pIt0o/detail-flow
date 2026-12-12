@@ -44,9 +44,20 @@ export type NewsletterPanelData = {
     opened: number
     unsubscribed: number
     pending: number | null
+    adviceId?: string | null
   }[]
   /** L169 : conseil de la semaine (ticket du mardi). `stock` = conseils relus et pas encore envoyés. */
-  advice?: { stock: number; next: { id: string; titre: string; texte: string; flowTitre: string } | null; nextSend: string }
+  advice?: {
+    stock: number
+    next: { id: string; titre: string } | null
+    nextSend: string
+    /** HTML du prochain ticket (un par partie). */
+    preview?: string[]
+    /** Conseils pas encore validés, à relire avant de les passer à « valide: true ». */
+    toReview?: { id: string; titre: string; texte: string; flowTitre?: string; flowTexte?: string; where?: string; cta?: string }[]
+  }
+  /** Jour à Paris (AAAA-MM-JJ) : campagnes « en retard ». */
+  today?: string
   /** L169 : campagnes saisies (les plus récentes d'abord). */
   scheduled?: { id: number; subject: string; body: string; ctaLabel: string; ctaHref: string; sendOn: string; status: string }[]
 }
@@ -243,7 +254,7 @@ export function NewsletterPanel({ data: input }: { data: NewsletterPanelData }) 
         <p className="font-semibold">Conseil de la semaine : {data.advice.nextSend}</p>
         {data.advice.next ? (
           <p className="mt-1 text-sm text-muted-foreground">
-            Prochain : « {data.advice.next.titre} » ({data.advice.next.id}) · Flow : {data.advice.next.flowTitre} ·{" "}
+            Prochain : « {data.advice.next.titre} » ({data.advice.next.id}) ·{" "}
             {data.advice.stock} conseil(s) relu(s) en stock
           </p>
         ) : (
@@ -251,6 +262,29 @@ export function NewsletterPanel({ data: input }: { data: NewsletterPanelData }) 
             Aucun conseil relu en stock : le ticket du mardi part sans conseil. Passez des entrées à « valide: true » dans lib/newsletter/packs/conseils-semaine.json.
           </p>
         )}
+        {data.advice.preview?.map((html, i) => (
+          <iframe key={i} title={`Aperçu du prochain ticket ${i + 1}`} srcDoc={html} sandbox="" className="mt-3 h-[520px] w-full rounded-lg border border-border bg-white" />
+        ))}
+        {data.advice.toReview?.length ? (
+          <details className="mt-3 text-sm">
+            <summary className="min-h-11 cursor-pointer content-center font-medium">{data.advice.toReview.length} conseil(s) à relire</summary>
+            <ul className="flex flex-col">
+              {data.advice.toReview.map((a) => (
+                <li key={a.id} className="border-t border-border/60 py-2">
+                  <p className="font-medium">
+                    {a.id} · {a.titre}
+                  </p>
+                  <p className="text-muted-foreground">{a.texte}</p>
+                  {a.flowTitre ? (
+                    <p className="mt-1 text-muted-foreground">
+                      Flow s&apos;occupe de ça : {a.flowTitre}. {a.flowTexte} Où : {a.where} · bouton « {a.cta} »
+                    </p>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </details>
+        ) : null}
       </div>
 
       {data.migrationApplied ? (
@@ -263,7 +297,7 @@ export function NewsletterPanel({ data: input }: { data: NewsletterPanelData }) 
                 <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 py-2 first:border-0">
                   <span>
                     {c.sendOn.split("-").reverse().join("/")} · {c.subject} ·{" "}
-                    {c.status === "scheduled" ? "planifiée" : c.status === "sent" ? "envoyée" : "annulée"}
+                    {c.status === "scheduled" ? (data.today && c.sendOn < data.today ? "en retard" : "planifiée") : c.status === "sent" ? "envoyée" : "annulée"}
                   </span>
                   {c.status === "scheduled" ? <CancelForm id={c.id} /> : null}
                 </li>
@@ -319,7 +353,9 @@ export function NewsletterPanel({ data: input }: { data: NewsletterPanelData }) 
                   {weekday(j.sendDate)} {shortDate(j.sendDate)} ·{" "}
                   {j.kind === "campagne"
                     ? `Campagne : ${j.subject ?? ""}`
-                    : `${j.newsIds.length} nouveauté${j.newsIds.length > 1 ? "s" : ""}`}
+                    : !j.newsIds.length && j.adviceId
+                      ? `Conseil ${j.adviceId}`
+                      : `${j.newsIds.length} nouveauté${j.newsIds.length > 1 ? "s" : ""}`}
                 </p>
                 <p className="tabular-nums">
                   {`${j.sent} envoyés${j.failed ? ` (+${j.failed} en échec)` : ""} · ouverts ${j.opened || "—"} · ${j.unsubscribed} désinscription${j.unsubscribed > 1 ? "s" : ""}`}
@@ -345,7 +381,7 @@ export function NewsletterPanel({ data: input }: { data: NewsletterPanelData }) 
                 <tr key={j.id} className="border-t border-border/60">
                   <td className="py-2 pr-3">{j.sendDate.split("-").reverse().slice(0, 2).join("/")}</td>
                   <td className="py-2 pr-3">
-                    {j.kind === "campagne" ? (j.subject ?? "Campagne") : j.newsIds.join(", ")}
+                    {j.kind === "campagne" ? (j.subject ?? "Campagne") : j.newsIds.join(", ") || (j.adviceId ? `Conseil ${j.adviceId}` : "")}
                   </td>
                   <td className="py-2 pr-3 tabular-nums">
                     {j.sent}
