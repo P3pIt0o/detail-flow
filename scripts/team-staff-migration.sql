@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS team_staff (
   "sortOrder" INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS "team_staff_companyId_idx" ON team_staff ("companyId");
+CREATE UNIQUE INDEX IF NOT EXISTS team_staff_user_unique ON team_staff ("companyId", "userId") WHERE "userId" IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS team_staff_hours (
   id SERIAL PRIMARY KEY,

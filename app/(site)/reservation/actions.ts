@@ -235,8 +235,13 @@ export async function validatePromoCodeAction(input: {
 /*  Créneaux disponibles pour une date                                        */
 /* -------------------------------------------------------------------------- */
 
-export async function getAvailabilityAction(dateStr: string, durationMin: number, vehicleCount: number) {
-  return getAvailability(dateStr, durationMin, vehicleCount)
+/** L94 — prestations du panier (navigateur) : ne servent qu'à la compétence à l'AFFICHAGE ; la réservation revérifie. */
+function cartServiceIds(ids: unknown): number[] {
+  return Array.isArray(ids) ? ids.filter((x): x is number => Number.isInteger(x)).slice(0, 30) : []
+}
+
+export async function getAvailabilityAction(dateStr: string, durationMin: number, vehicleCount: number, serviceIds?: number[]) {
+  return getAvailability(dateStr, durationMin, vehicleCount, undefined, undefined, cartServiceIds(serviceIds))
 }
 
 /**
@@ -244,9 +249,10 @@ export async function getAvailabilityAction(dateStr: string, durationMin: number
  * STRICTEMENT le même moteur `getAvailability`, jour par jour. Borné à 14 dates
  * par appel pour éviter tout abus.
  */
-export async function getAvailabilityRangeAction(dates: string[], durationMin: number, vehicleCount: number) {
+export async function getAvailabilityRangeAction(dates: string[], durationMin: number, vehicleCount: number, serviceIds?: number[]) {
   const safe = (Array.isArray(dates) ? dates : []).filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)).slice(0, 14)
-  return Promise.all(safe.map((d) => getAvailability(d, durationMin, vehicleCount)))
+  const ids = cartServiceIds(serviceIds)
+  return Promise.all(safe.map((d) => getAvailability(d, durationMin, vehicleCount, undefined, undefined, ids)))
 }
 
 /**
@@ -289,6 +295,7 @@ export async function getAdvisedSlotsAction(
   dateStr: string,
   durationMin: number,
   vehicleCount: number,
+  serviceIds?: number[],
 ): Promise<string[]> {
   if (typeof address !== "string" || address.trim().length < 5 || address.length > 300) return []
   if (typeof dateStr !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr) || !isValidSearch(durationMin, vehicleCount)) return []
@@ -297,7 +304,7 @@ export async function getAdvisedSlotsAction(
   if (await isSearchRateLimited(await headers(), tenant.id)) return []
   const sameDay = await sameDayPoints(tenant.id, dateStr)
   if (!sameDay.length) return []
-  const day = await getAvailability(dateStr, durationMin, vehicleCount)
+  const day = await getAvailability(dateStr, durationMin, vehicleCount, undefined, undefined, cartServiceIds(serviceIds))
   if (!day.slots.length) return []
   const client = await geocodeAddress(address)
   return client ? nearbySlots(day.slots, sameDay, client) : []

@@ -22,7 +22,7 @@
  */
 
 import { revalidatePath } from "next/cache"
-import { eq, inArray, sql } from "drizzle-orm"
+import { and, eq, inArray, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { bookings, bookingItems, bookingItemOptions } from "@/lib/db/schema"
 import { requireCompanyMember, requireCompanyRole } from "@/lib/admin"
@@ -36,6 +36,10 @@ import { computeTravel } from "@/lib/booking/travel"
 import { timeToMinutes, minutesToTime } from "@/lib/booking/availability"
 import { sendBookingUpdatedEmail, sendRefundConfirmationEmail } from "@/lib/email/notifications"
 import type { BookingSelection } from "@/lib/booking/types"
+import { BLOCKING_STATUSES } from "@/lib/booking/queries"
+import { getTeamContext } from "@/lib/team/staff"
+import { attachStaff, pickStaff } from "@/lib/team/staff-assignment"
+import { bookingStaff } from "@/lib/team/staff-schema"
 
 export type UpdateBookingVehicle = {
   uid: string
@@ -159,6 +163,14 @@ export async function updateBookingAction(input: UpdateBookingInput): Promise<Up
     existing.address !== travel.address ||
     previousComposition !== nextComposition
 
+  // L94 — mode équipe. Créneau et prestations inchangés : l'attribution reste telle quelle, rien à revérifier.
+  const team = await getTeamContext(companyId)
+  const slotChanged =
+    existing.date !== input.date ||
+    existing.startTime !== input.startTime ||
+    existing.endTime !== endTime ||
+    previousComposition !== nextComposition
+
   try {
     const result = await db.transaction(async (tx) => {
       // Verrou par entreprise + date CIBLE : sérialise les modifications/
@@ -169,14 +181,35 @@ export async function updateBookingAction(input: UpdateBookingInput): Promise<Up
 
       // Re-vérifie la disponibilité DANS la transaction, en excluant CETTE
       // réservation (elle ne doit jamais se bloquer elle-même).
-      const buffer = settings.bufferMin
-      const active = await getActiveBookingsForDate(input.date, companyId, input.bookingId)
-      const overlaps = active.some((b) => {
-        const bs = timeToMinutes(b.startTime)
-        const be = timeToMinutes(b.endTime)
-        return startMin < be + buffer && endMin + buffer > bs
-      })
-      if (overlaps) return { conflict: "slot_taken" as const }
+      // Mode équipe : les rendez-vous simultanés sont permis, un collaborateur libre et compétent suffit
+      // (le même s'il le reste). Hors mode équipe : contrôle global historique.
+      let staffId: number | null = null
+      if (!team) {
+        const buffer = settings.bufferMin
+        const active = await getActiveBookingsForDate(input.date, companyId, input.bookingId)
+        const overlaps = active.some((b) => {
+          const bs = timeToMinutes(b.startTime)
+          const be = timeToMinutes(b.endTime)
+          return startMin < be + buffer && endMin + buffer > bs
+        })
+        if (overlaps) return { conflict: "slot_taken" as const }
+      } else if (slotChanged && BLOCKING_STATUSES.includes(existing.status)) {
+        const [current] = await tx
+          .select({ staffId: bookingStaff.staffId })
+          .from(bookingStaff)
+          .where(and(eq(bookingStaff.companyId, companyId), eq(bookingStaff.bookingId, input.bookingId)))
+        staffId = await pickStaff(tx, {
+          companyId,
+          staff: team,
+          date: input.date,
+          startMin,
+          durationMin: quote.totalDurationMin,
+          serviceIds: quote.lines.map((l) => l.serviceId),
+          excludeBookingId: input.bookingId,
+          preferStaffId: current?.staffId,
+        })
+        if (staffId == null) return { conflict: "slot_taken" as const }
+      }
 
       const booked = await countVehiclesForDate(input.date, companyId, input.bookingId)
       if (booked + vehicleCount > settings.maxVehiclesPerDay) return { conflict: "slot_taken" as const }
@@ -207,6 +240,10 @@ export async function updateBookingAction(input: UpdateBookingInput): Promise<Up
           updatedAt: new Date(),
         })
         .where(eq(bookings.id, input.bookingId))
+
+      if (staffId != null) {
+        await attachStaff(tx, { companyId, bookingId: input.bookingId, staffId, date: input.date, startTime: input.startTime, endTime })
+      }
 
       // L74 — total baissé après débit d'une carte : l'excédent revient sur la carte.
       if (quote.totalCents < existing.totalCents) {

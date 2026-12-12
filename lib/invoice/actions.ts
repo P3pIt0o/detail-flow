@@ -29,6 +29,7 @@ import {
   clients,
 } from "@/lib/db/schema"
 import { requireCompanyMember, ALL_ROLES } from "@/lib/admin"
+import { canSeeBooking } from "@/lib/team/staff"
 import { computeInvoice, type InvoiceLineKind } from "@/lib/invoice/calc"
 import { getBookingGiftSummary } from "@/lib/gift-cards/queries"
 import { invoiceGiftSettlementCents } from "@/lib/gift-cards/logic"
@@ -936,10 +937,15 @@ export async function addInvoicePayment(input: {
   paidAt: string
   note?: string | null
 }): Promise<ActionResult> {
-  const { tenant } = await requireCompanyMember(ALL_ROLES)
+  const member = await requireCompanyMember(ALL_ROLES)
+  const { tenant } = member
 
   const inv = await loadOwnedInvoice(input.invoiceId, tenant.id)
   if (!inv) return { ok: false, error: "Facture introuvable." }
+  // L94 : en mode équipe, un Collaborateur n'encaisse que ses rendez-vous.
+  if (inv.bookingId != null && !(await canSeeBooking(tenant.id, member, inv.bookingId))) {
+    return { ok: false, error: "Facture introuvable." }
+  }
   // Un avoir ne se paie pas : il rembourse/annule un montant, il ne reçoit
   // jamais de règlement. Blocage serveur (l'UI masque aussi le paiement).
   if (isCreditNote(inv.documentType)) {

@@ -25,6 +25,7 @@ import { saveDebrief, saveVisitMinutes } from "@/lib/flow/debrief/store"
 import { getFlowDebriefPack, getFlowTipsPack } from "@/lib/flow/packs"
 import { surchargeAlreadyListed, takeMomentTip } from "@/lib/flow/tips/service"
 import { canUseFeature } from "@/lib/licensing/enforce"
+import { canSeeBooking } from "@/lib/team/staff"
 
 type Result = { ok: true } | { ok: false; error: string }
 
@@ -39,9 +40,12 @@ function refresh(bookingId: number) {
 
 /** Réservation de l'entreprise courante, hors démonstration. */
 async function visitOf(bookingId: number) {
-  const { tenant, isSuperAdmin, role } = await requireCompanyMember(ALL_ROLES)
+  const member = await requireCompanyMember(ALL_ROLES)
+  const { tenant, isSuperAdmin, role } = member
   const booking = await ownedBooking(tenant.id, bookingId)
-  return { companyId: tenant.id, timezone: tenant.timezone, isSuperAdmin, role, booking: booking && !booking.isDemo ? booking : null }
+  // L94 : en mode équipe, le rendez-vous d'un autre collaborateur est « introuvable ».
+  const allowed = booking && !booking.isDemo && (await canSeeBooking(tenant.id, member, booking.id))
+  return { companyId: tenant.id, timezone: tenant.timezone, isSuperAdmin, role, booking: allowed ? booking : null }
 }
 
 export async function saveVisitNoteAction(bookingId: number, note: string): Promise<Result> {

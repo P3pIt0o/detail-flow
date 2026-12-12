@@ -11,6 +11,8 @@ type Props = {
   startTime: string | null
   durationMin: number
   vehicleCount: number
+  /** L94 — prestations du panier : compétence des collaborateurs à l'affichage. */
+  serviceIds?: number[]
   onSelectDate: (date: string) => void
   onSelectTime: (time: string) => void
 }
@@ -45,9 +47,12 @@ export function StepDateTime({
   startTime,
   durationMin,
   vehicleCount,
+  serviceIds,
   onSelectDate,
   onSelectTime,
 }: Props) {
+  // Clé stable : le tableau change d'identité à chaque rendu.
+  const serviceKey = (serviceIds ?? []).join(",")
   const today = new Date()
   const [viewMonth, setViewMonth] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1))
   const [slots, setSlots] = useState<string[]>([])
@@ -73,7 +78,7 @@ export function StepDateTime({
       setReason(null)
       setTooSoon(false)
       try {
-        const res = await getAvailabilityAction(d, durationMin, vehicleCount)
+        const res = await getAvailabilityAction(d, durationMin, vehicleCount, serviceKey ? serviceKey.split(",").map(Number) : [])
         setSlots(res.slots)
         setTooSoon(Boolean(res.tooSoon))
         if (!res.available)
@@ -92,7 +97,7 @@ export function StepDateTime({
         setLoading(false)
       }
     },
-    [durationMin, vehicleCount],
+    [durationMin, vehicleCount, serviceKey],
   )
 
   // Recharge les créneaux si la date ou la durée change.

@@ -17,6 +17,7 @@ import { VisitFlow } from "@/components/admin/visit/visit-flow"
 import { DebriefCard } from "@/components/flow/debrief-card"
 import { showFlow } from "@/lib/admin/nav"
 import { canUseFeature } from "@/lib/licensing/enforce"
+import { canSeeBooking } from "@/lib/team/staff"
 import { flowMemoryReady } from "@/lib/flow/memory/store"
 import { getDebrief, getVisitMinutes } from "@/lib/flow/debrief/store"
 import { getFlowDebriefPack } from "@/lib/flow/packs"
@@ -35,12 +36,14 @@ export default async function FinishVisitPage({
   params: Promise<{ id: string }>
   searchParams: Promise<{ tenant?: string }>
 }) {
-  const { tenant: company } = await requireCompanyMember(ALL_ROLES)
+  const member = await requireCompanyMember(ALL_ROLES)
+  const { tenant: company } = member
   const companyId = company.id
   const { id } = await params
   const { tenant } = await searchParams
   const numId = Number(id)
   if (!Number.isInteger(numId)) notFound()
+  if (!(await canSeeBooking(companyId, member, numId))) notFound()
 
   const detail = await getBookingDetail(numId, companyId)
   if (!detail) notFound()

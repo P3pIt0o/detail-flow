@@ -13,6 +13,7 @@ import { safeSyncLeadFromBooking } from "@/lib/leads/server"
 import { recreditGiftCardsForBooking } from "@/lib/gift-cards/queries"
 import { closeBookingGiftSessions } from "@/lib/payments/queries"
 import { consumeForCompletedBooking } from "@/lib/flow/store"
+import { releaseStaff } from "@/lib/team/staff-assignment"
 
 /** Transitions de statut autorisées depuis le dashboard. */
 const ALLOWED: Record<BookingStatus, BookingStatus[]> = {
@@ -63,6 +64,8 @@ export async function updateBookingStatus(
     })
     // L74 — aucune session avec carte ne reste payable après l'annulation.
     await closeBookingGiftSessions(tenant.id, bookingId)
+    // L94 — libère le collaborateur attribué (comme l'annulation par le client).
+    await releaseStaff(tenant.id, bookingId)
   } else {
     await applyStatus(db)
   }

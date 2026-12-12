@@ -192,6 +192,15 @@ export async function convertToBookingAction(formData: FormData): Promise<Action
       const startMin = start * 60 + Number.parseInt(startTime.split(":")[1], 10)
       const endTime = minutesToTime(startMin + durationMin)
 
+      // L94 : premier collaborateur libre, choisi sous le verrou entreprise + date AVANT toute écriture.
+      // Une demande sur mesure n'a pas de prestation du catalogue : aucune restriction de compétence.
+      let staffId: number | null = null
+      if (team) {
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(${tenant.id}, ${Number.parseInt(date.replace(/-/g, "").slice(2), 10)})`)
+        staffId = await pickStaff(tx, { companyId: tenant.id, staff: team, date, startMin, durationMin, serviceIds: [] })
+        if (staffId == null) return { error: "Aucun collaborateur n'est disponible sur ce créneau. Choisissez une autre date ou heure." as const }
+      }
+
       let reference = generateReference(date)
       for (let i = 0; i < 5; i++) {
         const exists = await tx
@@ -236,13 +245,7 @@ export async function convertToBookingAction(formData: FormData): Promise<Action
         durationMin,
       })
 
-      // L94 : attribution au premier collaborateur libre, sous le verrou entreprise + date (jamais bloquant :
-      // cette conversion n'a jamais contrôlé les conflits ; sans collaborateur libre, le gérant attribue ensuite).
-      if (team) {
-        await tx.execute(sql`SELECT pg_advisory_xact_lock(${tenant.id}, ${Number.parseInt(date.replace(/-/g, "").slice(2), 10)})`)
-        const staffId = await pickStaff(tx, { companyId: tenant.id, staff: team, date, startMin, durationMin, serviceIds: [], excludeBookingId: inserted.id })
-        if (staffId != null) await attachStaff(tx, { companyId: tenant.id, bookingId: inserted.id, staffId, date, startTime, endTime })
-      }
+      if (staffId != null) await attachStaff(tx, { companyId: tenant.id, bookingId: inserted.id, staffId, date, startTime, endTime })
 
       await tx
         .update(customRequests)

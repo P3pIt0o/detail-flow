@@ -1,16 +1,18 @@
 import type { Metadata } from "next"
 import { requireCompanyMember, ALL_ROLES } from "@/lib/admin"
 import { getAllBookings } from "@/lib/admin/queries"
+import { visibleBookingIds } from "@/lib/team/staff"
 import { ReservationsTable } from "@/components/admin/reservations-table"
 
 export const metadata: Metadata = { title: "Réservations" }
 export const dynamic = "force-dynamic"
 
 export default async function ReservationsPage() {
-  const { tenant } = await requireCompanyMember(ALL_ROLES)
-  const bookings = await getAllBookings(tenant.id)
+  const member = await requireCompanyMember(ALL_ROLES)
+  // L94 : en mode équipe, un Collaborateur ne voit que ses rendez-vous.
+  const [bookings, visible] = await Promise.all([getAllBookings(member.tenant.id), visibleBookingIds(member.tenant.id, member)])
 
-  const rows = bookings.map((b) => ({
+  const rows = bookings.filter((b) => !visible || visible.has(b.id)).map((b) => ({
     id: b.id,
     reference: b.reference,
     customerName: b.customerName,

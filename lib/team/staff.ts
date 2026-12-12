@@ -11,6 +11,7 @@ import { bookings } from "@/lib/db/schema"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { BLOCKING_STATUSES } from "@/lib/booking/queries"
 import { timeToMinutes } from "@/lib/booking/slot-times"
+import { can } from "./permissions"
 import { attributeLegacy, type StaffBusy, type StaffProfile } from "./staff-availability"
 import { bookingStaff, teamStaff, teamStaffHours, teamStaffServices, teamStaffTimeOff } from "./staff-schema"
 
@@ -99,4 +100,28 @@ export async function listStaff(companyId: number, activeOnly = false): Promise<
     if (isMissingTableError(e)) return []
     throw e
   }
+}
+
+/** Membre tel que renvoyé par `requireCompanyMember()` (session, jamais le navigateur). */
+export type Member = { role: string; isSuperAdmin?: boolean; user: { id: string } }
+
+/**
+ * Rendez-vous visibles par ce membre : `null` = aucune restriction (gérant, ou hors mode équipe) ;
+ * sinon ceux attribués à SON profil (aucun sans profil).
+ */
+export async function visibleBookingIds(companyId: number, member: Member): Promise<Set<number> | null> {
+  if (member.role !== "EMPLOYEE" || member.isSuperAdmin || can(member.role, "team")) return null
+  if (!(await getTeamContext(companyId))) return null
+  const mine = (await listStaff(companyId, true)).find((s) => s.userId === member.user.id)
+  if (!mine) return new Set()
+  const rows = await db
+    .select({ bookingId: bookingStaff.bookingId })
+    .from(bookingStaff)
+    .where(and(eq(bookingStaff.companyId, companyId), eq(bookingStaff.staffId, mine.id)))
+  return new Set(rows.map((r) => r.bookingId))
+}
+
+export async function canSeeBooking(companyId: number, member: Member, bookingId: number): Promise<boolean> {
+  const ids = await visibleBookingIds(companyId, member)
+  return !ids || ids.has(bookingId)
 }

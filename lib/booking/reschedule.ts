@@ -52,15 +52,22 @@ export type Weather = {
   threatened?: (date: string, time: string, durationMin: number) => boolean
 }
 
+/** L94 — prestations du rendez-vous (compétence des collaborateurs) ; hors mode équipe : aucune lecture. */
+async function visitServiceIds(companyId: number, bookingId: number): Promise<number[]> {
+  if (!(await getTeamContext(companyId))) return []
+  const items = await db.select({ serviceId: bookingItems.serviceId }).from(bookingItems).where(eq(bookingItems.bookingId, bookingId))
+  return items.map((i) => i.serviceId).filter((x): x is number => x != null)
+}
+
 /** Jusqu'à `count` créneaux libres sur des jours différents (puis un 2e du même jour s'il en manque). */
-async function freeSlots(companyId: number, visit: Visit, today: string, count: number, threatened?: Weather["threatened"]): Promise<Slot[]> {
+async function freeSlots(companyId: number, visit: Visit, serviceIds: number[], today: string, count: number, threatened?: Weather["threatened"]): Promise<Slot[]> {
   const first: Slot[] = []
   const extra: Slot[] = []
   for (let d = 1; d <= RESCHEDULE_HORIZON_DAYS && first.length < count; d++) {
     const date = addDaysYmd(today, d)
     // Jamais le jour menacé ni avant lui.
     if (date <= visit.date) continue
-    const day = await getAvailability(date, visit.duration, visit.vehicles, undefined, companyId)
+    const day = await getAvailability(date, visit.duration, visit.vehicles, undefined, companyId, serviceIds)
     const slots = day.available ? day.slots.filter((s) => !threatened?.(date, s, visit.duration)) : []
     if (!slots.length) continue
     first.push({ date, time: slots[0] })
@@ -86,7 +93,7 @@ export async function proposeReschedule(
   const start = tenantLocalToInstant(visit.date, visit.time, visit.timezone)
   if (!start || start.getTime() <= now.getTime()) return null
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: visit.timezone }).format(now)
-  const slots = await freeSlots(companyId, visit, today, count, weather.threatened)
+  const slots = await freeSlots(companyId, visit, await visitServiceIds(companyId, bookingId), today, count, weather.threatened)
   if (!slots.length) return null
   const token = randomBytes(32).toString("base64url")
   const res = await db.execute(sql`
@@ -140,7 +147,7 @@ export async function chooseRescheduleSlot(companyId: number, token: string, ind
   if (!view || !slot) return { ok: false, error: GONE }
   const visit = await loadVisit(companyId, view.bookingId)
   if (!visit) return { ok: false, error: GONE }
-  const open = await getAvailability(slot.date, visit.duration, visit.vehicles, undefined, companyId)
+  const open = await getAvailability(slot.date, visit.duration, visit.vehicles, undefined, companyId, await visitServiceIds(companyId, view.bookingId))
   if (!open.slots.includes(slot.time)) return { ok: false, error: TAKEN }
   const settings = await getSettings(companyId)
   const startMin = timeToMinutes(slot.time)

@@ -6,6 +6,8 @@ import { companyMembers, teamInvitations, user } from "@/lib/db/schema"
 import { canCreateWithinLimit, canUseFeature } from "@/lib/licensing/enforce"
 import { removeUserSubscriptions } from "@/lib/push/store"
 import { INVITABLE_ROLE } from "@/lib/team/permissions"
+import { isMissingTableError } from "@/lib/team/staff"
+import { teamStaff } from "@/lib/team/staff-schema"
 
 /**
  * L93 — invitations de collaborateurs. TOUTES les fonctions reçoivent un `companyId` résolu côté serveur
@@ -108,6 +110,12 @@ export async function removeMember(companyId: number, userId: string): Promise<T
     .returning({ id: companyMembers.id })
   if (rows.length === 0) return { ok: false, error: "Ce membre ne peut pas être retiré." }
   await removeUserSubscriptions(companyId, userId)
+  // L94 : son agenda est délié et désactivé (les rendez-vous restent attribués pour l'historique).
+  try {
+    await db.update(teamStaff).set({ active: false, userId: null }).where(and(eq(teamStaff.companyId, companyId), eq(teamStaff.userId, userId)))
+  } catch (e) {
+    if (!isMissingTableError(e)) throw e
+  }
   return { ok: true }
 }
 

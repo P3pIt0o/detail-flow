@@ -364,6 +364,7 @@ const [vehicles, setVehicles] = useState<VehicleSelection[]>([
             startTime={startTime}
             durationMin={totalDuration}
             vehicleCount={completeVehicles.length}
+            serviceIds={selectionsPayload().map((s) => s.serviceId)}
             onSelectDate={(d) => {
               setDate(d)
               setStartTime(null)
