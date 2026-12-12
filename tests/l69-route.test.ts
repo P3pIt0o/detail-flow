@@ -72,6 +72,14 @@ describe("L69 — route /reservation/agenda", () => {
     expect((await get("ref=DF-1")).status).toBe(404)
   })
 
+  it("C3 : le tenant B ne voit pas la réservation du tenant A", async () => {
+    const onlyA = async (_: string, companyId: number) => (companyId === 1 ? data() : null)
+    m.byRef.mockImplementation(onlyA)
+    m.byToken.mockImplementation(onlyA)
+    m.tenant = { id: 2, name: "Autre", slug: "b", timezone: "Europe/Paris" }
+    for (const qs of ["ref=DF-1", "token=abc"]) expect((await get(qs)).status).toBe(404)
+  })
+
   it("pas de tenant → 404 ; adresse vide → pas de LOCATION", async () => {
     m.tenant = null
     expect((await get("ref=DF-1")).status).toBe(404)

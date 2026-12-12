@@ -18,4 +18,14 @@ describe("L69 — boutons « Ajouter à mon agenda » (C5)", () => {
     expect(s.indexOf("/reservation/agenda?token=")).toBeGreaterThan(s.indexOf("isCancelled ? ("))
     expect(s).toContain("sm:w-auto")
   })
+  it("contour couleur principale, comme la maquette, sur les deux pages", () => {
+    for (const p of ["app/(site)/reservation/confirmation/page.tsx", "app/(site)/reservation/gerer/[token]/page.tsx"]) {
+      const s = read(p)
+      const i = s.indexOf("/reservation/agenda?")
+      const bouton = s.slice(i, s.indexOf("</a>", i))
+      expect(bouton).toContain("border border-primary ")
+      expect(bouton).toContain("text-primary ")
+      expect(bouton).not.toContain("bg-primary ")
+    }
+  })
 })

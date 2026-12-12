@@ -158,7 +158,7 @@ export default async function ManageBookingPage({
           <div className="mt-8">
             <a
               href={withTenant(`/reservation/agenda?token=${encodeURIComponent(token)}`, tenant.slug)}
-              className="mb-4 inline-flex w-full items-center justify-center gap-2 rounded-lg border border-border px-5 py-2.5 text-sm font-medium text-foreground transition-colors hover:bg-muted sm:w-auto"
+              className="mb-4 inline-flex w-full items-center justify-center gap-2 rounded-lg border border-primary px-5 py-2.5 text-sm font-semibold text-primary transition-colors hover:bg-primary/10 sm:w-auto"
             >
               <Calendar className="h-4 w-4" />
               Ajouter à mon agenda
