@@ -1,13 +1,10 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { eq } from "drizzle-orm"
 import { FormationShell, SegmentedBar } from "@/components/formation/shell"
-import { requireCompanyMember } from "@/lib/admin"
-import { db } from "@/lib/db"
-import { companyMembers } from "@/lib/db/schema"
+import { getCompanyMemberContext } from "@/lib/admin"
 import { loadFlowProposal } from "@/lib/formation/flow-import"
-import { PATHS, STEPS, TOOLS, stepsOfPath } from "@/lib/formation/content"
-import { buildDossier, homeHeadline, isPathUnlocked, nextStep, pathProgress, stepNumber } from "@/lib/formation/progress"
+import { COMING_SOON, PATHS, STEPS, TOOLS, stepsOfPath } from "@/lib/formation/content"
+import { buildDossier, completedPaths, homeHeadline, isPathUnlocked, nextStep, pathProgress, stepNumber } from "@/lib/formation/progress"
 import { stepPath } from "@/lib/formation/seo"
 import { getFormationUser } from "@/lib/formation/session"
 import { getAnswers, listDoneSteps } from "@/lib/formation/store"
@@ -24,16 +21,25 @@ export default async function FormationHome() {
   const [done, answers] = await Promise.all([listDoneSteps(user.id), getAnswers(user.id)])
   const next = nextStep(done)
   const num = next ? stepNumber(next.key) : null
-  const dossier = buildDossier(answers)
+  const dossier = buildDossier(answers, done)
+  const badges = completedPaths(done)
   const first = user.name.split(" ")[0]
   const demarrer = pathProgress("demarrer", done)
   // Proposition de Flow : seulement pour un membre d'entreprise, entreprise lue dans la session.
-  const [membership] = await db.select({ id: companyMembers.id }).from(companyMembers).where(eq(companyMembers.userId, user.id)).limit(1)
-  const proposal = membership ? await loadFlowProposal(user.id, (await requireCompanyMember()).tenant.id) : null
+  // `getCompanyMemberContext` renvoie null (ni 404 ni redirection) sans espace ou si l'entreprise est archivée.
+  const ctx = await getCompanyMemberContext()
+  const proposal = ctx ? await loadFlowProposal(user.id, ctx.tenant.id) : null
   return (
     <FormationShell active="accueil" signedIn>
       <p className="fm-muted text-sm">Bonjour {first}</p>
       <h1 className="mt-1 text-[28px] font-extrabold leading-tight tracking-tight lg:text-4xl">{homeHeadline(done)}</h1>
+      {badges.length ? (
+        <ul className="mt-3 flex flex-wrap gap-2">
+          {badges.map((title) => (
+            <li key={title} className="fm-card px-3 py-1.5 text-sm font-semibold" style={{ color: "var(--fm-ok)" }}>Parcours {title} terminé</li>
+          ))}
+        </ul>
+      ) : null}
       {proposal ? (
         <Link href="/formation/reprise" className="fm-link fm-muted mt-2 inline-flex min-h-12 items-center text-sm underline">
           {proposal.line}
@@ -77,6 +83,25 @@ export default async function FormationHome() {
             </ul>
             <Link href="/formation/parcours" className="fm-link mt-3 inline-flex min-h-12 items-center text-[15px] font-semibold underline">Voir tous les parcours</Link>
           </section>
+
+          <nav aria-label="Ressources">
+            <ul className="divide-y fm-line border-y fm-line">
+              {[{ href: "/formation/outils", title: "Tes outils" }, { href: "/formation/bibliotheque", title: "Bibliothèque" }].map((r) => (
+                <li key={r.href}>
+                  <Link href={r.href} className="fm-link flex min-h-12 items-center justify-between gap-3 py-2 text-[16px]">
+                    <span>{r.title}</span>
+                    <span className="text-sm" style={{ color: "var(--fm-blue)" }}>Prêt</span>
+                  </Link>
+                </li>
+              ))}
+              {COMING_SOON.map((title) => (
+                <li key={title} className="flex min-h-12 items-center justify-between gap-3 py-2 text-[16px]">
+                  <span>{title}</span>
+                  <span className="fm-muted text-sm">Bientôt</span>
+                </li>
+              ))}
+            </ul>
+          </nav>
         </div>
 
         <aside className="fm-card h-fit p-5" aria-labelledby="dossier-title">
@@ -86,16 +111,20 @@ export default async function FormationHome() {
             {dossier.map((l) => (
               <li key={l.id} className="flex min-h-12 items-center justify-between gap-3 py-2 text-[15px]">
                 <span className="font-semibold">{l.label}</span>
-                {l.value ? (
-                  <span style={{ color: "var(--fm-ok)" }}>{l.value}</span>
+                {l.done ? (
+                  <span style={{ color: "var(--fm-ok)" }}>{l.value ?? "Fait"} <span aria-hidden="true">✓</span></span>
                 ) : (
-                  <Link href={stepPath(l.stepKey)} className="fm-link fm-muted rounded border border-dashed px-2 py-1 text-sm" style={{ borderColor: "var(--fm-line)" }}>
-                    étape {l.stepNumber}
-                  </Link>
+                  <span className="flex items-center gap-2">
+                    {l.value ? <span className="fm-muted text-sm">{l.value}</span> : null}
+                    <Link href={stepPath(l.stepKey)} className="fm-link fm-muted rounded border border-dashed px-2 py-1 text-sm" style={{ borderColor: "var(--fm-line)" }}>
+                      étape {l.stepNumber}
+                    </Link>
+                  </span>
                 )}
               </li>
             ))}
           </ul>
+          <p className="fm-muted mt-3 text-sm">Tes réponses sont gardées sur ton compte.</p>
         </aside>
       </div>
     </FormationShell>

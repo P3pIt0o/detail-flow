@@ -37,7 +37,7 @@ export function Checks({
       }
     })
   }
-  return (
+  const list = (
     <ul className="divide-y fm-line">
       {items.map((it) => (
         <li key={it.key}>
@@ -53,5 +53,13 @@ export function Checks({
         </li>
       ))}
     </ul>
+  )
+  // Checklists « Tes outils » : phrase sous l'outil, les cases sont enregistrées sur le compte.
+  if (!signedIn || !stepKey.startsWith("outil:")) return list
+  return (
+    <>
+      {list}
+      <p className="fm-muted py-3 text-sm print:hidden">Tes réponses sont gardées sur ton compte.</p>
+    </>
   )
 }

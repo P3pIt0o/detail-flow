@@ -1,10 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { redirect } from "next/navigation"
-import { eq } from "drizzle-orm"
-import { db } from "@/lib/db"
-import { companyMembers } from "@/lib/db/schema"
-import { requireCompanyMember } from "@/lib/admin"
+import { getCompanyMemberContext } from "@/lib/admin"
 import { FormationShell } from "@/components/formation/shell"
 import { formatEuroCents } from "@/lib/formation/calculators"
 import { loadFlowProposal } from "@/lib/formation/flow-import"
@@ -18,8 +15,9 @@ export default async function Reprise({ searchParams }: { searchParams: Promise<
   const user = await getFormationUser()
   if (!user) redirect("/formation/connexion")
   const sp = await searchParams
-  const has = await db.select({ id: companyMembers.id }).from(companyMembers).where(eq(companyMembers.userId, user.id)).limit(1)
-  if (has.length === 0) {
+  // `getCompanyMemberContext` ne lève ni 404 ni redirection (entreprise archivée, aucun espace).
+  const ctx = await getCompanyMemberContext()
+  if (!ctx) {
     return (
       <FormationShell active={null} signedIn>
         <h1 className="text-[26px] font-extrabold tracking-tight">Reprise par Flow</h1>
@@ -28,7 +26,6 @@ export default async function Reprise({ searchParams }: { searchParams: Promise<
       </FormationShell>
     )
   }
-  const ctx = await requireCompanyMember()
   const proposal = await loadFlowProposal(user.id, ctx.tenant.id)
   return (
     <FormationShell active={null} signedIn>
@@ -50,7 +47,10 @@ export default async function Reprise({ searchParams }: { searchParams: Promise<
               ))}
             </ul>
           ) : null}
-          {proposal.hourlyRateCents !== null ? <p className="mt-3 text-[16px]">Taux horaire de référence : {formatEuroCents(proposal.hourlyRateCents)}</p> : null}
+          {proposal.hourlyRateCents !== null || proposal.travelFeeCents !== null ? (
+            <p className="fm-muted mt-4 text-sm">Pour mémoire, tes calculs. Ils ne sont pas copiés dans tes réglages.</p>
+          ) : null}
+          {proposal.hourlyRateCents !== null ? <p className="mt-1 text-[16px]">Taux horaire de référence : {formatEuroCents(proposal.hourlyRateCents)}</p> : null}
           {proposal.travelFeeCents !== null ? <p className="mt-1 text-[16px]">Frais de déplacement : {formatEuroCents(proposal.travelFeeCents)}</p> : null}
           {proposal.resume ? <p className="mt-3 text-[16px]">Tu en étais à l&apos;étape {proposal.resume.n} : {proposal.resume.title}.</p> : null}
           {proposal.services.length ? (

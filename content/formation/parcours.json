@@ -10,7 +10,7 @@
       "id": "lancer",
       "number": 2,
       "title": "Lancer",
-      "subtitle": "Tes premiers clients, tes premiers avis, les pros, et de quoi garder le cap."
+      "subtitle": "Tes 90 premiers jours : premiers clients, premiers avis, les pros, et de quoi garder le cap."
     },
     {
       "id": "developper",
@@ -27,6 +27,7 @@
       "upcoming": ["Un local ou un atelier", "Ton premier salarié ou sous-traitant", "Déléguer sans perdre la qualité"]
     }
   ],
+  "bientot": ["Kit commercial", "Manuel technique", "Ce qui marche ailleurs"],
   "outils": [
     { "id": "taux-horaire", "title": "Taux horaire réel", "kind": "calculateur", "summary": "Ce que ton heure doit rapporter, cotisations comprises.", "ready": true },
     { "id": "ceramique", "title": "Prix d'une céramique", "kind": "calculateur", "summary": "Produit et main-d'œuvre, au centime.", "ready": true },

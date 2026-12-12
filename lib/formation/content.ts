@@ -11,6 +11,8 @@ import type { Checklist, PathMeta, Step, ToolEntry } from "./types"
 export const PATHS = parcours.paths as PathMeta[]
 export const TOOLS = parcours.outils as ToolEntry[]
 export const CHECKLISTS = parcours.checklists as Checklist[]
+/** Rubriques annoncées, vides pour l'instant : visibles avec « Bientôt ». */
+export const COMING_SOON = parcours.bientot as string[]
 export const STEPS = [...(demarrer as Step[]), ...(lancer as Step[])]
 
 export function stepsOfPath(pathId: string): Step[] {

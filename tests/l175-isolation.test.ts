@@ -74,7 +74,8 @@ describe("L175 — reprise par Flow : seulement vers l'entreprise du même utili
   it("l'accueil mène à la proposition, avec l'entreprise de la session et sans rien écrire", () => {
     const home = read("app/marketing/formation/page.tsx")
     expect(home).toMatch(/href="\/formation\/reprise"/)
-    expect(home).toMatch(/loadFlowProposal\(user\.id, \(await requireCompanyMember\(\)\)\.tenant\.id\)/)
+    expect(home).toMatch(/await getCompanyMemberContext\(\)/)
+    expect(home).toMatch(/loadFlowProposal\(user\.id, ctx\.tenant\.id\)/)
     expect(home).not.toMatch(/confirmFlowImport/)
   })
   it("aucune écriture sans confirmation : la page ne fait que lire, l'écriture est une action explicite", () => {

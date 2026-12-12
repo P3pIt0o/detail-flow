@@ -11,7 +11,12 @@ import {
   parseEuroInput,
 } from "@/lib/formation/calculators"
 import { saveAnswerAction } from "@/app/marketing/formation/actions"
-import type { CalculatorId } from "@/lib/formation/types"
+import type { Answers, CalculatorId } from "@/lib/formation/types"
+
+const COTISATIONS_URL = "https://entreprendre.service-public.gouv.fr/vosdroits/F36232"
+
+/** Nombre → texte de champ, à la française. */
+const toField = (n: number) => String(n).replace(".", ",")
 
 function Field({ label, hint, value, onChange, suffix, inputMode = "decimal" }: { label: string; hint?: string; value: string; onChange: (v: string) => void; suffix?: string; inputMode?: "decimal" | "numeric" }) {
   return (
@@ -31,6 +36,21 @@ function num(raw: string): number {
   return Number.isFinite(n) ? n : Number.NaN
 }
 
+/** Champs d'un calculateur : `touched` reste faux tant que la personne n'a rien saisi (les exemples ne sont pas les siens). */
+function useFields<T extends Record<string, string>>(initial: T) {
+  const [values, setValues] = useState(initial)
+  const [touched, setTouched] = useState(false)
+  const set = (k: keyof T) => (v: string) => {
+    setTouched(true)
+    setValues((prev) => ({ ...prev, [k]: v }))
+  }
+  return { values, set, touched }
+}
+
+function Examples({ saved }: { saved: boolean }) {
+  return <p className="fm-muted mb-4 text-sm">{saved ? "Voici les chiffres que tu as gardés." : "Les chiffres préremplis sont des exemples : remplace-les par les tiens."}</p>
+}
+
 /** Bouton + phrase obligatoire sous chaque outil : les réponses sont gardées sur le compte. */
 function Keep({ onSave, disabled }: { onSave: () => Promise<boolean>; disabled: boolean }) {
   const [state, setState] = useState<"idle" | "ok" | "ko">("idle")
@@ -45,7 +65,7 @@ function Keep({ onSave, disabled }: { onSave: () => Promise<boolean>; disabled: 
       >
         Garder ce résultat
       </button>
-      <p role="status" className="min-h-5 text-sm" style={{ color: state === "ko" ? "#b42318" : "var(--fm-ok)" }}>
+      <p role="status" className="min-h-5 text-sm" style={{ color: state === "ko" ? "var(--fm-danger)" : "var(--fm-ok)" }}>
         {state === "ok" ? "C'est gardé sur ton compte." : state === "ko" ? "Impossible de garder ce résultat pour le moment." : ""}
       </p>
       <p className="fm-muted text-sm">Tes réponses sont gardées sur ton compte. Si tu ouvres ton espace DetailFlow, Flow s&apos;en sert pour le préparer.</p>
@@ -53,32 +73,38 @@ function Keep({ onSave, disabled }: { onSave: () => Promise<boolean>; disabled: 
   )
 }
 
-function HourlyRate({ signedIn }: { signedIn: boolean }) {
-  const [charges, setCharges] = useState("400")
-  const [revenu, setRevenu] = useState("2000")
-  const [taux, setTaux] = useState("21,2")
-  const [heures, setHeures] = useState("80")
+function HourlyRate({ signedIn, answers }: { signedIn: boolean; answers: Answers }) {
+  const saved = answers["taux-horaire"]
+  const { values, set, touched } = useFields({
+    charges: saved ? toField(saved.chargesCents / 100) : "400",
+    revenu: saved ? toField(saved.revenuCents / 100) : "2000",
+    taux: saved ? toField(saved.tauxBp / 100) : "21,2",
+    heures: saved ? toField(saved.heures) : "80",
+  })
   const input = useMemo(() => {
-    const c = parseEuroInput(charges)
-    const r = parseEuroInput(revenu)
-    const t = num(taux)
-    return { c, r, tauxBp: Number.isFinite(t) ? clampContributionBp(Math.round(t * 100)) : Number.NaN, h: num(heures) }
-  }, [charges, revenu, taux, heures])
+    const c = parseEuroInput(values.charges)
+    const r = parseEuroInput(values.revenu)
+    const t = num(values.taux)
+    return { c, r, tauxBp: Number.isFinite(t) ? clampContributionBp(Math.round(t * 100)) : Number.NaN, h: num(values.heures) }
+  }, [values])
   const result = input.c !== null && input.r !== null ? computeHourlyRate({ chargesCents: input.c, revenuCents: input.r, tauxBp: input.tauxBp, heures: input.h }) : null
   return (
     <div className="fm-card p-5">
-      <p className="fm-muted mb-4 text-sm">Les chiffres préremplis sont des exemples : remplace-les par les tiens.</p>
+      <Examples saved={!!saved} />
       <div className="flex flex-col gap-4">
-        <Field label="Tes charges du mois" suffix="€" value={charges} onChange={setCharges} hint="Assurance, produits, carburant, téléphone, logiciel." />
-        <Field label="Le revenu net que tu veux" suffix="€ par mois" value={revenu} onChange={setRevenu} />
+        <Field label="Tes charges du mois" suffix="€" value={values.charges} onChange={set("charges")} hint="Assurance, produits, carburant, téléphone, logiciel." />
+        <Field label="Le revenu net que tu veux" suffix="€ par mois" value={values.revenu} onChange={set("revenu")} />
         <Field
           label="Taux de cotisations"
           suffix="%"
-          value={taux}
-          onChange={setTaux}
+          value={values.taux}
+          onChange={set("taux")}
           hint={`${(DEFAULT_CONTRIBUTION_BP / 100).toLocaleString("fr-FR")} % = micro, prestations de services BIC 2026. Modifiable, plafonné à 90 %.`}
         />
-        <Field label="Heures facturées par mois" suffix="h" value={heures} onChange={setHeures} inputMode="numeric" hint="Pas les heures travaillées : le trajet et les devis ne sont pas facturés." />
+        <a href={COTISATIONS_URL} target="_blank" rel="noopener noreferrer" className="fm-link inline-flex min-h-12 items-center text-sm underline" style={{ color: "var(--fm-blue)" }}>
+          Source : service-public.gouv.fr
+        </a>
+        <Field label="Heures facturées par mois" suffix="h" value={values.heures} onChange={set("heures")} inputMode="numeric" hint="Pas les heures travaillées : le trajet et les devis ne sont pas facturés." />
       </div>
       <div className="fm-result mt-5 rounded-xl p-4" style={{ background: "color-mix(in srgb, var(--fm-blue) 10%, transparent)" }} aria-live="polite">
         {result ? (
@@ -95,7 +121,7 @@ function HourlyRate({ signedIn }: { signedIn: boolean }) {
       </div>
       {signedIn ? (
         <Keep
-          disabled={!result || input.c === null || input.r === null}
+          disabled={!touched || !result || input.c === null || input.r === null}
           onSave={async () =>
             (await saveAnswerAction("taux-horaire", { chargesCents: input.c, revenuCents: input.r, tauxBp: result!.tauxBp, heures: input.h, resultCents: result!.rateCents })).ok
           }
@@ -105,20 +131,23 @@ function HourlyRate({ signedIn }: { signedIn: boolean }) {
   )
 }
 
-function Ceramic() {
-  const [produit, setProduit] = useState("80")
-  const [minutes, setMinutes] = useState("240")
-  const [taux, setTaux] = useState("40")
-  const p = parseEuroInput(produit)
-  const t = parseEuroInput(taux)
-  const r = p !== null && t !== null ? computeCeramicPrice({ productCostCents: p, laborMinutes: num(minutes), hourlyRateCents: t }) : null
+function Ceramic({ signedIn, answers }: { signedIn: boolean; answers: Answers }) {
+  const saved = answers.ceramique
+  const { values, set, touched } = useFields({
+    produit: saved ? toField(saved.productCents / 100) : "80",
+    minutes: saved ? toField(saved.minutes) : "240",
+    taux: saved ? toField(saved.hourlyRateCents / 100) : "40",
+  })
+  const p = parseEuroInput(values.produit)
+  const t = parseEuroInput(values.taux)
+  const r = p !== null && t !== null ? computeCeramicPrice({ productCostCents: p, laborMinutes: num(values.minutes), hourlyRateCents: t }) : null
   return (
     <div className="fm-card p-5">
-      <p className="fm-muted mb-4 text-sm">Les chiffres préremplis sont des exemples : remplace-les par les tiens.</p>
+      <Examples saved={!!saved} />
       <div className="flex flex-col gap-4">
-        <Field label="Coût du produit utilisé" suffix="€" value={produit} onChange={setProduit} hint="La quantité réellement utilisée, pas le flacon entier." />
-        <Field label="Temps total" suffix="minutes" value={minutes} onChange={setMinutes} inputMode="numeric" hint="Préparation, polissage éventuel, application, contrôle." />
-        <Field label="Ton taux horaire" suffix="€ par heure" value={taux} onChange={setTaux} />
+        <Field label="Coût du produit utilisé" suffix="€" value={values.produit} onChange={set("produit")} hint="La quantité réellement utilisée, pas le flacon entier." />
+        <Field label="Temps total" suffix="minutes" value={values.minutes} onChange={set("minutes")} inputMode="numeric" hint="Préparation, polissage éventuel, application, contrôle." />
+        <Field label="Ton taux horaire" suffix="€ par heure" value={values.taux} onChange={set("taux")} />
       </div>
       <div className="fm-result mt-5 rounded-xl p-4" style={{ background: "color-mix(in srgb, var(--fm-blue) 10%, transparent)" }} aria-live="polite">
         {r ? (
@@ -131,28 +160,38 @@ function Ceramic() {
           <p className="fm-muted text-[15px]">Entre des montants et un temps valides pour voir le prix.</p>
         )}
       </div>
+      {signedIn ? (
+        <Keep
+          disabled={!touched || !r}
+          onSave={async () => (await saveAnswerAction("ceramique", { productCents: p, minutes: num(values.minutes), hourlyRateCents: t, totalCents: r!.totalCents })).ok}
+        />
+      ) : null}
     </div>
   )
 }
 
-function Travel({ signedIn }: { signedIn: boolean }) {
-  const [km, setKm] = useState("20")
-  const [kmCost, setKmCost] = useState("0,50")
-  const [free, setFree] = useState("10")
-  const [minutes, setMinutes] = useState("30")
-  const [taux, setTaux] = useState("40")
-  const c = parseEuroInput(kmCost)
-  const t = parseEuroInput(taux)
-  const r = c !== null && t !== null ? computeTravelFee({ distanceKm: num(km), costPerKmCents: c, freeKm: num(free), travelMinutes: num(minutes), hourlyRateCents: t }) : null
+function Travel({ signedIn, answers }: { signedIn: boolean; answers: Answers }) {
+  const saved = answers.deplacement
+  const { values, set, touched } = useFields({
+    km: "20",
+    kmCost: "0,50",
+    free: saved ? toField(saved.zoneKm) : "10",
+    minutes: "30",
+    taux: "40",
+  })
+  const c = parseEuroInput(values.kmCost)
+  const t = parseEuroInput(values.taux)
+  const r = c !== null && t !== null ? computeTravelFee({ distanceKm: num(values.km), costPerKmCents: c, freeKm: num(values.free), travelMinutes: num(values.minutes), hourlyRateCents: t }) : null
   return (
     <div className="fm-card p-5">
-      <p className="fm-muted mb-4 text-sm">Les chiffres préremplis sont des exemples : remplace-les par les tiens.</p>
+      <Examples saved={false} />
+      {saved ? <p className="mb-4 text-[15px] font-semibold">Ton dernier résultat gardé : {formatEuroCents(saved.fraisCents)}</p> : null}
       <div className="flex flex-col gap-4">
-        <Field label="Distance jusqu'au client (aller)" suffix="km" value={km} onChange={setKm} />
-        <Field label="Coût de ton kilomètre" suffix="€ par km" value={kmCost} onChange={setKmCost} />
-        <Field label="Zone offerte (aller-retour)" suffix="km" value={free} onChange={setFree} />
-        <Field label="Temps de trajet facturé" suffix="minutes" value={minutes} onChange={setMinutes} inputMode="numeric" hint="0 si tu ne factures pas le temps de trajet." />
-        <Field label="Ton taux horaire" suffix="€ par heure" value={taux} onChange={setTaux} />
+        <Field label="Distance jusqu'au client (aller)" suffix="km" value={values.km} onChange={set("km")} />
+        <Field label="Coût de ton kilomètre" suffix="€ par km" value={values.kmCost} onChange={set("kmCost")} />
+        <Field label="Zone offerte (aller-retour)" suffix="km" value={values.free} onChange={set("free")} />
+        <Field label="Temps de trajet facturé" suffix="minutes" value={values.minutes} onChange={set("minutes")} inputMode="numeric" hint="0 si tu ne factures pas le temps de trajet." />
+        <Field label="Ton taux horaire" suffix="€ par heure" value={values.taux} onChange={set("taux")} />
       </div>
       <div className="fm-result mt-5 rounded-xl p-4" style={{ background: "color-mix(in srgb, var(--fm-blue) 10%, transparent)" }} aria-live="polite">
         {r ? (
@@ -167,16 +206,16 @@ function Travel({ signedIn }: { signedIn: boolean }) {
       </div>
       {signedIn ? (
         <Keep
-          disabled={!r}
-          onSave={async () => (await saveAnswerAction("deplacement", { zoneKm: num(free), fraisCents: r!.totalCents })).ok}
+          disabled={!touched || !r}
+          onSave={async () => (await saveAnswerAction("deplacement", { zoneKm: num(values.free), fraisCents: r!.totalCents })).ok}
         />
       ) : null}
     </div>
   )
 }
 
-export function Calculator({ id, signedIn }: { id: CalculatorId; signedIn: boolean }) {
-  if (id === "taux-horaire") return <HourlyRate signedIn={signedIn} />
-  if (id === "ceramique") return <Ceramic />
-  return <Travel signedIn={signedIn} />
+export function Calculator({ id, signedIn, answers = {} }: { id: CalculatorId; signedIn: boolean; answers?: Answers }) {
+  if (id === "taux-horaire") return <HourlyRate signedIn={signedIn} answers={answers} />
+  if (id === "ceramique") return <Ceramic signedIn={signedIn} answers={answers} />
+  return <Travel signedIn={signedIn} answers={answers} />
 }

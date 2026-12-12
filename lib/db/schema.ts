@@ -3914,3 +3914,14 @@ export const formationImports = pgTable(
   },
   (t) => ({ userCompany: uniqueIndex("formation_imports_user_company_key").on(t.userId, t.companyId) }),
 )
+
+/** L175 — anti-abus des liens de connexion : empreintes seulement, purgées après un jour. */
+export const formationLinkRequests = pgTable(
+  "formation_link_requests",
+  {
+    id: serial("id").primaryKey(),
+    keyHash: text("keyHash").notNull(),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+  },
+  (t) => ({ keyIdx: index("formation_link_requests_key_idx").on(t.keyHash, t.createdAt) }),
+)

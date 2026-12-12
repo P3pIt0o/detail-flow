@@ -37,3 +37,11 @@ CREATE TABLE IF NOT EXISTS formation_imports (
   "importedAt" timestamp NOT NULL DEFAULT now()
 );
 CREATE UNIQUE INDEX IF NOT EXISTS formation_imports_user_company_key ON formation_imports ("userId", "companyId");
+
+-- Anti-abus des liens de connexion : empreintes seulement (ni adresse ni IP en clair), purgées après un jour.
+CREATE TABLE IF NOT EXISTS formation_link_requests (
+  id serial PRIMARY KEY,
+  "keyHash" text NOT NULL,
+  "createdAt" timestamp NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS formation_link_requests_key_idx ON formation_link_requests ("keyHash", "createdAt");

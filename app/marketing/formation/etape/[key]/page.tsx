@@ -64,7 +64,7 @@ export default async function EtapePage({ params }: { params: Promise<{ key: str
 
   return (
     <FormationShell active="parcours" signedIn>
-      <p className="fm-muted text-sm">Étape {num.n} sur {num.total} · {step.minutes} min de lecture</p>
+      <p className="fm-muted text-sm">Étape {num.n} sur {num.total}{step.jour ? ` · vers le jour ${step.jour}` : ""} · {step.minutes} min de lecture</p>
       <h1 className="mt-1 text-[28px] font-extrabold leading-tight tracking-tight lg:text-4xl">{step.title}</h1>
       <div className="mt-6 grid gap-5 lg:grid-cols-[1.3fr_1fr]">
         <article className="flex flex-col gap-6 text-[16px] leading-relaxed">
@@ -102,7 +102,7 @@ export default async function EtapePage({ params }: { params: Promise<{ key: str
         <div className="flex flex-col gap-6">
           <section aria-labelledby="s-outil">
             <h2 id="s-outil" className="mb-2 text-lg font-bold">L&apos;outil</h2>
-            {step.outil.kind === "calculateur" ? <Calculator id={step.outil.id} signedIn /> : null}
+            {step.outil.kind === "calculateur" ? <Calculator id={step.outil.id} signedIn answers={answers} /> : null}
             {step.outil.kind === "texte" ? <p className="fm-muted mb-3 text-[15px]">{step.outil.text}</p> : null}
             {checklist ? (
               <div className="fm-card px-4">

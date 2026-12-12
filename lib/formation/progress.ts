@@ -52,6 +52,17 @@ export function parseAnswer(key: unknown, value: unknown): { key: AnswerKey; val
       const zone = typeof v.zoneKm === "number" && Number.isFinite(v.zoneKm) && v.zoneKm >= 0 && v.zoneKm <= 5000 ? v.zoneKm : null
       return frais === null || zone === null ? null : { key, value: { zoneKm: zone, fraisCents: frais } }
     }
+    case "ceramique": {
+      const v = value as Record<string, unknown> | null
+      if (!v || typeof v !== "object") return null
+      const product = cents(v.productCents)
+      const rate = cents(v.hourlyRateCents)
+      const total = cents(v.totalCents)
+      const minutes = typeof v.minutes === "number" && Number.isFinite(v.minutes) && v.minutes >= 0 && v.minutes <= 100_000 ? v.minutes : null
+      return product === null || rate === null || total === null || minutes === null
+        ? null
+        : { key, value: { productCents: product, minutes, hourlyRateCents: rate, totalCents: total } }
+    }
     case "formules": {
       if (!Array.isArray(value) || value.length === 0 || value.length > 3) return null
       const out: Formula[] = []
@@ -142,7 +153,15 @@ export function homeHeadline(doneKeys: ReadonlySet<string>): string {
   return `Encore ${left} étape${left > 1 ? "s" : ""} et tu peux prendre ton premier client`
 }
 
-export type DossierLine = { id: string; label: string; stepKey: string; stepNumber: number; value: string | null }
+export type DossierLine = { id: string; label: string; stepKey: string; stepNumber: number; value: string | null; done: boolean }
+
+/** Parcours entièrement terminés (badge « Parcours … terminé »). */
+export function completedPaths(doneKeys: ReadonlySet<string>): string[] {
+  return PATHS.filter((p) => {
+    const prog = pathProgress(p.id, doneKeys)
+    return prog.total > 0 && prog.done === prog.total
+  }).map((p) => p.title)
+}
 
 const DOSSIER: Array<{ id: string; label: string; stepKey: string; answer: AnswerKey }> = [
   { id: "statut", label: "Statut", stepKey: "statut", answer: "statut" },
@@ -156,8 +175,8 @@ const DOSSIER: Array<{ id: string; label: string; stepKey: string; answer: Answe
 
 const STATUT_LABEL = { micro: "Micro-entreprise", societe: "Société", autre: "Autre statut", "pas-encore": "Pas encore choisi" } as const
 
-/** « Ton dossier d'entreprise » : une ligne par réponse enregistrée (valeur lisible) ou en pointillés (null) avec le numéro d'étape. */
-export function buildDossier(answers: Answers): DossierLine[] {
+/** « Ton dossier d'entreprise » : cochée quand l'étape est faite (`done`), en pointillés sinon ; `value` = réponse lisible. */
+export function buildDossier(answers: Answers, doneKeys: ReadonlySet<string> = new Set()): DossierLine[] {
   return DOSSIER.map((d, i) => {
     const raw = answers[d.answer]
     let value: string | null = null
@@ -169,6 +188,6 @@ export function buildDossier(answers: Answers): DossierLine[] {
       else if (d.answer === "formules") value = `${(raw as Formula[]).length} formule${(raw as Formula[]).length > 1 ? "s" : ""}`
       else value = raw === "oui" ? "Oui" : "Pas encore"
     }
-    return { id: d.id, label: d.label, stepKey: d.stepKey, stepNumber: i + 1, value }
+    return { id: d.id, label: d.label, stepKey: d.stepKey, stepNumber: i + 1, value, done: doneKeys.has(d.stepKey) }
   })
 }
