@@ -365,7 +365,7 @@ export const TEAM_MEMBER_LIMITS: Record<LicensePlan, LimitValue> = {
  * (l'offre vendue) ET aux anciens abonnés PRO / BUSINESS (licence Lifetime comprise, technique BUSINESS).
  * `early_access` reste réservé à FOUNDER.
  */
-export const ALL_IN_FEATURES: readonly FeatureKey[] = [...BUSINESS_FEATURES, "e_invoicing"]
+export const ALL_IN_FEATURES: readonly FeatureKey[] = [...BUSINESS_FEATURES, "e_invoicing", "team_members"]
 
 /** Plans payants qui reçoivent les droits de l'offre unique quand `OFFRE_UNIQUE` est vrai. */
 export const ALL_IN_LICENSE_PLANS: readonly LicensePlan[] = ["PRO", "BUSINESS", "ENTERPRISE"]
@@ -388,10 +388,7 @@ export function buildPlanMatrix(singleOffer: boolean): Record<LicensePlan, PlanE
     const allIn = singleOffer && ALL_IN_LICENSE_PLANS.includes(plan)
     const base = LEGACY_PLAN_MATRIX[plan]
     result[plan] = {
-      // L93 : `team_members` reste réservé à ENTERPRISE (et FOUNDER) même en offre unique.
-      features: allIn
-        ? { ...featuresFrom(ALL_IN_FEATURES), team_members: plan === "ENTERPRISE" }
-        : { ...base.features },
+      features: allIn ? featuresFrom(ALL_IN_FEATURES) : { ...base.features },
       limits: { ...(allIn ? ALL_IN_LIMITS : base.limits), maxTeamMembers: TEAM_MEMBER_LIMITS[plan] },
     }
   }

@@ -106,7 +106,7 @@ describe("L93 — créer une invitation", () => {
     expect(s.inserted).toHaveLength(0)
   })
 
-  it("feature team_members absente (hors ENTERPRISE) : refus côté serveur", async () => {
+  it("feature team_members absente (plan sans le droit) : refus côté serveur", async () => {
     happy()
     s.feature = false
     const r = await invite()
