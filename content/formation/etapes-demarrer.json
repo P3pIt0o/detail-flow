@@ -1,0 +1,164 @@
+[
+  {
+    "key": "statut",
+    "path": "demarrer",
+    "title": "Choisir ton statut",
+    "minutes": 6,
+    "intro": "Micro-entreprise, société ou autre : comment choisir sans te tromper, et quelles démarches faire dans quel ordre.",
+    "sauras": "Choisir un statut adapté à ton départ et lister les démarches à faire.",
+    "probleme": "Beaucoup de detailers démarrent sans savoir ce que leur statut implique : cotisations, TVA, plafond de chiffre d'affaires. Ils le découvrent au premier courrier des impôts.",
+    "methode": [
+      "Pour démarrer seul, la micro-entreprise est le choix le plus courant : démarches simples, cotisations calculées sur ce que tu encaisses. Elle a un plafond de chiffre d'affaires et une franchise de TVA : vérifie les seuils en vigueur sur les liens officiels ci-dessous, ils changent.",
+      "Si tu prévois très vite un local, un salarié ou de gros achats de matériel, parle à un expert-comptable avant de choisir : un autre statut peut être plus adapté.",
+      "L'activité de detailing est en pratique rattachée à l'artisanat (Chambre de métiers). Pour le polissage ou les phares, la frontière est floue : fais confirmer ton cas par la Chambre de métiers de ton département.",
+      "Fais ta déclaration d'activité sur le guichet unique. Si tu y as droit, demande l'ACRE dans le délai indiqué. Note la date de ta première année pour la cotisation foncière des entreprises (CFE).",
+      "Ouvre un compte bancaire séparé pour l'activité : tout sera plus clair le jour de ta déclaration."
+    ],
+    "outil": { "kind": "texte", "text": "Choisis ton statut dans la liste ci-dessous : il sera repris dans « Ton dossier d'entreprise »." },
+    "preuve": "Tu as un numéro d'immatriculation, un compte bancaire dédié, et tu sais quand déclarer ton chiffre d'affaires.",
+    "checks": [
+      { "key": "choisi", "label": "J'ai choisi mon statut" },
+      { "key": "declare", "label": "J'ai fait ma déclaration d'activité" },
+      { "key": "banque", "label": "J'ai un compte bancaire dédié à l'activité" }
+    ],
+    "sources": [
+      { "label": "Cotisations de la micro-entreprise (service-public.gouv.fr)", "url": "https://entreprendre.service-public.gouv.fr/vosdroits/F36232" },
+      { "label": "Franchise en base de TVA (justice.fr)", "url": "https://www.justice.fr/fiche/franchise-base-tva" },
+      { "label": "CFE : exonération et première année (service-public.gouv.fr)", "url": "https://entreprendre.service-public.gouv.fr/vosdroits/F23999" }
+    ]
+  },
+  {
+    "key": "obligations",
+    "path": "demarrer",
+    "title": "Assurance et obligations",
+    "minutes": 6,
+    "intro": "Ce qu'il faut faire couvrir quand on te confie la voiture d'un client, et les obligations à ne pas oublier.",
+    "sauras": "Poser les bonnes questions à un assureur et mettre en place les documents qui te protègent.",
+    "probleme": "Quand un véhicule est confié à un professionnel, c'est à lui de prouver qu'il n'est pas responsable d'un dégât. Sans état des lieux ni assurance adaptée, un seul litige peut coûter très cher.",
+    "methode": [
+      "L'assurance responsabilité civile professionnelle n'est pas obligatoire pour ce métier, mais elle est vivement recommandée. Demande explicitement la garantie « véhicules confiés ».",
+      "Dis à l'assureur tout ce que tu fais : polissage, traitements céramique, déplacements chez le client. Une activité non déclarée peut ne pas être couverte.",
+      "Si tu as un utilitaire ou du matériel de valeur, demande comment ils sont couverts, y compris en cas de vol.",
+      "Mets en place un état des lieux photographié, signé avant chaque prestation : c'est ta meilleure preuve.",
+      "Un médiateur de la consommation est obligatoire pour les professionnels qui vendent aux particuliers : choisis-le et mentionne-le sur tes devis et conditions de vente."
+    ],
+    "outil": { "kind": "checklist", "id": "etat-des-lieux" },
+    "preuve": "Tu as un contrat d'assurance qui cite les véhicules confiés, un médiateur choisi, et un état des lieux prêt à l'emploi.",
+    "checks": [
+      { "key": "assurance", "label": "J'ai demandé la garantie « véhicules confiés »" },
+      { "key": "activites", "label": "J'ai déclaré toutes mes activités à l'assureur" },
+      { "key": "mediateur", "label": "J'ai choisi un médiateur de la consommation" },
+      { "key": "etat-des-lieux", "label": "Mon état des lieux est prêt" }
+    ],
+    "sources": [
+      { "label": "Les assurances obligatoires (economie.gouv.fr)", "url": "https://economie.gouv.fr/entreprises-quelles-sont-les-assurances-obligatoires" },
+      { "label": "Médiation de la consommation (service-public.gouv.fr)", "url": "https://entreprendre.service-public.gouv.fr/vosdroits/F33338" }
+    ]
+  },
+  {
+    "key": "materiel",
+    "path": "demarrer",
+    "title": "Choisir ton matériel",
+    "minutes": 5,
+    "intro": "Un matériel adapté à ton budget, par paliers, pour ne pas acheter un fourgon avant d'avoir des clients.",
+    "sauras": "Établir ta liste de matériel en trois paliers et savoir quoi acheter en premier.",
+    "probleme": "Les débutants achètent trop gros trop tôt (fourgon, groupe électrogène) ou trop petit (aspirateur qui s'essouffle sur une moquette difficile). Dans les deux cas, de l'argent perdu.",
+    "methode": [
+      "Palier 1 : tu travailles avec ta voiture. Un aspirateur eau et poussière, une soufflette, des microfibres, des brosses, une visseuse, tes produits de base.",
+      "Palier 2 : un petit utilitaire. Tu ajoutes une cuve, un nettoyeur haute pression, un générateur ou une alimentation selon les lieux où tu interviens.",
+      "Palier 3 : un fourgon aménagé. Pense au poids de l'eau (un litre pèse un kilo) et à la charge maximale du véhicule.",
+      "Règle simple : achète d'abord ce qui sert à chaque prestation. Le reste attend d'avoir tes premiers clients.",
+      "Lis la fiche de données de sécurité de chaque produit et prends les protections adaptées (gants, lunettes, masque)."
+    ],
+    "outil": { "kind": "texte", "text": "Note ton matériel actuel et ce que tu veux acheter en premier : il sera repris dans « Ton dossier d'entreprise »." },
+    "preuve": "Tu as une liste écrite de ce que tu possèdes, de ce que tu achètes d'abord, et du budget associé.",
+    "checks": [
+      { "key": "liste", "label": "J'ai écrit ma liste de matériel" },
+      { "key": "palier", "label": "J'ai choisi mon palier de départ" },
+      { "key": "fds", "label": "J'ai lu les fiches de sécurité de mes produits" }
+    ],
+    "sources": [
+      { "label": "Évaluation des risques chimiques (INRS)", "url": "https://www.inrs.fr/risques/chimiques/evaluation-risques" }
+    ]
+  },
+  {
+    "key": "taux-horaire",
+    "path": "demarrer",
+    "title": "Calculer ton taux horaire réel",
+    "minutes": 5,
+    "intro": "Ce que ton heure doit rapporter pour que tu te paies vraiment, cotisations et charges comprises.",
+    "sauras": "Calculer le taux horaire minimal qui couvre tes charges, tes cotisations et le revenu que tu veux.",
+    "probleme": "Fixer ses prix en regardant ce que font les autres mène souvent à travailler pour presque rien. Oublier les cotisations ou compter 35 heures facturées au lieu de ses vraies heures coûte cher.",
+    "methode": [
+      "Additionne tes charges du mois : assurance, produits, carburant, téléphone, outils, logiciel.",
+      "Choisis le revenu net que tu veux te verser chaque mois.",
+      "Compte les heures que tu factures vraiment, pas les heures travaillées : le trajet, les devis et le rangement ne sont pas facturés.",
+      "Le calculateur ajoute les cotisations à ton revenu. Par défaut, il utilise le taux de la micro-entreprise pour les prestations de services (21,2 %), modifiable.",
+      "Ce taux est un plancher : c'est le prix en dessous duquel tu perds de l'argent."
+    ],
+    "outil": { "kind": "calculateur", "id": "taux-horaire" },
+    "preuve": "Tu connais ton taux horaire plancher, avec et sans cotisations, et l'écart à chaque heure.",
+    "checks": [
+      { "key": "charges", "label": "J'ai listé mes charges du mois" },
+      { "key": "calcule", "label": "J'ai calculé mon taux horaire" }
+    ],
+    "sources": [
+      { "label": "Cotisations de la micro-entreprise (service-public.gouv.fr)", "url": "https://entreprendre.service-public.gouv.fr/vosdroits/F36232" }
+    ]
+  },
+  {
+    "key": "formules",
+    "path": "demarrer",
+    "title": "Construire tes 3 formules",
+    "minutes": 6,
+    "intro": "Trois formules claires plutôt qu'une liste de prix : pour que le client choisisse vite et que tu gagnes ta vie.",
+    "sauras": "Définir trois formules avec leur contenu, leur durée et leur prix.",
+    "probleme": "Une longue liste de prestations perd le client et complique tes devis. Trois formules lisibles se comparent d'un coup d'œil.",
+    "methode": [
+      "Une formule d'entrée : l'essentiel, rapide à faire. Une formule intermédiaire : celle que tu veux vendre le plus. Une formule complète : tout ce que tu sais faire sur un véhicule.",
+      "Pour chaque formule, écris ce qui est inclus en quelques lignes et la durée estimée.",
+      "Prix = durée × ton taux horaire, plus les produits utilisés. Vérifie que la formule d'entrée couvre ton taux plancher.",
+      "Prévois des suppléments pour ce qui prend plus de temps : poils d'animaux, sable, saleté excessive, véhicule non vidé.",
+      "Écris les prix avec ce que tu as calculé, pas avec ce que les autres affichent."
+    ],
+    "outil": { "kind": "texte", "text": "Saisis tes formules (nom, contenu, durée, prix) : elles seront reprises dans « Ton dossier d'entreprise »." },
+    "preuve": "Tu as trois formules écrites, avec contenu, durée et prix, et la plus petite couvre ton taux horaire plancher.",
+    "checks": [
+      { "key": "trois", "label": "J'ai écrit mes trois formules" },
+      { "key": "prix", "label": "Mes prix couvrent mon taux horaire plancher" },
+      { "key": "supplements", "label": "J'ai prévu mes suppléments" }
+    ],
+    "daf": {
+      "text": "Retrouve et modifie tes prestations et leurs prix dans DetailFlow.",
+      "label": "Ouvrir Mes prestations",
+      "href": "/admin/prestations"
+    }
+  },
+  {
+    "key": "page-reservation",
+    "path": "demarrer",
+    "title": "Ouvrir ta page de réservation",
+    "minutes": 4,
+    "intro": "Un lien que tu peux envoyer à n'importe quel client pour qu'il réserve sans t'appeler.",
+    "sauras": "Avoir un lien de réservation prêt à partager dès ton premier message.",
+    "probleme": "Prendre les rendez-vous par message fait perdre du temps et des clients qui ne reçoivent pas de réponse assez vite.",
+    "methode": [
+      "Reprends tes trois formules : elles deviennent tes prestations réservables.",
+      "Renseigne tes horaires, ta zone d'intervention et ton adresse ou ton déplacement.",
+      "Teste ton lien toi-même, depuis ton téléphone, comme un client.",
+      "Mets ce lien dans ta bio, sur ta fiche Google et dans chaque message à un client."
+    ],
+    "outil": { "kind": "texte", "text": "Indique si ta page de réservation est ouverte : l'information sera reprise dans « Ton dossier d'entreprise »." },
+    "preuve": "Tu as fait une réservation de test depuis ton téléphone et tu as reçu la confirmation.",
+    "checks": [
+      { "key": "horaires", "label": "J'ai renseigné mes horaires et ma zone" },
+      { "key": "test", "label": "J'ai fait une réservation de test" },
+      { "key": "lien", "label": "J'ai mis mon lien dans ma bio" }
+    ],
+    "daf": {
+      "text": "Crée ton espace gratuitement, puis retrouve ton lien dans DetailFlow.",
+      "label": "Ouvrir Mon lien de réservation",
+      "href": "/admin/mon-lien"
+    }
+  }
+]

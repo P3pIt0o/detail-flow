@@ -3852,3 +3852,65 @@ export const giftCardIncidents = pgTable(
     sessionKey: uniqueIndex("gift_card_incidents_session_key").on(t.companyId, t.externalPaymentId),
   }),
 )
+
+/* -------------------------------------------------------------------------- */
+/*  L175 — Centre de formation : données PAR UTILISATEUR (jamais par entreprise) */
+/*  Migration : scripts/l175-formation-migration.sql. Toute requête filtre     */
+/*  `userId` pris de la session serveur, jamais du navigateur.                  */
+/* -------------------------------------------------------------------------- */
+
+export const formationProgress = pgTable(
+  "formation_progress",
+  {
+    id: serial("id").primaryKey(),
+    userId: text("userId")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    stepKey: text("stepKey").notNull(),
+    doneAt: timestamp("doneAt").notNull().defaultNow(),
+  },
+  (t) => ({ userStep: uniqueIndex("formation_progress_user_step_key").on(t.userId, t.stepKey) }),
+)
+
+export const formationChecks = pgTable(
+  "formation_checks",
+  {
+    id: serial("id").primaryKey(),
+    userId: text("userId")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    stepKey: text("stepKey").notNull(),
+    itemKey: text("itemKey").notNull(),
+    checkedAt: timestamp("checkedAt").notNull().defaultNow(),
+  },
+  (t) => ({ userItem: uniqueIndex("formation_checks_user_step_item_key").on(t.userId, t.stepKey, t.itemKey) }),
+)
+
+export const formationAnswers = pgTable(
+  "formation_answers",
+  {
+    id: serial("id").primaryKey(),
+    userId: text("userId")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    value: jsonb("value").notNull(),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  },
+  (t) => ({ userKey: uniqueIndex("formation_answers_user_key_key").on(t.userId, t.key) }),
+)
+
+export const formationImports = pgTable(
+  "formation_imports",
+  {
+    id: serial("id").primaryKey(),
+    userId: text("userId")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    importedAt: timestamp("importedAt").notNull().defaultNow(),
+  },
+  (t) => ({ userCompany: uniqueIndex("formation_imports_user_company_key").on(t.userId, t.companyId) }),
+)

@@ -1,8 +1,9 @@
 import { betterAuth, type BetterAuthOptions } from "better-auth"
+import { magicLink } from "better-auth/plugins/magic-link"
 import { pool } from "@/lib/db"
 import { getSettings } from "@/lib/booking/queries"
 import { sendEmail } from "@/lib/email/send"
-import { resetPasswordEmail, verificationEmail } from "@/lib/email/templates"
+import { magicLinkEmail, resetPasswordEmail, verificationEmail } from "@/lib/email/templates"
 import { siteConfig } from "@/config/site"
 
 /**
@@ -27,6 +28,25 @@ export async function sendResetPasswordEmail({
     console.error("[auth] Email de réinitialisation non envoyé :", e instanceof Error ? e.message : e)
   }
 }
+
+/**
+ * L175 — lien de connexion par e-mail (centre de formation gratuit).
+ * Même règle que le mot de passe oublié : aucune erreur n'est renvoyée (elle n'apparaîtrait que pour
+ * certaines adresses). Un compte créé ainsi n'a AUCUNE entreprise : il ne voit aucune donnée de tenant.
+ */
+export async function sendMagicLinkEmail({ email, url }: { email: string; url: string }) {
+  try {
+    const brand = siteConfig.brand.name
+    const { subject, html } = magicLinkEmail({ url, businessName: brand })
+    const res = await sendEmail({ to: email, subject, html, fromName: brand })
+    if (!res.ok && !res.skipped) console.error("[auth] Lien de connexion non envoyé")
+  } catch (e) {
+    console.error("[auth] Lien de connexion non envoyé :", e instanceof Error ? e.message : e)
+  }
+}
+
+/** Durée du lien de connexion par e-mail : 15 minutes, usage unique (Better Auth consomme le jeton). */
+export const MAGIC_LINK_TTL_SECONDS = 60 * 15
 
 /**
  * Configuration Better Auth (authentification email + mot de passe).
@@ -110,6 +130,14 @@ export const authOptions = {
     }
     return Array.from(origins)
   },
+  plugins: [
+    magicLink({
+      expiresIn: MAGIC_LINK_TTL_SECONDS,
+      sendMagicLink: async ({ email, url }) => {
+        await sendMagicLinkEmail({ email, url })
+      },
+    }),
+  ],
   session: {
     expiresIn: 60 * 60 * 24 * 7, // 7 jours
     updateAge: 60 * 60 * 24, // 1 jour

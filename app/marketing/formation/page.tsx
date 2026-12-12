@@ -1,0 +1,135 @@
+import type { Metadata } from "next"
+import Link from "next/link"
+import { FormationShell, SegmentedBar } from "@/components/formation/shell"
+import { PATHS, STEPS, TOOLS, stepsOfPath } from "@/lib/formation/content"
+import { buildDossier, homeHeadline, isPathUnlocked, nextStep, pathProgress, stepNumber } from "@/lib/formation/progress"
+import { stepPath } from "@/lib/formation/seo"
+import { getFormationUser } from "@/lib/formation/session"
+import { getAnswers, listDoneSteps } from "@/lib/formation/store"
+
+export const metadata: Metadata = {
+  title: "Formation DetailFlow — le centre de formation gratuit des detailers",
+  description: "Quatre parcours, des calculateurs et des checklists pour lancer et développer ton activité de detailing. Gratuit, sans abonnement.",
+  alternates: { canonical: "/formation" },
+}
+
+export default async function FormationHome() {
+  const user = await getFormationUser()
+  if (!user) return <Public />
+  const [done, answers] = await Promise.all([listDoneSteps(user.id), getAnswers(user.id)])
+  const next = nextStep(done)
+  const num = next ? stepNumber(next.key) : null
+  const dossier = buildDossier(answers)
+  const first = user.name.split(" ")[0]
+  const demarrer = pathProgress("demarrer", done)
+  return (
+    <FormationShell active="accueil" signedIn>
+      <p className="fm-muted text-sm">Bonjour {first}</p>
+      <h1 className="mt-1 text-[28px] font-extrabold leading-tight tracking-tight lg:text-4xl">{homeHeadline(done)}</h1>
+      <div className="mt-6 grid gap-5 lg:grid-cols-[1.4fr_1fr]">
+        <div className="flex flex-col gap-5">
+          {next && num ? (
+            <section className="fm-card p-5" aria-labelledby="next-title">
+              <p className="fm-muted text-sm">Ta prochaine étape · {next.minutes} min de lecture</p>
+              <h2 id="next-title" className="mt-1 text-xl font-bold">{next.title}</h2>
+              <p className="mt-2 text-[16px] leading-relaxed"><span className="font-semibold">Ce que tu sauras faire : </span>{next.sauras}</p>
+              <div className="mt-4">
+                <SegmentedBar done={pathProgress(next.path, done).done} total={num.total} label="Progression du parcours" />
+              </div>
+              <Link href={stepPath(next.key)} className="fm-btn mt-5 w-full sm:w-auto">Continuer</Link>
+            </section>
+          ) : (
+            <section className="fm-card p-5">
+              <h2 className="text-xl font-bold">Les parcours rédigés sont terminés</h2>
+              <p className="fm-muted mt-2 text-[16px]">Les prochaines étapes arrivent. En attendant, reprends tes outils et la bibliothèque.</p>
+            </section>
+          )}
+
+          <section aria-labelledby="parcours-title">
+            <h2 id="parcours-title" className="mb-3 text-lg font-bold">Tes quatre parcours</h2>
+            <ul className="grid gap-3 sm:grid-cols-2">
+              {PATHS.map((p) => {
+                const prog = pathProgress(p.id, done)
+                const open = isPathUnlocked(p.id, done)
+                const prev = PATHS[p.number - 2]
+                return (
+                  <li key={p.id} className="fm-card p-4" style={open ? undefined : { opacity: 0.85 }}>
+                    <p className="fm-muted text-sm">Parcours {p.number}</p>
+                    <p className="text-lg font-bold">{p.title}</p>
+                    {prog.total > 0 ? <p className="fm-muted mt-1 text-sm">{prog.done} sur {prog.total} étapes</p> : <p className="fm-muted mt-1 text-sm">{p.upcoming?.length ?? 0} étapes à venir</p>}
+                    {!open && prev ? <p className="mt-2 text-sm font-semibold">S&apos;ouvre à la fin de « {prev.title} »</p> : null}
+                  </li>
+                )
+              })}
+            </ul>
+            <Link href="/formation/parcours" className="fm-link mt-3 inline-flex min-h-12 items-center text-[15px] font-semibold underline">Voir tous les parcours</Link>
+          </section>
+        </div>
+
+        <aside className="fm-card h-fit p-5" aria-labelledby="dossier-title">
+          <h2 id="dossier-title" className="text-lg font-bold">Ton dossier d&apos;entreprise</h2>
+          <p className="fm-muted mt-1 text-sm">{demarrer.done} sur {demarrer.total} étapes de départ faites</p>
+          <ul className="mt-3 divide-y fm-line">
+            {dossier.map((l) => (
+              <li key={l.id} className="flex min-h-12 items-center justify-between gap-3 py-2 text-[15px]">
+                <span className="font-semibold">{l.label}</span>
+                {l.value ? (
+                  <span style={{ color: "var(--fm-ok)" }}>{l.value}</span>
+                ) : (
+                  <Link href={stepPath(l.stepKey)} className="fm-link fm-muted rounded border border-dashed px-2 py-1 text-sm" style={{ borderColor: "var(--fm-line)" }}>
+                    étape {l.stepNumber}
+                  </Link>
+                )}
+              </li>
+            ))}
+          </ul>
+        </aside>
+      </div>
+    </FormationShell>
+  )
+}
+
+function Public() {
+  const ready = TOOLS.filter((t) => t.ready)
+  return (
+    <FormationShell active={null} signedIn={false}>
+      <p className="fm-muted text-sm">Formation DetailFlow · gratuite</p>
+      <h1 className="mt-1 text-[30px] font-extrabold leading-tight tracking-tight lg:text-5xl">Lance et développe ton activité de detailing, étape par étape.</h1>
+      <p className="fm-muted mt-3 max-w-2xl text-[17px] leading-relaxed">
+        Quatre parcours, des calculateurs et des checklists, écrits pour les detailers. Gratuit, sans abonnement : tu crées ton accès avec ton prénom et ton e-mail.
+      </p>
+      <Link href="/formation/connexion" className="fm-btn mt-6 w-full sm:w-auto">Commencer gratuitement</Link>
+
+      <div className="mt-10 grid gap-8 lg:grid-cols-2">
+        <section aria-labelledby="pub-parcours">
+          <h2 id="pub-parcours" className="text-lg font-bold">Le parcours</h2>
+          <ul className="mt-3 divide-y fm-line border-y fm-line">
+            {STEPS.map((s, i) => (
+              <li key={s.key}>
+                <Link href={stepPath(s.key)} className="fm-link flex min-h-12 items-center gap-3 py-2 text-[16px]">
+                  <span className="fm-muted w-6 text-sm">{i + 1}</span>
+                  {s.title}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          {PATHS.filter((p) => stepsOfPath(p.id).length === 0).map((p) => (
+            <p key={p.id} className="fm-muted mt-3 text-sm">Parcours {p.number} · {p.title} : bientôt</p>
+          ))}
+        </section>
+        <section aria-labelledby="pub-outils">
+          <h2 id="pub-outils" className="text-lg font-bold">Tes outils</h2>
+          <ul className="mt-3 divide-y fm-line border-y fm-line">
+            {TOOLS.map((t) => (
+              <li key={t.id} className="flex min-h-12 items-center justify-between gap-3 py-2 text-[16px]">
+                <span>{t.title}</span>
+                <span className="fm-muted text-sm">{t.ready ? "Prêt" : "Bientôt"}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="fm-muted mt-3 text-sm">{ready.length} outils prêts à l&apos;ouverture.</p>
+        </section>
+      </div>
+    </FormationShell>
+  )
+}

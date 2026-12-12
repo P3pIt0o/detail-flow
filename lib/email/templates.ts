@@ -839,6 +839,36 @@ export function resetPasswordEmail(opts: { url: string; name?: string | null; bu
   }
 }
 
+/* ------------- Lien de connexion (centre de formation, L175) ------------- */
+
+export function magicLinkEmail(opts: { url: string; businessName: string }) {
+  return {
+    subject: "Ton lien de connexion à la formation DetailFlow",
+    html: layout({
+      businessName: opts.businessName,
+      heading: "Ton lien de connexion",
+      bodyHtml: `
+        <p style="font-size:14px;line-height:1.6;color:${MUTED};margin:0 0 16px;">
+          Bonjour, voici ton lien pour ouvrir la formation DetailFlow. Il fonctionne une seule fois.
+        </p>
+        <div style="text-align:center;margin:24px 0;">
+          <a href="${esc(opts.url)}" style="display:inline-block;background:${BRAND};color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:12px 28px;border-radius:10px;">
+            Ouvrir la formation
+          </a>
+        </div>
+        <p style="font-size:13px;line-height:1.6;color:${MUTED};margin:0 0 8px;">
+          Si le bouton ne fonctionne pas, copie-colle ce lien dans ton navigateur :
+        </p>
+        <p style="font-size:12px;line-height:1.5;color:${BRAND};word-break:break-all;margin:0;">
+          ${esc(opts.url)}
+        </p>
+        <p style="font-size:13px;line-height:1.6;color:${MUTED};margin:20px 0 0;">
+          Ce lien expire dans 15 minutes. Si tu n&apos;as rien demandé, ignore simplement cet e-mail.
+        </p>`,
+    }),
+  }
+}
+
 /* ------------ Invitation propriétaire (compte créé depuis l'admin) ------------ */
 
 export function ownerInvitationEmail(opts: {

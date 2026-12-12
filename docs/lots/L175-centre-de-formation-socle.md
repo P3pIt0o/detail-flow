@@ -72,3 +72,23 @@ arrondis) ; inscription ticket seulement si la case est cochée ; accès depuis 
   (contraste ≥ 4,5:1, navigation clavier, `prefers-reduced-motion`). Vérifier chaque écran en capture téléphone et ordinateur avant de finir.
 - **Chaque étape suit le format de L176** (« Ce que tu sauras faire », « Le problème », « La méthode », « L'outil », « La preuve que c'est fait », « Le
   faire dans DetailFlow ») et répond à un problème réel tiré de `docs/lots/L176-medias/vista-anonymise.txt`. Une étape sans résultat concret est supprimée.
+
+## Décisions du 12/12/2026, 0 h 20 (Clément) — maquette v2, prioritaires sur l'aperçu L175 (à livrer le 12/12)
+Plan d'ensemble : `docs/lots/L175-medias/PLAN-FORMATION-N1.md`. Ce lot reste le **socle** et doit être en ligne
+le 12/12 : n'ajoute ici que ce qui suit ; les kits PDF sont dans L178, les animations et l'étape 7 adaptative dans L179.
+- **Vocabulaire** : jamais « chantier ». La rubrique s'appelle « Tes outils ». « Méthodes US » devient « Ce qui marche ailleurs ».
+- **Accueil** : titre qui dit ce qui reste (« Encore N étapes et tu peux prendre ton premier client »), carte « Ta prochaine étape » (temps,
+  « Ce que tu sauras faire », barre segmentée par étape, un seul bouton principal), et à côté le bloc **« Ton dossier d'entreprise »** : une ligne
+  par réponse déjà enregistrée (statut, assurance, matériel, taux horaire, formules, page de réservation, premier client), cochée quand l'étape
+  est faite, en pointillés sinon (« étape N »). C'est le cœur de la motivation : le detailer voit son entreprise se construire.
+- Les 4 parcours en cartes (le suivant reste visible avec « S'ouvre à la fin de … »). Outils et Bibliothèque en **listes à filets** avec
+  « Prêt » / « Bientôt » (plus de mur de pastilles).
+- **Téléphone** : thème clair par défaut (lecture en plein soleil ; sombre si le téléphone est en mode sombre), barre de navigation en bas
+  (Accueil, Parcours, Outils, Bibliothèque), bouton principal fixé en bas, cibles ≥ 48 px, texte ≥ 16 px.
+- **Calculateur du taux horaire** : champs charges du mois, revenu net voulu, **taux de cotisations** (21,2 % par défaut = micro, prestations de
+  services BIC 2026, lien https://entreprendre.service-public.gouv.fr/vosdroits/F36232, modifiable), heures facturées. Formule en centimes :
+  (charges + revenu × 100 / (100 − taux)) / heures. Afficher aussi le résultat sans cotisations et l'écart (« soit X € de moins à chaque heure »).
+  Tests : zéro heure, taux 0, taux ≥ 90 borné, arrondis.
+- **Flow** : une seule ligne discrète quand il apporte quelque chose (« Flow · … »), jamais de publicité pour l'abonnement.
+- **Animations minimales dès ce lot** (le reste dans L179) : barre de progression qui se remplit, case cochée avec un trait animé, résultat du
+  calculateur mis à jour en direct ; 150 à 300 ms ; aucune si `prefers-reduced-motion`.
