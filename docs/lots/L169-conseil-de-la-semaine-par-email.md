@@ -59,3 +59,6 @@ avec tous les tests). Avant tout autre travail :
 4. Committe la modification restée non committée (sauf `docs/lots/*-medias`, ignorés par git).
 5. Les 2 alertes « update sans filtre companyId » sur `newsletterScheduledCampaigns` : si la table est propre à la plateforme (sans `companyId`), dis-le
    en commentaire au-dessus de la requête ; sinon ajoute le filtre.
+
+## Délégation de Clément (26/11)
+Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
