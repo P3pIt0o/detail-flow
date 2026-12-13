@@ -108,7 +108,8 @@ describe("L88 — portail", () => {
     expect(s.billingPortal.sessions.create).not.toHaveBeenCalled()
   })
   it.each([
-    ["sans résiliation", { subscription_cancel: { enabled: false, mode: "at_period_end" } }],
+    ["changement de formule autorisé", { subscription_update: { enabled: true } }],
+    ["sans résiliation",{ subscription_cancel: { enabled: false, mode: "at_period_end" } }],
     ["résiliation immédiate", { subscription_cancel: { enabled: true, mode: "immediately" } }],
     ["sans changement de carte", { payment_method_update: { enabled: false } }],
     ["sans factures", { invoice_history: { enabled: false } }],
