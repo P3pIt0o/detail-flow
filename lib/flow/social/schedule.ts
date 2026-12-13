@@ -44,6 +44,17 @@ function zonedToUtc(y: number, m: number, d: number, h: number, min: number, tz:
   return new Date(guess)
 }
 
+/** L182 — « AAAA-MM-JJ » + « HH:MM » saisis dans `tz` → instant UTC ; null si la saisie est impossible. */
+export function zonedDateTime(date: string, time: string, tz: string): Date | null {
+  const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date)
+  const t = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(time)
+  if (!d || !t) return null
+  const [y, m, day] = [+d[1], +d[2], +d[3]]
+  const check = new Date(Date.UTC(y, m - 1, day))
+  if (check.getUTCFullYear() !== y || check.getUTCMonth() !== m - 1 || check.getUTCDate() !== day) return null
+  return zonedToUtc(y, m, day, +t[1], +t[2], safeTz(tz))
+}
+
 /** Prochain créneau du soir strictement après `now` (+ 5 min de marge). */
 export function nextEveningSlot(now: Date, timezone: string | null | undefined): Date {
   const tz = safeTz(timezone)

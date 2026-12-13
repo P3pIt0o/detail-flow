@@ -231,6 +231,21 @@ export function createProviderClient(opts: {
       return id
     },
 
+    /** L182 — conteneur générique (story, reel, identification) : mêmes règles d'erreur que ci-dessus. */
+    async createMedia(token: string, accountUserId: string, params: Record<string, string>): Promise<string> {
+      const body = await call(`${apiBase}/${encodeURIComponent(accountUserId)}/media`, form({ ...params, access_token: token }))
+      const id = str(body.id)
+      if (!id) throw new ProviderError("transient", "bad_container")
+      return id
+    },
+
+    /** L182 — adresse publique d'une publication parue (null si Meta n'en donne pas). */
+    async permalink(token: string, mediaId: string): Promise<string | null> {
+      const q = new URLSearchParams({ fields: "permalink", access_token: token })
+      const url = str((await call(`${apiBase}/${encodeURIComponent(mediaId)}?${q.toString()}`, undefined)).permalink)
+      return url?.startsWith("https://www.instagram.com/") ? url : null
+    },
+
     async containerStatus(token: string, containerId: string): Promise<ContainerStatus> {
       const q = new URLSearchParams({ fields: "status_code", access_token: token })
       const body = await call(`${apiBase}/${encodeURIComponent(containerId)}?${q.toString()}`, undefined)

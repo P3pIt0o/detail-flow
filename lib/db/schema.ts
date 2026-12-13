@@ -2874,6 +2874,57 @@ export const flowSocialPosts = pgTable(
   }),
 )
 
+/** L182 — comptes Instagram de la PLATEFORME (aucun tenant : super-admin seulement), un par emplacement. */
+export const platformSocialAccounts = pgTable(
+  "platform_social_accounts",
+  {
+    id: serial("id").primaryKey(),
+    slot: text("slot").notNull(),
+    providerUserId: text("providerUserId").notNull(),
+    username: text("username").notNull(),
+    tokenCiphertext: text("tokenCiphertext").notNull(),
+    expiresAt: timestamp("expiresAt", { withTimezone: true }),
+    lastRefreshAt: timestamp("lastRefreshAt", { withTimezone: true }),
+    connectedByUserId: text("connectedByUserId"),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    bySlot: uniqueIndex("platform_social_accounts_slot_idx").on(t.slot),
+  }),
+)
+
+/** L182 — file de publication de la plateforme. Mêmes statuts que `flow_social_posts`. */
+export const platformSocialPosts = pgTable(
+  "platform_social_posts",
+  {
+    id: serial("id").primaryKey(),
+    slot: text("slot").notNull(),
+    kind: text("kind").notNull(),
+    status: text("status").notNull().default("scheduled"),
+    caption: text("caption").notNull().default(""),
+    mediaPaths: jsonb("mediaPaths").$type<string[]>().notNull().default([]),
+    taggedUsername: text("taggedUsername"),
+    idempotencyKey: text("idempotencyKey").notNull(),
+    scheduledAt: timestamp("scheduledAt", { withTimezone: true }).notNull(),
+    attempts: integer("attempts").notNull().default(0),
+    nextAttemptAt: timestamp("nextAttemptAt", { withTimezone: true }),
+    lockedAt: timestamp("lockedAt", { withTimezone: true }),
+    containerId: text("containerId"),
+    publishedAt: timestamp("publishedAt", { withTimezone: true }),
+    providerMediaId: text("providerMediaId"),
+    permalink: text("permalink"),
+    lastErrorCode: text("lastErrorCode"),
+    createdByUserId: text("createdByUserId"),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    byKey: uniqueIndex("platform_social_posts_idempotencyKey_idx").on(t.idempotencyKey),
+    byDue: index("platform_social_posts_status_scheduledAt_idx").on(t.status, t.scheduledAt),
+  }),
+)
+
 /* -------------------------------------------------------------------------- */
 /*  L128 — Flow fait le point (scripts/flow-appels-migration.sql)             */
 /* -------------------------------------------------------------------------- */
