@@ -37,13 +37,6 @@ Statistiques (on garde la lecture Metricool tant qu'elle marche), autres réseau
 ## Décisions
 - Pas de nouvel abonnement : l'outil utilise la connexion Meta déjà en place pour les detailers.
 - Interface en français, vouvoiement, aucune mention d'IA.
-- Prises par délégation (plan approuvé) : tables dédiées sans `companyId` au lieu d'une entreprise « plateforme » ;
-  un compte par emplacement (`detailflow`, `groomflow`) ; toute heure acceptée, départ au passage suivant
-  (:00 / :30) ; JPEG 8 Mo, MP4/MOV 100 Mo, carrousel 2 à 10 images ; une identification au plus ; vidéo non
-  prête : même conteneur, 6 essais, puis « délai dépassé » ; « Annuler » et « Déconnecter » ajoutés.
-- Prises par délégation après relecture, à valider par Clément : bouton « Reconnecter » ajouté, absent de l'aperçu
-  (sans lui, renouveler la connexion obligerait à déconnecter, ce qui annule les publications à venir) ; un reel
-  apparaît aussi sur la grille du profil (`share_to_feed`).
 
 ## Pour les clients
 Rien à annoncer.
