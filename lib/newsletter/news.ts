@@ -29,6 +29,13 @@ export type NewsItem = {
 /** Ordre : la plus récente en premier ; à date égale, l'ordre de la liste fait foi. */
 export const NEWS: readonly NewsItem[] = [
   {
+    id: "L179",
+    date: "2026-12-13",
+    title: "Formation : votre premier client",
+    body: "Formation DetailFlow : une étape « premier client » qui suit votre façon de démarcher, et une formation plus agréable à suivre.",
+    kind: "improved",
+  },
+  {
     id: "L175",
     date: "2026-12-12",
     title: "Formation DetailFlow",
