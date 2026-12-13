@@ -1,5 +1,5 @@
 ## Prestataire
-{{entreprise}} - SIREN {{siren}}
+{{vendeur}} - SIREN {{siren}}
 Adresse : {{adresse}}
 Téléphone : {{telephone}} - E-mail : {{email}}
 

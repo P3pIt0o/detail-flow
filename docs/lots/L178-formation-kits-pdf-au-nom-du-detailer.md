@@ -48,3 +48,6 @@ Si une décision métier manque, ne t arrête pas : prends l option la plus logi
 - Le prénom seul ne remplit pas « Nom ». Un SIRET est ramené au SIREN.
 - Lien de connexion limité par la règle Vercel Firewall `formation-link` (à créer à la main avant déploiement).
 - « Aperçu (première page) » : vignette construite depuis le contenu du kit, pas une image du PDF.
+- Abonnement : même identité du prestataire que les CGV (nom, « EI », SIREN) et une ligne pour le client.
+- Conditions de vente : signature après l'article 9 ; la page d'annulation garde sa propre signature.
+- Contrat pro : le tableau mensuel est un « Relevé des interventions » sans TVA ni total à payer ; la facture se fait avec le kit « Facture ».

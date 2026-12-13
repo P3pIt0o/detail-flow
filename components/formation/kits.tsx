@@ -24,7 +24,8 @@ export function KitList({ signedIn }: { signedIn: boolean }) {
       {KITS.map((kit) => (
         <li key={kit.id} className="fm-line flex min-h-14 items-center gap-3 py-2">
           {signedIn ? <Thumbnail kit={kit} /> : null}
-          <div className="flex flex-1 flex-col items-start gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+          {/* Sans compte, un seul lien : il reste à droite du titre, même sur téléphone. */}
+          <div className={`flex flex-1 gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3 ${signedIn ? "flex-col items-start" : "items-center justify-between"}`}>
             <span>
               <span className="block text-[16px] font-semibold">{kit.titre}</span>
               {signedIn && kit.id === "etat-des-lieux" ? (

@@ -23,8 +23,11 @@ export async function isFormationLinkRateLimited(
   for (const rateLimitKey of [`ip|${ip}`, `email|${email}`]) {
     try {
       const { rateLimited, error } = await check(FORMATION_LINK_RATE_LIMIT_ID, { headers, rateLimitKey })
+      // Règle absente ou mal nommée : la page dit « envoyé », seule cette ligne le signale.
+      if (error && error !== "blocked") console.error(`[formation-link] limite de débit indisponible : ${error}`)
       if (rateLimited === true || error === "blocked" || (error && closed)) return true
-    } catch {
+    } catch (e) {
+      console.error("[formation-link] limite de débit en échec", e)
       if (closed) return true
     }
   }

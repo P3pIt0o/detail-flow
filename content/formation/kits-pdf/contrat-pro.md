@@ -23,7 +23,7 @@ Date et signatures : ______________________________
 | | | | | |
 | | | | | |
 
-## Facture récapitulative du mois
+## Relevé mensuel des interventions (à joindre à la facture)
 | Date | Plaque | Prestation | Montant HT |
 | --- | --- | --- | --- |
 | | | | |
@@ -31,9 +31,11 @@ Date et signatures : ______________________________
 | | | | |
 | | | | |
 
-Mois : ______________ - Total HT : ______________ - TVA : ______________ - Total à payer : ______________
+Mois : ______________ - Total HT : ______________
 
 ## Pour toi (à ne pas remettre au client)
+Le relevé des interventions n'est pas une facture : établis la facture du mois avec le kit « Facture ».
+
 Les deux messages ci-dessous servent seulement en cas d'impayé.
 
 ## Relance d'impayé

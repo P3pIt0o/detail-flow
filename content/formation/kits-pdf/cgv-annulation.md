@@ -34,7 +34,9 @@ Toute réclamation est adressée par écrit au prestataire. Sans solution, le cl
 ## 9. Clients professionnels
 {{penalites}}
 
-## Politique d'annulation (page à remettre au client)
+Conditions de vente lues et approuvées. Date et signature du client : ______________________________
+
+## Politique d'annulation
 Votre rendez-vous vous est réservé. Vous pouvez l'annuler ou le déplacer sans frais jusqu'à [TON DÉLAI] avant l'heure prévue, en appelant le {{telephone}} ou en écrivant à {{email}}. Après ce délai, ou en cas d'absence, l'acompte de [TON ACOMPTE] n'est pas remboursé. Ces règles ne limitent pas votre droit de rétractation.
 
 Signature du client, précédée de « lu et approuvé » : ______________________________

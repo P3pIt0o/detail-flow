@@ -39,7 +39,7 @@ describe("L178 — catalogue", () => {
   })
   it("facture, CGV, contrat : nom et « EI » seulement pour une entreprise individuelle", () => {
     const forme = (f?: string): KitProfile => ({ ...PROFIL, fields: { ...PROFIL.fields, proprietaire: "Léa Martin", ...(f ? { forme: f } : {}) } })
-    for (const id of ["facture", "cgv-annulation", "contrat-pro"]) {
+    for (const id of ["facture", "cgv-annulation", "contrat-pro", "abonnement"]) {
       const t = (p: KitProfile) => textOf(getKit(id)!, p)
       expect(t(forme("Entrepreneur individuel (EI)")), id).toContain("Éclat Auto - Léa Martin EI - Forme juridique")
       expect(t(forme("SAS")), id).toContain("Éclat Auto - Forme juridique : SAS")
@@ -59,6 +59,23 @@ describe("L178 — catalogue", () => {
       "contrat-pro": "Contrat de prestation",
       abonnement: "Abonnement d'entretien",
     })
+  })
+  it("abonnement : SIREN du prestataire et ligne pour le client", () => {
+    const t = textOf(getKit("abonnement")!, PROFIL)
+    expect(t).toContain("SIREN 912345678")
+    expect(t).toContain("Client (nom, adresse) :")
+  })
+  it("conditions de vente : signées avant la page d'annulation", () => {
+    const t = textOf(getKit("cgv-annulation")!)
+    const signature = t.indexOf("Conditions de vente lues et approuvées")
+    expect(signature).toBeGreaterThan(t.indexOf("Clients professionnels"))
+    expect(signature).toBeLessThan(t.indexOf("Politique d'annulation"))
+    expect(t).not.toContain("(page à remettre au client)")
+  })
+  it("contrat pro : le relevé mensuel ne se présente pas comme une facture", () => {
+    const t = textOf(getKit("contrat-pro")!)
+    expect(t).toContain("Relevé mensuel des interventions (à joindre à la facture)")
+    expect(t).not.toMatch(/Facture récapitulative du mois|Total à payer/)
   })
   it("abonnement : 7 jours sans paiement à domicile", () => {
     expect(textOf(getKit("abonnement")!)).toMatch(/aucun paiement ne peut être demandé ni accepté pendant 7 jours/)

@@ -1,5 +1,7 @@
 ## Conditions à remettre au client
-Prestataire : {{entreprise}} - {{adresse}} - {{telephone}} - {{email}}
+Prestataire : {{vendeur}} - Forme juridique : {{forme}} - SIREN {{siren}} - {{adresse}} - {{telephone}} - {{email}}
+
+Client (nom, adresse) : ______________________________
 
 | Condition | Votre abonnement |
 | --- | --- |
