@@ -28,7 +28,7 @@ vi.mock("@/lib/db", () => ({
 }))
 
 import { getAllInOfferDisplay, resumeSaasAdminSubscription, startSaasAdminCheckout } from "@/lib/billing/saas-admin"
-import type { SubscriptionResumeDeps } from "@/lib/billing/subscription-portal"
+import { loadPausedSubscriptionPrice, type SubscriptionResumeDeps } from "@/lib/billing/subscription-portal"
 import type { SubscriptionCheckoutStripeClient } from "@/lib/billing/subscription-checkout"
 import type { CompanyBillingState, SubscriptionStatePatch, SubscriptionStore } from "@/lib/billing/subscription-core"
 import { handleSubscriptionWebhookEvent, type SubscriptionWebhookDeps } from "@/lib/billing/subscription-webhook"
@@ -129,7 +129,7 @@ describe("L89 — reprise d'un abonnement en pause", () => {
     expect(resume).toHaveBeenCalledTimes(1)
     expect(resume).toHaveBeenCalledWith(
       "sub_11",
-      { billing_cycle_anchor: "now" },
+      { billing_cycle_anchor: "now", expand: ["latest_invoice"] },
       { idempotencyKey: expect.stringMatching(/^detailflow-resume-sub_11-pm_1-\d+$/) },
     )
     expect(applySubscriptionState).not.toHaveBeenCalled()
@@ -147,7 +147,42 @@ describe("L89 — reprise d'un abonnement en pause", () => {
     await expect(resumeSaasAdminSubscription({ member: owner }, deps)).rejects.toThrow(/paiement n'a pas abouti/)
   })
 
+  const openInvoice = { id: "in_1", status: "open", hosted_invoice_url: "https://invoice.test/in_1" }
+
+  it("facture de reprise déjà ouverte : renvoi vers la facture, jamais de second resume", async () => {
+    const { deps, resume } = resumeDeps({ sub: subscription({ latest_invoice: openInvoice }) })
+    await expect(resumeSaasAdminSubscription({ member: owner }, deps)).resolves.toEqual({
+      invoiceUrl: openInvoice.hosted_invoice_url,
+    })
+    expect(resume).not.toHaveBeenCalled()
+  })
+
+  it.each(["paused", "past_due"])("paiement à confirmer (%s) : renvoi vers la facture, pas de succès", async (status) => {
+    const { deps, resume } = resumeDeps()
+    resume.mockResolvedValueOnce(subscription({ status, latest_invoice: openInvoice }))
+    await expect(resumeSaasAdminSubscription({ member: owner }, deps)).resolves.toEqual({
+      invoiceUrl: openInvoice.hosted_invoice_url,
+    })
+  })
+
+  it("montant et périodicité lus sur le Price de l'abonnement ; illisible ou étranger → null", async () => {
+    const price = { unit_amount: 39_000, recurring: { interval: "year" } }
+    const { deps } = resumeDeps({ sub: subscription({ items: { data: [{ price }] } }) })
+    await expect(loadPausedSubscriptionPrice(company(11), () => deps.stripe)).resolves.toEqual({
+      amountCents: 39_000,
+      interval: "year",
+    })
+    await expect(loadPausedSubscriptionPrice(company(22), () => deps.stripe)).resolves.toBeNull()
+    await expect(
+      loadPausedSubscriptionPrice(company(11), () => {
+        throw new Error("Stripe indisponible")
+      }),
+    ).resolves.toBeNull()
+  })
+
   it.each([
+    ["résiliation en fin de période", { sub: subscription({ cancel_at_period_end: true }) }, /résiliation est programmée/],
+    ["résiliation datée", { sub: subscription({ cancel_at: 1_900_000_000 }) }, /résiliation est programmée/],
     ["sans carte", { card: null }, /moyen de paiement/],
     ["statut Stripe actif", { sub: subscription({ status: "active" }) }, /pas en pause/],
     ["Lifetime", { companies: [company(11, { billingMode: "lifetime" })] }, /Lifetime/],

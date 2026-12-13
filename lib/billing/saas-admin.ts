@@ -162,9 +162,9 @@ export async function openSaasAdminPortal(
 export async function resumeSaasAdminSubscription(
   input: { member: SaasAdminMember },
   deps: SubscriptionResumeDeps,
-): Promise<void> {
+): Promise<{ invoiceUrl?: string }> {
   assertOwner(input.member)
-  await resumePausedSubscription({ companyId: input.member.tenant.id, role: input.member.role }, deps)
+  return resumePausedSubscription({ companyId: input.member.tenant.id, role: input.member.role }, deps)
 }
 
 /* ------------------------------- Affichage -------------------------------- */

@@ -72,14 +72,16 @@ export async function openSaasPortalAction(): Promise<SaasBillingActionResult> {
 }
 
 /** L89 — aucun input navigateur : l'abonnement à reprendre est lu en base pour le tenant serveur. */
-export async function resumeSaasSubscriptionAction(): Promise<{ ok: true } | { ok: false; error: string }> {
+export async function resumeSaasSubscriptionAction(): Promise<
+  { ok: true; invoiceUrl?: string } | { ok: false; error: string }
+> {
   const member = await requireCompanyMember(["OWNER"])
   try {
-    await resumeSaasAdminSubscription(
+    const { invoiceUrl } = await resumeSaasAdminSubscription(
       { member },
       { stripe: getStripe() as unknown as SubscriptionResumeDeps["stripe"], store: createPgSubscriptionStore() },
     )
-    return { ok: true }
+    return { ok: true, invoiceUrl }
   } catch (error) {
     const failed = toResult(error, "La reprise a échoué. Vérifiez votre moyen de paiement avec « Gérer ma facturation ».")
     return failed as { ok: false; error: string }

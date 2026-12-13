@@ -163,9 +163,9 @@ export function SaasAllInOfferCard({
 
 /** L89 — reprise d'un abonnement en pause ; les accès reviennent avec le webhook. */
 export function SaasResumeButton() {
-  const [result, setResult] = useState<{ ok: true } | { ok: false; error: string } | null>(null)
+  const [result, setResult] = useState<Awaited<ReturnType<typeof resumeSaasSubscriptionAction>> | null>(null)
   const [isPending, startTransition] = useTransition()
-  if (result?.ok) {
+  if (result?.ok && !result.invoiceUrl) {
     return (
       <p role="status" className="text-sm leading-relaxed text-foreground">
         Abonnement repris. Vos accès reviennent dans quelques instants : rechargez la page.
@@ -177,13 +177,20 @@ export function SaasResumeButton() {
       <Button
         type="button"
         className="min-h-11 w-full sm:w-auto sm:self-start"
-        onClick={() => startTransition(async () => setResult(await resumeSaasSubscriptionAction()))}
-        disabled={isPending}
+        onClick={() =>
+          startTransition(async () => {
+            const next = await resumeSaasSubscriptionAction()
+            // Facture à confirmer (3-D Secure, carte refusée) : page de paiement Stripe.
+            if (next.ok && next.invoiceUrl) window.location.assign(next.invoiceUrl)
+            setResult(next)
+          })
+        }
+        disabled={isPending || Boolean(result?.ok)}
       >
         {isPending ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
         {isPending ? "Reprise en cours…" : "Reprendre mon abonnement"}
       </Button>
-      <ActionError error={result?.error ?? null} />
+      <ActionError error={result && !result.ok ? result.error : null} />
     </div>
   )
 }
@@ -195,7 +202,7 @@ export function SaasPortalButton() {
       <Button
         type="button"
         variant="outline"
-        className="w-full sm:w-auto sm:self-start"
+        className="min-h-11 w-full sm:w-auto sm:self-start"
         onClick={() => run(openSaasPortalAction)}
         disabled={isPending}
       >
