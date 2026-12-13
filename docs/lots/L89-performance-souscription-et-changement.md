@@ -21,14 +21,5 @@ Mêmes règles que L88 : tout ce lot vise **la formule payante unique** (offre D
 offre, SMS inclus selon les quotas déjà écrits dans le code, passage gratuit → payant et retour. Pas de « changement de formule » entre plusieurs offres
 payantes : il n'y en a qu'une. Aucun nouveau prix, quota ou remise inventé.
 
-## Décisions prises par délégation (audit du plan, 13/12)
-- Offre unique ; aucun nouveau prix, quota, remise ni durée d'essai. Aucune migration, aucune variable nouvelle.
-- SMS : libellé et essai inchangés ; complément N4-B sans objet (FREE = 0, une seule offre payante).
-- Price mensuel du tarif applicable absent : « Bientôt disponible », aucun bouton, aucune erreur.
-- Abonnement en pause : « Reprendre mon abonnement » (propriétaire), prélèvement immédiat, droits rendus par le webhook seul.
-- Prospects après retour à Essentiel : consultation et contacts directs conservés, aucune écriture, pas d'export.
-- Lifetime et BUSINESS : rien ne change ; requêtes en lecture seule 1 à 4 de `PERF-decisions.md` §2 à lancer par Clément
-  (attendu : aucune ligne modifiée par ce lot, Lifetime sans SMS mensuels, BUSINESS non Lifetime inchangés).
-
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
