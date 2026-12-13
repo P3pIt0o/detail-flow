@@ -1,5 +1,5 @@
 ## Prestataire
-{{entreprise}} - {{nom}} [EI si entreprise individuelle] - Forme juridique : {{forme}}
+{{vendeur}} - Forme juridique : {{forme}}
 SIREN {{siren}} - TVA : {{tva}}
 Adresse : {{adresse}}
 Téléphone : {{telephone}} - E-mail : {{email}}
@@ -39,7 +39,7 @@ Votre rendez-vous vous est réservé. Vous pouvez l'annuler ou le déplacer sans
 
 Signature du client, précédée de « lu et approuvé » : ______________________________
 
-## Pour vous
+## Pour toi (à ne pas remettre au client)
 Complète les champs entre crochets avec tes propres règles. Adhère à un médiateur de la consommation avant de travailler pour des particuliers : c'est obligatoire.
 
 ## Sources officielles

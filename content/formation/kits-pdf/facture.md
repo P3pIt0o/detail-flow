@@ -3,7 +3,7 @@ FACTURE numéro : ______________ - Date d'émission : ______________
 
 Date de la prestation : ______________ - Date d'échéance : ______________
 
-Vendeur : {{entreprise}} - {{nom}} [EI si entreprise individuelle] - Forme juridique : {{forme}}
+Vendeur : {{vendeur}} - Forme juridique : {{forme}}
 SIREN {{siren}} - TVA : {{tva}}
 Adresse : {{adresse}}
 Téléphone : {{telephone}} - E-mail : {{email}}
@@ -22,9 +22,9 @@ Total HT : ______________ - TVA : ______________ - Total à payer : ____________
 
 Escompte pour paiement anticipé : [TES CONDITIONS, ou néant]
 
-{{penalites}}
+Client professionnel uniquement : {{penalites}}
 
-## Pour vous
+## Pour toi (à ne pas remettre au client)
 En franchise de TVA, écris sur la facture : « TVA non applicable, art. 293 B du CGI ».
 
 ## Mentions à ne pas oublier

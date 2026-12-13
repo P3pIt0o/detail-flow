@@ -45,7 +45,7 @@ Date et signature du client : ______________________________
 
 Date et signature de {{nom}} : ______________________________
 
-## Pour vous
+## Pour toi (à ne pas remettre au client)
 Remplis ce document avec ton client, avant de toucher la voiture. Prends les photos devant lui. Le véhicule t'est confié : en cas de dégât, c'est à toi de prouver que tu n'en es pas responsable (Cass. 1re civ., 05/02/2014, n° 12-23.467). Garde les photos et l'exemplaire signé.
 
 Sur ton téléphone, la même liste se coche dans « Tes outils », rubrique « État des lieux du véhicule ».

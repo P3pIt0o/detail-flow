@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { TOOLS } from "@/lib/formation/content"
-import { KITS, LEGAL_NOTE, getKit,kitProblems, renderText, type Kit } from "@/lib/formation/kits/content"
+import { FOR_YOU, KITS, LEGAL_NOTE, getKit, kitProblems, renderText, type Kit } from "@/lib/formation/kits/content"
 import { renderKitPdf, type KitProfile } from "@/lib/formation/kits/pdf"
 
 const textOf = (k: Kit, p: KitProfile | null = null) =>
@@ -37,19 +37,37 @@ describe("L178 — catalogue", () => {
       expect(t).toMatch(m)
     }
   })
-  it("facture, CGV, contrat : vendeur nommé avec la mention EI ; escompte sur la facture", () => {
+  it("facture, CGV, contrat : nom et « EI » seulement pour une entreprise individuelle", () => {
+    const forme = (f?: string): KitProfile => ({ ...PROFIL, fields: { ...PROFIL.fields, proprietaire: "Léa Martin", ...(f ? { forme: f } : {}) } })
     for (const id of ["facture", "cgv-annulation", "contrat-pro"]) {
-      expect(textOf(getKit(id)!, PROFIL), id).toContain("Éclat Auto - Léa Martin [EI si entreprise individuelle]")
+      const t = (p: KitProfile) => textOf(getKit(id)!, p)
+      expect(t(forme("Entrepreneur individuel (EI)")), id).toContain("Éclat Auto - Léa Martin EI - Forme juridique")
+      expect(t(forme("SAS")), id).toContain("Éclat Auto - Forme juridique : SAS")
+      expect(t(forme()), id).toContain("Éclat Auto - ______________ - Forme juridique")
+      expect(t(forme("SAS")), id).not.toContain("[EI si")
     }
     expect(textOf(getKit("facture")!)).toContain("Escompte pour paiement anticipé : [TES CONDITIONS, ou néant]")
+  })
+  it("facture : pénalités et 40 € réservés au client professionnel", () => {
+    expect(textOf(getKit("facture")!)).toContain("Client professionnel uniquement : En cas de retard de paiement")
+  })
+  it("documents remis au client : titre du document, pas celui de la formation", () => {
+    expect(Object.fromEntries(KITS.flatMap((k) => (k.document ? [[k.id, k.document]] : [])))).toEqual({
+      "etat-des-lieux": "État des lieux du véhicule",
+      "cgv-annulation": "Conditions de vente",
+      facture: "Facture",
+      "contrat-pro": "Contrat de prestation",
+      abonnement: "Abonnement d'entretien",
+    })
   })
   it("abonnement : 7 jours sans paiement à domicile", () => {
     expect(textOf(getKit("abonnement")!)).toMatch(/aucun paiement ne peut être demandé ni accepté pendant 7 jours/)
   })
-  it("documents remis au client : les consignes au detailer sont après « Pour vous »", () => {
+  it("documents remis au client : les consignes au detailer sont à part, et le disent", () => {
+    expect(FOR_YOU).toBe("Pour toi (à ne pas remettre au client)")
     for (const id of ["etat-des-lieux", "cgv-annulation", "contrat-pro", "facture", "abonnement"]) {
       const { blocks } = getKit(id)!
-      const i = blocks.findIndex((b) => b.type === "h2" && b.text === "Pour vous")
+      const i = blocks.findIndex((b) => b.type === "h2" && b.text === FOR_YOU)
       expect(i, id).toBeGreaterThan(0)
       const client = JSON.stringify(blocks.slice(0, i))
       expect(client, id).not.toMatch(/c'est à toi|Sur ton téléphone|Adhère|Ce qu'il te reste|Tes formules|Mise en demeure|Sources officielles|écris :/i)

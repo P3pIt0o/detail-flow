@@ -86,6 +86,8 @@ export async function loadKitProfile(user: FormationUser): Promise<KitProfile> {
     avis: seo?.url,
   }
   for (const [key, value] of Object.entries(company)) if (value?.trim()) profile.fields[key] = value.trim()
+  // Un ADMIN salarié n'est pas le vendeur.
+  if (ctx.role === "OWNER") profile.fields.proprietaire = profile.fields.nom
 
   const listed = await companyFormulas(tenant.id, tenant.currency)
   profile.formules = listed.length ? listed : fromAnswers(tenant.currency)

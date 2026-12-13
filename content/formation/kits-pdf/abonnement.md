@@ -14,7 +14,7 @@ Vous pouvez résilier par écrit en respectant le préavis ci-dessus. Les passag
 
 Signature du client : ______________________________
 
-## Pour vous
+## Pour toi (à ne pas remettre au client)
 Adapte ces conditions avant de les remettre. Sources officielles :
 
 - Droit de rétractation : https://www.service-public.gouv.fr/particuliers/vosdroits/F10485

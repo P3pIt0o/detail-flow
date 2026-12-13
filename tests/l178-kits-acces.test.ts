@@ -143,4 +143,11 @@ describe("L178 — champs du document", () => {
     expect(profile().fields.prenom).toBe("Alice")
     expect(profile().fields.nom).toBeUndefined()
   })
+  it("le vendeur est le propriétaire, jamais un ADMIN salarié", async () => {
+    await call("facture")
+    expect(profile().fields.proprietaire).toBe("Alice Aubert")
+    state.ctx = { ...state.ctx!, role: "ADMIN" }
+    await call("facture")
+    expect(profile().fields.proprietaire).toBeUndefined()
+  })
 })

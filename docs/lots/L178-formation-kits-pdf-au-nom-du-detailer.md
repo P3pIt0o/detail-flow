@@ -41,7 +41,9 @@ Si une décision métier manque, ne t arrête pas : prends l option la plus logi
 - Textes L176 copiés à l'identique pour les seuls fichiers utilisés ; les autres kits sont rédigés à partir du plan de formation.
 - Documents juridiques (9, 8, 4, 3, 2, 1, 17, 19) : mention « Modèle à adapter », vérifié le 11/12/2026, et un lien officiel.
 - Aucun prix inventé. Données d'entreprise lues seulement pour un OWNER ou ADMIN membre ; champ inconnu = ligne vide.
-- Documents remis au client : les consignes au detailer et le résumé sont sur une page « Pour vous » à part.
+- Documents remis au client : titre du document sans marque Formation ; les consignes au detailer et le résumé sont sur une page « Pour toi (à ne pas remettre au client) » à part.
+- Vendeur : nom et « EI » seulement pour une entreprise individuelle (nom du propriétaire) ; forme inconnue = ligne à remplir.
+- Lien de connexion : la route HTTP directe est fermée ; une inscription avec une adresse déjà connue reçoit un e-mail pour définir son mot de passe.
 - Prix : les prestations visibles priment sur les réponses de formation ; tarifs différents par véhicule = « à partir de » le plus bas.
 - Le prénom seul ne remplit pas « Nom ». Un SIRET est ramené au SIREN.
 - Lien de connexion limité par la règle Vercel Firewall `formation-link` (à créer à la main avant déploiement).

@@ -1,5 +1,5 @@
 ## Contrat de prestation
-Entre le prestataire : {{entreprise}} - {{nom}} [EI si entreprise individuelle] - Forme juridique : {{forme}} - SIREN {{siren}} - Adresse : {{adresse}} - {{telephone}} - {{email}}
+Entre le prestataire : {{vendeur}} - Forme juridique : {{forme}} - SIREN {{siren}} - Adresse : {{adresse}} - {{telephone}} - {{email}}
 
 Et le client (raison sociale, SIREN, adresse, contact) : ______________________________
 
@@ -33,7 +33,7 @@ Date et signatures : ______________________________
 
 Mois : ______________ - Total HT : ______________ - TVA : ______________ - Total à payer : ______________
 
-## Pour vous
+## Pour toi (à ne pas remettre au client)
 Les deux messages ci-dessous servent seulement en cas d'impayé.
 
 ## Relance d'impayé

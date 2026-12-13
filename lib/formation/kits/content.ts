@@ -13,7 +13,11 @@ export type Block =
   | { type: "table"; head: string[]; rows: string[][] }
   | { type: "formules" | "qr" }
 
-export type Kit = { ordre: number; id: string; titre: string; resume: string; juridique: boolean; blocks: Block[] }
+/** `document` : titre imprimé d'un document remis au client (sans résumé ni marque Formation). */
+export type Kit = { ordre: number; id: string; titre: string; document?: string; resume: string; juridique: boolean; blocks: Block[] }
+
+/** Rubrique des consignes au detailer, sur une page à part. */
+export const FOR_YOU = "Pour toi (à ne pas remettre au client)"
 
 /** Champ absent ou vide = ligne à remplir à la main. */
 export type KitProfile = {
@@ -84,8 +88,17 @@ const BLANK = "______________"
 /** Champs entre crochets des textes L176. « [Prénom] » désigne le destinataire : jamais remplacé. */
 const BRACKETS: Record<string, string> = { "Prénom Nom": "nom", entreprise: "entreprise", "téléphone": "telephone", ville: "ville", lien: "avis" }
 
+/** Nom et « EI » pour une entreprise individuelle seulement ; forme inconnue = ligne à remplir. */
+function seller(value: (key: string) => string | undefined): string {
+  const company = value("entreprise") || BLANK
+  const forme = value("forme")
+  if (!forme) return `${company} - ${BLANK}`
+  return forme.endsWith("(EI)") ? `${company} - ${value("proprietaire") || BLANK} EI` : company
+}
+
 export function renderText(text: string, profile: KitProfile | null): string {
-  const value = (key: string) => (profile && Object.hasOwn(profile.fields, key) ? profile.fields[key] : undefined)
+  const value = (key: string) =>
+    key === "vendeur" ? seller(value) : profile && Object.hasOwn(profile.fields, key) ? profile.fields[key] : undefined
   return text
     .replace(/\{\{([\w-]+)\}\}/g, (_, key: string) => (key === "penalites" ? LATE_PAYMENT_PENALTIES_MENTION : value(key) || BLANK))
     .replace(/\[(Prénom Nom|entreprise|téléphone|ville|lien)\]/g, (all, name: string) => value(BRACKETS[name]) || all)

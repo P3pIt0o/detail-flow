@@ -3,7 +3,7 @@ import { magicLink } from "better-auth/plugins/magic-link"
 import { pool } from "@/lib/db"
 import { getSettings } from "@/lib/booking/queries"
 import { sendEmail } from "@/lib/email/send"
-import { magicLinkEmail, resetPasswordEmail, verificationEmail } from "@/lib/email/templates"
+import { accountExistsEmail, magicLinkEmail, resetPasswordEmail, verificationEmail } from "@/lib/email/templates"
 import { siteConfig } from "@/config/site"
 
 /**
@@ -45,6 +45,26 @@ export async function sendMagicLinkEmail({ email, url }: { email: string; url: s
   }
 }
 
+/**
+ * L178 — inscription avec une adresse déjà connue : Better Auth répond comme un succès sans rien envoyer.
+ * Un compte créé par lien de connexion n'a pas de mot de passe : sans cet e-mail, la personne reste bloquée.
+ */
+export async function sendAccountExistsEmail(
+  { user }: { user: { email: string; name?: string | null } },
+  request?: Request,
+) {
+  try {
+    const brand = siteConfig.brand.name
+    const base = process.env.BETTER_AUTH_URL || new URL(request!.url).origin
+    const url = new URL("/admin/mot-de-passe-oublie", base).toString()
+    const { subject, html } = accountExistsEmail({ url, name: user.name, businessName: brand })
+    const res = await sendEmail({ to: user.email, subject, html, fromName: brand })
+    if (!res.ok && !res.skipped) console.error("[auth] E-mail « compte existant » non envoyé")
+  } catch (e) {
+    console.error("[auth] E-mail « compte existant » non envoyé :", e instanceof Error ? e.message : e)
+  }
+}
+
 /** Durée du lien de connexion par e-mail : 15 minutes, usage unique (Better Auth consomme le jeton). */
 export const MAGIC_LINK_TTL_SECONDS = 60 * 15
 
@@ -75,7 +95,10 @@ export const authOptions = {
     sendResetPassword: sendResetPasswordEmail,
     resetPasswordTokenExpiresIn: 60 * 60,
     revokeSessionsOnPasswordReset: true,
+    onExistingUserSignUp: sendAccountExistsEmail,
   },
+  // Route HTTP fermée : le lien de connexion ne part que par `requestFormationLink`, limité en débit.
+  disabledPaths: ["/sign-in/magic-link"],
   emailVerification: {
     // Envoi automatique du lien de confirmation à l'inscription.
     sendOnSignUp: true,
