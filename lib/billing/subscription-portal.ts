@@ -11,6 +11,7 @@ import {
   SubscriptionError,
   assertSubscriptionOwner,
   assertValidSubscriptionCompanyId,
+  stripeRefId,
   type SubscriptionStore,
 } from "./subscription-core"
 
@@ -67,4 +68,68 @@ export async function createSubscriptionPortalSession(
     return_url: input.returnUrl,
   })
   return { url: session.url }
+}
+
+export interface SubscriptionResumeDeps {
+  stripe: Pick<SubscriptionCheckoutStripeClient, "customers"> & {
+    subscriptions: {
+      retrieve(id: string): Promise<Stripe.Subscription>
+      resume(
+        id: string,
+        params: Stripe.SubscriptionResumeParams,
+        options: { idempotencyKey: string },
+      ): Promise<Stripe.Subscription>
+    }
+  }
+  store: Pick<SubscriptionStore, "getCompany" | "hasLifetimeLicense">
+  now?: () => Date
+}
+
+/**
+ * L89 — reprend un abonnement mis en pause par Stripe (essai terminé sans carte) : prélèvement immédiat.
+ * Aucun droit n'est écrit ici : seul le webhook rend la licence.
+ */
+export async function resumePausedSubscription(
+  input: { companyId: number; role: string },
+  deps: SubscriptionResumeDeps,
+): Promise<void> {
+  assertValidSubscriptionCompanyId(input.companyId)
+  assertSubscriptionOwner(input.role)
+  const company = await deps.store.getCompany(input.companyId)
+  if (!company) throw new SubscriptionError("TENANT_NOT_FOUND", "Entreprise introuvable.")
+  if (company.billingMode === "lifetime" || (await deps.store.hasLifetimeLicense(company.id))) {
+    throw new SubscriptionError("LIFETIME_TENANT", "Votre entreprise dispose déjà d'une licence Lifetime.")
+  }
+  const notPaused = () => new SubscriptionError("INCOHERENT", "Votre abonnement n'est pas en pause.")
+  if (!company.stripeCustomerId || !company.stripeSubscriptionId) throw notPaused()
+  await assertCustomerBelongsToCompany(company.stripeCustomerId, company.id, deps.stripe)
+  const subscription = await deps.stripe.subscriptions.retrieve(company.stripeSubscriptionId)
+  if (stripeRefId(subscription.customer) !== company.stripeCustomerId) {
+    throw new SubscriptionError("CUSTOMER_MISMATCH", "Cet abonnement ne correspond pas à votre entreprise.")
+  }
+  if (subscription.status !== "paused") throw notPaused()
+
+  const customer = (await deps.stripe.customers.retrieve(company.stripeCustomerId)) as Stripe.Customer
+  const paymentMethod =
+    stripeRefId(subscription.default_payment_method) ??
+    stripeRefId(subscription.default_source) ??
+    stripeRefId(customer.invoice_settings?.default_payment_method) ??
+    stripeRefId(customer.default_source)
+  if (!paymentMethod) {
+    throw new SubscriptionError("INCOHERENT", "Ajoutez d'abord un moyen de paiement avec « Gérer ma facturation ».")
+  }
+
+  // La minute dans la clé : un double clic ne prélève qu'une fois, un nouvel essai après un refus reste possible.
+  const minute = Math.floor((deps.now?.() ?? new Date()).getTime() / 60_000)
+  const resumed = await deps.stripe.subscriptions.resume(
+    subscription.id,
+    { billing_cycle_anchor: "now" },
+    { idempotencyKey: `detailflow-resume-${subscription.id}-${paymentMethod}-${minute}` },
+  )
+  if (resumed.status === "paused") {
+    throw new SubscriptionError(
+      "INCOHERENT",
+      "Le paiement n'a pas abouti. Vérifiez votre moyen de paiement avec « Gérer ma facturation ».",
+    )
+  }
 }

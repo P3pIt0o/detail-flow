@@ -30,6 +30,7 @@ import {
   SaasAllInOfferCard,
   SaasCheckoutButton,
   SaasPortalButton,
+  SaasResumeButton,
 } from "@/components/admin/saas-billing/billing-buttons"
 
 export const metadata: Metadata = { title: "Mon abonnement DetailFlow", robots: { index: false, follow: false } }
@@ -66,6 +67,7 @@ export default async function SaasBillingPage({
         )
       : null
   const contact = ALL_IN_PLAN.contactNote
+  const paused = company?.subscriptionStatus === "paused"
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-8">
@@ -111,7 +113,7 @@ export default async function SaasBillingPage({
               ))}
             </div>
           </div>
-          {company.currentPeriodEnd ? (
+          {company.currentPeriodEnd && !paused ? (
             <dl className="flex flex-col gap-1 text-sm">
               <dt className="text-muted-foreground">{describeSaasPeriodEndLabel(company)}</dt>
               <dd className="font-medium">
@@ -125,8 +127,15 @@ export default async function SaasBillingPage({
               de paiement, votre espace reviendra à Essentiel.
             </p>
           ) : null}
+          {paused ? (
+            <p role="note" className="text-sm leading-relaxed text-foreground">
+              Votre essai gratuit est terminé. Ajoutez un moyen de paiement avec « Gérer ma facturation », puis reprenez
+              votre abonnement. Le paiement de la première période est prélevé immédiatement.
+            </p>
+          ) : null}
           {isOwner ? (
             <div className="flex flex-col gap-2 border-t border-border pt-5">
+              {paused ? <SaasResumeButton /> : null}
               <SaasPortalButton />
               <p className="text-sm leading-relaxed text-muted-foreground">
                 Moyen de paiement, factures et résiliation, via l&apos;espace sécurisé Stripe.
@@ -164,6 +173,7 @@ export default async function SaasBillingPage({
                 yearlyPriceCents={allIn.yearlyPriceCents}
                 yearlyAvailable={allIn.yearlyAvailable}
                 isOwner={isOwner}
+                available={allIn.monthlyAvailable}
                 highlights={[
                   trialEligible ? `${SUBSCRIPTION_TRIAL_DAYS} jours gratuits, sans carte bancaire` : "Essai gratuit déjà utilisé",
                   INDEPENDANT_ZERO_COMMISSION_HIGHLIGHT,
@@ -171,7 +181,7 @@ export default async function SaasBillingPage({
                 ]}
               />
               )}
-              {trialEligible ? (
+              {trialEligible && allIn?.monthlyAvailable ? (
                 <p className="text-xs leading-relaxed text-muted-foreground">
                   Ajoutez un moyen de paiement avant la fin de l&apos;essai pour continuer sur {ALL_IN_OFFER_NAME}. Sinon,
                   retour à Essentiel.

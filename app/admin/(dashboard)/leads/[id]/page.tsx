@@ -3,7 +3,7 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 import { ArrowLeft, CalendarClock, ExternalLink } from "lucide-react"
 import { requireCompanyMember } from "@/lib/admin"
-import { canUseFeature } from "@/lib/licensing/enforce"
+import { getLeadsAccess, LEADS_READ_ONLY_MESSAGE } from "@/lib/leads/access"
 import { resolvePublicLink } from "@/lib/admin/public-link"
 import { normalizePhone } from "@/lib/admin/client-crm"
 import { getLeadDetail, isLeadsSchemaNotReady } from "@/lib/leads/server"
@@ -71,9 +71,10 @@ export default async function LeadDetailPage({
   const ctx = await requireCompanyMember()
   const companyId = ctx.tenant.id
 
-  // Feature gate serveur : sans licence, la fiche n'est pas accessible (retour liste).
-  const allowed = await canUseFeature(companyId, "leads_crm")
-  if (!allowed) notFound()
+  // Feature gate serveur : sans licence ni prospect à consulter, la fiche n'est pas accessible.
+  const access = await getLeadsAccess(companyId)
+  if (access === "locked") notFound()
+  const canWrite = access === "full"
 
   let detail: Awaited<ReturnType<typeof getLeadDetail>>
   try {
@@ -163,23 +164,43 @@ export default async function LeadDetailPage({
             ) : null}
           </div>
         </div>
-        <LeadDeleteButton leadId={lead.id} contactName={lead.contactName} />
+        {canWrite ? <LeadDeleteButton leadId={lead.id} contactName={lead.contactName} /> : null}
       </header>
+
+      {canWrite ? null : (
+        <div role="note" className="flex flex-col items-start gap-2 rounded-xl border border-border bg-muted p-4">
+          <p className="text-sm leading-relaxed text-foreground">{LEADS_READ_ONLY_MESSAGE}</p>
+          <Link
+            href={withTenant("/admin/abonnement", tenant)}
+            className="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline"
+          >
+            Voir mon abonnement
+          </Link>
+        </div>
+      )}
 
       <LeadQuickActions
         phone={lead.phone}
         whatsappDigits={whatsappDigits}
         email={lead.email}
-        bookingUrl={link?.url ?? null}
+        bookingUrl={canWrite ? (link?.url ?? null) : null}
       />
 
-      <Section title="Statut">
-        <LeadStatusControls leadId={lead.id} current={lead.status as LeadStatus} />
-      </Section>
+      {canWrite ? (
+        <Section title="Statut">
+          <LeadStatusControls leadId={lead.id} current={lead.status as LeadStatus} />
+        </Section>
+      ) : null}
 
-      <Section title="Relance">
-        <LeadFollowUpControls leadId={lead.id} currentLabel={followUpLabel} />
-      </Section>
+      {canWrite ? (
+        <Section title="Relance">
+          <LeadFollowUpControls leadId={lead.id} currentLabel={followUpLabel} />
+        </Section>
+      ) : followUpLabel ? (
+        <Section title="Relance">
+          <p className="text-sm text-foreground">{followUpLabel}</p>
+        </Section>
+      ) : null}
 
       <Section title="Coordonnées">
         <dl className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -225,9 +246,11 @@ export default async function LeadDetailPage({
         </Section>
       ) : null}
 
-      <Section title="Ajouter une note">
-        <LeadNoteForm leadId={lead.id} />
-      </Section>
+      {canWrite ? (
+        <Section title="Ajouter une note">
+          <LeadNoteForm leadId={lead.id} />
+        </Section>
+      ) : null}
 
       <Section title="Historique">
         <LeadActivityList activities={activityItems} />
