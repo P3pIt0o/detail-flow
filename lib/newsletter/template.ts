@@ -209,7 +209,11 @@ export function renderNewsletter(input: NewsletterRenderInput): { subject: strin
         .map(
           (o) => `
 <tr><td style="font:700 15px/1.3 ${SANS};color:${INK}">${escapeHtml(oneLine(o.body))} · ${escapeHtml(oneLine(o.title))}</td></tr>
-<tr><td style="padding:4px 0 12px;font:13px ${MONO};color:${SOFT}">Code : <span style="color:${INK};font-weight:700">${escapeHtml(oneLine(o.code ?? ""))}</span> · <a href="${escapeHtml(o.href ?? "")}" style="color:${BLUE}">Voir l'offre</a></td></tr>`,
+<tr><td style="padding:8px 0 16px"><table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr>
+<td style="border:1.5px dashed ${BLUE};border-radius:6px;padding:7px 12px;font:700 14px ${MONO};letter-spacing:.06em;color:${INK};white-space:nowrap">${escapeHtml(oneLine(o.code ?? ""))}</td>
+<td style="width:10px;font-size:0;line-height:0">&nbsp;</td>
+<td style="background:${BLUE};border-radius:6px"><a href="${escapeHtml(o.href ?? "")}" style="display:inline-block;padding:8px 14px;font:700 13px ${SANS};color:#ffffff;text-decoration:none;white-space:nowrap">Voir l'offre</a></td>
+</tr></table></td></tr>`,
         )
         .join("")}`
     : ""
