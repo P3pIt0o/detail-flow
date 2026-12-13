@@ -4,6 +4,7 @@
 import { parseTicketSignup } from "@/lib/newsletter/signup"
 import { STEPS, PATHS, stepsOfPath, getStep, isKnownCheck } from "./content"
 import { clampContributionBp, MAX_SERVICE_PRICE_CENTS } from "./calculators"
+import { MAX_COMPANIES, MAX_COMPANY_NAME } from "./first-client"
 import { isAnswerKey, type AnswerKey, type Answers, type Formula, type PathId, type Step } from "./types"
 
 const MAX_TEXT = 400
@@ -30,6 +31,20 @@ export function parseAnswer(key: unknown, value: unknown): { key: AnswerKey; val
     case "page-reservation":
     case "premier-client":
       return value === "oui" || value === "non" ? { key, value } : null
+    case "demarchage":
+      return value === "personne" || value === "email" || value === "telephone" ? { key, value } : null
+    case "campagne": {
+      const v = value as Record<string, unknown> | null
+      if (!v || typeof v !== "object") return null
+      const { entreprises, reponses } = v
+      if (!Array.isArray(entreprises) || entreprises.length > MAX_COMPANIES) return null
+      if (!Array.isArray(reponses) || reponses.length !== 3) return null
+      if (!reponses.every((n) => Number.isInteger(n) && n >= 0 && n <= MAX_COMPANIES)) return null
+      const names = entreprises.map((e) => cleanText(e, MAX_COMPANY_NAME))
+      // « @ » refusé : aucune adresse e-mail n'est enregistrée.
+      if (!names.every((n): n is string => !!n && !n.includes("@"))) return null
+      return { key, value: { entreprises: names, reponses: [...reponses] } }
+    }
     case "materiel":
     case "objectifs": {
       const t = cleanText(value)
@@ -191,8 +206,41 @@ export function buildDossier(answers: Answers, doneKeys: ReadonlySet<string> = n
       else if (d.answer === "materiel") value = typeof raw === "string" && raw ? "Liste écrite" : null
       else if (d.answer === "taux-horaire") value = "Calculé"
       else if (d.answer === "formules") value = `${(raw as Formula[]).length} formule${(raw as Formula[]).length > 1 ? "s" : ""}`
+      else if (d.answer === "premier-client") value = raw === "oui" ? "Réservé" : "Pas encore"
       else value = raw === "oui" ? "Oui" : "Pas encore"
     }
-    return { id: d.id, label: d.label, stepKey: d.stepKey, stepNumber: i + 1, value, done: doneKeys.has(d.stepKey) && !NEGATIVE.has(raw) }
+    // Premier client : cochée dès que la réponse est « oui », même si l'étape n'est pas passée.
+    const done = (doneKeys.has(d.stepKey) && !NEGATIVE.has(raw)) || (d.answer === "premier-client" && raw === "oui")
+    return { id: d.id, label: d.label, stepKey: d.stepKey, stepNumber: i + 1, value, done }
   })
+}
+
+/** Étapes clés fêtées (en plus de la fin d'un parcours et du premier client). */
+const KEY_STEPS = ["taux-horaire", "formules", "page-reservation"]
+
+export type Celebration = {
+  id: string
+  type: "etape" | "parcours"
+  titre: string
+  dossier?: Array<{ label: string; value: string }>
+  suite?: string
+}
+
+/** Ce qu'on fête quand `stepKey` vient d'être faite (null : rien). Le « une seule fois » est tenu en base. */
+export function celebrationFor(stepKey: string, doneKeys: ReadonlySet<string>, answers: Answers): Celebration | null {
+  const step = getStep(stepKey)
+  if (!step) return null
+  const prog = pathProgress(step.path, doneKeys)
+  if (prog.done === prog.total) {
+    const index = PATHS.findIndex((p) => p.id === step.path)
+    const next = PATHS[index + 1]
+    return {
+      id: `parcours-${step.path}`,
+      type: "parcours",
+      titre: `Parcours ${PATHS[index].title} terminé`,
+      dossier: buildDossier(answers, doneKeys).filter((l) => l.done).map((l) => ({ label: l.label, value: l.value ?? "Fait" })),
+      suite: next && isPathUnlocked(next.id, doneKeys) ? `Le parcours « ${next.title} » est ouvert.` : undefined,
+    }
+  }
+  return KEY_STEPS.includes(step.key) ? { id: step.key, type: "etape", titre: `Étape faite : ${step.title}` } : null
 }

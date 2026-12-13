@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { FormationShell, SegmentedBar } from "@/components/formation/shell"
+import { DrawnCheck, PathArt } from "@/components/formation/illustrations"
 import { getCompanyMemberContext } from "@/lib/admin"
 import { loadFlowProposal } from "@/lib/formation/flow-import"
 import { COMING_SOON, PATHS, STEPS, TOOLS, stepsOfPath } from "@/lib/formation/content"
@@ -53,7 +54,7 @@ export default async function FormationHome({ searchParams }: { searchParams?: P
       {badges.length ? (
         <ul className="mt-3 flex flex-wrap gap-2">
           {badges.map((title) => (
-            <li key={title} className="fm-card px-3 py-1.5 text-sm font-semibold" style={{ color: "var(--fm-ok)" }}>Parcours {title} terminé</li>
+            <li key={title} className="fm-card fm-reflet px-3 py-1.5 text-sm font-semibold" style={{ color: "var(--fm-ok)" }}>Parcours {title} terminé</li>
           ))}
         </ul>
       ) : null}
@@ -86,16 +87,16 @@ export default async function FormationHome({ searchParams }: { searchParams?: P
           <aside className="fm-card h-fit p-5 lg:col-start-2 lg:row-start-1 lg:row-span-3" aria-labelledby="dossier-title">
             <h2 id="dossier-title" className="text-lg font-bold">Ton dossier d&apos;entreprise</h2>
             <p className="fm-muted mt-1 text-sm">{demarrer.done} sur {demarrer.total} étapes de départ faites</p>
-            <ul className="mt-3 divide-y fm-line">
+            <ul className="fm-cascade mt-3 divide-y fm-line">
               {dossier.map((l) => (
                 <li key={l.id} className="flex min-h-12 items-center justify-between gap-3 py-2 text-[15px]">
                   <span className="font-semibold">{l.label}</span>
                   {l.done ? (
-                    <span style={{ color: "var(--fm-ok)" }}>{l.value ?? "Fait"} <span aria-hidden="true">✓</span></span>
+                    <span style={{ color: "var(--fm-ok)" }}>{l.value ?? "Fait"} <DrawnCheck /></span>
                   ) : (
                     <span className="flex items-center gap-2">
                       {l.value ? <span className="fm-muted text-sm">{l.value}</span> : null}
-                      <Link href={stepPath(l.stepKey)} className="fm-link fm-muted rounded border border-dashed px-2 py-1 text-sm" style={{ borderColor: "var(--fm-line)" }}>
+                      <Link href={stepPath(l.stepKey)} className="fm-link fm-muted inline-flex min-h-12 items-center rounded border border-dashed px-3 text-sm" style={{ borderColor: "var(--fm-line)" }}>
                         étape {l.stepNumber}
                       </Link>
                     </span>
@@ -108,14 +109,17 @@ export default async function FormationHome({ searchParams }: { searchParams?: P
 
           <section aria-labelledby="parcours-title" className="lg:col-start-1">
             <h2 id="parcours-title" className="mb-3 text-lg font-bold">Tes quatre parcours</h2>
-            <ul className="grid gap-3 sm:grid-cols-2">
+            <ul className="fm-cascade grid gap-3 sm:grid-cols-2">
               {PATHS.map((p) => {
                 const prog = pathProgress(p.id, done)
                 const open = isPathUnlocked(p.id, done)
                 const prev = PATHS[p.number - 2]
                 return (
                   <li key={p.id} className="fm-card p-4" style={open ? undefined : { opacity: 0.85 }}>
-                    <p className="fm-muted text-sm">Parcours {p.number}</p>
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="fm-muted text-sm">Parcours {p.number}</p>
+                      <PathArt id={p.id} />
+                    </div>
                     <p className="text-lg font-bold">{p.title}</p>
                     {prog.total > 0 ? <p className="fm-muted mt-1 text-sm">{prog.done} sur {prog.total} étapes</p> : <p className="fm-muted mt-1 text-sm">{p.upcoming?.length ?? 0} étapes à venir</p>}
                     {!open && prev ? <p className="mt-2 text-sm font-semibold">S&apos;ouvre à la fin de « {prev.title} »</p> : null}

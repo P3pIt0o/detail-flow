@@ -3,9 +3,18 @@
 import { headers } from "next/headers"
 import { redirect } from "next/navigation"
 import { revalidatePath } from "next/cache"
-import { parseFormationSignup } from "@/lib/formation/progress"
+import { celebrationFor, parseFormationSignup, type Celebration } from "@/lib/formation/progress"
 import { getFormationUser, requestMagicLink } from "@/lib/formation/session"
-import { markStepDone, saveAnswer, setCheck, signTicketChoice, unmarkStepDone } from "@/lib/formation/store"
+import {
+  claimCelebration,
+  getAnswers,
+  listDoneSteps,
+  markStepDone,
+  saveAnswer,
+  setCheck,
+  signTicketChoice,
+  unmarkStepDone,
+} from "@/lib/formation/store"
 import { confirmFlowImport } from "@/lib/formation/flow-import"
 import { requireCompanyMember } from "@/lib/admin"
 
@@ -57,13 +66,29 @@ export async function saveAnswerAction(key: string, value: unknown): Promise<{ o
   return { ok }
 }
 
-export async function completeStepAction(stepKey: string, nextHref: string): Promise<void> {
+/** Renvoie la célébration à afficher (une seule fois) ; sinon redirige vers l'étape suivante. */
+export async function completeStepAction(stepKey: string, nextHref: string): Promise<Celebration | undefined> {
   const u = await getFormationUser()
   if (!u) redirect("/formation/connexion")
-  await markStepDone(u.id, stepKey)
+  const marked = await markStepDone(u.id, stepKey)
   revalidatePath("/formation")
+  if (marked) {
+    const [done, answers] = await Promise.all([listDoneSteps(u.id), getAnswers(u.id)])
+    const fete = celebrationFor(stepKey, done, answers)
+    if (fete && (await claimCelebration(u.id, fete.id))) return fete
+  }
   // Redirection limitée à l'intérieur de la formation.
   redirect(/^\/formation(\/[a-z0-9-]+)*$/.test(nextHref) ? nextHref : "/formation")
+}
+
+/** « J'ai mon premier client » (annulable). `fete` : vrai la première fois seulement. */
+export async function firstClientAction(oui: boolean): Promise<{ ok: boolean; fete?: boolean }> {
+  const u = await getFormationUser()
+  if (!u) return { ok: false }
+  const ok = await saveAnswer(u.id, "premier-client", oui === true ? "oui" : "non")
+  if (!ok) return { ok }
+  revalidatePath("/formation")
+  return { ok, fete: oui === true && (await claimCelebration(u.id, "premier-client")) }
 }
 
 export async function reopenStepAction(stepKey: string): Promise<void> {

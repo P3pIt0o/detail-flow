@@ -1,0 +1,38 @@
+{
+  "facons": [
+    { "id": "personne", "label": "En personne" },
+    { "id": "email", "label": "Par e-mail" },
+    { "id": "telephone", "label": "Au téléphone (pros seulement)" }
+  ],
+  "email": {
+    "objets": ["Nettoyage de vos véhicules, sur place", "Un essai sur un de vos véhicules ?", "Vos véhicules propres sans les déplacer"],
+    "message": "Bonjour,\n\nJe suis [ton prénom et ton nom], de [ton entreprise]. Je nettoie les véhicules directement chez les professionnels, sans que vous ayez à les déplacer.\n\nSeriez-vous d'accord pour un essai sur un de vos véhicules ?\n\n[ton prénom et ton nom] — [ton entreprise] — [ton téléphone]\nSi vous ne souhaitez plus recevoir mes messages, répondez « stop ».",
+    "rythme": [
+      { "jour": "J0", "action": "Tu envoies le message, une entreprise à la fois, depuis ta messagerie." },
+      { "jour": "J+3", "action": "Sans réponse : une relance de deux lignes." },
+      { "jour": "J+7", "action": "Dernière relance, puis tu passes à autre chose." }
+    ],
+    "eviter": "« URGENT » ou une fausse collaboration en objet.",
+    "regle": "Professionnels seulement, avec ton identité et le moyen de dire « stop ».",
+    "source": { "label": "La prospection commerciale (CNIL)", "url": "https://www.cnil.fr/fr/la-prospection-commerciale-par-sms-mms" }
+  },
+  "personne": {
+    "tournee": "Choisis 5 adresses proches les unes des autres : garages, concessions, loueurs, commerces avec des véhicules. Passe aux heures calmes.",
+    "phrase": "« Bonjour, je nettoie les véhicules sur place. Je peux vous montrer le résultat sur l'un des vôtres ? »",
+    "fiche": ["Ton prénom, ton entreprise, ton téléphone", "Ce que tu fais, en une phrase", "Ton lien de réservation", "Une photo avant / après, avec l'accord du propriétaire"]
+  },
+  "telephone": {
+    "regle": "Professionnels seulement : le démarchage téléphonique des particuliers sans accord est interdit.",
+    "script": [
+      "Bonjour, [ton prénom], de [ton entreprise]. Vous avez une minute ?",
+      "Je nettoie les véhicules des professionnels directement chez eux.",
+      "Comment faites-vous aujourd'hui pour les vôtres ?",
+      "Je peux passer faire un essai sur un véhicule : quel jour vous arrange ?"
+    ],
+    "objections": [
+      { "q": "« On a déjà quelqu'un. »", "r": "Très bien. Je peux vous laisser mon contact pour les jours où il n'est pas disponible ?" },
+      { "q": "« Pas le temps. »", "r": "Je comprends. Je vous envoie deux lignes par e-mail, vous regardez quand vous voulez ?" },
+      { "q": "« C'est trop cher. »", "r": "Voyons d'abord le résultat et ce qu'il vous faut, je vous fais ensuite un devis." }
+    ]
+  }
+}

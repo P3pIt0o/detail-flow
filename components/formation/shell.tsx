@@ -1,5 +1,6 @@
 import Link from "next/link"
 import type { ReactNode } from "react"
+import "./motion.css"
 
 const TABS = [
   { id: "accueil", href: "/formation", label: "Accueil" },
@@ -33,13 +34,13 @@ export function FormationShell({ active, signedIn, children }: { active: Formati
             </ul>
           </nav>
         ) : null}
-        {children}
+        <div className="fm-page">{children}</div>
       </div>
     </div>
   )
 }
 
-/** Barre de progression segmentée : une case par étape, remplie en 300 ms (aucune animation si mouvement réduit). */
+/** Barre de progression segmentée : une case par étape, remplie à l'ouverture (voir motion.css). */
 export function SegmentedBar({ done, total, label }: { done: number; total: number; label: string }) {
   return (
     <div role="progressbar" aria-valuemin={0} aria-valuemax={total} aria-valuenow={done} aria-label={label}>

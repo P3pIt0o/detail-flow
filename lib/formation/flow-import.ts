@@ -7,6 +7,7 @@ import { and, eq } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { companyMembers, formationImports, services } from "@/lib/db/schema"
 import { getAnswers, listDoneSteps } from "./store"
+import { FIRST_CLIENT } from "./first-client"
 import { nextStep, stepNumber } from "./progress"
 import type { Answers, Formula } from "./types"
 
@@ -16,6 +17,8 @@ export type FlowFormationProposal = {
   travelFeeCents: number | null
   /** « Tu en étais à l'étape 7 : … » */
   resume: { title: string; n: number; total: number } | null
+  /** Façon de démarcher choisie : montrée pour mémoire, jamais écrite dans les réglages. */
+  demarchage: string | null
   /** Une seule ligne discrète. */
   line: string
 }
@@ -29,14 +32,15 @@ export function buildFlowProposal(answers: Answers, doneKeys: ReadonlySet<string
   const next = nextStep(doneKeys)
   const num = next ? stepNumber(next.key) : null
   const resume = next && num ? { title: next.title, n: num.n, total: num.total } : null
-  if (formules.length === 0 && hourly === null && travel === null && !resume) return null
+  const demarchage = FIRST_CLIENT.facons.find((f) => f.id === answers.demarchage)?.label ?? null
+  if (formules.length === 0 && hourly === null && travel === null && !resume && !demarchage) return null
   // La ligne ne promet que ce que la confirmation copie vraiment : les formules. Taux et frais sont montrés pour mémoire.
   const line = formules.length
     ? `Flow · je peux reprendre ${formules.length > 1 ? `tes ${formules.length} formules` : "ta formule"} de la formation. Rien ne change sans ton accord.`
     : hourly !== null || travel !== null
       ? "Flow · retrouve tes repères de la formation."
       : "Flow · tu peux reprendre ta formation là où tu t'es arrêté."
-  return { services: formules, hourlyRateCents: hourly, travelFeeCents: travel, resume, line }
+  return { services: formules, hourlyRateCents: hourly, travelFeeCents: travel, resume, demarchage, line }
 }
 
 /** L'utilisateur de la session est-il bien membre de CETTE entreprise ? (relu en base, même pour un super-admin.) */
