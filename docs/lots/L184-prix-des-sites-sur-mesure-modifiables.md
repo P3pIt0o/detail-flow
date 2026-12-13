@@ -41,4 +41,5 @@ Si une décision métier manque, ne t arrête pas : prends l option la plus logi
 - La note d'origine est préremplie : inchangée, elle suit les prix cités ; vidée, elle disparaît du site.
 - Une note sur l'entretien mensuel s'ajoute après les montants mensuel et bimestriel.
 - Prix barré masqué s'il n'est pas supérieur au prix.
-- Sans changement : la réservation en ligne garde les prix de « Mes prestations » (l'écran le signale sur Cleanyzer).
+- Sans changement : la réservation en ligne garde les prix de « Mes prestations » (l'écran le signale sur Cleanyzer et Rozan ; pas sur Spirit ACS, dont le site n'a pas de réservation en ligne).
+- Une note déjà personnalisée ou vidée est conservée quand on réenregistre sa ligne.

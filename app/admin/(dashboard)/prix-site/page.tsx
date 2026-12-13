@@ -25,10 +25,12 @@ export default async function SitePricesPage() {
     <div className="mx-auto max-w-5xl">
       <h1 className="text-[22px] font-semibold">Prix de mon site</h1>
       <p className="mt-1 text-sm text-muted-foreground">Chaque prix enregistré s&apos;affiche aussitôt sur les pages de votre site.</p>
-      {/* La réservation en ligne calcule à part : le detailer doit le savoir. */}
-      <p className="mt-2 text-sm">
-        La réservation en ligne calcule ses prix à partir de « Mes prestations » et de vos réglages de déplacement : modifiez-les aussi.
-      </p>
+      {/* La réservation en ligne calcule à part : le detailer doit le savoir. Spirit ACS n'en a pas. */}
+      {tenant.customSiteKey!.trim() !== "spirit-acs" && (
+        <p className="mt-2 text-sm">
+          La réservation en ligne calcule ses prix à partir de « Mes prestations » et de vos réglages de déplacement : modifiez-les aussi.
+        </p>
+      )}
       {link && (
         <a
           href={link.url}

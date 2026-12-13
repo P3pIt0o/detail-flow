@@ -18,7 +18,8 @@ function Row({ line, initial }: { line: PriceLine; initial: SitePrice }) {
   const [serverNote, setServerNote] = useState(initial.note)
   if (serverNote !== initial.note) {
     setServerNote(initial.note)
-    setNote(initial.note)
+    // Sans écraser une saisie en cours, pas encore enregistrée.
+    if (note === serverNote) setNote(initial.note)
   }
   const [status, setStatus] = useState<"idle" | "saved" | { error: string }>("idle")
   const [pending, start] = useTransition()

@@ -18,8 +18,9 @@ export async function saveSitePrice(input: {
   const line = priceLinesFor(tenant.customSiteKey)?.find((l) => l.key === input.cle)
   if (!line) return { ok: false, error: "Ce prix n'existe pas sur votre site." }
   // Note d'origine renvoyée telle quelle : on ne la fige pas, elle continue de suivre les prix.
-  const untouched =
-    line.original && String(input.note).trim() === shownNote(line, await getSitePrices(tenant.customSiteKey!.trim(), tenant.id))
+  // Une note personnalisée ou vidée, déjà enregistrée, est gardée telle qu'envoyée.
+  const prices = line.original ? await getSitePrices(tenant.customSiteKey!.trim(), tenant.id) : null
+  const untouched = prices && prices[line.key].note === line.def.note && String(input.note).trim() === shownNote(line, prices)
   const checked = validatePrice(line, {
     priceKind: input.priceKind,
     priceCents: parseEuros(input.amount),

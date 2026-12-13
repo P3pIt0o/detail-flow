@@ -3,7 +3,11 @@ import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
-const state = vi.hoisted(() => ({ site: "rozan", saved: [] as { note: string }[] }))
+const state = vi.hoisted(() => ({
+  site: "rozan",
+  saved: [] as { note: string }[],
+  rows: [] as { cle: string; priceCents: number; priceKind: string; note: string }[],
+}))
 
 vi.mock("server-only", () => ({}))
 vi.mock("@/lib/tenant", () => ({ getCurrentTenant: async () => null }))
@@ -13,7 +17,7 @@ vi.mock("@/lib/admin", () => ({
 }))
 vi.mock("@/lib/db", () => ({
   db: {
-    select: () => ({ from: () => ({ where: async () => [] }) }),
+    select: () => ({ from: () => ({ where: async () => state.rows }) }),
     insert: () => ({
       values: (v: { note: string }) => ({ onConflictDoUpdate: async () => void state.saved.push(v) }),
     }),
@@ -37,14 +41,28 @@ const line = (id: string) => SPIRIT_PRICE_LINES.find((l) => l.key === `spirit-ac
 
 beforeEach(() => {
   state.saved = []
+  state.rows = []
 })
 
 describe("L184 — revues, deuxième passe", () => {
-  it.each(["cleanyzer", "spirit-acs", "rozan"])("%s : l'écran avertit que la réservation calcule à part", async (site) => {
+  it.each(["cleanyzer", "rozan"])("%s : l'écran avertit que la réservation calcule à part", async (site) => {
     state.site = site
     const html = renderToStaticMarkup(await SitePricesPage())
     expect(html).toContain("Mes prestations")
     expect(html).not.toContain("partout")
+  })
+
+  it("spirit-acs : pas de renvoi vers « Mes prestations », absente de son menu", async () => {
+    state.site = "spirit-acs"
+    expect(renderToStaticMarkup(await SitePricesPage())).not.toContain("Mes prestations")
+  })
+
+  it.each(["Ma note", ""])("une note enregistrée (%j) survit à un changement de prix", async (note) => {
+    state.site = "spirit-acs"
+    state.rows = [{ cle: "spirit-acs:chaises-5", priceCents: 1500, priceKind: "a_partir_de", note }]
+    const res = await saveSitePrice({ cle: "spirit-acs:chaises-5", priceKind: "a_partir_de", amount: "18", note })
+    expect(res.ok).toBe(true)
+    expect(state.saved[0].note).toBe(note)
   })
 
   it("la note montrée à l'écran suit les prix saisis", () => {
