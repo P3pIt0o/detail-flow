@@ -62,6 +62,16 @@ export async function sendMagicLinkEmail({ email, url }: { email: string; url: s
   }
 }
 
+/**
+ * Le lien envoyé ne suit jamais l'hôte de la requête (un domaine d'entreprise pourrait capter le jeton) :
+ * origine de `BETTER_AUTH_URL`, sinon adresse de repli fixe. Chemin et paramètres inchangés.
+ */
+export function pinMagicLinkOrigin(url: string): string {
+  const origin = new URL(process.env.BETTER_AUTH_URL || fallbackOrigin()).origin
+  const link = new URL(url, origin)
+  return new URL(`${link.pathname}${link.search}`, origin).toString()
+}
+
 /** Durée du lien de connexion par e-mail : 15 minutes, usage unique (Better Auth consomme le jeton). */
 export const MAGIC_LINK_TTL_SECONDS = 60 * 15
 
@@ -228,7 +238,7 @@ export const authOptions = {
         const h = ctx?.headers ?? ctx?.request?.headers
         const ip = h?.get("x-forwarded-for")?.split(",")[0]?.trim() || null
         if (!(await allowMagicLink(email, ip))) return
-        await sendMagicLinkEmail({ email, url })
+        await sendMagicLinkEmail({ email, url: pinMagicLinkOrigin(url) })
       },
     }),
   ],

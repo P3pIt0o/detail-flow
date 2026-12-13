@@ -12,6 +12,7 @@ import {
   parseEuroInput,
 } from "@/lib/formation/calculators"
 import { saveAnswerAction } from "@/app/marketing/formation/actions"
+import { useSaveOnLeave } from "./save-on-leave"
 import type { Answers, CalculatorId } from "@/lib/formation/types"
 
 const COTISATIONS_URL = "https://entreprendre.service-public.gouv.fr/vosdroits/F36232"
@@ -84,8 +85,10 @@ function HourlyRate({ signedIn, answers }: { signedIn: boolean; answers: Answers
     return { c, r, tauxBp: Number.isFinite(t) ? clampContributionBp(Math.round(t * 100)) : Number.NaN, h: parseDecimalInput(values.heures) }
   }, [values])
   const result = input.c !== null && input.r !== null ? computeHourlyRate({ chargesCents: input.c, revenuCents: input.r, tauxBp: input.tauxBp, heures: input.h }) : null
+  const payload = touched && result ? { chargesCents: input.c, revenuCents: input.r, tauxBp: result.tauxBp, heures: input.h, resultCents: result.rateCents } : null
+  const leave = useSaveOnLeave("taux-horaire", signedIn ? payload : null)
   return (
-    <div className="fm-card p-5">
+    <div className="fm-card p-5" onBlur={leave.onBlur}>
       <Examples saved={!!saved} />
       <div className="flex flex-col gap-4">
         <Field label="Tes charges du mois" suffix="€" value={values.charges} onChange={set("charges")} hint="Assurance, produits, carburant, téléphone, logiciel." />
@@ -117,10 +120,12 @@ function HourlyRate({ signedIn, answers }: { signedIn: boolean; answers: Answers
       </div>
       {signedIn ? (
         <Keep
-          disabled={!touched || !result || input.c === null || input.r === null}
-          onSave={async () =>
-            (await saveAnswerAction("taux-horaire", { chargesCents: input.c, revenuCents: input.r, tauxBp: result!.tauxBp, heures: input.h, resultCents: result!.rateCents })).ok
-          }
+          disabled={!touched || !payload}
+          onSave={async () => {
+            const { ok } = await saveAnswerAction("taux-horaire", payload)
+            if (ok) leave.markSaved(payload)
+            return ok
+          }}
         />
       ) : null}
     </div>
@@ -137,8 +142,10 @@ function Ceramic({ signedIn, answers }: { signedIn: boolean; answers: Answers })
   const p = parseEuroInput(values.produit)
   const t = parseEuroInput(values.taux)
   const r = p !== null && t !== null ? computeCeramicPrice({ productCostCents: p, laborMinutes: parseDecimalInput(values.minutes), hourlyRateCents: t }) : null
+  const payload = touched && r ? { productCents: p, minutes: parseDecimalInput(values.minutes), hourlyRateCents: t, totalCents: r.totalCents } : null
+  const leave = useSaveOnLeave("ceramique", signedIn ? payload : null)
   return (
-    <div className="fm-card p-5">
+    <div className="fm-card p-5" onBlur={leave.onBlur}>
       <Examples saved={!!saved} />
       <div className="flex flex-col gap-4">
         <Field label="Coût du produit utilisé" suffix="€" value={values.produit} onChange={set("produit")} hint="La quantité réellement utilisée, pas le flacon entier." />
@@ -158,8 +165,12 @@ function Ceramic({ signedIn, answers }: { signedIn: boolean; answers: Answers })
       </div>
       {signedIn ? (
         <Keep
-          disabled={!touched || !r}
-          onSave={async () => (await saveAnswerAction("ceramique", { productCents: p, minutes: parseDecimalInput(values.minutes), hourlyRateCents: t, totalCents: r!.totalCents })).ok}
+          disabled={!touched || !payload}
+          onSave={async () => {
+            const { ok } = await saveAnswerAction("ceramique", payload)
+            if (ok) leave.markSaved(payload)
+            return ok
+          }}
         />
       ) : null}
     </div>
@@ -178,8 +189,10 @@ function Travel({ signedIn, answers }: { signedIn: boolean; answers: Answers }) 
   const c = parseEuroInput(values.kmCost)
   const t = parseEuroInput(values.taux)
   const r = c !== null && t !== null ? computeTravelFee({ distanceKm: parseDecimalInput(values.km), costPerKmCents: c, freeKm: parseDecimalInput(values.free), travelMinutes: parseDecimalInput(values.minutes), hourlyRateCents: t }) : null
+  const payload = touched && r ? { zoneKm: parseDecimalInput(values.free), fraisCents: r.totalCents } : null
+  const leave = useSaveOnLeave("deplacement", signedIn ? payload : null)
   return (
-    <div className="fm-card p-5">
+    <div className="fm-card p-5" onBlur={leave.onBlur}>
       <Examples saved={false} />
       {saved ? <p className="mb-4 text-[15px] font-semibold">Ton dernier résultat gardé : {formatEuroCents(saved.fraisCents)}</p> : null}
       <div className="flex flex-col gap-4">
@@ -202,8 +215,12 @@ function Travel({ signedIn, answers }: { signedIn: boolean; answers: Answers }) 
       </div>
       {signedIn ? (
         <Keep
-          disabled={!touched || !r}
-          onSave={async () => (await saveAnswerAction("deplacement", { zoneKm: parseDecimalInput(values.free), fraisCents: r!.totalCents })).ok}
+          disabled={!touched || !payload}
+          onSave={async () => {
+            const { ok } = await saveAnswerAction("deplacement", payload)
+            if (ok) leave.markSaved(payload)
+            return ok
+          }}
         />
       ) : null}
     </div>

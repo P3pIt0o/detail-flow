@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react"
 import { saveAnswerAction } from "@/app/marketing/formation/actions"
 import { parseEuroInput } from "@/lib/formation/calculators"
+import { useSaveOnLeave } from "./save-on-leave"
 import type { Answers, Formula } from "@/lib/formation/types"
 
 const OPTIONS: Record<string, { key: "statut" | "assurance" | "page-reservation" | "premier-client"; label: string; options: Array<[string, string]> }> = {
@@ -61,11 +62,16 @@ function TextAnswer({ answers, answerKey }: { answers: Answers; answerKey: keyof
   const [text, setText] = useState(answers[answerKey] ?? "")
   const [state, setState] = useState<"idle" | "ok" | "ko">("idle")
   const [pending, start] = useTransition()
+  const leave = useSaveOnLeave(answerKey, text.trim() && text !== (answers[answerKey] ?? "") ? text : null)
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2" onBlur={leave.onBlur}>
       <label className="text-[15px] font-semibold" htmlFor={`fm-${answerKey}`}>{TEXTS[answerKey].label}</label>
       <textarea id={`fm-${answerKey}`} className="fm-field py-3" rows={4} maxLength={400} value={text} onChange={(e) => setText(e.target.value)} />
-      <button type="button" className="fm-btn fm-btn-sec disabled:opacity-50" disabled={pending || !text.trim()} onClick={() => start(async () => setState((await saveAnswerAction(answerKey, text)).ok ? "ok" : "ko"))}>
+      <button type="button" className="fm-btn fm-btn-sec disabled:opacity-50" disabled={pending || !text.trim()} onClick={() => start(async () => {
+        const { ok } = await saveAnswerAction(answerKey, text)
+        if (ok) leave.markSaved(text)
+        setState(ok ? "ok" : "ko")
+      })}>
         {TEXTS[answerKey].button}
       </button>
       <SaveLine state={state} />
@@ -82,17 +88,20 @@ function Formules({ answers }: { answers: Answers }) {
   const set = (i: number, k: "nom" | "contenu" | "prix" | "duree", v: string) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, [k]: v } : r)))
   const build = (): Formula[] | null => {
     const out: Formula[] = []
-    for (const r of rows) {
+    // Une formule ajoutée puis laissée entièrement vide ne bloque pas les autres.
+    for (const r of rows.filter((x) => `${x.nom}${x.contenu}${x.prix}${x.duree}`.trim())) {
       const prix = parseEuroInput(r.prix)
       const duree = Number(r.duree)
       if (!r.nom.trim() || prix === null || !Number.isInteger(duree) || duree <= 0) return null
       out.push({ nom: r.nom, contenu: r.contenu, prixCents: prix, dureeMin: duree })
     }
-    return out
+    return out.length ? out : null
   }
   const ready = build()
+  const [edited, setEdited] = useState(false)
+  const leave = useSaveOnLeave("formules", edited ? ready : null)
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-4" onBlur={leave.onBlur} onChange={() => setEdited(true)}>
       {rows.map((r, i) => (
         <div key={i} className="fm-card flex flex-col gap-3 p-4">
           <p className="text-[15px] font-semibold">Formule {i + 1}</p>
@@ -109,7 +118,11 @@ function Formules({ answers }: { answers: Answers }) {
           Ajouter une formule
         </button>
       ) : null}
-      <button type="button" className="fm-btn fm-btn-sec disabled:opacity-50" disabled={pending || !ready} onClick={() => start(async () => setState((await saveAnswerAction("formules", ready)).ok ? "ok" : "ko"))}>
+      <button type="button" className="fm-btn fm-btn-sec disabled:opacity-50" disabled={pending || !ready} onClick={() => start(async () => {
+        const { ok } = await saveAnswerAction("formules", ready)
+        if (ok) leave.markSaved(ready)
+        setState(ok ? "ok" : "ko")
+      })}>
         Garder mes formules
       </button>
       <SaveLine state={state} />
