@@ -84,13 +84,9 @@ export async function importMissingPhotos(partnerId: number, net: NetDeps = real
             contentType: "image/webp",
             addRandomSuffix: true,
           })
-          let kept = false
-          try {
-            kept = await setProductImageIfMissing(product.id, blob.pathname)
-          } finally {
-            if (!kept) await del(blob.pathname)
-          }
-          if (kept) result.added++
+          // Sur une erreur, on garde le fichier : la base a pu l'enregistrer.
+          if (await setProductImageIfMissing(product.id, blob.pathname)) result.added++
+          else await del(blob.pathname)
         } catch (e) {
           console.error("[boutique] photo non récupérée", product.id, e)
           result.notFound++

@@ -128,6 +128,20 @@ describe("L171 — import", () => {
     expect(await images()).toEqual(["shop/products/main.webp"])
   })
 
+  it("écriture en base en erreur : le fichier n'est pas supprimé (elle a pu aboutir)", async () => {
+    await add(PAGE)
+    put.mockResolvedValue({ pathname: "shop/products/\u0000.webp" }) // refusé par PostgreSQL
+    vi.spyOn(console, "error").mockImplementationOnce(() => {})
+    expect(await importMissingPhotos(1, good())).toEqual({ added: 0, notFound: 1, remaining: 0 })
+    expect(del).not.toHaveBeenCalled()
+  })
+
+  it("écran : résultat sous la liste, photo du formulaire ouvert tenue à jour", () => {
+    const ui = readFileSync("components/super-admin/shop-forms.tsx", "utf8")
+    expect(ui.indexOf("state={photos.pending")).toBeGreaterThan(ui.indexOf("Aucun partenaire pour"))
+    expect(ui).toContain("<PhotoField key={e?.imagePathname")
+  })
+
   it.each([
     ["lien avec un port", "https://algo.fr:8443/a", {}, {}],
     ["IP écrite", "https://127.0.0.1/a", {}, {}],
@@ -140,7 +154,9 @@ describe("L171 — import", () => {
     ["redirection de l'image vers un autre domaine", PAGE, { [IMG]: res("", { status: 301, location: "https://autre.fr/a.jpg" }) }, {}],
   ])("refus : %s", async (_label, link, routes, ips) => {
     await add(link)
-    const n = net({ [PAGE]: res(og(IMG)), [IMG]: res(jpeg), ...(routes as Record<string, RawResponse>) }, ips as Record<string, string>)
+    // L'adresse en http répond aussi : seul le contrôle https la fait refuser.
+    const served = { [PAGE]: res(og(IMG)), [IMG]: res(jpeg), "http://algo.fr/img/a.jpg": res(jpeg) }
+    const n = net({ ...served, ...(routes as Record<string, RawResponse>) }, ips as Record<string, string>)
     expect(await importMissingPhotos(1, n)).toEqual({ added: 0, notFound: 1, remaining: 0 })
     for (const [url] of n.request.mock.calls) expect((url as URL).host).toBe("algo.fr")
     expect(put).not.toHaveBeenCalled()

@@ -94,7 +94,6 @@ export function PartnersSection({
         </div>
       </form>
       <Feedback state={toggle.state ?? state} />
-      <Feedback state={photos.pending ? null : photos.state} />
       {partners.length > 0 ? (
         <ul className="divide-y divide-border rounded-xl border border-border bg-card">
           {partners.map((p) => (
@@ -137,6 +136,7 @@ export function PartnersSection({
       ) : (
         <p className="text-sm text-muted-foreground">Aucun partenaire pour l&apos;instant.</p>
       )}
+      <Feedback state={photos.pending ? null : photos.state} />
     </div>
   )
 }
@@ -235,7 +235,8 @@ export function ProductsSection({
   const [editing, setEditing] = useState<AdminProduct | null>(null)
   const [state, action, saving] = useActionState(saveProductAction, null)
   const toggle = useToggle()
-  const e = editing
+  // La ligne à jour : un import de photos lancé pendant l'édition ne doit pas être effacé à l'enregistrement.
+  const e = editing && (products.find((p) => p.id === editing.id) ?? editing)
 
   return (
     <div className="flex flex-col gap-3">
@@ -273,7 +274,7 @@ export function ProductsSection({
           <Label htmlFor="product-name">Nom du produit</Label>
           <Input id="product-name" name="name" required maxLength={120} defaultValue={e?.name ?? ""} />
         </div>
-        <PhotoField initial={e?.imagePathname ?? null} />
+        <PhotoField key={e?.imagePathname ?? ""} initial={e?.imagePathname ?? null} />
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="product-public">Prix public (€, facultatif)</Label>
           <Input id="product-public" name="publicPrice" inputMode="decimal" defaultValue={centsToInput(e?.publicPriceCents ?? null)} />
