@@ -10,9 +10,15 @@ Prestataire : {{entreprise}} - {{adresse}} - {{telephone}} - {{email}}
 | Date de début | |
 | Préavis pour arrêter | [TON PRÉAVIS] |
 
-Vous pouvez résilier par écrit en respectant le préavis ci-dessus. Les passages non effectués de votre fait sont reportés si vous prévenez [TON DÉLAI] à l'avance. Si vous êtes un particulier et que vous souscrivez à distance ou à domicile, vous disposez d'un délai de rétractation de 14 jours.
+Vous pouvez résilier par écrit en respectant le préavis ci-dessus. Les passages non effectués de votre fait sont reportés si vous prévenez [TON DÉLAI] à l'avance. Si vous êtes un particulier et que vous souscrivez à distance ou à domicile, vous disposez d'un délai de rétractation de 14 jours. Pour un contrat conclu à votre domicile, aucun paiement ne peut être demandé ni accepté pendant 7 jours.
 
 Signature du client : ______________________________
+
+## Pour vous
+Adapte ces conditions avant de les remettre. Sources officielles :
+
+- Droit de rétractation : https://www.service-public.gouv.fr/particuliers/vosdroits/F10485
+- Vente hors établissement : https://www.economie.gouv.fr/dgccrf/les-fiches-pratiques/vente-hors-etablissement-soyez-vigilant
 
 ## La valeur d'un client sur un an
 | Calcul | Montant |

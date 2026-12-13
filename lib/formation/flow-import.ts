@@ -85,21 +85,28 @@ export async function confirmFlowImport(userId: string, companyId: number): Prom
   const formules = answers.formules ?? []
   let created = 0
   for (const [i, f] of formules.entries()) {
-    const inserted = await db
-      .insert(services)
-      .values({
-        companyId,
-        name: f.nom,
-        slug: slugOf(f.nom),
-        description: f.contenu || null,
-        basePriceCents: f.prixCents,
-        durationMin: f.dureeMin,
-        sortOrder: 100 + i,
-        visible: false,
-      })
-      .onConflictDoNothing()
-      .returning({ id: services.id })
-    created += inserted.length
+    const base = slugOf(f.nom)
+    // Slug déjà pris (même nom, ou reprise d'un collègue) : suffixe, pour ne perdre aucune formule.
+    for (let n = 1; n <= 20; n++) {
+      const inserted = await db
+        .insert(services)
+        .values({
+          companyId,
+          name: f.nom,
+          slug: n === 1 ? base : `${base}-${n}`,
+          description: f.contenu || null,
+          basePriceCents: f.prixCents,
+          durationMin: f.dureeMin,
+          sortOrder: 100 + i,
+          visible: false,
+        })
+        .onConflictDoNothing()
+        .returning({ id: services.id })
+      if (inserted.length) {
+        created++
+        break
+      }
+    }
   }
   await db.insert(formationImports).values({ userId, companyId }).onConflictDoNothing()
   return { ok: true, created }

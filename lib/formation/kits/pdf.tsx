@@ -2,12 +2,14 @@
  * L178 — Mise en page unique des kits (A4, fond clair) avec @react-pdf/renderer. Runtime Node uniquement.
  */
 import path from "node:path"
+import { Fragment } from "react"
 import { Document, Font, Image, Link, Page, StyleSheet, Text, View, renderToBuffer, type TextProps } from "@react-pdf/renderer"
 import QRCode from "qrcode"
 import { LEGAL_NOTE, renderText, type Block, type Kit, type KitProfile } from "./content"
 
 export type { KitProfile }
 
+const FOR_YOU = "Pour vous"
 const BLUE = "#1f6bff"
 const INK = "#0b1220"
 const MUTED = "#4b5563"
@@ -86,7 +88,8 @@ function BlockView({ block, profile, qr }: { block: Block; profile: KitProfile |
   const t = (text: string) => clean(renderText(text, profile))
   switch (block.type) {
     case "h2":
-      return <T style={s.h2} minPresenceAhead={40}>{t(block.text)}</T>
+      // « Pour vous » (consignes au detailer) commence toujours sur une page à part.
+      return <T style={s.h2} minPresenceAhead={40} break={block.text === FOR_YOU}>{t(block.text)}</T>
     case "p":
       return <T style={s.p}><Rich text={t(block.text)} /></T>
     case "code":
@@ -127,6 +130,7 @@ export async function renderKitPdf(kit: Kit, profile: KitProfile | null): Promis
   registerFonts()
   const link = profile?.fields.avis
   const qr = link ? await QRCode.toDataURL(link, { margin: 0, width: 360 }) : null
+  const forYou = kit.blocks.findIndex((b) => b.type === "h2" && b.text === FOR_YOU)
   return renderToBuffer(
     <Document title={kit.titre} author={profile?.fields.entreprise ?? "DetailFlow"} language="fr">
       <Page size="A4" style={s.page}>
@@ -139,9 +143,13 @@ export async function renderKitPdf(kit: Kit, profile: KitProfile | null): Promis
           <T style={s.brand}>Formation DetailFlow</T>
         </View>
         <T style={s.title}>{kit.titre}</T>
-        <T style={s.summary}>{kit.resume}</T>
+        {/* Document remis au client : le résumé passe sur la page « Pour vous ». */}
+        {forYou < 0 ? <T style={s.summary}>{kit.resume}</T> : null}
         {kit.blocks.map((block, i) => (
-          <BlockView key={i} block={block} profile={profile} qr={qr} />
+          <Fragment key={i}>
+            <BlockView block={block} profile={profile} qr={qr} />
+            {i === forYou ? <T style={s.summary}>{kit.resume}</T> : null}
+          </Fragment>
         ))}
         <View style={s.footer} fixed>
           <T>{kit.juridique ? LEGAL_NOTE : ""}</T>

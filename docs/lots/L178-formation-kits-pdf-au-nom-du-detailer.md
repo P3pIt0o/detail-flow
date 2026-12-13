@@ -35,3 +35,14 @@ fait échouer le test, isolation entre utilisateurs, champs manquants rendus vid
 
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
+
+## Décisions prises par délégation
+- PDF avec la bibliothèque et la police déjà dans le projet ; un seul format de contenu (markdown) et une seule mise en page.
+- Textes L176 copiés à l'identique pour les seuls fichiers utilisés ; les autres kits sont rédigés à partir du plan de formation.
+- Documents juridiques (9, 8, 4, 3, 2, 1, 17, 19) : mention « Modèle à adapter », vérifié le 11/12/2026, et un lien officiel.
+- Aucun prix inventé. Données d'entreprise lues seulement pour un OWNER ou ADMIN membre ; champ inconnu = ligne vide.
+- Documents remis au client : les consignes au detailer et le résumé sont sur une page « Pour vous » à part.
+- Prix : les prestations visibles priment sur les réponses de formation ; tarifs différents par véhicule = « à partir de » le plus bas.
+- Le prénom seul ne remplit pas « Nom ». Un SIRET est ramené au SIREN.
+- Lien de connexion limité par la règle Vercel Firewall `formation-link` (à créer à la main avant déploiement).
+- « Aperçu (première page) » : vignette construite depuis le contenu du kit, pas une image du PDF.

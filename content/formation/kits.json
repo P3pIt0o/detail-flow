@@ -12,5 +12,5 @@
   { "ordre": 10, "id": "plan-30-jours", "titre": "Plan 30 jours : premiers clients", "resume": "Quatre semaines de canaux gratuits et un suivi des dix premiers.", "juridique": false, "fichiers": ["kits-pdf/plan-30-jours.md", "parcours/developper-5-dix-premiers-clients.md"] },
   { "ordre": 11, "id": "fiche-google", "titre": "Fiche Google et carte avis", "resume": "Créer ta fiche, imprimer la carte à QR code et demander un avis.", "juridique": false, "fichiers": ["kits-pdf/fiche-google.md", "kit/demande-avis-google.md"] },
   { "ordre": 5, "id": "materiel", "titre": "Matériel en 3 paliers", "resume": "Sa voiture, petit utilitaire ou fourgon, avec les règles de puissance.", "juridique": false, "fichiers": ["kits-pdf/materiel.md", "manuel/materiel-pour-debuter.md"] },
-  { "ordre": 19, "id": "abonnement", "titre": "Abonnement d'entretien", "resume": "La proposition, les conditions et la valeur d'un client sur un an.", "juridique": false, "fichiers": ["kits-pdf/abonnement.md", "kit/presentation-abonnement.md"] }
+  { "ordre": 19, "id": "abonnement", "titre": "Abonnement d'entretien", "resume": "La proposition, les conditions et la valeur d'un client sur un an.", "juridique": true, "fichiers": ["kits-pdf/abonnement.md", "kit/presentation-abonnement.md"] }
 ]

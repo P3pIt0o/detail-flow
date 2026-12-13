@@ -1,10 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { redirect } from "next/navigation"
-import { eq } from "drizzle-orm"
-import { db } from "@/lib/db"
-import { companyMembers } from "@/lib/db/schema"
-import { requireCompanyMember } from "@/lib/admin"
+import { getCompanyMemberContext } from "@/lib/admin"
 import { FormationShell } from "@/components/formation/shell"
 import { formatEuroCents } from "@/lib/formation/calculators"
 import { loadFlowProposal } from "@/lib/formation/flow-import"
@@ -13,13 +10,13 @@ import { confirmFlowImportAction } from "../actions"
 
 export const metadata: Metadata = { title: "Reprise par Flow — Formation DetailFlow", robots: { index: false } }
 
-/** Proposition de Flow : rien n'est copié sans le bouton de confirmation. L'entreprise vient de la session (requireCompanyMember). */
+/** Proposition de Flow : rien n'est copié sans le bouton de confirmation. L'entreprise vient de la session (getCompanyMemberContext). */
 export default async function Reprise({ searchParams }: { searchParams: Promise<{ fait?: string; erreur?: string }> }) {
   const user = await getFormationUser()
   if (!user) redirect("/formation/connexion")
   const sp = await searchParams
-  const has = await db.select({ id: companyMembers.id }).from(companyMembers).where(eq(companyMembers.userId, user.id)).limit(1)
-  if (has.length === 0) {
+  const ctx = await getCompanyMemberContext()
+  if (!ctx) {
     return (
       <FormationShell active={null} signedIn>
         <h1 className="text-[26px] font-extrabold tracking-tight">Reprise par Flow</h1>
@@ -28,7 +25,6 @@ export default async function Reprise({ searchParams }: { searchParams: Promise<
       </FormationShell>
     )
   }
-  const ctx = await requireCompanyMember()
   const proposal = await loadFlowProposal(user.id, ctx.tenant.id)
   return (
     <FormationShell active={null} signedIn>

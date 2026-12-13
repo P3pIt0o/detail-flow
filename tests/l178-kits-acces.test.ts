@@ -32,6 +32,10 @@ vi.mock("@/lib/db", async () => {
     },
   }
 })
+vi.mock("@/lib/booking/queries", () => ({
+  getVehicleTypes: async (cid: number) => (state.rows.get("vehicle_types") ?? []).filter((r) => r.companyId === cid),
+  getServicePrices: async (cid: number) => (state.rows.get("service_prices") ?? []).filter((r) => r.companyId === cid),
+}))
 vi.mock("@/lib/formation/session", () => ({ getFormationUser: async () => state.user }))
 vi.mock("@/lib/admin", () => ({ getCompanyMemberContext: async () => state.ctx }))
 vi.mock("@/lib/invoice/logo", () => ({ getLogoDataUrl: async () => null }))
@@ -56,7 +60,7 @@ beforeEach(() => {
   state.rows = new Map([
     ["company_members", [{ id: 1, userId: "a", companyId: 1 }, { id: 2, userId: "b", companyId: 2 }]],
     ["settings", [{ companyId: 2, legalRegistrationNumber: "222222222" }, { companyId: 1, legalRegistrationNumber: "111111111" }]],
-    ["services", [{ companyId: 2, visible: true, name: "Formule B", basePriceCents: 999 }, { companyId: 1, visible: true, name: "Formule A", basePriceCents: 5000 }, { companyId: 1, visible: false, name: "Cachée", basePriceCents: 1 }]],
+    ["services", [{ id: 2, companyId: 2, visible: true, name: "Formule B", basePriceCents: 999 }, { id: 1, companyId: 1, visible: true, name: "Formule A", basePriceCents: 5000 }, { id: 3, companyId: 1, visible: false, name: "Cachée", basePriceCents: 1 }]],
     ["tenantSeoSettings", [{ companyId: 2, googleBusinessUrl: "https://g.page/b" }]],
     ["formation_answers", [{ userId: "b", key: "formules", value: [{ nom: "Réponse B", contenu: "", prixCents: 1, dureeMin: 60 }] }]],
   ])
@@ -100,5 +104,43 @@ describe("L178 — route des kits", () => {
     await call("facture")
     expect(lastProfile()).not.toContain("111111111")
     expect(lastProfile()).not.toContain("Entreprise A")
+  })
+})
+
+describe("L178 — champs du document", () => {
+  const profile = () => state.rendered.at(-1) as { fields: Record<string, string>; formules: Array<{ nom: string; prix: string }> }
+  const answersOfA = [{ userId: "a", key: "formules", value: [{ nom: "Ancienne formule", contenu: "", prixCents: 1000, dureeMin: 60 }] }]
+
+  it("les prestations visibles priment sur les réponses de formation", async () => {
+    state.rows.set("formation_answers", answersOfA)
+    await call("grille-prix")
+    expect(profile().formules.map((f) => f.nom)).toEqual(["Formule A"])
+    state.rows.set("services", [])
+    await call("grille-prix")
+    expect(profile().formules.map((f) => f.nom)).toEqual(["Ancienne formule"])
+  })
+  it("tarifs différents par véhicule : « à partir de » le plus bas", async () => {
+    state.rows.set("vehicle_types", [{ id: 10, companyId: 1 }, { id: 11, companyId: 1 }])
+    state.rows.set("service_prices", [{ companyId: 1, serviceId: 1, vehicleTypeId: 11, priceCents: 7000 }])
+    await call("grille-prix")
+    expect(profile().formules[0].prix).toMatch(/^à partir de 50/)
+    state.rows.set("service_prices", [10, 11].map((v) => ({ companyId: 1, serviceId: 1, vehicleTypeId: v, priceCents: 7000 })))
+    await call("grille-prix")
+    expect(profile().formules[0].prix).toMatch(/^70/)
+  })
+  it("devise de l'entreprise, y compris pour les réponses de formation", async () => {
+    state.ctx!.tenant.currency = "CHF"
+    state.rows.set("services", [])
+    state.rows.set("formation_answers", answersOfA)
+    await call("grille-prix")
+    expect(profile().formules[0].prix).toContain("CHF")
+  })
+  it("un SIRET est ramené au SIREN ; un prénom seul ne remplit pas le nom", async () => {
+    state.user = { id: "a", name: "Alice", email: "alice@a.test" }
+    state.rows.set("settings", [{ companyId: 1, invoiceSiret: "111 111 111 00012" }])
+    await call("facture")
+    expect(profile().fields.siren).toBe("111111111")
+    expect(profile().fields.prenom).toBe("Alice")
+    expect(profile().fields.nom).toBeUndefined()
   })
 })

@@ -1,11 +1,8 @@
 import type { Metadata } from "next"
 import Link from "next/link"
-import { eq } from "drizzle-orm"
 import { KitList } from "@/components/formation/kits"
 import { FormationShell, SegmentedBar } from "@/components/formation/shell"
-import { requireCompanyMember } from "@/lib/admin"
-import { db } from "@/lib/db"
-import { companyMembers } from "@/lib/db/schema"
+import { getCompanyMemberContext } from "@/lib/admin"
 import { loadFlowProposal } from "@/lib/formation/flow-import"
 import { PATHS, STEPS, TOOLS, stepsOfPath } from "@/lib/formation/content"
 import { buildDossier, homeHeadline, isPathUnlocked, nextStep, pathProgress, stepNumber } from "@/lib/formation/progress"
@@ -29,8 +26,9 @@ export default async function FormationHome() {
   const first = user.name.split(" ")[0]
   const demarrer = pathProgress("demarrer", done)
   // Proposition de Flow : seulement pour un membre d'entreprise, entreprise lue dans la session.
-  const [membership] = await db.select({ id: companyMembers.id }).from(companyMembers).where(eq(companyMembers.userId, user.id)).limit(1)
-  const proposal = membership ? await loadFlowProposal(user.id, (await requireCompanyMember()).tenant.id) : null
+  // `null` (et non 404) sans entreprise ou avec une entreprise archivée ; `loadFlowProposal` relit l'appartenance.
+  const ctx = await getCompanyMemberContext()
+  const proposal = ctx ? await loadFlowProposal(user.id, ctx.tenant.id) : null
   return (
     <FormationShell active="accueil" signedIn>
       <p className="fm-muted text-sm">Bonjour {first}</p>

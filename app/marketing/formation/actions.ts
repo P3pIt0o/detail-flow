@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache"
 import { auth } from "@/lib/auth"
 import { importNewsletterContacts } from "@/lib/newsletter/store"
 import { parseFormationSignup } from "@/lib/formation/progress"
+import { isFormationLinkRateLimited } from "@/lib/formation/rate-limit"
 import { getFormationUser } from "@/lib/formation/session"
 import { markStepDone, saveAnswer, setCheck, unmarkStepDone } from "@/lib/formation/store"
 import { confirmFlowImport } from "@/lib/formation/flow-import"
@@ -25,11 +26,13 @@ export async function requestFormationLink(formData: FormData): Promise<void> {
     trap: formData.get("site"),
   })
   if (!parsed.ok) redirect(`/formation/connexion?erreur=${parsed.error}`)
-  if (!parsed.robot) {
+  // Au-delà de la limite : même réponse, rien n'est envoyé ni inscrit.
+  const h = await headers()
+  if (!parsed.robot && !(await isFormationLinkRateLimited(h, parsed.email))) {
     try {
       await auth.api.signInMagicLink({
         body: { email: parsed.email, name: parsed.firstName, callbackURL: "/formation" },
-        headers: await headers(),
+        headers: h,
       })
     } catch {
       // Aucune différence visible selon l'adresse : on ne révèle rien.

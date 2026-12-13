@@ -1,19 +1,9 @@
-## Mentions à ne pas oublier
-- [ ] Le mot « Facture », un numéro unique qui se suit et la date d'émission
-- [ ] La date de la prestation
-- [ ] Ton nom, la mention « Entrepreneur individuel » ou « EI » si tu es en entreprise individuelle, ton adresse et ton SIREN
-- [ ] Le nom et l'adresse du client (et son SIREN s'il est professionnel)
-- [ ] La désignation de chaque prestation, la quantité et le prix unitaire hors taxes
-- [ ] Le total, et la TVA ou la mention « TVA non applicable, art. 293 B du CGI » en franchise de TVA
-- [ ] La date d'échéance, les pénalités de retard et l'indemnité de recouvrement pour un client professionnel
-- [ ] Les références de ton assurance professionnelle pour une activité artisanale
-
 ## Modèle de facture
 FACTURE numéro : ______________ - Date d'émission : ______________
 
 Date de la prestation : ______________ - Date d'échéance : ______________
 
-Vendeur : {{entreprise}} - Forme juridique : {{forme}}
+Vendeur : {{entreprise}} - {{nom}} [EI si entreprise individuelle] - Forme juridique : {{forme}}
 SIREN {{siren}} - TVA : {{tva}}
 Adresse : {{adresse}}
 Téléphone : {{telephone}} - E-mail : {{email}}
@@ -30,9 +20,23 @@ Client (nom, adresse, SIREN s'il est professionnel) : __________________________
 
 Total HT : ______________ - TVA : ______________ - Total à payer : ______________
 
-En franchise de TVA, écris : « TVA non applicable, art. 293 B du CGI ».
+Escompte pour paiement anticipé : [TES CONDITIONS, ou néant]
 
 {{penalites}}
+
+## Pour vous
+En franchise de TVA, écris sur la facture : « TVA non applicable, art. 293 B du CGI ».
+
+## Mentions à ne pas oublier
+- [ ] Le mot « Facture », un numéro unique qui se suit et la date d'émission
+- [ ] La date de la prestation
+- [ ] Ton nom, la mention « Entrepreneur individuel » ou « EI » si tu es en entreprise individuelle, ton adresse et ton SIREN
+- [ ] Le nom et l'adresse du client (et son SIREN s'il est professionnel)
+- [ ] La désignation de chaque prestation, la quantité et le prix unitaire hors taxes
+- [ ] Le total, et la TVA ou la mention « TVA non applicable, art. 293 B du CGI » en franchise de TVA
+- [ ] La date d'échéance, les pénalités de retard et l'indemnité de recouvrement pour un client professionnel
+- [ ] Les conditions d'escompte en cas de paiement anticipé, pour un client professionnel
+- [ ] Les références de ton assurance professionnelle pour une activité artisanale
 
 ## Livre des recettes
 | Date | Numéro de facture | Client | Montant encaissé | Moyen de paiement |

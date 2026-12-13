@@ -21,7 +21,7 @@ describe("L178 — catalogue", () => {
     expect(getKit("__proto__")).toBeNull()
   })
   it("chaque document juridique a son lien officiel", () => {
-    expect(KITS.filter((k) => k.juridique).map((k) => k.ordre)).toEqual([9, 8, 4, 3, 2, 1, 17])
+    expect(KITS.filter((k) => k.juridique).map((k) => k.ordre)).toEqual([9, 8, 4, 3, 2, 1, 17, 19])
     for (const k of KITS) expect(kitProblems(k), k.id).toEqual([])
   })
   it("un document juridique sans lien officiel est refusé", () => {
@@ -35,6 +35,24 @@ describe("L178 — catalogue", () => {
     const t = textOf(getKit("facture")!)
     for (const m of [/num[ée]ro/i, /date de la prestation/i, /SIREN/, /EI/, /adresse/i, /prix unitaire/i, /293 B/, /40 €/, /L441-10/, /assurance/i, /échéance/i]) {
       expect(t).toMatch(m)
+    }
+  })
+  it("facture, CGV, contrat : vendeur nommé avec la mention EI ; escompte sur la facture", () => {
+    for (const id of ["facture", "cgv-annulation", "contrat-pro"]) {
+      expect(textOf(getKit(id)!, PROFIL), id).toContain("Éclat Auto - Léa Martin [EI si entreprise individuelle]")
+    }
+    expect(textOf(getKit("facture")!)).toContain("Escompte pour paiement anticipé : [TES CONDITIONS, ou néant]")
+  })
+  it("abonnement : 7 jours sans paiement à domicile", () => {
+    expect(textOf(getKit("abonnement")!)).toMatch(/aucun paiement ne peut être demandé ni accepté pendant 7 jours/)
+  })
+  it("documents remis au client : les consignes au detailer sont après « Pour vous »", () => {
+    for (const id of ["etat-des-lieux", "cgv-annulation", "contrat-pro", "facture", "abonnement"]) {
+      const { blocks } = getKit(id)!
+      const i = blocks.findIndex((b) => b.type === "h2" && b.text === "Pour vous")
+      expect(i, id).toBeGreaterThan(0)
+      const client = JSON.stringify(blocks.slice(0, i))
+      expect(client, id).not.toMatch(/c'est à toi|Sur ton téléphone|Adhère|Ce qu'il te reste|Tes formules|Mise en demeure|Sources officielles|écris :/i)
     }
   })
   it("conditions de vente : acompte, annulation, rétractation, médiateur, 7 jours", () => {

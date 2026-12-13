@@ -1,8 +1,5 @@
-## Avant de l'utiliser
-Complète les champs entre crochets avec tes propres règles. Adhère à un médiateur de la consommation avant de travailler pour des particuliers : c'est obligatoire.
-
 ## Prestataire
-{{entreprise}} - Forme juridique : {{forme}}
+{{entreprise}} - {{nom}} [EI si entreprise individuelle] - Forme juridique : {{forme}}
 SIREN {{siren}} - TVA : {{tva}}
 Adresse : {{adresse}}
 Téléphone : {{telephone}} - E-mail : {{email}}
@@ -12,7 +9,7 @@ Assureur en responsabilité civile professionnelle : {{assureur}}
 Les présentes conditions s'appliquent à toute prestation de nettoyage et de préparation de véhicule réalisée par le prestataire pour le client.
 
 ## 2. Devis, prix et paiement
-Le prix applicable est celui annoncé au client avant la prestation. Un supplément (poils, sable, odeur, véhicule non vidé) n'est facturé qu'après accord du client. Le paiement est dû à la remise du véhicule, par les moyens suivants : [TES MOYENS DE PAIEMENT].
+Le prix applicable est celui annoncé au client avant la prestation. Un supplément (poils, sable, odeur, véhicule non vidé) n'est facturé qu'après accord du client. Le paiement est dû à la remise du véhicule, par les moyens suivants : [TES MOYENS DE PAIEMENT]. Pour un contrat conclu hors établissement, le délai de 7 jours de l'article 6 s'applique avant tout paiement.
 
 ## 3. Acompte
 Un acompte de [TON ACOMPTE] peut être demandé à la réservation. Il est déduit du prix final.
@@ -41,6 +38,9 @@ Toute réclamation est adressée par écrit au prestataire. Sans solution, le cl
 Votre rendez-vous vous est réservé. Vous pouvez l'annuler ou le déplacer sans frais jusqu'à [TON DÉLAI] avant l'heure prévue, en appelant le {{telephone}} ou en écrivant à {{email}}. Après ce délai, ou en cas d'absence, l'acompte de [TON ACOMPTE] n'est pas remboursé. Ces règles ne limitent pas votre droit de rétractation.
 
 Signature du client, précédée de « lu et approuvé » : ______________________________
+
+## Pour vous
+Complète les champs entre crochets avec tes propres règles. Adhère à un médiateur de la consommation avant de travailler pour des particuliers : c'est obligatoire.
 
 ## Sources officielles
 - Médiateur de la consommation : https://entreprendre.service-public.gouv.fr/vosdroits/F33338
