@@ -171,7 +171,7 @@ export default async function LeadsPage({
           <p className="text-sm leading-relaxed text-foreground">{LEADS_READ_ONLY_MESSAGE}</p>
           <Link
             href={withTenant("/admin/abonnement", tenant)}
-            className="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline"
+            className="inline-flex min-h-11 items-center rounded-lg border border-border bg-background px-4 text-sm font-medium text-foreground hover:bg-muted"
           >
             Voir mon abonnement
           </Link>

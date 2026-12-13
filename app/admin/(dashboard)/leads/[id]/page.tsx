@@ -168,15 +168,9 @@ export default async function LeadDetailPage({
       </header>
 
       {canWrite ? null : (
-        <div role="note" className="flex flex-col items-start gap-2 rounded-xl border border-border bg-muted p-4">
-          <p className="text-sm leading-relaxed text-foreground">{LEADS_READ_ONLY_MESSAGE}</p>
-          <Link
-            href={withTenant("/admin/abonnement", tenant)}
-            className="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline"
-          >
-            Voir mon abonnement
-          </Link>
-        </div>
+        <p role="note" className="rounded-xl border border-border bg-muted p-4 text-sm leading-relaxed text-foreground">
+          {LEADS_READ_ONLY_MESSAGE}
+        </p>
       )}
 
       <LeadQuickActions

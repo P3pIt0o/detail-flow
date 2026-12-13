@@ -20,6 +20,7 @@ vi.mock("@/lib/db", () => ({
             const { sql, params } = new PgDialect().sqlToQuery(cond)
             expect(sql).toContain('"companyId"')
             if (params.length === 1) return rows.filter((r) => r.companyId === params[0])
+            expect(sql).toContain(" and ")
             return rows.filter((r) => r.id === params[0] && r.companyId === params[1])
           },
           orderBy: async () => [],

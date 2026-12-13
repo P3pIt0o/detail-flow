@@ -157,6 +157,12 @@ describe("L89 — reprise d'un abonnement en pause", () => {
     expect(resume).not.toHaveBeenCalled()
   })
 
+  it("facture ouverte sans page de paiement : refus, jamais de second resume", async () => {
+    const { deps, resume } = resumeDeps({ sub: subscription({ latest_invoice: { id: "in_1", status: "open" } }) })
+    await expect(resumeSaasAdminSubscription({ member: owner }, deps)).rejects.toThrow(/facture est en attente/)
+    expect(resume).not.toHaveBeenCalled()
+  })
+
   it.each(["paused", "past_due"])("paiement à confirmer (%s) : renvoi vers la facture, pas de succès", async (status) => {
     const { deps, resume } = resumeDeps()
     resume.mockResolvedValueOnce(subscription({ status, latest_invoice: openInvoice }))

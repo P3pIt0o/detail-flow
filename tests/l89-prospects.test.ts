@@ -133,6 +133,11 @@ describe("L89 — prospects après retour à Essentiel", () => {
     expect(pages[1]).toContain("14 décembre 2026")
   })
 
+  it("lien vers l'abonnement : bouton bordé sur la liste, rien sur la fiche (aperçu validé)", async () => {
+    expect(await list()).toMatch(/<a[^>]*class="[^"]*\bborder\b[^"]*"[^>]*>Voir mon abonnement<\/a>/)
+    expect(await detail()).not.toContain("Voir mon abonnement")
+  })
+
   it("droit présent : écriture inchangée", async () => {
     mocks.allowed = true
     expect(await list()).toContain("[nouveau]")

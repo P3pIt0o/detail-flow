@@ -147,8 +147,15 @@ export async function resumePausedSubscription(
     )
   }
   // Jamais de second `resume` tant qu'une facture reste payable : risque de double prélèvement.
-  const pending = openInvoiceUrl(subscription.latest_invoice)
-  if (pending) return { invoiceUrl: pending }
+  const latest = subscription.latest_invoice
+  if (latest && typeof latest !== "string" && latest.status === "open") {
+    const pending = openInvoiceUrl(latest)
+    if (pending) return { invoiceUrl: pending }
+    throw new SubscriptionError(
+      "INCOHERENT",
+      "Une facture est en attente de paiement. Réglez-la avec « Gérer ma facturation ».",
+    )
+  }
 
   const customer = (await deps.stripe.customers.retrieve(company.stripeCustomerId)) as Stripe.Customer
   const paymentMethod =
