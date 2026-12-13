@@ -46,7 +46,7 @@ describe("L178 — catalogue", () => {
       expect(t(forme()), id).toContain("Éclat Auto - ______________ - Forme juridique")
       expect(t(forme("SAS")), id).not.toContain("[EI si")
     }
-    expect(textOf(getKit("facture")!)).toContain("Escompte pour paiement anticipé : [TES CONDITIONS, ou néant]")
+    expect(textOf(getKit("facture")!)).toContain("Escompte pour paiement anticipé : ______________")
   })
   it("facture : pénalités et 40 € réservés au client professionnel", () => {
     expect(textOf(getKit("facture")!)).toContain("Client professionnel uniquement : En cas de retard de paiement")
@@ -88,6 +88,13 @@ describe("L178 — catalogue", () => {
       expect(i, id).toBeGreaterThan(0)
       const client = JSON.stringify(blocks.slice(0, i))
       expect(client, id).not.toMatch(/c'est à toi|Sur ton téléphone|Adhère|Ce qu'il te reste|Tes formules|Mise en demeure|Sources officielles|écris :/i)
+    }
+  })
+  it("documents remis au client : une ligne vide à remplir, aucun champ entre crochets sauf [TON PRIX]", () => {
+    for (const k of KITS.filter((k) => k.document)) {
+      const i = k.blocks.findIndex((b) => b.type === "h2" && b.text === FOR_YOU)
+      const client = renderText(JSON.stringify(k.blocks.slice(0, i)), null)
+      expect(client.match(/\[(TON|TES|DURÉE)[^\]]*\]/g)?.filter((c) => c !== "[TON PRIX]") ?? [], k.id).toEqual([])
     }
   })
   it("conditions de vente : acompte, annulation, rétractation, médiateur, 7 jours", () => {

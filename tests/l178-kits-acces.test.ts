@@ -47,6 +47,7 @@ vi.mock("@/lib/formation/kits/pdf", () => ({
 }))
 
 import { GET } from "@/app/api/formation/kits/[id]/pdf/route"
+import { renderText, type KitProfile } from "@/lib/formation/kits/content"
 
 const call = (id: string, query = "") =>
   GET(new Request(`https://detailflow.fr/api/formation/kits/${id}/pdf${query}`), { params: Promise.resolve({ id }) })
@@ -108,7 +109,7 @@ describe("L178 — route des kits", () => {
 })
 
 describe("L178 — champs du document", () => {
-  const profile = () => state.rendered.at(-1) as { fields: Record<string, string>; formules: Array<{ nom: string; prix: string }> }
+  const profile = () => state.rendered.at(-1) as KitProfile
   const answersOfA = [{ userId: "a", key: "formules", value: [{ nom: "Ancienne formule", contenu: "", prixCents: 1000, dureeMin: 60 }] }]
 
   it("les prestations visibles priment sur les réponses de formation", async () => {
@@ -135,13 +136,13 @@ describe("L178 — champs du document", () => {
     await call("grille-prix")
     expect(profile().formules[0].prix).toContain("CHF")
   })
-  it("un SIRET est ramené au SIREN ; un prénom seul ne remplit pas le nom", async () => {
+  it("un SIRET est ramené au SIREN ; un prénom seul s'imprime, suivi du nom à écrire", async () => {
     state.user = { id: "a", name: "Alice", email: "alice@a.test" }
     state.rows.set("settings", [{ companyId: 1, invoiceSiret: "111 111 111 00012" }])
     await call("facture")
     expect(profile().fields.siren).toBe("111111111")
     expect(profile().fields.prenom).toBe("Alice")
-    expect(profile().fields.nom).toBeUndefined()
+    expect(renderText("Signature de {{nom}}. [Prénom Nom]", profile())).toBe("Signature de Alice ______________. Alice ______________")
   })
   it("le vendeur est le propriétaire, jamais un ADMIN salarié", async () => {
     await call("facture")

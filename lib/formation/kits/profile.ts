@@ -45,8 +45,8 @@ export async function loadKitProfile(user: FormationUser): Promise<KitProfile> {
     (answers.formules ?? []).map((f) => ({ nom: f.nom, contenu: f.contenu, prix: formatMoney(f.prixCents, currency) }))
   const name = user.name.trim()
   const profile: KitProfile = {
-    // L'inscription à la formation ne demande que le prénom : un mot seul ne remplit pas « Nom ».
-    fields: { prenom: name.split(/\s+/)[0], email: user.email, ...(/\s/.test(name) ? { nom: name } : {}) },
+    // L'inscription à la formation ne demande que le prénom : un mot seul laisse le nom à écrire à la suite.
+    fields: { prenom: name.split(/\s+/)[0], email: user.email, ...(name ? { nom: /\s/.test(name) ? name : `${name} ______________` } : {}) },
     formules: fromAnswers(),
     logo: null,
   }

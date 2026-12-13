@@ -20,12 +20,12 @@ Client (nom, adresse, SIREN s'il est professionnel) : __________________________
 
 Total HT : ______________ - TVA : ______________ - Total à payer : ______________
 
-Escompte pour paiement anticipé : [TES CONDITIONS, ou néant]
+Escompte pour paiement anticipé : ______________
 
 Client professionnel uniquement : {{penalites}}
 
 ## Pour toi (à ne pas remettre au client)
-En franchise de TVA, écris sur la facture : « TVA non applicable, art. 293 B du CGI ».
+En franchise de TVA, écris sur la facture : « TVA non applicable, art. 293 B du CGI ». À la ligne « Escompte », écris tes conditions, ou « néant ».
 
 ## Mentions à ne pas oublier
 - [ ] Le mot « Facture », un numéro unique qui se suit et la date d'émission

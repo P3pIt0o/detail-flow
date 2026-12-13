@@ -6,9 +6,9 @@ Et le client (raison sociale, SIREN, adresse, contact) : _______________________
 1. Objet : entretien et préparation des véhicules du client, selon la liste convenue.
 2. Lieu et fréquence : ______________________________
 3. Prix par véhicule et par prestation : [TON PRIX]
-4. Durée : [DURÉE], résiliable par écrit avec un préavis de [TON PRÉAVIS].
+4. Durée : ______________, résiliable par écrit avec un préavis de ______________.
 5. Chaque intervention fait l'objet d'un bon signé, avec photos.
-6. Facturation : une facture récapitulative par mois, payable à [TON DÉLAI DE PAIEMENT].
+6. Facturation : une facture récapitulative par mois, payable à ______________.
 7. Assurance du prestataire : {{assureur}}
 8. {{penalites}}
 
@@ -34,6 +34,8 @@ Date et signatures : ______________________________
 Mois : ______________ - Total HT : ______________
 
 ## Pour toi (à ne pas remettre au client)
+Complète les lignes vides du contrat (durée, préavis, délai de paiement) avant de le faire signer.
+
 Le relevé des interventions n'est pas une facture : établis la facture du mois avec le kit « Facture ».
 
 Les deux messages ci-dessous servent seulement en cas d'impayé.

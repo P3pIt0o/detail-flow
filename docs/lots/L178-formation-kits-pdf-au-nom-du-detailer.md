@@ -45,7 +45,8 @@ Si une décision métier manque, ne t arrête pas : prends l option la plus logi
 - Vendeur : nom et « EI » seulement pour une entreprise individuelle (nom du propriétaire) ; forme inconnue = ligne à remplir.
 - Lien de connexion : la route HTTP directe est fermée ; une inscription avec une adresse déjà connue reçoit un e-mail pour définir son mot de passe.
 - Prix : les prestations visibles priment sur les réponses de formation ; tarifs différents par véhicule = « à partir de » le plus bas.
-- Le prénom seul ne remplit pas « Nom ». Un SIRET est ramené au SIREN.
+- Prénom seul connu : il s'imprime aux emplacements du nom, suivi d'une ligne à remplir. Un SIRET est ramené au SIREN.
+- Pages remises au client : aucun champ entre crochets (sauf « [TON PRIX] »), une ligne ou une case vide à remplir ; les explications sont sur la page « Pour toi », qui signale aussi l'engagement d'indemnité.
 - Lien de connexion limité par la règle Vercel Firewall `formation-link` (à créer à la main avant déploiement).
 - « Aperçu (première page) » : vignette construite depuis le contenu du kit, pas une image du PDF.
 - Abonnement : même identité du prestataire que les CGV (nom, « EI », SIREN) et une ligne pour le client.
