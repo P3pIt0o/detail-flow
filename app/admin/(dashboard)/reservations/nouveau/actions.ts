@@ -258,12 +258,13 @@ export async function freeSlotsAction(date: string): Promise<string[] | null> {
   const cid = tenant.id
   try {
     const tz = tenant.timezone || "Europe/Paris"
+    const team = await getTeamContext(cid)
     const [settings, hours, timeOff, services, dayBookings, external] = await Promise.all([
       getSettings(cid),
       getBusinessHours(cid),
       getTimeOff(cid),
       getServices(cid),
-      getBookingsBetween(date, date, cid),
+      team ? getBookingsBetween(date, date, cid, { staffId: null }) : getBookingsBetween(date, date, cid),
       getExternalBusyForDate(cid, date),
     ])
     const days = computeAgendaDays({
@@ -273,6 +274,7 @@ export async function freeSlotsAction(date: string): Promise<string[] | null> {
       hours,
       timeOff,
       bookings: dayBookings,
+      team: team ? { staff: team } : undefined,
       external: () => external,
       today: zonedNow(tz).date,
       notice: zonedNow(tz, new Date(Date.now() + settings.minNoticeHours * 3_600_000)),

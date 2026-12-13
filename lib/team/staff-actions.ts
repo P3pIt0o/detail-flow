@@ -9,6 +9,7 @@ import { and, eq } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { companyMembers } from "@/lib/db/schema"
 import { getServices } from "@/lib/booking/queries"
+import { canCreateWithinLimit } from "@/lib/licensing/enforce"
 import { teamStaff, teamStaffHours, teamStaffServices, teamStaffTimeOff } from "./staff-schema"
 import { timeToMinutes } from "@/lib/booking/slot-times"
 
@@ -22,6 +23,15 @@ async function ownsStaff(companyId: number, staffId: number): Promise<boolean> {
   const [r] = await db.select({ id: teamStaff.id }).from(teamStaff).where(and(eq(teamStaff.id, staffId), eq(teamStaff.companyId, companyId))).limit(1)
   return Boolean(r)
 }
+
+const LIMIT_REACHED = "Le nombre maximum de collaborateurs de votre formule est atteint."
+
+const agendas = (companyId: number) =>
+  db.select({ id: teamStaff.id, active: teamStaff.active, sortOrder: teamStaff.sortOrder }).from(teamStaff).where(eq(teamStaff.companyId, companyId))
+
+/** Plafond de la formule (`maxTeamMembers`, limite existante), appliqué aux agendas actifs. */
+const withinLimit = (companyId: number, existing: { active: boolean }[]) =>
+  canCreateWithinLimit(companyId, "maxTeamMembers", existing.filter((r) => r.active).length)
 
 export async function addStaff(companyId: number, input: { displayName: string; userId?: string | null }): Promise<StaffResult> {
   const name = input.displayName.trim()
@@ -37,14 +47,18 @@ export async function addStaff(companyId: number, input: { displayName: string; 
     const [dup] = await db.select({ id: teamStaff.id }).from(teamStaff).where(and(eq(teamStaff.companyId, companyId), eq(teamStaff.userId, userId))).limit(1)
     if (dup) return fail("Ce compte a déjà un agenda.")
   }
-  const existing = await db.select({ n: teamStaff.sortOrder }).from(teamStaff).where(eq(teamStaff.companyId, companyId))
-  const sortOrder = existing.reduce((m, r) => Math.max(m, r.n), -1) + 1
+  const existing = await agendas(companyId)
+  if (!(await withinLimit(companyId, existing))) return fail(LIMIT_REACHED)
+  const sortOrder = existing.reduce((m, r) => Math.max(m, r.sortOrder), -1) + 1
   await db.insert(teamStaff).values({ companyId, displayName: name, userId, sortOrder })
   return { ok: true }
 }
 
 export async function setStaffActive(companyId: number, staffId: number, active: boolean): Promise<StaffResult> {
-  if (!(await ownsStaff(companyId, staffId))) return fail("Collaborateur introuvable.")
+  const existing = await agendas(companyId)
+  const target = existing.find((r) => r.id === staffId)
+  if (!target) return fail("Collaborateur introuvable.")
+  if (active && !target.active && !(await withinLimit(companyId, existing))) return fail(LIMIT_REACHED)
   await db.update(teamStaff).set({ active }).where(and(eq(teamStaff.id, staffId), eq(teamStaff.companyId, companyId)))
   return { ok: true }
 }

@@ -1,7 +1,8 @@
 "use client"
 
-import { createContext, useContext, useMemo, useState, type ReactNode } from "react"
+import { createContext, Fragment, useContext, useMemo, useState, type ReactNode } from "react"
 import Link from "next/link"
+import { useRouter } from "next/navigation"
 import { ChevronLeft, ChevronRight, Smartphone } from "lucide-react"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -22,7 +23,7 @@ import {
 } from "@/lib/admin/agenda"
 import type { AgendaData, AgendaDay, CalendarBooking } from "@/lib/admin/types"
 
-type StaffBooking = CalendarBooking & { staffId?: number | null }
+type StaffBooking = CalendarBooking & { staffId?: number | null; staffName?: string }
 
 /* L103 — Jour / 7 jours / Mois (repris de GroomFlow L121, L133, L166, L227) ; l'ancienne vue sur deux semaines est retirée. */
 type ViewMode = "day" | "week" | "month"
@@ -75,7 +76,10 @@ export function AdminCalendar({
   initialDate = null,
   staff,
   activeStaffId = null,
+  ownOnly = false,
 }: {
+  /** L94 : Collaborateur → son agenda seul, sans créneaux ni « Mes disponibilités ». */
+  ownOnly?: boolean
   bookings: StaffBooking[]
   /** L94 : collaborateurs (gérant, mode équipe seulement) → filtre + colonnes en vue jour. */
   staff?: { id: number; name: string }[]
@@ -94,16 +98,18 @@ export function AdminCalendar({
 
   // Regroupe les réservations par date ISO pour un accès O(1).
   const byDate = useMemo(() => {
-    const map = new Map<string, CalendarBooking[]>()
+    // L94 : en vue « Tous », chaque carte porte le nom du collaborateur.
+    const names = new Map(activeStaffId == null ? (staff ?? []).map((m) => [m.id, m.name]) : [])
+    const map = new Map<string, StaffBooking[]>()
     for (const b of bookings) {
       const key = b.date.slice(0, 10)
       const list = map.get(key) ?? []
-      list.push(b)
+      list.push({ ...b, staffName: b.staffId == null ? undefined : names.get(b.staffId) })
       map.set(key, list)
     }
     for (const list of map.values()) list.sort((a, b) => a.startTime.localeCompare(b.startTime))
     return map
-  }, [bookings])
+  }, [bookings, staff, activeStaffId])
 
   const slotsOf = (iso: string) => agenda?.days[iso]?.slots ?? []
 
@@ -142,7 +148,7 @@ export function AdminCalendar({
   return (
     <div className="flex flex-col gap-6">
       {/* « Mes disponibilités » au-dessus du titre, pleine largeur sur téléphone (aperçu validé). */}
-      {agenda && (
+      {agenda && !ownOnly && (
         <div className="-mb-3 sm:flex sm:justify-end">
           <MyAvailability text={agenda.myAvailability} />
         </div>
@@ -154,7 +160,7 @@ export function AdminCalendar({
           <p className="mt-1 text-sm capitalize text-muted-foreground">{title}</p>
           <p className="mt-1 text-sm font-semibold text-foreground">
             {plannedLabel(planned)}
-            {agenda && ` · ${slotsLabel(free)}`}
+            {agenda && !ownOnly && ` · ${slotsLabel(free)}`}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
@@ -192,8 +198,9 @@ export function AdminCalendar({
         </div>
       </div>
 
+      {staff && staff.length > 0 && <StaffSelect staff={staff} activeStaffId={activeStaffId} />}
       {staff && staff.length > 0 && (
-        <nav aria-label="Collaborateur" className="flex flex-wrap gap-2">
+        <nav aria-label="Collaborateur" className="hidden flex-wrap gap-2 md:flex">
           <Link href="/admin/calendrier" aria-current={activeStaffId == null ? "true" : undefined} className={cn("rounded-full border px-3 py-1.5 text-sm", activeStaffId == null ? "border-primary bg-primary text-primary-foreground" : "border-border")}>
             Tous
           </Link>
@@ -224,6 +231,26 @@ export function AdminCalendar({
 
       <BookingDetailDialog booking={selected} open={selected !== null} onOpenChange={(v) => !v && setSelected(null)} />
     </div>
+  )
+}
+
+/** Téléphone : filtre par liste déroulante (le serveur revalide `?collab=`). */
+function StaffSelect({ staff, activeStaffId }: { staff: { id: number; name: string }[]; activeStaffId: number | null }) {
+  const router = useRouter()
+  return (
+    <select
+      aria-label="Collaborateur"
+      value={activeStaffId ?? ""}
+      onChange={(e) => router.push("/admin/calendrier" + (e.target.value ? "?collab=" + e.target.value : ""))}
+      className="h-11 w-full rounded-md border border-input bg-background px-2 text-sm md:hidden"
+    >
+      <option value="">Tous les collaborateurs</option>
+      {staff.map((m) => (
+        <option key={m.id} value={m.id}>
+          {m.name}
+        </option>
+      ))}
+    </select>
   )
 }
 
@@ -283,21 +310,7 @@ function DayView({
         <p className="text-sm text-muted-foreground">Ajoutez une prestation active pour voir vos créneaux libres.</p>
       )}
 
-      {columns && bookings.length > 0 && (
-        // Ordinateur : une colonne par collaborateur (les RDV simultanés se lisent côte à côte).
-        <div className="hidden gap-3 md:grid" style={{ gridTemplateColumns: "repeat(" + (columns.length + 1) + ", minmax(0, 1fr))" }}>
-          {[...columns, { id: -1, name: "Sans attribution" }].map((c) => (
-            <div key={c.id} className="space-y-2">
-              <p className="text-sm font-semibold text-foreground">{c.name}</p>
-              {bookings
-                .filter((b) => (c.id === -1 ? b.staffId == null : b.staffId === c.id))
-                .map((b) => (
-                  <EventChip key={b.id} booking={b} onSelect={onSelect} />
-                ))}
-            </div>
-          ))}
-        </div>
-      )}
+      {columns && bookings.length > 0 && <StaffColumns date={date} columns={columns} bookings={bookings} slots={day?.slots ?? []} onSelect={onSelect} />}
 
       {timeline.length === 0 ? (
         <div className="rounded-xl border border-border p-4 text-sm text-muted-foreground">
@@ -325,6 +338,58 @@ function DayView({
           ))}
         </div>
       )}
+    </div>
+  )
+}
+
+/**
+ * Ordinateur, vue jour : une colonne par collaborateur, une ligne par heure. Le « + heure » est dans la colonne des
+ * heures : le créneau est libre pour l'équipe, pas pour un collaborateur précis.
+ */
+function StaffColumns({
+  date,
+  columns,
+  bookings,
+  slots,
+  onSelect,
+}: {
+  date: string
+  columns: { id: number; name: string }[]
+  bookings: StaffBooking[]
+  slots: string[]
+  onSelect: (b: CalendarBooking) => void
+}) {
+  // Tout rendez-vous sans colonne (non attribué, collaborateur désactivé) reste visible dans « Sans attribution ».
+  const columnOf = (b: StaffBooking) => columns.find((c) => c.id === b.staffId)?.id ?? -1
+  const all = bookings.some((b) => columnOf(b) === -1) ? [...columns, { id: -1, name: "Sans attribution" }] : columns
+  const times = [...new Set([...bookings.map((b) => b.startTime), ...slots])].sort()
+  return (
+    <div className="hidden gap-2 md:grid" style={{ gridTemplateColumns: "4.5rem repeat(" + all.length + ", minmax(0, 1fr))" }}>
+      <span />
+      {all.map((c) => (
+        <p key={c.id} className="text-center text-sm font-semibold text-foreground">
+          {c.name}
+        </p>
+      ))}
+      {times.map((t) => (
+        <Fragment key={t}>
+          {slots.includes(t) ? (
+            <Link href={slotHref(date, t)} className="self-center text-sm font-medium text-primary hover:underline">
+              + {t}
+            </Link>
+          ) : (
+            <span className="self-center text-sm text-muted-foreground">{t}</span>
+          )}
+          {all.map((c) => {
+            const here = bookings.filter((b) => b.startTime === t && columnOf(b) === c.id)
+            return (
+              <div key={c.id} className="space-y-1">
+                {here.length ? here.map((b) => <EventChip key={b.id} booking={b} onSelect={onSelect} hideStaff />) : <p className="py-2 text-center text-muted-foreground">—</p>}
+              </div>
+            )
+          })}
+        </Fragment>
+      ))}
     </div>
   )
 }
@@ -473,12 +538,16 @@ function EventChip({
   booking,
   onSelect,
   compact = false,
+  hideStaff = false,
 }: {
-  booking: CalendarBooking
+  booking: StaffBooking
   onSelect: (b: CalendarBooking) => void
   compact?: boolean
+  /** La colonne porte déjà le nom. */
+  hideStaff?: boolean
 }) {
   const meta = statusMeta(booking.status)
+  const who = booking.staffName && !hideStaff ? " — " + booking.staffName : ""
   if (compact) {
     return (
       <button
@@ -489,7 +558,10 @@ function EventChip({
       >
         <span className={cn("h-1.5 w-1.5 shrink-0 rounded-full", meta.dot)} />
         <span className="truncate font-medium text-foreground">{booking.startTime}</span>
-        <span className="truncate text-muted-foreground">{booking.customerName}</span>
+        <span className="truncate text-muted-foreground">
+          {booking.customerName}
+          {who}
+        </span>
       </button>
     )
   }
@@ -501,7 +573,10 @@ function EventChip({
     >
       <span className={cn("h-8 w-1 shrink-0 rounded-full", meta.dot)} />
       <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium text-foreground">{booking.customerName}</p>
+        <p className="truncate text-sm font-medium text-foreground">
+          {booking.customerName}
+          {who}
+        </p>
         <p className="text-xs text-muted-foreground">
           {booking.startTime}–{booking.endTime} · {booking.vehicles} véh.
         </p>

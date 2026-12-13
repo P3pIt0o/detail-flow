@@ -52,7 +52,8 @@ export default async function CalendrierPage({ searchParams }: { searchParams: P
     if (isManager) {
       const wanted = Number(Array.isArray(sp.collab) ? sp.collab[0] : sp.collab)
       activeStaffId = staffList.find((s) => s.id === wanted)?.id ?? null
-      scope = { staffId: activeStaffId }
+      // Toute l'équipe est lue : le filtre s'applique à l'affichage, l'occupation reste celle de tous.
+      scope = { staffId: null }
     } else {
       const mine = staffList.find((s) => s.userId === user.id)
       scope = mine ? { staffId: mine.id } : "none"
@@ -79,17 +80,22 @@ export default async function CalendrierPage({ searchParams }: { searchParams: P
   const durationMin = shortestDurationMin(services)
   const dates: string[] = []
   for (let d = now.date; d <= end; d = addDaysIso(d, 1)) dates.push(d)
-  const days = computeAgendaDays({
-    dates,
-    durationMin,
-    settings,
-    hours,
-    timeOff,
-    bookings,
-    external: (date) => externalBlocksForDay(blocks, date, tz),
-    today: now.date,
-    notice: zonedNow(tz, new Date(Date.now() + settings.minNoticeHours * 3_600_000)),
-  })
+  // L94 — le Collaborateur consulte son agenda : ni créneaux « + heure » ni « Mes disponibilités ».
+  const ownOnly = Boolean(team) && !isManager
+  const days = ownOnly
+    ? {}
+    : computeAgendaDays({
+        dates,
+        durationMin,
+        settings,
+        hours,
+        timeOff,
+        bookings,
+        team: team ? { staff: team, only: activeStaffId } : undefined,
+        external: (date) => externalBlocksForDay(blocks, date, tz),
+        today: now.date,
+        notice: zonedNow(tz, new Date(Date.now() + settings.minNoticeHours * 3_600_000)),
+      })
   // Hors de la fenêtre chargée, le jour paraîtrait libre à tort : date ignorée.
   const date = requested && requested >= start && requested <= end ? requested : null
   const myAvailability = settings.vacationMode ? null : buildMyAvailabilityText(days, now.date, durationMin)
@@ -97,9 +103,10 @@ export default async function CalendrierPage({ searchParams }: { searchParams: P
   return (
     <AgendaProvider value={{ today: now.date, from: start, to: end, days, myAvailability }}>
       <AdminCalendar
-        bookings={bookings}
+        bookings={activeStaffId == null ? bookings : bookings.filter((b) => "staffId" in b && b.staffId === activeStaffId)}
         initialDate={date}
         phoneSync
+        ownOnly={ownOnly}
         staff={team && isManager ? staffList.map((s) => ({ id: s.id, name: s.displayName })) : undefined}
         activeStaffId={activeStaffId}
       />

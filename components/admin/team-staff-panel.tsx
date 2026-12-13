@@ -34,6 +34,28 @@ type Props = {
 const DAYS = ["Dimanche", "Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi"]
 const ORDER = [1, 2, 3, 4, 5, 6, 0]
 
+const frDate = (iso: string) =>
+  new Date(`${iso}T12:00:00Z`).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })
+
+export function absenceLabel(o: StaffView["timeOff"][number]): string {
+  const days = o.startDate === o.endDate ? frDate(o.startDate) : `du ${frDate(o.startDate)} au ${frDate(o.endDate)}`
+  return days + (o.startTime && o.endTime ? ` · ${o.startTime}–${o.endTime}` : " · journée entière")
+}
+
+/** Résumé affiché quand le bloc d'un collaborateur est replié. */
+export function staffSummary(s: StaffView, services: Props["services"]): string {
+  const hours = ORDER.flatMap((d) => {
+    const h = s.hours.find((x) => x.dayOfWeek === d)
+    return h ? [`${DAYS[d].slice(0, 3).toLowerCase()}. ${h.isOpen ? `${h.openTime}–${h.closeTime}` : "repos"}`] : []
+  })
+  const names = services.filter((sv) => s.serviceIds.includes(sv.id)).map((sv) => sv.name)
+  return [
+    hours.length ? `horaires : ${hours.join(", ")}` : "horaires de l'entreprise",
+    ...(s.timeOff.length ? [`absences : ${s.timeOff.map(absenceLabel).join(" ; ")}`] : []),
+    `prestations : ${names.length ? names.join(", ") : "toutes"}`,
+  ].join(" · ")
+}
+
 function Form({ action, children, className }: { action: (p: TeamActionState, f: FormData) => Promise<TeamActionState>; children: ReactNode; className?: string }) {
   const [state, act, pending] = useActionState<TeamActionState, FormData>(action, null)
   return (
@@ -76,6 +98,7 @@ export function TeamStaffPanel({ staff, services, accounts }: Props) {
         <details key={s.id} className="rounded-lg border border-border p-3">
           <summary className="cursor-pointer text-sm font-medium">
             {s.name} {s.active ? "" : "(désactivé)"}
+            <span className="block pl-4 text-xs font-normal text-muted-foreground">{staffSummary(s, services)}</span>
           </summary>
           <div className="mt-3 space-y-5">
             <Form action={setStaffActiveAction}>
@@ -115,10 +138,7 @@ export function TeamStaffPanel({ staff, services, accounts }: Props) {
               {s.timeOff.map((o) => (
                 <Form key={o.id} action={removeStaffTimeOffAction} className="flex items-center gap-2 text-sm">
                   <input type="hidden" name="id" value={o.id} />
-                  <span>
-                    {o.startDate === o.endDate ? o.startDate : o.startDate + " → " + o.endDate}
-                    {o.startTime && o.endTime ? " · " + o.startTime + "–" + o.endTime : " · journée entière"}
-                  </span>
+                  <span>{absenceLabel(o)}</span>
                   <Button type="submit" variant="outline" size="sm">
                     Retirer
                   </Button>
