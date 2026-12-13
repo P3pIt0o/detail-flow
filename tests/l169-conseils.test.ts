@@ -545,7 +545,7 @@ describe("L169 — correctifs de revue", () => {
     expect(sent).toHaveLength(3)
   })
 
-  it("ticket : titre NOUVEAUTÉS numéroté, « 0 min » dans le bloc Flow, 640 px, bouton pleine largeur sur mobile", () => {
+  it("ticket : titre NOUVEAUTÉS numéroté, « 0 min » dans le bloc Flow, 440 px (ticket v2), bouton pleine largeur sur mobile", () => {
     const base = { items: [{ title: "Nouvelle chose", body: "b" }], source: null, unsubscribeUrl: "u", advice: adviceToItem(PACK[0]) }
     const offers = [{ title: "Produit", body: "Partenaire", code: "C", href: "https://x.fr", block: "partner" as const }]
     for (const [extra, num] of [[{}, "02"], [{ offers }, "03"]] as const) {
@@ -554,7 +554,7 @@ describe("L169 — correctifs de revue", () => {
       expect(m.text).toContain(`${num} NOUVEAUTÉS`)
       expect(m.html.indexOf("0 min")).toBeLessThan(m.html.indexOf("Nouvelle chose"))
       expect(m.text.indexOf("0 min")).toBeLessThan(m.text.indexOf("Nouvelle chose"))
-      expect(m.html).toContain("max-width:640px")
+      expect(m.html).toContain("max-width:440px") // ticket v2 (11/12, validé par Clément) : 440 px au lieu de 640
       expect(m.html).toMatch(/@media[^{]*max-width:480px[^<]*\.cta\{display:block!important/)
     }
     expect(renderNewsletter({ ...base, advice: null, kind: "account" }).html).not.toContain("&nbsp; NOUVEAUTÉS")

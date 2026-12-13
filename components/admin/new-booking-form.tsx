@@ -9,8 +9,10 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
-import { formatPrice } from "@/lib/format"
+import { formatDateShort, formatPrice } from "@/lib/format"
 import { timeChoices } from "@/lib/admin/agenda"
+import { clientMatchesQuery, vehicleLabel } from "@/lib/admin/client-crm"
+import type { VehicleChoice } from "@/lib/admin/last-service"
 import type { AdminBookingPreview } from "@/lib/booking/admin-booking"
 import {
   createNewBookingAction,
@@ -24,9 +26,28 @@ type ClientRow = { id: number; name: string; phone: string | null; email: string
 const selectClass =
   "h-11 w-full rounded-lg border border-input bg-transparent px-2.5 text-base outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm"
 const fieldClass = "h-11"
+const chipClass = (active: boolean) =>
+  cn(
+    "min-h-11 rounded-lg border px-3 text-sm font-medium",
+    active ? "border-primary bg-primary text-primary-foreground" : "border-border bg-card text-foreground hover:bg-muted",
+  )
+
+/** Recherche par nom, téléphone ou véhicule (marque, modèle, plaque) ; saisie vide = toutes les fiches. */
+export function matchClients(clients: ClientRow[], vehicles: Record<number, VehicleChoice[]>, search: string): ClientRow[] {
+  return clients.filter((c) =>
+    clientMatchesQuery({ ...c, vehicles: (vehicles[c.id] ?? []).flatMap((v) => [`${v.brand} ${v.model}`, v.plate]) }, search),
+  )
+}
+
+/** Au changement de véhicule : la prestation proposée part avec l'ancien, celle choisie à la main reste. */
+export function nextServiceId(current: number | null, previous: VehicleChoice | null, next: VehicleChoice | null): number | null {
+  return current == null || current === previous?.last?.serviceId ? (next?.last?.serviceId ?? null) : current
+}
 
 export function NewBookingForm(props: {
   clients: ClientRow[]
+  /** L104 : véhicules déjà vus par fiche (id 0 = client sans fiche repris de `?booking=`). */
+  vehicles: Record<number, VehicleChoice[]>
   gabarits: { id: number; name: string }[]
   services: { id: number; name: string; durationMin: number }[]
   options: { id: number; name: string; priceCents: number }[]
@@ -46,21 +67,31 @@ export function NewBookingForm(props: {
     const d = props.defaultNewClient
     return { name: d?.name ?? "", phone: d?.phone ?? "", email: d?.email ?? "" }
   })
-  const [vehicleTypeId, setVehicleTypeId] = useState<number | null>(props.gabarits.length === 1 ? props.gabarits[0].id : null)
-  const [brand, setBrand] = useState("")
-  const [model, setModel] = useState("")
-  const [serviceId, setServiceId] = useState<number | null>(null)
+  const soleGabarit = props.gabarits.length === 1 ? props.gabarits[0].id : null
+  const gabaritOf = (v: VehicleChoice | null) => props.gabarits.find((g) => g.name === v?.type)?.id ?? soleGabarit
+  const vehiclesOf = (key: number | null) => (key == null ? [] : (props.vehicles[key] ?? []))
+  // Un seul véhicule connu : choisi d'office.
+  const only = (list: VehicleChoice[]) => (list.length === 1 ? list[0] : null)
+  const [first] = useState(() => only(vehiclesOf(props.defaultClientId ?? (props.defaultNewClient ? 0 : null))))
+  const [picked, setPicked] = useState<VehicleChoice | null>(first)
+  // Vrai même après retouche de la marque : ce véhicule reste celui de la fiche et ne suit pas une autre.
+  const [fromChip, setFromChip] = useState(Boolean(first))
+  const [vehicleTypeId, setVehicleTypeId] = useState<number | null>(() => gabaritOf(first))
+  const [brand, setBrand] = useState(first?.brand ?? "")
+  const [model, setModel] = useState(first?.model ?? "")
+  const [serviceId, setServiceId] = useState<number | null>(first?.last?.serviceId ?? null)
   const [optionIds, setOptionIds] = useState<number[]>([])
   const [date, setDate] = useState(props.defaultDate)
   const [startTime, setStartTime] = useState(props.defaultTime)
   const [otherTime, setOtherTime] = useState(false)
-  // Créneaux libres du jour choisi (mêmes règles que l'agenda) ; null = en cours de lecture ou indisponible.
-  const [freeSlots, setFreeSlots] = useState<string[] | null>(null)
+  // Créneaux libres et RDV du jour choisi (mêmes règles que l'agenda) ; null = en cours de lecture ou indisponible.
+  const [day, setDay] = useState<Awaited<ReturnType<typeof freeSlotsAction>>>(null)
+  const freeSlots = day?.slots ?? null
   useEffect(() => {
     let stale = false
-    setFreeSlots(null)
+    setDay(null)
     freeSlotsAction(date)
-      .then((s) => !stale && setFreeSlots(s))
+      .then((d) => !stale && setDay(d))
       .catch(() => {})
     return () => {
       stale = true
@@ -80,14 +111,37 @@ export function NewBookingForm(props: {
   const [pending, startTransition] = useTransition()
 
   const client = props.clients.find((c) => c.id === clientId) ?? null
-  const matches = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    const digits = q.replace(/\D/g, "")
-    if (!q) return props.clients.slice(0, 6)
-    return props.clients
-      .filter((c) => c.name.toLowerCase().includes(q) || (digits.length >= 2 && (c.phone ?? "").replace(/\D/g, "").includes(digits)))
-      .slice(0, 8)
-  }, [search, props.clients])
+  const matches = useMemo(
+    () => matchClients(props.clients, props.vehicles, search).slice(0, search.trim() ? 8 : 6),
+    [search, props.clients, props.vehicles],
+  )
+  const vehicleChoices = vehiclesOf(client ? client.id : isNew && props.defaultNewClient ? 0 : null)
+
+  /** Remplit (ou vide, `null` = « Autre véhicule ») gabarit, marque, modèle et prestation. */
+  function applyVehicle(v: VehicleChoice | null) {
+    setPicked(v)
+    setFromChip(Boolean(v))
+    setVehicleTypeId(gabaritOf(v))
+    setBrand(v?.brand ?? "")
+    setModel(v?.model ?? "")
+    setServiceId(nextServiceId(serviceId, picked, v))
+  }
+  /** Changement de client : son véhicule ne suit pas une autre fiche ; une saisie à la main est gardée. */
+  function switchVehicles(key: number | null) {
+    const next = only(vehiclesOf(key))
+    if (fromChip) applyVehicle(next)
+    else if (next && !brand && !model) applyVehicle(next)
+  }
+
+  /** Marque ou modèle retapé : c'est un autre véhicule, son gabarit et sa prestation proposée ne valent plus. */
+  function typeVehicle(set: (value: string) => void, value: string) {
+    if (picked) {
+      setPicked(null)
+      setVehicleTypeId(soleGabarit)
+      setServiceId(nextServiceId(serviceId, picked, null))
+    }
+    set(value)
+  }
 
   const needsAddress = !atWorkshop
   const missing = (() => {
@@ -104,7 +158,7 @@ export function NewBookingForm(props: {
 
   const input = (confirmWarnings: boolean): NewBookingFormInput => ({
     client: client ? { id: client.id } : { name: newClient.name, phone: newClient.phone, email: newClient.email },
-    vehicle: { vehicleTypeId: vehicleTypeId ?? 0, brand, model },
+    vehicle: { vehicleTypeId: vehicleTypeId ?? 0, brand, model, plate: picked?.plate },
     serviceId: serviceId ?? 0,
     optionIds,
     date,
@@ -144,6 +198,7 @@ export function NewBookingForm(props: {
   }, [previewKey])
 
   function pickClient(c: ClientRow) {
+    switchVehicles(c.id)
     setClientId(c.id)
     setIsNew(false)
     setDuplicate(null)
@@ -171,7 +226,8 @@ export function NewBookingForm(props: {
   const hasEmail = client ? Boolean(client.email) : Boolean(newClient.email.trim())
 
   return (
-    <div className="mx-auto flex max-w-xl flex-col gap-6 pb-16">
+    // La barre fixe grandit avec l'erreur : la réserve suit, pour ne pas masquer les derniers champs.
+    <div className={cn("mx-auto flex max-w-xl flex-col gap-6 lg:pb-16", error ? "pb-96" : "pb-44")}>
       <div className="flex items-center gap-3">
         <Link href="/admin/calendrier" aria-label="Retour au calendrier" className="rounded-lg p-2 text-muted-foreground hover:bg-muted">
           <ArrowLeft className="size-5" />
@@ -188,7 +244,10 @@ export function NewBookingForm(props: {
               <p className="truncate text-sm font-medium text-foreground">{client.name}</p>
               <p className="truncate text-xs text-muted-foreground">{[client.phone, client.email].filter(Boolean).join(" · ")}</p>
             </div>
-            <Button variant="ghost" size="sm" onClick={() => setClientId(null)}>
+            <Button variant="ghost" size="sm" onClick={() => {
+              switchVehicles(null)
+              setClientId(null)
+            }}>
               Changer
             </Button>
           </div>
@@ -199,6 +258,7 @@ export function NewBookingForm(props: {
             <Input className={fieldClass} placeholder="E-mail (facultatif)" type="email" value={newClient.email} onChange={(e) => setNewClient({ ...newClient, email: e.target.value })} />
             <Button variant="ghost" size="sm" className="self-start" onClick={() => {
               setIsNew(false)
+              switchVehicles(null)
               // L'adresse reprise appartient à cette personne : elle ne suit pas une autre fiche.
               if (address === props.defaultNewClient?.address) setAddress("")
             }}>
@@ -207,7 +267,7 @@ export function NewBookingForm(props: {
           </div>
         ) : (
           <div className="flex flex-col gap-2">
-            <Input className={fieldClass} placeholder="Nom ou téléphone" value={search} onChange={(e) => setSearch(e.target.value)} />
+            <Input className={fieldClass} placeholder="Nom, véhicule ou téléphone" value={search} onChange={(e) => setSearch(e.target.value)} />
             {matches.length > 0 && (
               <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
                 {matches.map((c) => (
@@ -235,6 +295,19 @@ export function NewBookingForm(props: {
       {/* Véhicule */}
       <section className="flex flex-col gap-2">
         <Label htmlFor="nb-gabarit">Véhicule</Label>
+        {vehicleChoices.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {vehicleChoices.map((v, i) => (
+              <button key={i} type="button" aria-pressed={picked === v} onClick={() => applyVehicle(v)} className={chipClass(picked === v)}>
+                {vehicleLabel({ ...v, lastDate: null })}
+                {v.plate ? ` · ${v.plate}` : ""}
+              </button>
+            ))}
+            <button type="button" aria-pressed={!picked} onClick={() => picked && applyVehicle(null)} className={chipClass(!picked)}>
+              Autre véhicule
+            </button>
+          </div>
+        )}
         <select id="nb-gabarit" className={selectClass} value={vehicleTypeId ?? ""} onChange={(e) => setVehicleTypeId(e.target.value ? Number(e.target.value) : null)}>
           <option value="">Gabarit</option>
           {props.gabarits.map((g) => (
@@ -244,8 +317,8 @@ export function NewBookingForm(props: {
           ))}
         </select>
         <div className="grid grid-cols-2 gap-2">
-          <Input className={fieldClass} placeholder="Marque" value={brand} onChange={(e) => setBrand(e.target.value)} />
-          <Input className={fieldClass} placeholder="Modèle" value={model} onChange={(e) => setModel(e.target.value)} />
+          <Input className={fieldClass} placeholder="Marque" value={brand} onChange={(e) => typeVehicle(setBrand, e.target.value)} />
+          <Input className={fieldClass} placeholder="Modèle" value={model} onChange={(e) => typeVehicle(setModel, e.target.value)} />
         </div>
       </section>
 
@@ -263,6 +336,9 @@ export function NewBookingForm(props: {
               </option>
             ))}
           </select>
+        )}
+        {picked?.last && picked.last.serviceId === serviceId && (
+          <p className="text-sm text-muted-foreground">Dernière fois sur ce véhicule : {formatDateShort(picked.last.date)}</p>
         )}
         {props.options.length > 0 && (
           <div className="flex flex-col gap-1">
@@ -286,6 +362,11 @@ export function NewBookingForm(props: {
       <section className="flex flex-col gap-2">
         <Label htmlFor="nb-date">Date</Label>
         <Input id="nb-date" className={fieldClass} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+        {day && day.booked.length > 0 && (
+          <p className="text-sm text-muted-foreground">
+            Déjà prévu ce jour : {day.booked.map((b) => `${b.startTime}–${b.endTime} ${b.customerName}`).join(", ")}
+          </p>
+        )}
         <Label>Heure</Label>
         <div className="flex flex-wrap gap-2">
           {times.map((t) => (
@@ -371,12 +452,6 @@ export function NewBookingForm(props: {
                 <span>{formatPrice(preview.travelFeeCents)}</span>
               </div>
             )}
-            <div className="mt-1 flex justify-between border-t border-border pt-2 font-semibold text-foreground">
-              <span>
-                Total · fin à {preview.endTime}
-              </span>
-              <span>{formatPrice(preview.totalCents)}</span>
-            </div>
             {preview.warnings.length > 0 && (
               <ul className="mt-2 list-disc pl-5 text-amber-600">
                 {preview.warnings.map((w) => (
@@ -390,20 +465,24 @@ export function NewBookingForm(props: {
         )}
       </div>
 
-      {error && (
-        <div role="alert" className="rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
-          <p>{error}</p>
-          {warnings && (
-            <ul className="mt-1 list-disc pl-5">
-              {warnings.map((w) => (
-                <li key={w}>{w}</li>
-              ))}
-            </ul>
-          )}
+      {/* L104 : total et bouton fixés en bas sur téléphone, au-dessus des onglets (le « + » déborde dans le pb-6). */}
+      <div className="fixed inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+3.5rem)] z-30 flex flex-col gap-2 border-t border-border bg-card px-4 pt-3 pb-6 lg:static lg:rounded-xl lg:border lg:pb-4">
+        {error && (
+          <div role="alert" className="max-h-40 overflow-y-auto rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
+            <p>{error}</p>
+            {warnings && (
+              <ul className="mt-1 list-disc pl-5">
+                {warnings.map((w) => (
+                  <li key={w}>{w}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
+        <div className="flex justify-between gap-3 text-base font-semibold text-foreground">
+          <span>Total{preview ? ` · fin à ${preview.endTime}` : ""}</span>
+          <span className="tabular-nums">{preview ? formatPrice(preview.totalCents) : "—"}</span>
         </div>
-      )}
-
-      <div className="flex flex-col gap-2">
         {warnings ? (
           <Button size="lg" className="h-12" disabled={pending || Boolean(missing)} onClick={() => submit(true)}>
             {pending && <Loader2 className="size-4 animate-spin" />} Créer quand même

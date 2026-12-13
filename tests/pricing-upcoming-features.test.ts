@@ -49,7 +49,8 @@ describe("L13 — A1 : fonctions futures séparées des droits", () => {
     const hash = createHash("sha256").update(JSON.stringify(PLAN_MATRIX)).digest("hex")
     // L112/L138 : PRO, BUSINESS et ENTERPRISE reçoivent tous les droits ; maxTeamMembers ajouté.
     // L90 + L100 : droits `client_campaigns` et `ad_campaigns` dans la matrice.
-    expect(hash).toBe("ee852ec527ab85c2553771f666a580e974a7841c090e53b66df472f940a73735")
+    // L121 : droit `pro_prospecting` (PRO, BUSINESS, ENTERPRISE, FOUNDER ; FREE et ESSENTIAL : non).
+    expect(hash).toBe("09ab5548e53e0fcb9432ec430e64844b13ffaa5f1ce5485e61bcd24b99788d0e")
   })
 })
 
@@ -163,8 +164,10 @@ describe("L13 — N1 : anciens points forts, valeurs issues des règles existant
   it("Indépendant : point fort dépenses/rentabilité, adossé aux droits PRO", () => {
     expect(byId.pro.highlights[2]).toBe("Suivi des dépenses et analyse de rentabilité")
     expect(byId.pro.includedFeatures).toEqual(expect.arrayContaining(["expense_management", "profitability_analysis"]))
-    // L13 : +1 point fort ; L29 : les 2 lignes de commission fusionnées en une.
-    expect(byId.pro.highlights).toHaveLength(8)
+    // L13 : +1 point fort ; L29 : les 2 lignes de commission fusionnées en une ; L121 : + « Prospection pro ».
+    expect(byId.pro.highlights).toHaveLength(9)
+    expect(byId.pro.highlights[8]).toBe("Prospection pro")
+    expect(byId.pro.includedFeatures).toContain("pro_prospecting")
   })
 
   it("aucune note « 50 SMS » (réservée à L15)", () => {

@@ -10,6 +10,7 @@ import { processCustomDomains } from "@/lib/custom-domains/service"
 import { runFlowDailyPass } from "@/lib/flow/daily/service"
 import { processDueCampaigns } from "@/lib/campaigns/store"
 import { runMorningPush } from "@/lib/flow/morning-push"
+import { runProspectFollowups } from "@/lib/prospection/followups"
 
 // Toujours dynamique : ne jamais mettre en cache l'exécution du cron.
 export const dynamic = "force-dynamic"
@@ -54,6 +55,16 @@ export async function GET(request: Request) {
   } catch (e) {
     console.error("[cron/notifications] flow_error", { kind: e instanceof Error ? e.name : "unknown" })
     automations = { ran: false, reason: "error" }
+  }
+
+  // L121 — relance unique après devis (prospection pro), même garde
+  // NOTIFICATIONS_ENABLED. Isolée : son échec ne bloque rien d'autre.
+  let prospects: unknown = { ran: false }
+  try {
+    prospects = await runProspectFollowups(now)
+  } catch (e) {
+    console.error("[cron/notifications] prospects_error", { kind: e instanceof Error ? e.name : "unknown" })
+    prospects = { ran: false, reason: "error" }
   }
 
   // L91 — automatisations avancées (entretien, devis, clients inactifs, remerciement) : même cron,
@@ -139,5 +150,5 @@ export async function GET(request: Request) {
   }
 
   if (!result) return NextResponse.json({ ok: false, error: "internal_error" }, { status: 500 })
-  return NextResponse.json({ ok: true, ...result, campaigns, flow, automations, advancedAutomations, customDomains, daily, coach, gaps, morning })
+  return NextResponse.json({ ok: true, ...result, campaigns, flow, automations, advancedAutomations, prospects, customDomains, daily, coach, gaps, morning })
 }

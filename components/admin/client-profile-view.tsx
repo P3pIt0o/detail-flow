@@ -1,5 +1,7 @@
 import Link from "next/link"
-import { ArrowLeft, Mail, MessageCircle, Pencil, Phone, Car, AlertTriangle, BellRing } from "lucide-react"
+import { ArrowLeft, CalendarPlus, Pencil, Car, AlertTriangle, BellRing } from "lucide-react"
+import { BookingContactActions } from "@/components/admin/booking-contact-actions"
+import { newBookingPath } from "@/lib/admin/rebook"
 import type { ClientProfile, TimelineEntry } from "@/lib/admin/client-profile"
 import { vehicleLabel } from "@/lib/admin/client-crm"
 import { StatusBadge } from "@/components/admin/status-badge"
@@ -9,7 +11,7 @@ import { VisitPhotoGallery } from "@/components/admin/visit/visit-photo-gallery"
 import type { VisitPhoto } from "@/lib/visits/rules"
 import { formatPrice, formatDateShort } from "@/lib/format"
 import { withTenant } from "@/lib/tenant-link"
-import { toTelHref, toWhatsAppDigits } from "@/lib/phone"
+import { toWhatsAppDigits } from "@/lib/phone"
 
 /** Photos privées : route admin vérifiée, tenant courant propagé (comme les photos de demande). */
 function visitViews(photos: VisitPhoto[], tenantSlug: string) {
@@ -62,7 +64,7 @@ export function ClientProfileView({
   tenantSlug: string
 }) {
   const typeLabel = profile.customerType ? CUSTOMER_TYPE_LABEL[profile.customerType] : "À confirmer"
-  const telHref = toTelHref(profile.phone)
+  const lastVisit = profile.timeline.find((e) => e.kind === "completed")
   const waDigits = toWhatsAppDigits(profile.phone)
   const s = profile.stats
   const showRelance =
@@ -96,7 +98,7 @@ export function ClientProfileView({
             </span>
           </div>
           <div className="space-y-0.5 text-sm text-muted-foreground">
-            <p>{profile.email ?? "Aucun email"}</p>
+            <p>{profile.email ?? "Aucun e-mail"}</p>
             <p>{profile.phone ?? "Aucun téléphone"}</p>
             {profile.address && <p className="text-pretty">{profile.address}</p>}
           </div>
@@ -113,36 +115,15 @@ export function ClientProfileView({
       </div>
 
       {/* Actions rapides (uniquement selon les coordonnées disponibles) */}
-      {(telHref || profile.email || waDigits) && (
-        <div className="flex flex-wrap gap-2">
-          {telHref && (
-            <a
-              href={telHref}
-              className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted"
-            >
-              <Phone className="size-4" aria-hidden="true" /> Appeler
-            </a>
-          )}
-          {profile.email && (
-            <a
-              href={`mailto:${profile.email}`}
-              className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted"
-            >
-              <Mail className="size-4" aria-hidden="true" /> Envoyer un email
-            </a>
-          )}
-          {waDigits && (
-            <a
-              href={`https://wa.me/${waDigits}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-10 items-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-medium text-foreground transition-colors hover:bg-muted"
-            >
-              <MessageCircle className="size-4" aria-hidden="true" /> WhatsApp
-            </a>
-          )}
-        </div>
-      )}
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+        <BookingContactActions phone={profile.phone} address={profile.address} email={profile.email} whatsapp />
+        <Link
+          href={withTenant(newBookingPath(profile.clientId, profile.anchorBookingId ?? undefined), tenantParam)}
+          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+        >
+          <CalendarPlus className="size-4" aria-hidden="true" /> Prendre rendez-vous
+        </Link>
+      </div>
 
       {profile.needsReview && (
         <p className="flex items-start gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-foreground text-pretty">
@@ -150,6 +131,27 @@ export function ClientProfileView({
           Certains éléments partagent ce téléphone mais un email différent. Ils ne sont pas inclus
           dans cette fiche (association à vérifier).
         </p>
+      )}
+
+      {/* L104 — dernière visite terminée (première de la chronologie, triée récente → ancienne) */}
+      {lastVisit && (
+        <section className="space-y-2 rounded-xl border border-border bg-card p-4">
+          <div className="flex items-center justify-between gap-3">
+            <h2 className="text-base font-semibold text-foreground">Dernière visite</h2>
+            {lastVisit.href && (
+              <Link
+                href={withTenant(lastVisit.href, tenantParam)}
+                className="inline-flex min-h-11 items-center px-2 text-sm font-medium text-primary hover:underline"
+              >
+                Voir
+              </Link>
+            )}
+          </div>
+          <p className="text-sm text-muted-foreground">
+            {[lastVisit.day ? formatDateShort(lastVisit.day) : null, lastVisit.vehicle].filter(Boolean).join(" · ")}
+          </p>
+          {lastVisit.photos?.length ? <VisitPhotoGallery photos={visitViews(lastVisit.photos, tenantSlug)} /> : null}
+        </section>
       )}
 
       {/* Indicateurs fiables */}
