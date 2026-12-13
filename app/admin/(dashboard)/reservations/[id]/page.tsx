@@ -25,6 +25,9 @@ import { PublishVisitCard } from "@/components/flow/social/publish-visit-card"
 import { formatPrice, formatDuration, formatDateLong } from "@/lib/format"
 import { withTenant } from "@/lib/tenant-link"
 import type { BookingStatus } from "@/lib/booking/status"
+import { db } from "@/lib/db"
+import { formatDueAt, isDepositLate, readBookingDeposit } from "@/lib/booking/deposit"
+import { DepositReceivedButton } from "@/components/admin/deposit-received-button"
 
 export const metadata: Metadata = { title: "Détail réservation" }
 export const dynamic = "force-dynamic"
@@ -79,6 +82,17 @@ export default async function ReservationDetailPage({
           .filter((p) => p.status === "paid" || p.status === "partially_refunded")
           .reduce((sum, p) => sum + p.grossAmountCents - p.refundedAmountCents, 0)
       : 0
+
+  // L185 — suivi de l'acompte (dates absentes sans la migration).
+  const deposit =
+    booking.depositCents > 0
+      ? await readBookingDeposit(db, currentTenant.id, booking.id).catch(() => null)
+      : null
+  const awaitingDeposit = booking.status === "pending_deposit" && booking.depositCents > 0
+  const depositLate = isDepositLate(
+    { status: booking.status, depositStatus: deposit?.status ?? null, dueAt: deposit?.dueAt ?? null },
+    new Date(),
+  )
 
   return (
     <div className="space-y-6">
@@ -137,6 +151,40 @@ export default async function ReservationDetailPage({
 
       {/* L104 — joindre le client ou s'y rendre, d'un pouce. */}
       <BookingContactActions phone={booking.customerPhone} address={booking.address} />
+
+      {awaitingDeposit && (
+        <section
+          className={`flex flex-col gap-3 rounded-xl border p-4 sm:flex-row sm:items-center sm:justify-between ${
+            depositLate ? "border-amber-500/40 bg-amber-500/10" : "border-primary/40 bg-primary/10"
+          }`}
+        >
+          <div className="text-sm">
+            <p className="font-semibold text-foreground">
+              Acompte de {formatPrice(booking.depositCents)}{" "}
+              {depositLate ? "non reçu — délai dépassé" : "en attente"}
+            </p>
+            <p className="text-muted-foreground">
+              {depositLate
+                ? "La réservation reste en place. À vous de relancer ou d'annuler."
+                : deposit?.dueAt
+                  ? `À recevoir avant le ${formatDueAt(deposit.dueAt, currentTenant.timezone)}`
+                  : "Confirmez la réservation dès réception."}
+            </p>
+          </div>
+          <DepositReceivedButton bookingId={booking.id} />
+        </section>
+      )}
+
+      {deposit?.receivedAt && (
+        <p className="text-sm text-muted-foreground">
+          Acompte reçu le{" "}
+          {new Intl.DateTimeFormat("fr-FR", {
+            day: "numeric",
+            month: "long",
+            timeZone: currentTenant.timezone || "Europe/Paris",
+          }).format(deposit.receivedAt)}
+        </p>
+      )}
 
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Colonne principale */}

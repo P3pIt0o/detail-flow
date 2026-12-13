@@ -7,16 +7,19 @@ import { formatDateLong, formatDuration } from "@/lib/format"
 import { buildBookingIcs, formatPriceCompact, formatSlotLabel } from "@/lib/booking/v2"
 import { withTenant } from "@/lib/tenant-link"
 import { getBookingSummaryAction } from "@/app/(site)/reservation/actions"
+import { DepositInstructions } from "@/components/booking/deposit-instructions"
 
 type Props = {
   reference: string
   tenant: string | null
   /** L108 : tunnel fermé — aucun lien vers le site, texte de confirmation du detailer. */
   tunnel?: { confirmationText: string }
+  /** L185 : jeton de la réservation qui vient d'être créée. */
+  token?: string
 }
 
-export function SuccessScreen({ reference, tenant, tunnel }: Props) {
-  const { data: summary, isLoading } = useSWR(["bv2-summary", reference], () => getBookingSummaryAction(reference), {
+export function SuccessScreen({ reference, tenant, tunnel, token }: Props) {
+  const { data: summary, isLoading } = useSWR(["bv2-summary", reference], () => getBookingSummaryAction(reference, token), {
     revalidateOnFocus: false,
   })
 
@@ -29,7 +32,8 @@ export function SuccessScreen({ reference, tenant, tunnel }: Props) {
     )
   }
 
-  const detailHref = withTenant(`/reservation/confirmation?ref=${encodeURIComponent(reference)}`, tenant)
+  const tokenParam = token ? `&token=${encodeURIComponent(token)}` : ""
+  const detailHref = withTenant(`/reservation/confirmation?ref=${encodeURIComponent(reference)}${tokenParam}`, tenant)
   const confirmed = summary?.status === "confirmed"
   const awaitingDeposit = summary?.status === "pending_deposit" && summary.depositCents > 0
   const services = summary ? Array.from(new Set(summary.items.map((i) => i.serviceName))).join(", ") : ""
@@ -101,7 +105,13 @@ export function SuccessScreen({ reference, tenant, tunnel }: Props) {
         </div>
       )}
 
-      {awaitingDeposit && summary && (
+      {awaitingDeposit && summary?.transfer && (
+        <div className="mt-3 w-full">
+          <DepositInstructions amount={formatPriceCompact(summary.depositCents)} transfer={summary.transfer} />
+        </div>
+      )}
+
+      {awaitingDeposit && summary && !summary.transfer && (
         <div className="mt-3 flex w-full items-start gap-3 rounded-2xl border border-primary/40 bg-primary/10 p-4 text-left">
           <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
           <p className="text-[13px] leading-relaxed text-foreground">

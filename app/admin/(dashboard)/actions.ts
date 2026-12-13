@@ -13,6 +13,7 @@ import { safeSyncLeadFromBooking } from "@/lib/leads/server"
 import { recreditGiftCardsForBooking } from "@/lib/gift-cards/queries"
 import { closeBookingGiftSessions } from "@/lib/payments/queries"
 import { consumeForCompletedBooking } from "@/lib/flow/store"
+import { writeDepositReceived } from "@/lib/booking/deposit"
 
 /** Transitions de statut autorisées depuis le dashboard. */
 const ALLOWED: Record<BookingStatus, BookingStatus[]> = {
@@ -96,6 +97,26 @@ export async function updateBookingStatus(
     })
   }
 
+  revalidatePath("/admin", "layout")
+  return { ok: true }
+}
+
+/** L185 — « J'ai reçu l'acompte » : confirme la réservation (e-mail habituel) et date la réception. */
+export async function markDepositReceived(bookingId: number): Promise<ActionResult> {
+  const { tenant } = await requireCompanyMember()
+  const [booking] = await db
+    .select({ status: bookings.status, depositCents: bookings.depositCents })
+    .from(bookings)
+    .where(and(eq(bookings.id, bookingId), eq(bookings.companyId, tenant.id)))
+    .limit(1)
+  if (!booking) return { ok: false, error: "Réservation introuvable." }
+  if (booking.status !== "pending_deposit" || booking.depositCents <= 0) {
+    return { ok: false, error: "Aucun acompte en attente sur cette réservation." }
+  }
+  const confirmed = await updateBookingStatus(bookingId, "confirmed")
+  if (!confirmed.ok) return confirmed
+  // Sans migration : la réservation est confirmée, la date n'est simplement pas notée.
+  await writeDepositReceived(db, tenant.id, bookingId, new Date()).catch(() => {})
   revalidatePath("/admin", "layout")
   return { ok: true }
 }

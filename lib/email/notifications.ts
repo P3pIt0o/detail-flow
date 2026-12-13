@@ -5,6 +5,7 @@ import { bookings, bookingItems, companies, payments, settings as settingsTable 
 import { getBookingGiftSummary } from "@/lib/gift-cards/queries"
 import { computeRemainingCents } from "@/lib/gift-cards/logic"
 import { sendEmail } from "./send"
+import { loadTransferInstructions } from "@/lib/booking/deposit"
 import { tenantPublicPathUrl } from "@/lib/tenant-shared"
 import { clientEmailLayout, companyLogoEmailUrl } from "./client-layout"
 import {
@@ -82,7 +83,7 @@ async function loadBookingEmailData(
   // sinon au nom légal de la société (point 19 — jamais un nom générique si
   // une identité tenant existe).
   const companyRows = await db
-    .select({ name: companies.name, slug: companies.slug, logoUrl: companies.logoUrl })
+    .select({ name: companies.name, slug: companies.slug, logoUrl: companies.logoUrl, timezone: companies.timezone })
     .from(companies)
     .where(eq(companies.id, booking.companyId))
     .limit(1)
@@ -151,6 +152,16 @@ async function loadBookingEmailData(
     newBookingUrl,
     // L119 : logo de l'entreprise DE LA RÉSERVATION (route publique existante).
     logoUrl: companyLogoEmailUrl(slug, Boolean(companyRows[0]?.logoUrl), rootDomain),
+  }
+
+  // L185 — coordonnées de virement de l'entreprise DE LA RÉSERVATION, pour l'e-mail à son client.
+  if (booking.status === "pending_deposit" && booking.depositCents > 0) {
+    data.deposit = await loadTransferInstructions(db, {
+      companyId: booking.companyId,
+      bookingId: booking.id,
+      reference: booking.reference,
+      timeZone: companyRows[0]?.timezone,
+    }).catch(() => null)
   }
 
   return { data, customerEmail: booking.customerEmail, proEmail: s?.businessEmail ?? null, companyId: booking.companyId, slug }

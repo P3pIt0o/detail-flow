@@ -1,0 +1,228 @@
+/**
+ * L185 — acompte : choix unique, IBAN, date limite et suivi de réception.
+ *
+ * Sans import de la base : ce fichier sert aussi au navigateur. Les fonctions SQL
+ * reçoivent l'exécuteur (`db` ou transaction). Les colonnes viennent de
+ * scripts/deposit-mode-migration.sql et ne sont pas dans `schema.ts` : elles sont
+ * lues par `to_jsonb`, donc sans erreur tant que la migration n'est pas passée.
+ *
+ * SÉCURITÉ : `companyId` est résolu côté serveur par l'appelant et CHAQUE requête
+ * filtre dessus. L'IBAN n'est jamais journalisé.
+ */
+
+import { sql, type SQL } from "drizzle-orm"
+
+export type DepositChoice = "card" | "transfer" | "none"
+
+export const DEPOSIT_DELAYS = [24, 48, 72] as const
+export const DEFAULT_DEPOSIT_DELAY = 48
+
+export const isDepositChoice = (v: unknown): v is DepositChoice => v === "card" || v === "transfer" || v === "none"
+
+export const depositDelay = (hours: unknown): number =>
+  (DEPOSIT_DELAYS as readonly number[]).includes(Number(hours)) ? Number(hours) : DEFAULT_DEPOSIT_DELAY
+
+/** Choix affiché : calculé à la lecture, les anciens réglages ne sont jamais réécrits. */
+export function resolveDepositChoice(p: {
+  stored: DepositChoice | null
+  depositType: string
+  depositValue: number
+  /** Anciennes cases cochées (CSV). */
+  methods: string | null | undefined
+  /** Compte de paiement relié et capable d'encaisser. */
+  connected: boolean
+  /** L'acompte est déjà réellement demandé en ligne (mode acompte ou au choix). */
+  collectingDepositOnline: boolean
+}): DepositChoice {
+  const asked = p.depositType !== "none" && p.depositValue > 0
+  if (asked && p.collectingDepositOnline) return "card"
+  if (p.stored) return p.stored
+  if (!asked) return "none"
+  return p.connected && (p.methods ?? "").split(",").includes("stripe") ? "card" : "transfer"
+}
+
+/* ---------------------------------- IBAN ---------------------------------- */
+
+const IBAN_LENGTHS: Record<string, number> = {
+  BE: 16,
+  CH: 21,
+  DE: 22,
+  ES: 24,
+  FR: 27,
+  GB: 22,
+  IT: 27,
+  LU: 20,
+  MC: 27,
+  NL: 18,
+  PT: 25,
+}
+
+export const normalizeIban = (raw: string): string => raw.replace(/[\s.-]/g, "").toUpperCase()
+
+/** Format et clé de contrôle (modulo 97). */
+export function isValidIban(raw: string): boolean {
+  const iban = normalizeIban(raw)
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]{11,30}$/.test(iban)) return false
+  const length = IBAN_LENGTHS[iban.slice(0, 2)]
+  if (length && iban.length !== length) return false
+  let rest = 0
+  for (const char of iban.slice(4) + iban.slice(0, 4)) {
+    for (const digit of String(parseInt(char, 36))) rest = (rest * 10 + Number(digit)) % 97
+  }
+  return rest === 1
+}
+
+export const formatIban = (raw: string): string => normalizeIban(raw).replace(/(.{4})(?=.)/g, "$1 ")
+
+/* ------------------------------- Date limite ------------------------------ */
+
+export function depositDueAt(now: Date, hours: number): Date {
+  return new Date(now.getTime() + depositDelay(hours) * 3_600_000)
+}
+
+/** « mardi 15 décembre à 14 h 30 », dans le fuseau de l'entreprise. */
+export function formatDueAt(date: Date, timeZone: string | null | undefined): string {
+  const format = (zone: string) => {
+    const day = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: zone })
+    const time = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: zone })
+    return `${day.format(date).replace(/(^| )1 /, "$11er ")} à ${time.format(date).replace(":", " h ")}`
+  }
+  try {
+    return format(timeZone || "Europe/Paris")
+  } catch {
+    return format("Europe/Paris")
+  }
+}
+
+export function isDepositLate(
+  b: { status: string; depositStatus: string | null; dueAt: Date | null },
+  now: Date,
+): boolean {
+  return b.status === "pending_deposit" && b.depositStatus !== "received" && b.dueAt !== null && b.dueAt < now
+}
+
+/* ----------------------------------- SQL ---------------------------------- */
+
+export type SqlExecutor = { execute: (query: SQL) => PromiseLike<unknown> }
+
+async function rows<T>(db: SqlExecutor, query: SQL): Promise<T[]> {
+  return ((await db.execute(query)) as { rows?: T[] } | undefined)?.rows ?? []
+}
+
+/** Horodatage stocké en UTC sans fuseau. */
+const utc = (value: unknown): Date | null => {
+  if (typeof value !== "string" || !value) return null
+  const d = new Date(/(Z|[+-]\d\d:?\d\d)$/.test(value) ? value : `${value}Z`)
+  return Number.isNaN(d.getTime()) ? null : d
+}
+
+export type DepositSettingsRow = {
+  /** Faux tant que la migration n'est pas appliquée. */
+  ready: boolean
+  mode: DepositChoice | null
+  iban: string
+  holder: string
+  wero: string
+  delayHours: number
+}
+
+export async function readDepositSettings(db: SqlExecutor, companyId: number): Promise<DepositSettingsRow> {
+  const [result] = await rows<{ ready: boolean; row: Record<string, unknown> | null }>(
+    db,
+    sql`select
+      exists (select 1 from information_schema.columns
+              where table_schema = current_schema() and table_name = 'settings' and column_name = 'depositMode') as ready,
+      (select to_jsonb(s) from settings s where s."companyId" = ${companyId} limit 1) as row`,
+  )
+  const row = result?.row ?? {}
+  const text = (key: string) => (typeof row[key] === "string" ? (row[key] as string) : "")
+  return {
+    ready: Boolean(result?.ready),
+    mode: isDepositChoice(row.depositMode) ? row.depositMode : null,
+    iban: text("depositIban"),
+    holder: text("depositAccountHolder"),
+    wero: text("depositWero"),
+    delayHours: depositDelay(row.depositDelayHours),
+  }
+}
+
+export type BookingDeposit = { status: string | null; dueAt: Date | null; receivedAt: Date | null }
+
+export async function readBookingDeposit(db: SqlExecutor, companyId: number, bookingId: number): Promise<BookingDeposit> {
+  const [row] = await rows<Record<string, unknown>>(
+    db,
+    sql`select to_jsonb(b)->>'depositStatus' as status, to_jsonb(b)->>'depositDueAt' as "dueAt",
+      to_jsonb(b)->>'depositReceivedAt' as "receivedAt"
+      from bookings b where b."companyId" = ${companyId} and b.id = ${bookingId} limit 1`,
+  )
+  return {
+    status: typeof row?.status === "string" ? row.status : null,
+    dueAt: utc(row?.dueAt),
+    receivedAt: utc(row?.receivedAt),
+  }
+}
+
+export async function listLateDepositIds(db: SqlExecutor, companyId: number, now: Date): Promise<number[]> {
+  const late = await rows<{ id: number }>(
+    db,
+    sql`select b.id from bookings b
+      where b."companyId" = ${companyId} and b.status = 'pending_deposit'
+        and coalesce(to_jsonb(b)->>'depositStatus', '') <> 'received'
+        and (to_jsonb(b)->>'depositDueAt')::timestamp < ${now.toISOString()}::timestamp`,
+  )
+  return late.map((r) => Number(r.id))
+}
+
+/** Réservation à régler par virement ou Wero : marque l'attente et fige la date limite. */
+export async function startTransferDeposit(
+  db: SqlExecutor,
+  companyId: number,
+  bookingId: number,
+  now: Date,
+): Promise<void> {
+  const s = await readDepositSettings(db, companyId)
+  if (!s.ready || s.mode !== "transfer" || !s.iban) return
+  await db.execute(sql`update bookings set "depositStatus" = 'pending',
+    "depositDueAt" = ${depositDueAt(now, s.delayHours).toISOString()}::timestamp
+    where "companyId" = ${companyId} and id = ${bookingId}`)
+}
+
+export async function writeDepositReceived(
+  db: SqlExecutor,
+  companyId: number,
+  bookingId: number,
+  at: Date,
+): Promise<void> {
+  await db.execute(sql`update bookings set "depositStatus" = 'received',
+    "depositReceivedAt" = ${at.toISOString()}::timestamp
+    where "companyId" = ${companyId} and id = ${bookingId}`)
+}
+
+export type TransferInstructions = {
+  holder: string
+  iban: string
+  wero: string | null
+  reference: string
+  dueLabel: string | null
+}
+
+/**
+ * Coordonnées à montrer au client d'UNE réservation en attente de virement. L'appelant
+ * a déjà vérifié le droit de les voir (jeton secret de la réservation, ou e-mail).
+ */
+export async function loadTransferInstructions(
+  db: SqlExecutor,
+  p: { companyId: number; bookingId: number; reference: string; timeZone: string | null | undefined },
+): Promise<TransferInstructions | null> {
+  const booking = await readBookingDeposit(db, p.companyId, p.bookingId)
+  if (booking.status !== "pending") return null
+  const s = await readDepositSettings(db, p.companyId)
+  if (!s.iban) return null
+  return {
+    holder: s.holder,
+    iban: formatIban(s.iban),
+    wero: s.wero || null,
+    reference: p.reference,
+    dueLabel: booking.dueAt ? formatDueAt(booking.dueAt, p.timeZone) : null,
+  }
+}

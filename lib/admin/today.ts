@@ -94,6 +94,8 @@ export type TodayData = {
   /** L106 : clients à relancer selon le rythme habituel de leurs véhicules (`lib/admin/rebook.ts`). */
   rebookCount?: number
   pendingDeposit: number
+  /** L185 : parmi elles, celles dont la date limite de l'acompte est passée. */
+  lateDepositCount?: number
   /** L'une des réservations en attente (sert au lien direct quand il n'y en a qu'une). */
   pendingDepositId?: number | null
   /** `…since` : date (AAAA-MM-JJ) du plus ancien élément en attente ; absente si inconnue. */
@@ -450,7 +452,8 @@ function tasks(data: TodayData, ctx: TodayContext, steps: SetupStep[]): Task[] {
   const depositLabel = `${plural(deposits, "réservation", "réservations")} à confirmer`
   const depositAge = age(data.pendingDepositSince, data.today)
   // Dire que l'acompte manque : confirmer sans l'avoir reçu le ferait quand même déduire de la facture.
-  const depositDetail = ["Acompte en attente", depositAge?.toLowerCase()].filter(Boolean).join(" · ")
+  const depositState = (data.lateDepositCount ?? 0) > 0 ? "Acompte en retard" : "Acompte en attente"
+  const depositDetail = [depositState, depositAge?.toLowerCase()].filter(Boolean).join(" · ")
   add(deposits, deposits === 1 && data.pendingDepositId ? `/admin/reservations/${data.pendingDepositId}` : "/admin/reservations", {
     key: "deposits",
     label: depositLabel,

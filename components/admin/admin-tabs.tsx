@@ -72,7 +72,9 @@ export function TabScroller({ children, className }: { children: ReactNode; clas
     if (!el || !active) return
     const box = el.getBoundingClientRect()
     const r = active.getBoundingClientRect()
-    const target = scrollTargetFor(el, { left: r.left - box.left + el.scrollLeft, width: r.width })
+    // L185 : le premier onglet se montre toujours depuis le bord, jamais rogné à gauche.
+    const first = el.querySelector('[role="tab"]') === active
+    const target = first ? 0 : scrollTargetFor(el, { left: r.left - box.left + el.scrollLeft, width: r.width })
     if (target !== null) el.scrollTo({ left: target, behavior: smooth ? "smooth" : "auto" })
   }, [])
 

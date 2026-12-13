@@ -9,6 +9,9 @@ import { formatPrice, formatDateLong, formatDuration } from "@/lib/format"
 import { getPublicContact } from "@/lib/public-contact"
 import { withTenant } from "@/lib/tenant-link"
 import { resolveRequestTenant } from "@/lib/tenant"
+import { db } from "@/lib/db"
+import { loadTransferInstructions } from "@/lib/booking/deposit"
+import { DepositInstructions } from "@/components/booking/deposit-instructions"
 
 export const metadata: Metadata = {
   title: "Réservation confirmée",
@@ -20,9 +23,9 @@ export const dynamic = "force-dynamic"
 export default async function ConfirmationPage({
   searchParams,
 }: {
-  searchParams: Promise<{ ref?: string }>
+  searchParams: Promise<{ ref?: string; token?: string }>
 }) {
-  const { ref } = await searchParams
+  const { ref, token } = await searchParams
   if (!ref) notFound()
 
   const data = await getBookingByReference(ref)
@@ -33,8 +36,19 @@ export default async function ConfirmationPage({
   const { booking, items } = data
   const awaitingDeposit = booking.status === "pending_deposit" && booking.depositCents > 0
 
+  // L185 — une référence se devine : l'IBAN et le lien « Gérer » exigent le jeton secret.
+  const hasToken = Boolean(booking.manageToken) && token === booking.manageToken
+  const transfer = awaitingDeposit
+    ? await loadTransferInstructions(db, {
+        companyId: booking.companyId,
+        bookingId: booking.id,
+        reference: booking.reference,
+        timeZone: tenant?.id === booking.companyId ? tenant.timezone : null,
+      }).catch(() => null)
+    : null
+
   // Instructions d'acompte propres au TENANT de la réservation (jamais statiques).
-  const settings = awaitingDeposit ? await getFullSettings(booking.companyId) : null
+  const settings = awaitingDeposit && !transfer ? await getFullSettings(booking.companyId) : null
   const depositMethods = parseDepositMethods(settings?.depositMethods)
   const depositInstructions = settings?.depositInstructions?.trim() || ""
 
@@ -57,7 +71,13 @@ export default async function ConfirmationPage({
           </p>
         </div>
 
-        {awaitingDeposit && (
+        {hasToken && transfer && (
+          <div className="mt-8">
+            <DepositInstructions amount={formatPrice(booking.depositCents)} transfer={transfer} />
+          </div>
+        )}
+
+        {awaitingDeposit && !(hasToken && transfer) && (
           <div className="mt-8 flex items-start gap-3 rounded-xl border border-primary/40 bg-primary/10 p-4">
             <Info className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
             <div className="text-sm">
@@ -145,7 +165,7 @@ export default async function ConfirmationPage({
           </dl>
         </div>
 
-        {booking.manageToken && booking.status !== "cancelled" && (
+        {hasToken && booking.status !== "cancelled" && (
           <div className="mt-8 flex items-start gap-3 rounded-xl border border-border bg-card p-4">
             <Info className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
             <div className="text-sm">

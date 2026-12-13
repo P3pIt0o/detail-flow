@@ -7,6 +7,9 @@ import { withTenant } from "@/lib/tenant-link"
 import { formatPrice, formatDateLong, formatDuration } from "@/lib/format"
 import { isCancellableNow } from "@/lib/booking/cancel"
 import { ManageBookingActions } from "@/components/booking/manage-booking-actions"
+import { db } from "@/lib/db"
+import { loadTransferInstructions } from "@/lib/booking/deposit"
+import { DepositInstructions } from "@/components/booking/deposit-instructions"
 
 export const dynamic = "force-dynamic"
 
@@ -60,6 +63,16 @@ export default async function ManageBookingPage({
   const isCancelled = booking.status === "cancelled"
   const cancellable = isCancellableNow(booking)
   const newBookingHref = withTenant("/reservation", tenant.slug)
+  // L185 — page ouverte avec le jeton secret : les coordonnées de virement peuvent s'afficher.
+  const transfer =
+    booking.status === "pending_deposit" && booking.depositCents > 0
+      ? await loadTransferInstructions(db, {
+          companyId: tenant.id,
+          bookingId: booking.id,
+          reference: booking.reference,
+          timeZone: tenant.timezone,
+        }).catch(() => null)
+      : null
 
   return (
     <section className="min-h-[70vh] bg-background pb-16 pt-24 md:pt-28">
@@ -83,6 +96,12 @@ export default async function ManageBookingPage({
             {tenant.name} · Référence <span className="font-semibold text-foreground">{booking.reference}</span>
           </p>
         </div>
+
+        {transfer && (
+          <div className="mt-8">
+            <DepositInstructions amount={formatPrice(booking.depositCents)} transfer={transfer} />
+          </div>
+        )}
 
         <div className="mt-8 rounded-xl border border-border bg-card p-6">
           <div className="flex items-center justify-between gap-3">

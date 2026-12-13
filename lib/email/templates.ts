@@ -1,5 +1,6 @@
 import { formatPrice, formatMoney, formatDateLong, formatDuration } from "@/lib/format"
 import { parseDepositMethods } from "@/lib/booking/types"
+import type { TransferInstructions } from "@/lib/booking/deposit"
 import { buildMapsDirectionsUrl } from "@/lib/notifications/maps"
 import { SHARE_TTL_DAYS } from "@/lib/visits/rules"
 import {
@@ -64,6 +65,8 @@ export type BookingEmailData = {
   /** Moyens de paiement de l'acompte (CSV de slugs) + instructions libres. */
   depositMethods?: string | null
   depositInstructions?: string | null
+  /** L185 — virement/Wero : remplace les moyens et les instructions libres. */
+  deposit?: TransferInstructions | null
   businessName: string
   businessEmail?: string | null
   businessPhone?: string | null
@@ -415,8 +418,22 @@ export function clientConfirmationEmail(b: BookingEmailData) {
          <div style="font-size:14px;line-height:1.6;color:${INK};white-space:pre-line;">${esc(b.depositInstructions.trim())}</div>
        </div>`
     : ""
-  const depositNote =
-    b.depositCents > 0
+  const transfer = b.depositCents > 0 ? b.deposit : null
+  const transferNote = transfer
+    ? htmlBlock(`<p style="font-size:14px;line-height:1.6;margin:0 0 8px;">
+         <strong>Acompte de ${formatPrice(b.depositCents)} à régler${transfer.dueLabel ? ` avant le ${esc(transfer.dueLabel)}` : ""}</strong>
+       </p>
+       <div style="background:${BG};border-radius:10px;padding:14px 18px;font-size:14px;line-height:1.7;color:${INK};">
+         Titulaire : ${esc(transfer.holder)}<br>
+         IBAN : <strong>${esc(transfer.iban)}</strong><br>
+         ${transfer.wero ? `Ou par Wero : ${esc(transfer.wero)}<br>` : ""}
+         Référence à indiquer : <strong>${esc(transfer.reference)}</strong>
+       </div>
+       <p style="font-size:14px;line-height:1.6;color:${MUTED};margin:8px 0 4px;">Votre rendez-vous sera confirmé dès réception de l&#39;acompte.</p>`)
+    : ""
+  const depositNote = transfer
+    ? transferNote
+    : b.depositCents > 0
       ? htmlBlock(`<p style="font-size:14px;line-height:1.6;margin:0 0 4px;">
            Un acompte de <strong>${formatPrice(b.depositCents)}</strong> est demandé pour confirmer définitivement votre créneau.
          </p>

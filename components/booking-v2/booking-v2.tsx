@@ -138,6 +138,8 @@ export function BookingV2(props: BookingV2Props) {
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [successRef, setSuccessRef] = useState<string | null>(null)
+  // L185 : jeton de la réservation créée ici (coordonnées de virement), jamais mis dans le brouillon.
+  const [successToken, setSuccessToken] = useState<string | undefined>(undefined)
   // L22 : montants calculés par le SERVEUR (identiques à la réservation) et suggestions.
   const [pricingState, setPricingState] = useState<PricingState<QuotePricing>>(null)
   const [pricingRetry, setPricingRetry] = useState(0)
@@ -447,6 +449,7 @@ export function BookingV2(props: BookingV2Props) {
         return
       }
       clear()
+      setSuccessToken(res.manageToken)
       setSuccessRef(res.reference)
       rootRef.current?.scrollIntoView({ behavior: "smooth", block: "start" })
     } catch {
@@ -461,6 +464,7 @@ export function BookingV2(props: BookingV2Props) {
       <div ref={rootRef} className="mx-auto w-full max-w-lg scroll-mt-24 px-4 pb-12">
         <SuccessScreen
           reference={successRef}
+          token={successToken}
           tenant={tenant}
           tunnel={tunnel ? { confirmationText: tunnel.confirmationText } : undefined}
         />

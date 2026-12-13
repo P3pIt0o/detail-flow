@@ -29,7 +29,7 @@ export function StickySaveBar({ children, pinned = true }: { children: ReactNode
     <>
       {/* Réserve la place de la barre fixe : le dernier champ reste accessible. */}
       <div className="h-20 sm:hidden" aria-hidden="true" />
-      <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 flex flex-wrap items-center gap-3 border-t border-border bg-background/95 px-4 py-3 backdrop-blur sm:static sm:z-auto sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
+      <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 flex flex-wrap items-center gap-3 border-t border-border bg-background/95 py-3 pl-4 pr-20 backdrop-blur sm:static sm:z-auto sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none">
         {children}
       </div>
     </>

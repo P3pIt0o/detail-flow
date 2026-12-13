@@ -1,5 +1,7 @@
 import type { Metadata } from "next"
-import { requireAdmin } from "@/lib/admin"
+import { requireAdmin, requireCompanyMember } from "@/lib/admin"
+import { db } from "@/lib/db"
+import { listLateDepositIds } from "@/lib/booking/deposit"
 import { getAllBookings } from "@/lib/admin/queries"
 import { ReservationsTable } from "@/components/admin/reservations-table"
 
@@ -9,6 +11,9 @@ export const dynamic = "force-dynamic"
 export default async function ReservationsPage() {
   await requireAdmin()
   const bookings = await getAllBookings()
+  // L185 — retards d'acompte de l'entreprise connectée (aucun sans la migration).
+  const { tenant } = await requireCompanyMember()
+  const late = new Set(await listLateDepositIds(db, tenant.id, new Date()).catch(() => []))
 
   const rows = bookings.map((b) => ({
     id: b.id,
@@ -19,6 +24,7 @@ export default async function ReservationsPage() {
     startTime: b.startTime,
     status: b.status,
     totalCents: b.totalCents,
+    depositLate: late.has(b.id),
   }))
 
   return (

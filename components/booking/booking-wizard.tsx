@@ -247,7 +247,8 @@ const [vehicles, setVehicles] = useState<VehicleSelection[]>([
           // Aucun paiement en ligne : la confirmation est immédiate → le
           // brouillon n'a plus lieu d'être.
           clear()
-          router.push(withTenant(`/reservation/confirmation?ref=${encodeURIComponent(res.reference)}`, tenant))
+          const token = res.manageToken ? `&token=${encodeURIComponent(res.manageToken)}` : ""
+          router.push(withTenant(`/reservation/confirmation?ref=${encodeURIComponent(res.reference)}${token}`, tenant))
         }
       } else {
         setError(res.error)

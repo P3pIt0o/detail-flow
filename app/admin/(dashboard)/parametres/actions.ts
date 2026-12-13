@@ -1,7 +1,17 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
-import { and, eq, gte, lte, inArray } from "drizzle-orm"
+import { and, eq, gte, lte, inArray, sql } from "drizzle-orm"
+import {
+  depositDelay,
+  isDepositChoice,
+  isValidIban,
+  normalizeIban,
+  readDepositSettings,
+  type DepositChoice,
+} from "@/lib/booking/deposit"
+import { getCompanyPaymentConfig } from "@/lib/payments/queries"
+import { canUseFeature, FEATURE_LOCKED_MESSAGE } from "@/lib/licensing/enforce"
 import { db } from "@/lib/db"
 import { settings, businessHours, timeOff, bookings, companies } from "@/lib/db/schema"
 import { requireCompanyMember } from "@/lib/admin"
@@ -325,6 +335,10 @@ export async function saveVisitPhotosDefault(form: FormData): Promise<void> {
 
 /* ------------------------------- Acompte ------------------------------- */
 
+/** L185 — l'IBAN désigne où va l'argent : propriétaire et administrateurs seulement. */
+const canEditDeposit = (role: string) => role === "OWNER" || role === "ADMIN"
+const DEPOSIT_ROLE_ERROR = "Seuls le propriétaire et les administrateurs modifient l'acompte."
+
 export async function saveDeposit(input: {
   depositType: "none" | "fixed" | "percent"
   depositValue: number
@@ -333,7 +347,8 @@ export async function saveDeposit(input: {
   /** Instructions de paiement affichées au client (IBAN, n° Wero, lien…). */
   depositInstructions?: string
 }): Promise<ActionResult> {
-  const { tenant } = await requireCompanyMember()
+  const { tenant, role } = await requireCompanyMember()
+  if (!canEditDeposit(role)) return { ok: false, error: DEPOSIT_ROLE_ERROR }
   await ensureSettingsRow(tenant.id)
   if (input.depositType === "percent" && (input.depositValue < 0 || input.depositValue > 100)) {
     return { ok: false, error: "Le pourcentage doit être entre 0 et 100." }
@@ -354,6 +369,91 @@ export async function saveDeposit(input: {
       updatedAt: new Date(),
     })
     .where(eq(settings.companyId, tenant.id))
+  revalidate()
+  return { ok: true }
+}
+
+/**
+ * L185 — choix unique de l'acompte. « Par carte » active le paiement en ligne en mode
+ * acompte (« au choix » conservé) ; « virement/Wero » le coupe ; « pas d'acompte » aussi,
+ * sauf en paiement intégral. Les anciennes instructions ne sont pas effacées.
+ */
+export async function saveDepositChoice(input: {
+  choice: DepositChoice
+  depositType: "fixed" | "percent"
+  /** Centimes pour "fixed", pourcentage entier pour "percent". */
+  depositValue: number
+  iban: string
+  holder: string
+  wero: string
+  delayHours: number
+}): Promise<ActionResult> {
+  const { tenant, role } = await requireCompanyMember()
+  if (!canEditDeposit(role)) return { ok: false, error: DEPOSIT_ROLE_ERROR }
+  const { choice } = input
+  if (!isDepositChoice(choice)) return { ok: false, error: "Choix d'acompte invalide." }
+
+  const type = input.depositType === "fixed" ? "fixed" : "percent"
+  const value = Math.round(Number(input.depositValue))
+  const iban = normalizeIban(String(input.iban ?? ""))
+  const holder = String(input.holder ?? "").trim().slice(0, 100)
+  const wero = String(input.wero ?? "").trim().slice(0, 30)
+  if (choice !== "none") {
+    if (!Number.isFinite(value) || value <= 0) return { ok: false, error: "Indiquez le montant de l'acompte." }
+    if (type === "percent" && value > 100) return { ok: false, error: "Le pourcentage doit être entre 1 et 100." }
+  }
+  if (choice === "transfer") {
+    if (!isValidIban(iban)) return { ok: false, error: "Cet IBAN n'est pas valide." }
+    if (!holder) return { ok: false, error: "Indiquez le titulaire du compte." }
+  }
+
+  await ensureSettingsRow(tenant.id)
+  if (!(await readDepositSettings(db, tenant.id)).ready) {
+    return { ok: false, error: "Ce réglage n'est pas encore disponible. Réessayez plus tard." }
+  }
+  if (choice === "card" && !(await canUseFeature(tenant.id, "online_payments"))) {
+    return { ok: false, error: FEATURE_LOCKED_MESSAGE }
+  }
+  const payments = await getCompanyPaymentConfig(tenant.id)
+  if (choice === "card" && !(payments?.stripeChargesEnabled && payments.stripeAccountId)) {
+    return { ok: false, error: "Reliez d'abord votre compte de paiement pour encaisser par carte." }
+  }
+  const online =
+    choice === "card"
+      ? { paymentsEnabled: true, paymentMode: payments?.paymentMode === "choice" ? "choice" : "deposit" }
+      : payments?.paymentsEnabled && (choice === "transfer" || payments.paymentMode !== "full")
+        ? { paymentsEnabled: false }
+        : null
+
+  try {
+    await db.transaction(async (tx) => {
+      await tx
+        .update(settings)
+        .set(
+          choice === "none"
+            ? { depositType: "none", updatedAt: new Date() }
+            : { depositType: type, depositValue: value, updatedAt: new Date() },
+        )
+        .where(eq(settings.companyId, tenant.id))
+      await tx.execute(
+        choice === "transfer"
+          ? sql`update settings set "depositMode" = ${choice}, "depositIban" = ${iban},
+              "depositAccountHolder" = ${holder}, "depositWero" = ${wero || null},
+              "depositDelayHours" = ${depositDelay(input.delayHours)} where "companyId" = ${tenant.id}`
+          : sql`update settings set "depositMode" = ${choice} where "companyId" = ${tenant.id}`,
+      )
+      if (online) {
+        await tx
+          .update(companies)
+          .set({ ...online, updatedAt: new Date() })
+          .where(eq(companies.id, tenant.id))
+      }
+    })
+  } catch {
+    // Jamais le détail de l'erreur : la requête en échec contient l'IBAN.
+    console.error("[acompte] enregistrement impossible")
+    return { ok: false, error: "Enregistrement impossible. Réessayez." }
+  }
   revalidate()
   return { ok: true }
 }

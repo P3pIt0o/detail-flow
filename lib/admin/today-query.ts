@@ -258,6 +258,12 @@ function buildQuery(cid: number, today: string, tz: string, o: Options, withOpti
       select ${oldestCreation} from bookings
       where "companyId" = ${cid} and status = 'pending_deposit' and date >= ${today}::date
     ),
+    'lateDepositCount', (
+      select count(*)::int from bookings bk
+      where bk."companyId" = ${cid} and bk.status = 'pending_deposit' and bk.date >= ${today}::date
+        and coalesce(to_jsonb(bk)->>'depositStatus', '') <> 'received'
+        and (to_jsonb(bk)->>'depositDueAt')::timestamp < (now() at time zone 'UTC')
+    ),
     'requests', (
       select jsonb_build_object(
         'newCount', count(*) filter (where status = 'new'),

@@ -58,6 +58,7 @@ import { notFound } from "next/navigation"
 import { eq, sql } from "drizzle-orm"
 import { randomBytes } from "crypto"
 import { recordCampaignBooking } from "@/lib/ad-campaigns/store"
+import { loadTransferInstructions, startTransferDeposit, type TransferInstructions } from "@/lib/booking/deposit"
 
 /* -------------------------------------------------------------------------- */
 /*  Devis en direct (appelé quand le client modifie ses choix)               */
@@ -317,6 +318,8 @@ export type BookingSummary = {
   totalCents: number
   depositCents: number
   items: { serviceName: string; vehicleTypeName: string; vehicle: string; options: string[] }[]
+  /** L185 — coordonnées de virement : seulement avec le jeton secret de la réservation. */
+  transfer: TransferInstructions | null
 }
 
 /**
@@ -324,14 +327,24 @@ export type BookingSummary = {
  * exposition que la page de confirmation publique (accès par référence), sans
  * aucune donnée personnelle du client.
  */
-export async function getBookingSummaryAction(reference: string): Promise<BookingSummary | null> {
+export async function getBookingSummaryAction(reference: string, token?: string): Promise<BookingSummary | null> {
   if (typeof reference !== "string" || !/^[A-Z0-9-]{4,40}$/.test(reference)) return null
   const tenant = await resolveRequestTenant()
   if (!tenant) return null
   const data = await getBookingByReference(reference, tenant.id)
   if (!data) return null
   const { booking, items } = data
+  const transfer =
+    typeof token === "string" && token === booking.manageToken && booking.status === "pending_deposit"
+      ? await loadTransferInstructions(db, {
+          companyId: tenant.id,
+          bookingId: booking.id,
+          reference: booking.reference,
+          timeZone: tenant.timezone,
+        }).catch(() => null)
+      : null
   return {
+    transfer,
     reference: booking.reference,
     status: booking.status,
     date: booking.date,
@@ -380,7 +393,8 @@ export type CreateBookingInput = {
 }
 
 export type CreateBookingResult =
-  | { ok: true; reference: string; payUrl?: string }
+  /** `manageToken` (L185) : rendu au seul auteur de la réservation, pour voir les coordonnées bancaires. */
+  | { ok: true; reference: string; payUrl?: string; manageToken?: string }
   | { ok: false; error: string; code?: "slot_taken" | "invalid" | "out_of_range" | "closed" | "rate_limited" }
 
 /** Génère une référence lisible du type "DF-20260115-4821". */
@@ -589,6 +603,8 @@ export async function createBookingAction(input: CreateBookingInput): Promise<Cr
   const endTime = minutesToTime(endMin)
   const vehicleCount = billedLines.length
 
+  const manageToken = generateManageToken()
+
   // 4. Transaction atomique + verrou par date pour empêcher les doublons.
   try {
     const result = await db.transaction(async (tx) => {
@@ -645,7 +661,7 @@ export async function createBookingAction(input: CreateBookingInput): Promise<Cr
         .values({
           companyId,
           reference,
-          manageToken: generateManageToken(),
+          manageToken,
           customerName: customer.name.trim(),
           customerEmail: customer.email.trim().toLowerCase(),
           customerPhone: customer.phone.trim(),
@@ -766,6 +782,8 @@ export async function createBookingAction(input: CreateBookingInput): Promise<Cr
       totalCents: finalTotalCents,
     })
     if (!requiresOnlinePayment) {
+      // L185 — acompte par virement/Wero : attente et date limite, AVANT l'e-mail qui les affiche.
+      if (finalDepositCents > 0) await startTransferDeposit(db, companyId, result.id, new Date()).catch(() => {})
       await sendBookingCreatedEmails(result.id)
       // L123 : notification au pro. Avec paiement en ligne, elle part du webhook
       // à l'encaissement (comme les e-mails). Non bloquante.
@@ -776,7 +794,7 @@ export async function createBookingAction(input: CreateBookingInput): Promise<Cr
       return { ok: true, reference: result.reference, payUrl: `/reservation/paiement/${result.id}` }
     }
 
-    return { ok: true, reference: result.reference }
+    return { ok: true, reference: result.reference, manageToken }
   } catch (e) {
     console.log("[v0] createBooking error:", e instanceof Error ? e.message : e)
     return { ok: false, error: "Une erreur est survenue. Merci de réessayer.", code: "invalid" }

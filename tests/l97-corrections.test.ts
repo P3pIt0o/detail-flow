@@ -7,7 +7,7 @@ import type { SQL } from "drizzle-orm"
 const h = vi.hoisted(() => ({ tenantId: 1, wheres: [] as unknown[] }))
 
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }))
-vi.mock("@/lib/admin", () => ({ requireCompanyMember: async () => ({ tenant: { id: h.tenantId } }) }))
+vi.mock("@/lib/admin", () => ({ requireCompanyMember: async () => ({ tenant: { id: h.tenantId }, role: "OWNER" }) }))
 vi.mock("@/lib/db", () => ({
   db: {
     select: () => ({

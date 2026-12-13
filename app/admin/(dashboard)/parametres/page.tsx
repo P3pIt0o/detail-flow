@@ -42,6 +42,8 @@ function storedLocationLabels(raw: unknown) {
   return res.ok ? res.value : {}
 }
 import { PlanningSettings } from "@/components/admin/settings/planning-settings"
+import { DepositSettings } from "@/components/admin/settings/deposit-settings"
+import { readDepositSettings, resolveDepositChoice } from "@/lib/booking/deposit"
 import { HoursSettings } from "@/components/admin/settings/hours-settings"
 import { TimeOffSettings } from "@/components/admin/settings/timeoff-settings"
 import { InvoicingSettings } from "@/components/admin/settings/invoicing-settings"
@@ -323,6 +325,15 @@ export default async function ParametresPage({
     customSiteKey: tenant.customSiteKey,
     onboardingIntent: dashboardIntent,
   })
+
+  // L185 — nouveau réglage d'acompte ; sans migration (null), l'ancien formulaire reste.
+  const depositSettings =
+    activeCategory?.id === "billing"
+      ? await readDepositSettings(db, tenant.id)
+          .then((s) => (s.ready ? s : null))
+          .catch(() => null)
+      : null
+  const canEditDeposit = isSuperAdmin || role === "OWNER" || role === "ADMIN"
 
   // L160 — null : migration non appliquée, réglage masqué.
   const visitPhotosDefault =
@@ -678,7 +689,37 @@ export default async function ParametresPage({
                 {!isSpiritSite && (
                   <TabsContent value="deposit" className="mt-6">
                     <div id="reglage-deposit">
-                      <PlanningSettings section="deposit" {...planningProps} />
+                      {!canEditDeposit ? (
+                        <p id="reglage-acompte" className="max-w-2xl text-sm text-muted-foreground">
+                          Seuls le propriétaire et les administrateurs modifient l&apos;acompte.
+                        </p>
+                      ) : depositSettings ? (
+                        <DepositSettings
+                          initialChoice={resolveDepositChoice({
+                            stored: depositSettings.mode,
+                            depositType: settings.depositType,
+                            depositValue: settings.depositValue,
+                            methods: fullSettings?.depositMethods,
+                            connected: paymentConfig.chargesEnabled,
+                            collectingDepositOnline:
+                              canOnlinePayments &&
+                              paymentConfig.paymentsEnabled &&
+                              paymentConfig.chargesEnabled &&
+                              (paymentConfig.paymentMode === "deposit" || paymentConfig.paymentMode === "choice"),
+                          })}
+                          depositType={settings.depositType}
+                          depositValue={settings.depositValue}
+                          iban={depositSettings.iban}
+                          holder={depositSettings.holder}
+                          wero={depositSettings.wero}
+                          delayHours={depositSettings.delayHours}
+                          connected={paymentConfig.chargesEnabled}
+                          cardAllowed={canOnlinePayments}
+                          paymentsHref={withTenant("/admin/parametres?tab=payments", tenantParam ?? null)}
+                        />
+                      ) : (
+                        <PlanningSettings section="deposit" {...planningProps} />
+                      )}
                     </div>
                   </TabsContent>
                 )}

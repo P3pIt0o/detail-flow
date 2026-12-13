@@ -19,6 +19,8 @@ type Row = {
   startTime: string
   status: string
   totalCents: number
+  /** L185 — acompte non reçu après la date limite. */
+  depositLate?: boolean
 }
 
 const FILTERS: { value: BookingStatus | "all"; label: string }[] = [
@@ -126,6 +128,11 @@ export function ReservationsTable({ rows }: { rows: Row[] }) {
                   </td>
                   <td className="px-4 py-3">
                     <StatusBadge status={r.status} />
+                    {r.depositLate && (
+                      <span className="mt-1 block text-xs font-semibold text-amber-600 dark:text-amber-300">
+                        Acompte en retard
+                      </span>
+                    )}
                   </td>
                   <td className="px-4 py-3 text-right font-medium text-foreground">
                     {formatPrice(r.totalCents)}
