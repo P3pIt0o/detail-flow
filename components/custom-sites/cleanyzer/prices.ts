@@ -46,15 +46,21 @@ function formulaLines(formulas: Formula[], page: string): PriceLine[] {
   )
 }
 
+/** Ligne dont le site ne reprend que le montant (maximum d'une fourchette, prix barré). */
+const AMOUNT_ONLY: Pick<PriceLine, "kinds" | "noNote"> = { kinds: ["exact"], noNote: true }
+
 function optionLines(options: Option[], page: string): PriceLine[] {
-  return options.flatMap((o) => {
+  return options.flatMap((o): PriceLine[] => {
     const key = `cleanyzer:option-${o.key}`
     const [first, second] = amounts(o.priceLabel)
     if (isRange(o.priceLabel)) {
-      return [line(`${key}-min`, page, `${o.label} (minimum)`, first, o.note), line(`${key}-max`, page, `${o.label} (maximum)`, second)]
+      return [
+        { ...line(`${key}-min`, page, `${o.label} (minimum)`, first, o.note), kinds: ["exact", "sur_devis"] },
+        { ...line(`${key}-max`, page, `${o.label} (maximum)`, second), ...AMOUNT_ONLY },
+      ]
     }
     const main = line(key, page, o.label, o.price!, o.note)
-    return isStruck(o.priceLabel) ? [main, line(`${key}-barre`, page, `${o.label} (prix barré)`, second)] : [main]
+    return isStruck(o.priceLabel) ? [main, { ...line(`${key}-barre`, page, `${o.label} (prix barré)`, second), ...AMOUNT_ONLY }] : [main]
   })
 }
 
@@ -128,7 +134,8 @@ export function buildClzContent(prices: SitePrices = CLZ_DEFAULT_PRICES) {
       let template = o.priceLabel ?? `${o.price} €`
       if (isStruck(o.priceLabel)) {
         const struck = get(`${key}-barre`).priceCents
-        template = struck == null ? `${o.price} €` : template.replace(/\d+(?=\D*$)/, amountText(struck))
+        // Prix barré masqué s'il n'est pas supérieur au prix : pas de fausse promotion.
+        template = struck == null || struck <= (p.priceCents ?? 0) ? `${o.price} €` : template.replace(/\d+(?=\D*$)/, amountText(struck))
       }
       return { ...o, price: units(p), priceLabel: relabel(template, p), note: p.note || undefined }
     })

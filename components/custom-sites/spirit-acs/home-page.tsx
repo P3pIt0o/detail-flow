@@ -251,6 +251,7 @@ export async function SpiritAcsHome({ data }: { data: CustomSitePublicData }) {
         city={contact.city}
         text={spiritTexts.zoneText}
         tenantSlug={data.tenant.slug}
+        prices={prices}
       />
 
       {/* Bandeau flotte / professionnels : conduit vers la MÊME demande de devis

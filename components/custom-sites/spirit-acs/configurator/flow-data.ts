@@ -26,6 +26,7 @@
 import { amountText, type SitePrices } from "@/lib/custom-sites/prices"
 import {
   SPIRIT_DEFAULT_PRICES,
+  spiritAt,
   spiritCents,
   spiritFromLabel,
   spiritGridIds,
@@ -457,7 +458,7 @@ export function buildFamilies(prices: SitePrices): Family[] {
     ],
     formulaGroups: [],
     caveat:
-      "Le PPF est réalisé sur devis, après analyse des zones à traiter. Sélectionnez ci-dessous les zones PPF et/ou les prestations de personnalisation souhaitées.",
+      `Le PPF est ${spiritCents(prices, "ppf") == null ? "réalisé sur devis" : `proposé ${spiritAt(prices, "ppf")}`}, après analyse des zones à traiter. Sélectionnez ci-dessous les zones PPF et/ou les prestations de personnalisation souhaitées.`,
     options: [
       o("peinture-etriers", "etriers", "Peinture d'étriers", "Étriers repeints, aspect sportif"),
       o("peinture-etriers-sticker", "etriers-sticker", "Peinture d'étriers avec sticker", "Étriers repeints + logo/sticker"),

@@ -33,7 +33,7 @@ const PHA = "Rénovation de phares"
 const MOTO = "Moto"
 const TEX = "Nettoyage textile"
 
-export const SPIRIT_PRICE_LINES: PriceLine[] = [
+const LINES: PriceLine[] = [
   ...grid(NET, "int-indispensable", "Intérieur Indispensable", [9000, 10000, 11000, 12000, 13000]),
   ...grid(NET, "int-comme-neuf", "Intérieur Comme neuf", [11000, 12000, 13000, 15000, 16000]),
   ...grid(NET, "ext-indispensable", "Extérieur Indispensable", [6000, 7000, 8000, 8000, 8000]),
@@ -92,8 +92,51 @@ export const SPIRIT_PRICE_LINES: PriceLine[] = [
   line(TEX, "chaises-5", "À partir de 5 chaises (prix par chaise)", 1500, "a_partir_de"),
   line(TEX, "cuir", "Nettoyage cuir", 5000),
   line(TEX, "textile-hydratation-cuir", "Option : hydratation du cuir", null),
-  { ...line("Déplacement", "km", "Déplacement : prix par km au-delà de 10 km", 70), noQuote: true },
+  { ...line("Déplacement", "km", "Déplacement : prix par km au-delà de 10 km", 70), noQuote: true, kinds: ["exact"] },
 ]
+
+/** Notes d'origine du site, préremplies à l'écran (les textes affichés vivent dans les gabarits). */
+const NOTES: Record<string, string> = {
+  ...Object.fromEntries(SPIRIT_VEHICLES.map((v) => [`combo-${v.id}`, "Intérieur complet et extérieur dans le détail."])),
+  moteur: "Sur devis, après analyse du compartiment moteur.",
+  echappement: "Sur devis, selon l'état et le type de véhicule.",
+  etriers: "270 € avec sticker/logo.",
+  "chaises-5": "15 € par chaise.",
+  cuir: "Hydratation du cuir en complément : sur devis.",
+  "moto-nettoyage":
+    "Options : cire carrosserie (~3 mois) 30 € · cire (~1 an) 45 € · rénovation plastique / céramique (~2 ans) 20 € · céramique visière casque (~1 an) 20 €.",
+  "moto-polissage": "Sur devis selon l'état de la carrosserie.",
+  "moto-ceramique": "Sur devis selon la protection retenue.",
+  "moto-ceramique-plastique": "Sur devis selon la moto",
+  "moto-sellerie": "Sur devis selon la moto",
+}
+
+/** Lignes dont le site n'affiche que le montant. */
+const NO_NOTE = new Set([
+  ...["int-indispensable", "int-comme-neuf", "ext-indispensable", "ext-comme-neuf", "bimestriel"].flatMap((g) =>
+    SPIRIT_VEHICLES.map((v) => `${g}-${v.id}`),
+  ),
+  "tres-sale",
+  "hydratation-cuir",
+  "nettoyage-5-sieges",
+  "desinfection-vapeur",
+  "ceramique-cuir",
+  "option-echappement",
+  "option-ceramique",
+  "ceramique-parebrise",
+  "etriers-sticker",
+  "moto-cire-3-mois",
+  "moto-cire-1-an",
+  "moto-plastique",
+  "moto-visiere",
+  "textile-hydratation-cuir",
+  "km",
+])
+
+export const SPIRIT_PRICE_LINES: PriceLine[] = LINES.map((l) => {
+  const id = l.key.replace("spirit-acs:", "")
+  return { ...l, noNote: NO_NOTE.has(id), def: { ...l.def, note: NOTES[id] ?? "" } }
+})
 
 export const SPIRIT_DEFAULT_PRICES: SitePrices = defaultPrices(SPIRIT_PRICE_LINES)
 
@@ -122,18 +165,19 @@ export function spiritAmount(prices: SitePrices, id: string): string {
 
 /** « à 50 € » ou « sur devis ». */
 export function spiritAt(prices: SitePrices, id: string): string {
-  return spiritCents(prices, id) == null ? "sur devis" : `à ${spiritAmount(prices, id)}`
+  const amount = spiritAmount(prices, id)
+  return spiritCents(prices, id) == null || amount.startsWith("à partir") ? amount : `à ${amount}`
 }
 
 /** Prix au kilomètre : « 0,70 €/km ». */
 export const spiritKm = (prices: SitePrices) => `${amountText(spiritCents(prices, "km") ?? 0)} €/km`
 
 /**
- * Note affichée : celle du detailer, sinon celle d'origine — sauf si la ligne était « sur devis »
- * et a maintenant un montant (la note d'origine dirait le contraire).
+ * Note affichée : celle du detailer s'il a changé la note préremplie (vide = aucune), sinon celle
+ * d'origine — sauf si la ligne était « sur devis » et a maintenant un montant (elle dirait le contraire).
  */
 export function spiritNote(prices: SitePrices, id: string, original?: string): string | undefined {
   const p = spiritPrice(prices, id)
-  if (p.note) return p.note
+  if (p.note !== SPIRIT_DEFAULT_PRICES[k(id)].note) return p.note || undefined
   return SPIRIT_DEFAULT_PRICES[k(id)].priceKind === "sur_devis" && p.priceKind !== "sur_devis" ? undefined : original
 }

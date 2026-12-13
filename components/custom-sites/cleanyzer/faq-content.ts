@@ -24,6 +24,7 @@ export function buildClzFaq(sitePrices?: SitePrices): FaqEntry[] {
   const ecoLabels = content.interieur.find((f) => f.key === "eco")!.labels!
   const canapes = ["canape-2-3", "canape-3-4", "canape-5"].map((k) => content.textile.find((t) => t.key === k)!.priceLabel)
   const km = content.km
+  const sofa = (key: string) => at(content.get(`cleanyzer:textile-${key}`))
   const starts = (p: typeof eco, verb: string) => (p.priceCents == null ? "est sur devis" : `${verb} ${at(p)}`)
 
   // Réponses directes (utile SEO/GEO, cahier §19).
@@ -45,7 +46,7 @@ export function buildClzFaq(sitePrices?: SitePrices): FaqEntry[] {
       a: `Oui. Le nettoyage textile comprend aspiration complète, shampoing, désinfection et traitement des odeurs. ${
         canapes.includes("Sur devis")
           ? `Canapé 2/3 places : ${canapes[0]}. Canapé 3/4 places : ${canapes[1]}. Canapé 5 places et plus : ${canapes[2]}.`
-          : `Un canapé 2/3 places est à ${canapes[0]}, un canapé 3/4 places à ${canapes[1]}, et un canapé 5 places et plus ${canapes[2]}.`
+          : `Un canapé 2/3 places est ${sofa("canape-2-3")}, un canapé 3/4 places ${sofa("canape-3-4")}, et un canapé 5 places et plus ${sofa("canape-5")}.`
       } Le textile passe par une demande personnalisée.`,
     },
     {

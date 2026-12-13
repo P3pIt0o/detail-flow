@@ -525,14 +525,31 @@ export function buildSpiritServices(prices: SitePrices): ServiceContent[] {
   const comboIds = spiritGridIds("combo")
   const comboMin = spiritMin(prices, comboIds)
   const comboEnds = [comboIds[0], comboIds[comboIds.length - 1]]
-  const comboRange = comboEnds.every((id) => spiritCents(prices, id) != null)
-    ? `de ${spiritAmount(prices, comboEnds[0])} pour une citadine à ${spiritAmount(prices, comboEnds[1])} pour une familiale 7 places ou un pick-up`
+  /** Un montant seul, qui peut suivre « de » ou « à ». */
+  const plain = (id: string) => /^\d/.test(spiritAmount(prices, id))
+  const firm = comboIds.every((id) => spiritCents(prices, id) != null && spiritPrice(prices, id).priceKind === "exact")
+  const comboRange = comboEnds.every(plain)
+    ?`de ${spiritAmount(prices, comboEnds[0])} pour une citadine à ${spiritAmount(prices, comboEnds[1])} pour une familiale 7 places ou un pick-up`
     : comboMin == null
       ? "sur devis"
       : `à partir de ${euros(comboMin)}`
   const monthly = spiritCents(prices, "mensuel-citadine")
   const citadineMonthly =
     monthly == null ? "sur devis pour une citadine" : `à partir de ${euros(monthly)} par mois pour une citadine`
+
+  const extrasOnQuote = ["moteur", "echappement"].every((id) => spiritCents(prices, id) == null)
+  const extras = `Le nettoyage moteur est ${spiritAt(prices, "moteur")} et la rénovation d'échappement ${spiritAt(prices, "echappement")}.`
+  const customIds = ["ppf", "passages-roues", "depose-covering", "destickage"]
+  const customQuoted = customIds.filter((id) => spiritCents(prices, id) == null).length
+  const otherCustom =
+    customQuoted === 0
+      ? ""
+      : ` ${customQuoted === customIds.length ? "Les" : "Certaines"} autres prestations de personnalisation sont établies sur devis.`
+  const [sofa2, sofa5] = [spiritAmount(prices, "canape-2"), spiritAmount(prices, "canape-5")]
+  const sofas =
+    plain("canape-2") && plain("canape-5")
+      ? `va de ${sofa2} (2 places) à ${sofa5} (5 places ou canapé d'angle)`
+      : `dépend de sa taille : ${sofa2} (2 places), ${sofa5} (5 places ou canapé d'angle)`
 
   return [
   {
@@ -583,17 +600,25 @@ export function buildSpiritServices(prices: SitePrices): ServiceContent[] {
         ),
       ),
       ...SPIRIT_VEHICLES.map((v) =>
-        sf(`mensuel-${v.id}`, `Entretien régulier — ${v.label}`, {
-          note: `Mensuel ${spiritAmount(prices, `mensuel-${v.id}`)} · Bimestriel ${spiritAmount(prices, `bimestriel-${v.id}`)}.`,
-          priceUnit: "par mois",
-          startingCondition: comboMin == null ? ", mensuel" : `, mensuel ; formule complète dès ${euros(comboMin)}`,
+        ({
+          ...sf(`mensuel-${v.id}`, `Entretien régulier — ${v.label}`, {
+            priceUnit: "par mois",
+            startingCondition: comboMin == null ? ", mensuel" : `, mensuel ; formule complète dès ${euros(comboMin)}`,
+          }),
+          // La note du detailer s'ajoute après les montants : le bimestriel reste affiché.
+          note: [
+            `Mensuel ${spiritAmount(prices, `mensuel-${v.id}`)} · Bimestriel ${spiritAmount(prices, `bimestriel-${v.id}`)}.`,
+            spiritPrice(prices, `mensuel-${v.id}`).note,
+          ]
+            .filter(Boolean)
+            .join(" "),
         }),
       ),
       sf("moteur", "Nettoyage moteur", { note: "Sur devis, après analyse du compartiment moteur." }),
       sf("echappement", "Rénovation d'échappement", { note: "Sur devis, selon l'état et le type de véhicule." }),
     ],
     priceCaveat:
-      `La formule complète Intérieur comme neuf + Extérieur indispensable a un tarif ferme selon le type de véhicule (${comboRange}). Les tarifs d'entretien mensuels et bimestriels sont distincts et dépendent du type de véhicule. Le nettoyage moteur et la rénovation d'échappement sont réalisés sur devis après analyse.`,
+      `La formule complète Intérieur comme neuf + Extérieur indispensable a un tarif ${firm ? "ferme " : ""}selon le type de véhicule (${comboRange}). Les tarifs d'entretien mensuels et bimestriels sont distincts et dépendent du type de véhicule. ${extrasOnQuote ? "Le nettoyage moteur et la rénovation d'échappement sont réalisés sur devis après analyse." : extras}`,
     ctaLabel: "Réserver cette prestation",
     related: ["polissage-automobile", "protection-ceramique", "renovation-phares"],
     faq: [
@@ -620,7 +645,7 @@ export function buildSpiritServices(prices: SitePrices): ServiceContent[] {
       {
         question: "Proposez-vous le nettoyage moteur et la rénovation d'échappement ?",
         answer:
-          "Oui. Le nettoyage du compartiment moteur est réalisé avec précaution, en protégeant les éléments sensibles, et les sorties d'échappement peuvent être rénovées. Ces prestations complémentaires sont établies sur devis après analyse du véhicule.",
+          `Oui. Le nettoyage du compartiment moteur est réalisé avec précaution, en protégeant les éléments sensibles, et les sorties d'échappement peuvent être rénovées. ${extrasOnQuote ? "Ces prestations complémentaires sont établies sur devis après analyse du véhicule." : extras}`,
       },
     ],
   },
@@ -767,7 +792,9 @@ export function buildSpiritServices(prices: SitePrices): ServiceContent[] {
       sf("ceramique-jantes", "Céramique jantes 1 an"),
     ],
     priceCaveat:
-      "Le PPF et la plupart des prestations de personnalisation sont établis sur devis, selon les zones à traiter et l'état du véhicule.",
+      spiritCents(prices, "ppf") == null
+        ? "Le PPF et la plupart des prestations de personnalisation sont établis sur devis, selon les zones à traiter et l'état du véhicule."
+        : "Le tarif des prestations de protection et de personnalisation dépend des zones à traiter et de l'état du véhicule.",
     ctaLabel: "Réserver cette prestation",
     related: ["protection-ceramique", "polissage-automobile", "nettoyage-automobile"],
     faq: [
@@ -779,12 +806,16 @@ export function buildSpiritServices(prices: SitePrices): ServiceContent[] {
       {
         question: "Peut-on enlever un covering sans endommager la peinture ?",
         answer:
-          "La dépose de covering est réalisée avec méthode pour préserver la peinture d'origine. L'intervention est établie sur devis après analyse de l'état du covering et du support.",
+          `La dépose de covering est réalisée avec méthode pour préserver la peinture d'origine. ${
+            spiritCents(prices, "depose-covering") == null
+              ? "L'intervention est établie sur devis après analyse de l'état du covering et du support."
+              : `L'intervention est proposée ${spiritAt(prices, "depose-covering")}, après vérification de l'état du covering et du support.`
+          }`,
       },
       {
         question: "Combien coûte la peinture des étriers ?",
         answer:
-          `La peinture d'étriers est proposée ${spiritAt(prices, "etriers")}, ou ${spiritAmount(prices, "etriers-sticker")} avec un sticker/logo. Les autres prestations de personnalisation sont établies sur devis.`,
+          `La peinture d'étriers est proposée ${spiritAt(prices, "etriers")}, ou ${spiritAmount(prices, "etriers-sticker")} avec un sticker/logo.${otherCustom}`,
       },
     ],
   },
@@ -924,7 +955,7 @@ export function buildSpiritServices(prices: SitePrices): ServiceContent[] {
         note: spiritCents(prices, "chaises-5") == null ? undefined : `${spiritAmount(prices, "chaises-5")} par chaise.`,
         priceUnit: "par chaise",
       }),
-      sf("cuir", "Nettoyage cuir", { note: "Hydratation du cuir en complément : sur devis." }),
+      sf("cuir", "Nettoyage cuir", { note: `Hydratation du cuir en complément : ${spiritAmount(prices, "textile-hydratation-cuir")}.` }),
     ],
     priceCaveat:
       `Déplacement offert à moins de 10 km de Lagny-sur-Marne, puis ${spiritKm(prices)} au-delà. Le tarif final est confirmé après étude de votre demande.`,
@@ -936,7 +967,7 @@ export function buildSpiritServices(prices: SitePrices): ServiceContent[] {
       {
         question: "Combien coûte un nettoyage de canapé ?",
         answer:
-          `Le nettoyage d'un canapé va de ${spiritAmount(prices, "canape-2")} (2 places) à ${spiritAmount(prices, "canape-5")} (5 places ou canapé d'angle). Un fauteuil est ${spiritAt(prices, "fauteuil")}, une chaise ${spiritAt(prices, "chaise")}, et à partir de 5 chaises le tarif est ${spiritCents(prices, "chaises-5") == null ? "sur devis" : `de ${spiritAmount(prices, "chaises-5")} par chaise`}.`,
+          `Le nettoyage d'un canapé ${sofas}. Un fauteuil est ${spiritAt(prices, "fauteuil")}, une chaise ${spiritAt(prices, "chaise")}, et à partir de 5 chaises le tarif est ${spiritCents(prices, "chaises-5") == null ? "sur devis" : `de ${spiritAmount(prices, "chaises-5")} par chaise`}.`,
       },
       {
         question: "Quels textiles peuvent être nettoyés ?",

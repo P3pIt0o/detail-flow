@@ -4,9 +4,10 @@ import { useState, useTransition } from "react"
 import { saveSitePrice } from "@/app/admin/(dashboard)/prix-site/actions"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { MAX_NOTE, amountText, type PriceKind, type PriceLine, type SitePrice, type SitePrices } from "@/lib/custom-sites/prices"
+import { MAX_NOTE, PRICE_KINDS, amountText, type PriceKind, type PriceLine, type SitePrice, type SitePrices } from "@/lib/custom-sites/prices"
 
 const FIELD = "h-11 rounded-lg"
+const KIND_LABEL: Record<PriceKind, string> = { exact: "Prix exact", a_partir_de: "À partir de", sur_devis: "Sur devis" }
 const COLUMNS = "md:grid md:grid-cols-[minmax(0,1fr)_8rem_10rem_minmax(0,1fr)_8rem] md:items-end md:gap-3"
 
 function Row({ line, initial }: { line: PriceLine; initial: SitePrice }) {
@@ -17,6 +18,7 @@ function Row({ line, initial }: { line: PriceLine; initial: SitePrice }) {
   const [pending, start] = useTransition()
   const error = typeof status === "object" ? status.error : null
   const quote = kind === "sur_devis"
+  const kinds = line.kinds ?? PRICE_KINDS.filter((k) => !(line.noQuote && k === "sur_devis"))
   const edit = <T,>(set: (v: T) => void, value: T) => {
     set(value)
     setStatus("idle")
@@ -49,22 +51,32 @@ function Row({ line, initial }: { line: PriceLine; initial: SitePrice }) {
             onChange={(e) => edit(setAmount, e.target.value)}
           />
         </label>
-        <label className="text-sm text-muted-foreground">
-          Type de prix
-          <select
-            className={`${FIELD} block w-full border border-input bg-background px-2 text-sm text-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50`}
-            value={kind}
-            onChange={(e) => edit(setKind, e.target.value as PriceKind)}
-          >
-            <option value="exact">Prix exact</option>
-            <option value="a_partir_de">À partir de</option>
-            {!line.noQuote && <option value="sur_devis">Sur devis</option>}
-          </select>
-        </label>
-        <label className="text-sm text-muted-foreground">
-          Note (facultative)
-          <Input className={`${FIELD} text-foreground`} maxLength={MAX_NOTE} value={note} onChange={(e) => edit(setNote, e.target.value)} />
-        </label>
+        {kinds.length > 1 ? (
+          <label className="text-sm text-muted-foreground">
+            Type de prix
+            <select
+              className={`${FIELD} block w-full border border-input bg-background px-2 text-sm text-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50`}
+              value={kind}
+              onChange={(e) => edit(setKind, e.target.value as PriceKind)}
+            >
+              {kinds.map((k) => (
+                <option key={k} value={k}>
+                  {KIND_LABEL[k]}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <span className="hidden md:block" />
+        )}
+        {line.noNote ? (
+          <span className="hidden md:block" />
+        ) : (
+          <label className="text-sm text-muted-foreground">
+            Note (facultative)
+            <Input className={`${FIELD} text-foreground`} maxLength={MAX_NOTE} value={note} onChange={(e) => edit(setNote, e.target.value)} />
+          </label>
+        )}
         <Button type="submit" variant="secondary" className="h-11" disabled={pending}>
           {status === "saved" ? "Enregistré" : "Enregistrer"}
         </Button>

@@ -19,6 +19,10 @@ export type PriceLine = {
   def: SitePrice
   /** Ligne qui sert à un calcul (déplacement au kilomètre) : « sur devis » refusé. */
   noQuote?: boolean
+  /** Types de prix que le site sait afficher pour cette ligne (tous si absent). */
+  kinds?: PriceKind[]
+  /** Le site n'affiche aucune note pour cette ligne. */
+  noNote?: boolean
 }
 
 export const MAX_PRICE_CENTS = 10_000_000 // 100 000 €
@@ -32,9 +36,10 @@ export function validatePrice(
   line: PriceLine,
   input: SitePrice,
 ): { ok: true; value: SitePrice } | { ok: false; error: string } {
-  const note = String(input.note ?? "").trim()
+  const note = line.noNote ? "" : String(input.note ?? "").trim()
   if (note.length > MAX_NOTE) return { ok: false, error: `La note ne doit pas dépasser ${MAX_NOTE} caractères.` }
   if (!PRICE_KINDS.includes(input.priceKind)) return { ok: false, error: "Choisissez un type de prix." }
+  if (line.kinds && !line.kinds.includes(input.priceKind)) return { ok: false, error: "Ce type de prix n'est pas proposé ici." }
   if (input.priceKind === "sur_devis") {
     if (line.noQuote) return { ok: false, error: "Ce prix sert à un calcul : indiquez un montant." }
     return { ok: true, value: { priceCents: null, priceKind: "sur_devis", note } }

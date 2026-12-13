@@ -32,7 +32,7 @@ export const NEWS: readonly NewsItem[] = [
     id: "L184",
     date: "2026-12-13",
     title: "Les prix de votre site sur mesure, à votre main",
-    body: "Vous pouvez désormais modifier vous-même les prix de votre site sur mesure, depuis Plus › Mon site › Prix de mon site.",
+    body: "Si vous avez un site sur mesure, vous pouvez désormais modifier vous-même ses prix, depuis Plus › Mon site › Prix de mon site.",
     kind: "new",
   },
   {
