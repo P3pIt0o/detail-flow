@@ -119,12 +119,13 @@ describe("L185 — enregistrer le choix d'acompte", () => {
       expect(q.params).not.toContain(1)
     }
   })
-  it("virement : IBAN normalisé, paiement en ligne coupé", async () => {
+  it("virement : IBAN normalisé ; cartes cadeaux et abonnements restent actifs", async () => {
     h.paymentsEnabled = true
     h.paymentMode = "full"
     expect(await saveDepositChoice(base)).toEqual({ ok: true })
     expect(columnWrites()[0].params).toContain("FR7630006000011234567890189")
-    expect(companies()[0].set).toMatchObject({ paymentsEnabled: false })
+    // `paymentsEnabled` commande aussi les cartes cadeaux et les abonnements : jamais touché.
+    expect(companies()).toHaveLength(0)
   })
   it.each([
     [{ iban: "FR76 0000" }, "IBAN"],
@@ -154,12 +155,9 @@ describe("L185 — enregistrer le choix d'acompte", () => {
     expect(await saveDepositChoice({ ...base, choice: "card" })).toEqual({ ok: true })
     expect(companies()[0].set).toMatchObject({ paymentsEnabled: true, paymentMode: after })
   })
-  it("pas d'acompte : coupe le paiement en ligne, sauf paiement intégral", async () => {
+  it.each(["deposit", "choice", "full"])("pas d'acompte (mode %s) : cartes cadeaux et abonnements restent actifs", async (mode) => {
     h.paymentsEnabled = true
-    expect(await saveDepositChoice({ ...base, choice: "none" })).toEqual({ ok: true })
-    expect(companies()[0].set).toMatchObject({ paymentsEnabled: false })
-    h.writes.length = 0
-    h.paymentMode = "full"
+    h.paymentMode = mode
     expect(await saveDepositChoice({ ...base, choice: "none" })).toEqual({ ok: true })
     expect(companies()).toHaveLength(0)
   })

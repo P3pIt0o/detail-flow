@@ -51,7 +51,8 @@ describe("L185 — reprise de l'existant", () => {
   })
   it("déjà encaissé en ligne : « Par carte », même sans la case cochée", () => {
     expect(resolveDepositChoice({ ...base, collectingDepositOnline: true })).toBe("card")
-    expect(resolveDepositChoice({ ...base, collectingDepositOnline: true, stored: "transfer" })).toBe("card")
+    // Un choix « virement » enregistré prime : le paiement en ligne reste actif pour le reste.
+    expect(resolveDepositChoice({ ...base, collectingDepositOnline: true, stored: "transfer" })).toBe("transfer")
   })
   it("case « paiement en ligne » et compte relié : « Par carte »", () => {
     expect(resolveDepositChoice({ ...base, methods: "transfer,stripe", connected: true })).toBe("card")

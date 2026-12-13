@@ -11,6 +11,7 @@
  */
 
 import { sql, type SQL } from "drizzle-orm"
+import type { PaymentMode } from "@/lib/payments/mode"
 
 export type DepositChoice = "card" | "transfer" | "none"
 
@@ -34,6 +35,8 @@ export function resolveDepositChoice(p: {
   /** L'acompte est déjà réellement demandé en ligne (mode acompte ou au choix). */
   collectingDepositOnline: boolean
 }): DepositChoice {
+  // « Virement » et « aucun » enregistrés priment : le paiement en ligne peut rester actif pour le reste.
+  if (p.stored === "transfer" || p.stored === "none") return p.stored
   const asked = p.depositType !== "none" && p.depositValue > 0
   if (asked && p.collectingDepositOnline) return "card"
   if (p.stored) return p.stored
@@ -146,6 +149,20 @@ export async function readDepositSettings(db: SqlExecutor, companyId: number): P
     wero: text("depositWero"),
     delayHours: depositDelay(row.depositDelayHours),
   }
+}
+
+/**
+ * Mode de paiement en ligne À LA RÉSERVATION, seule règle pour le tunnel. « Virement » :
+ * aucun paiement en ligne ; « pas d'acompte » : pareil, sauf paiement intégral. L'interrupteur
+ * `paymentsEnabled` n'est pas touché : il sert aussi aux cartes cadeaux et aux abonnements.
+ */
+export async function bookingPaymentMode(db: SqlExecutor, companyId: number, mode: PaymentMode): Promise<PaymentMode> {
+  if (mode === "none") return mode
+  const choice = await readDepositSettings(db, companyId).then(
+    (s) => s.mode,
+    () => null,
+  )
+  return choice === "transfer" || (choice === "none" && mode !== "full") ? "none" : mode
 }
 
 export type BookingDeposit = { status: string | null; dueAt: Date | null; receivedAt: Date | null }

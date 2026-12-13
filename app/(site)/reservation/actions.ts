@@ -58,7 +58,12 @@ import { notFound } from "next/navigation"
 import { eq, sql } from "drizzle-orm"
 import { randomBytes } from "crypto"
 import { recordCampaignBooking } from "@/lib/ad-campaigns/store"
-import { loadTransferInstructions, startTransferDeposit, type TransferInstructions } from "@/lib/booking/deposit"
+import {
+  bookingPaymentMode,
+  loadTransferInstructions,
+  startTransferDeposit,
+  type TransferInstructions,
+} from "@/lib/booking/deposit"
 import { zonedToUtcMs } from "@/lib/calendar-sync/ics-parse"
 
 /* -------------------------------------------------------------------------- */
@@ -777,9 +782,11 @@ export async function createBookingAction(input: CreateBookingInput): Promise<Cr
     // actuel inchangé (aucune dépendance à un provider).
     const paymentConfig = await getCompanyPaymentConfig(companyId)
     const canUsePayments = await canUseFeature(companyId, "online_payments")
-    const mode = paymentConfig?.paymentMode ?? "none"
-    const paymentsReady =
-      canUsePayments && Boolean(paymentConfig?.paymentsEnabled) && Boolean(paymentConfig?.canCollect) && mode !== "none"
+    const onlineAllowed =
+      canUsePayments && Boolean(paymentConfig?.paymentsEnabled) && Boolean(paymentConfig?.canCollect)
+    // L185 — le choix d'acompte (virement, aucun) peut écarter le paiement en ligne.
+    const mode = await bookingPaymentMode(db, companyId, onlineAllowed ? (paymentConfig?.paymentMode ?? "none") : "none")
+    const paymentsReady = mode !== "none"
 
     // Un paiement en ligne EFFECTIF sera-t-il demandé ? (mode actif + montant ≥
     // minimum Stripe). Si OUI, la SEULE confirmation client/pro proviendra du

@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it, vi } from "vitest"
 import type { SQL } from "drizzle-orm"
 import { PgDialect } from "drizzle-orm/pg-core"
-import { depositDueAt, startTransferDeposit } from "@/lib/booking/deposit"
+import { bookingPaymentMode, depositDueAt, resolveDepositChoice, startTransferDeposit } from "@/lib/booking/deposit"
 import { DepositSettings } from "@/components/admin/settings/deposit-settings"
 
 vi.mock("@/app/admin/(dashboard)/parametres/actions", () => ({ saveDepositChoice: vi.fn() }))
@@ -32,6 +32,37 @@ describe("L185 — la date limite ne dépasse jamais le rendez-vous", () => {
     }
     await startTransferDeposit(db, 2, 900, NOW, new Date("2026-12-14T08:00:00Z"))
     expect(params[1]).toContain("2026-12-14T08:00:00.000Z")
+  })
+})
+
+describe("L185 — le choix enregistré prime", () => {
+  const collecting = { depositType: "percent", depositValue: 30, methods: "stripe", connected: true, collectingDepositOnline: true }
+
+  it("« virement » ou « aucun » reste affiché même si le paiement en ligne est actif", () => {
+    expect(resolveDepositChoice({ ...collecting, stored: "transfer" })).toBe("transfer")
+    expect(resolveDepositChoice({ ...collecting, stored: "none" })).toBe("none")
+    expect(resolveDepositChoice({ ...collecting, stored: null })).toBe("card")
+  })
+
+  it("le choix lu à la réservation est celui de l'entreprise de la réservation", async () => {
+    const seen: unknown[][] = []
+    const db = {
+      execute: async (query: SQL) => {
+        seen.push(new PgDialect().sqlToQuery(query).params)
+        return { rows: [{ ready: true, row: { depositMode: "transfer" } }] }
+      },
+    }
+    expect(await bookingPaymentMode(db, 2, "deposit")).toBe("none")
+    expect(seen).toEqual([[2]])
+  })
+
+  it("sans paiement en ligne, aucune lecture ; lecture en échec : comportement inchangé", async () => {
+    const execute = vi.fn(async () => {
+      throw new Error("base indisponible")
+    })
+    expect(await bookingPaymentMode({ execute }, 2, "none")).toBe("none")
+    expect(execute).not.toHaveBeenCalled()
+    expect(await bookingPaymentMode({ execute }, 2, "full")).toBe("full")
   })
 })
 

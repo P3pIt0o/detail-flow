@@ -16,6 +16,8 @@ import {
   getVehicleTypes,
 } from "@/lib/booking/queries"
 import { resolveRequestTenant } from "@/lib/tenant"
+import { db } from "@/lib/db"
+import { bookingPaymentMode } from "@/lib/booking/deposit"
 import { getCompanyPaymentConfig } from "@/lib/payments/queries"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { resolvePaymentPlan, type PaymentPlan } from "@/lib/booking/v2"
@@ -29,9 +31,11 @@ export async function resolveTenantPaymentPlan(settings: { depositType: string; 
   const [config, canPay] = tenant
     ? await Promise.all([getCompanyPaymentConfig(tenant.id), canUseFeature(tenant.id, "online_payments")])
     : [null, false]
-  const mode = config?.paymentMode ?? "none"
+  const onlineAllowed = canPay && Boolean(config?.paymentsEnabled) && Boolean(config?.canCollect)
+  const configured = onlineAllowed ? (config?.paymentMode ?? "none") : "none"
+  const mode = tenant ? await bookingPaymentMode(db, tenant.id, configured) : "none"
   return resolvePaymentPlan({
-    paymentsReady: canPay && Boolean(config?.paymentsEnabled) && Boolean(config?.canCollect) && mode !== "none",
+    paymentsReady: mode !== "none",
     mode,
     depositType: settings.depositType,
     depositValue: settings.depositValue,

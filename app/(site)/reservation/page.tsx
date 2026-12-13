@@ -22,6 +22,8 @@ import { resolvePublicRequestTenant, resolveRequestTenant } from "@/lib/tenant"
 import { isOnlineBookingOpen } from "@/lib/booking/online-booking-access"
 import { BookingUnavailable } from "@/components/booking/booking-unavailable"
 import { getCompanyPaymentConfig } from "@/lib/payments/queries"
+import { db } from "@/lib/db"
+import { bookingPaymentMode } from "@/lib/booking/deposit"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { resolvePaymentPlan, sortVehicleTypesCitadineBerlineSuv, washServices, type PaymentPlan } from "@/lib/booking/v2"
 import { getLocationConfig } from "@/lib/booking/location"
@@ -39,9 +41,11 @@ async function resolveTenantPaymentPlan(settings: { depositType: string; deposit
   const [config, canPay] = tenant
     ? await Promise.all([getCompanyPaymentConfig(tenant.id), canUseFeature(tenant.id, "online_payments")])
     : [null, false]
-  const mode = config?.paymentMode ?? "none"
+  const onlineAllowed = canPay && Boolean(config?.paymentsEnabled) && Boolean(config?.canCollect)
+  const configured = onlineAllowed ? (config?.paymentMode ?? "none") : "none"
+  const mode = tenant ? await bookingPaymentMode(db, tenant.id, configured) : "none"
   return resolvePaymentPlan({
-    paymentsReady: canPay && Boolean(config?.paymentsEnabled) && Boolean(config?.canCollect) && mode !== "none",
+    paymentsReady: mode !== "none",
     mode,
     depositType: settings.depositType,
     depositValue: settings.depositValue,

@@ -375,8 +375,9 @@ export async function saveDeposit(input: {
 
 /**
  * L185 — choix unique de l'acompte. « Par carte » active le paiement en ligne en mode
- * acompte (« au choix » conservé) ; « virement/Wero » le coupe ; « pas d'acompte » aussi,
- * sauf en paiement intégral. Les anciennes instructions ne sont pas effacées.
+ * acompte (« au choix » conservé). « Virement/Wero » et « pas d'acompte » n'enregistrent que
+ * le choix : `bookingPaymentMode` l'applique à la réservation, sans couper les cartes cadeaux
+ * ni les abonnements. Les anciennes instructions ne sont pas effacées.
  */
 export async function saveDepositChoice(input: {
   choice: DepositChoice
@@ -421,9 +422,7 @@ export async function saveDepositChoice(input: {
   const online =
     choice === "card"
       ? { paymentsEnabled: true, paymentMode: payments?.paymentMode === "choice" ? "choice" : "deposit" }
-      : payments?.paymentsEnabled && (choice === "transfer" || payments.paymentMode !== "full")
-        ? { paymentsEnabled: false }
-        : null
+      : null
 
   try {
     await db.transaction(async (tx) => {
