@@ -3,15 +3,20 @@ import Link from "next/link"
 import { headers } from "next/headers"
 import { notFound } from "next/navigation"
 import { db } from "@/lib/db"
+import { buildCleanyzerPageMetadata } from "@/lib/seo/tenant-seo.server"
 import { resolvePublicRequestTenant } from "@/lib/tenant"
 import { loadPublicOffer } from "@/lib/customer-subscriptions/public-offer"
 import { PublicPlans } from "@/components/subscriptions/public-plans"
 import { EmbedFrameSync } from "@/components/booking/embed-frame-sync"
 import { publicSiteHref } from "@/lib/public-site-links"
 
-export const metadata: Metadata = {
+const legacyMetadata: Metadata = {
   title: "Formules d'entretien",
   description: "Découvrez les formules d'entretien régulier de votre véhicule et envoyez votre demande en ligne.",
+}
+
+export async function generateMetadata(): Promise<Metadata> {
+  return buildCleanyzerPageMetadata({ path: "/formules", title: "Formules d'entretien", legacy: legacyMetadata })
 }
 
 export const dynamic = "force-dynamic"

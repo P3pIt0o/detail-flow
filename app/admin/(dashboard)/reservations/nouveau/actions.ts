@@ -49,7 +49,7 @@ import type { Tenant } from "@/lib/tenant"
 /** Saisie du formulaire (sans entreprise : elle vient de la session). */
 export type NewBookingFormInput = {
   client: { id: number } | { name: string; phone: string; email: string }
-  vehicle: { vehicleTypeId: number; brand: string; model: string }
+  vehicle: { vehicleTypeId: number; brand: string; model: string; plate?: string }
   serviceId: number
   optionIds: number[]
   date: string
@@ -197,6 +197,7 @@ function buildDeps(tenant: Tenant): AdminBookingDeps {
             vehicleTypeName: it.vehicleTypeName,
             vehicleBrand: it.vehicleBrand,
             vehicleModel: it.vehicleModel,
+            vehiclePlate: it.vehiclePlate,
             priceCents: it.priceCents,
             durationMin: it.durationMin,
           })
@@ -232,9 +233,12 @@ export async function previewNewBookingAction(
 
 /**
  * Créneaux libres du jour choisi (lecture seule), mêmes règles et même durée (plus courte prestation active) que
- * l'agenda. Date du navigateur validée avant toute requête ; `null` = lecture impossible.
+ * l'agenda, et RDV déjà prévus ce jour-là (L104). Date du navigateur validée avant toute requête ;
+ * `null` = lecture impossible.
  */
-export async function freeSlotsAction(date: string): Promise<string[] | null> {
+export async function freeSlotsAction(
+  date: string,
+): Promise<{ slots: string[]; booked: { startTime: string; endTime: string; customerName: string }[] } | null> {
   const { tenant } = await requireCompanyMember()
   if (!isValidIsoDate(date)) return null
   const cid = tenant.id
@@ -259,7 +263,10 @@ export async function freeSlotsAction(date: string): Promise<string[] | null> {
       today: zonedNow(tz).date,
       notice: zonedNow(tz, new Date(Date.now() + settings.minNoticeHours * 3_600_000)),
     })
-    return days[date].slots
+    const booked = dayBookings
+      .filter((b) => BLOCKING_STATUSES.includes(b.status))
+      .map(({ startTime, endTime, customerName }) => ({ startTime, endTime, customerName }))
+    return { slots: days[date].slots, booked }
   } catch (e) {
     console.log("[l103] freeSlots:", e instanceof Error ? e.message : e)
     return null
