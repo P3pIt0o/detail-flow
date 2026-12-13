@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache"
 import { requireSuperAdmin } from "@/lib/admin"
+import { importMissingPhotos, importSummary } from "@/lib/shop/photo-import"
 import {
   createPartner,
   createProduct,
@@ -137,5 +138,17 @@ export async function setProductActiveAction(rawId: unknown, active: unknown): P
     if (!(await setProductActive(id, active))) return { ok: false, error: "Produit introuvable." }
     revalidatePath(PATH)
     return { ok: true, message: active ? "Produit réactivé." : "Produit désactivé." }
+  })
+}
+
+/** L171 — lit chez le partenaire la photo des articles actifs qui n'en ont pas. */
+export async function importPartnerPhotosAction(rawId: unknown): Promise<ShopActionState> {
+  await requireSuperAdmin()
+  const id = parseId(rawId)
+  if (id === null) return { ok: false, error: "Demande invalide." }
+  return guarded(async () => {
+    const result = await importMissingPhotos(id)
+    revalidatePath(PATH)
+    return { ok: true, message: importSummary(result) }
   })
 }

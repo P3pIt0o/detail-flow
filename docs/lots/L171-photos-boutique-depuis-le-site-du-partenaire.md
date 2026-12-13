@@ -13,6 +13,14 @@ photo** (catalogue : `docs/lots/L171-medias/catalogue-algopure.json`). Clément 
   n'est modifié ; résultat affiché en une phrase (« 22 photos ajoutées, 3 introuvables : ajoutez-les à la main »).
 - Aucune migration.
 
+## Décisions (par délégation)
+- Sur mobile, les boutons d'un partenaire passent à la ligne (le tableau perd sa largeur minimale de 480 px).
+- Même domaine = même hôte, `www.` ignoré ; sous-domaine/CDN refusé.
+- Sans `og:image` : seulement `<img class="…wp-post-image…">` ou `itemprop="image"`.
+- WebP ≤ 1600 px, qualité 80 ; page ≤ 2 Mo, image source ≤ 10 Mo, 5 s par requête ; sortie ≤ `SHOP_IMAGE_MAX_BYTES`.
+- 40 s de traitement par clic (4 articles en parallèle), le reste au clic suivant.
+- Bouton visible seulement s'il reste des articles actifs sans photo.
+
 ## Tests exigés
 Extraction `og:image` (présente, absente, relative), refus d'un autre domaine / IP privée / http, article déjà illustré ignoré, accès super-admin seul.
 
