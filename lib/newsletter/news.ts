@@ -31,6 +31,13 @@ export type NewsItem = {
 /** Ordre : la plus récente en premier ; à date égale, l'ordre de la liste fait foi. */
 export const NEWS: readonly NewsItem[] = [
   {
+    id: "L185",
+    date: "2026-12-13",
+    title: "Un acompte, un seul choix",
+    body: "Par carte à la réservation, ou par virement/Wero avec des instructions écrites pour vous et une référence. Un toucher pour noter l'acompte reçu.",
+    kind: "improved",
+  },
+  {
     id: "L170",
     date: "2026-12-12",
     title: "Une page Partenaires",
