@@ -271,8 +271,8 @@ function ScheduleForm({ data }: { data: PlannerData }) {
   const [time, setTime] = useState("18:30")
   const [busy, setBusy] = useState(false)
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
-  // Même clé tant que la publication n'est pas enregistrée : un nouvel appui ne la double pas.
-  const key = useRef<string | null>(null)
+  // Même clé pour la même saisie : un nouvel appui ne double pas ; une saisie modifiée en reçoit une neuve.
+  const key = useRef<{ content: string; id: string } | null>(null)
   const sent = useRef<{ files: File[]; paths: string[] } | null>(null)
   const ready = data.accounts.some((a) => a.slot === slot && a.username)
 
@@ -305,17 +305,10 @@ function ScheduleForm({ data }: { data: PlannerData }) {
         }
         sent.current = { files, paths }
       }
-      key.current ??= crypto.randomUUID()
-      const r = await actions.scheduleAction({
-        account: slot,
-        type: kind,
-        mediaPaths: sent.current.paths,
-        caption,
-        tag,
-        date,
-        time,
-        idempotencyKey: key.current,
-      })
+      const input = { account: slot, type: kind, mediaPaths: sent.current.paths, caption, tag, date, time }
+      const content = JSON.stringify(input)
+      if (key.current?.content !== content) key.current = { content, id: crypto.randomUUID() }
+      const r = await actions.scheduleAction({ ...input, idempotencyKey: key.current.id })
       if (!r.ok) {
         setMessage({ ok: false, text: r.error })
         return
