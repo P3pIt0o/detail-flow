@@ -46,7 +46,7 @@ describe("L109 — e-mail au modèle « ticket »", () => {
     expect(m.html).toContain("https://www.detailflow.fr/admin/reglages")
     expect(m.html).toContain("1 nouvelle fonction, 1 amélioration.")
     expect(m.html).toContain("Montant à payer : 0 €, tout est inclus dans votre abonnement.")
-    expect(m.html.match(/OUVRIR MON ESPACE DETAILFLOW/g)).toHaveLength(1)
+    expect(m.html.match(/Ouvrir mon espace DetailFlow/g)).toHaveLength(1)
     expect(m.html).toContain("https://www.detailflow.fr/admin/login")
     expect(m.html).toContain("MARDI PROCHAIN")
     expect(m.html).not.toMatch(/<img|<svg|<script/i)

@@ -25,6 +25,8 @@ describe("A2 — texte identique aux cartes de tarifs", () => {
       "Rappels & demandes d'avis automatiques",
       "Statistiques de base",
       "20 SMS crédités chaque mois · packs supplémentaires disponibles",
+      // L121 — seule ligne ajoutée.
+      "Prospection pro",
     ])
   })
 })

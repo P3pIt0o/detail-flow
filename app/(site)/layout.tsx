@@ -110,6 +110,8 @@ export async function generateMetadata(): Promise<Metadata> {
   // Métadonnées centralisées : canonique tenant-aware (conserve ?tenant=),
   // Open Graph + Twitter, image OG et favicon Spirit le cas échéant.
   const metadata = await buildTenantMetadata({ path: "/", title, description, robots })
+  // L67 : sous-pages Cleanyzer « X | Cleanyzer » (le gabarit racine ajoute « | DetailFlow »).
+  if (isCleanyzer) metadata.title = { default: title, template: `%s | ${name}` }
   return seoSettings.googleSiteVerification
     ? { ...metadata, verification: { google: seoSettings.googleSiteVerification } }
     : metadata
