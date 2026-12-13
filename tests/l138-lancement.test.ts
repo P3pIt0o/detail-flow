@@ -289,11 +289,16 @@ describe("L138 — webhook : les sept Prices reconnus", () => {
     ["price_regular_year", "ENTERPRISE"],
     ["price_pro_legacy", "PRO"],
     ["price_business_legacy", "BUSINESS"],
-    ["price_enterprise_legacy", "ENTERPRISE"],
   ])("%s → %s", (id, plan) => {
     expect(resolvePlanForStripePriceId(id, ENV)).toBe(plan)
     const sub = { id: "sub_1", status: "active", items: { data: [{ price: { id } }] } } as unknown as Stripe.Subscription
     expect(buildSubscriptionStatePatch(sub, ENV)).toMatchObject({ licensePlan: plan, subscriptionPriceId: id })
+  })
+
+  // L88 : reconnu par la configuration, mais refusé par le webhook.
+  it("Price Équipe historique → refusé", () => {
+    const sub = { id: "sub_1", status: "active", items: { data: [{ price: { id: "price_enterprise_legacy" } }] } } as unknown as Stripe.Subscription
+    expect(() => buildSubscriptionStatePatch(sub, ENV)).toThrow(/Équipe historique/)
   })
 
   it("annuel à 490 € : pas de remise fidélité ; abonné à 49 € ≠ ancien prix", () => {

@@ -17,6 +17,15 @@ export type NewsletterItem = {
   where?: string
   href?: string
   cta?: string
+  /** L169 : bloc « Flow s'occupe de ça » du conseil de la semaine. */
+  flowTitle?: string
+  flowBody?: string
+  feature?: "flow" | "expense_management"
+  zeroMin?: boolean
+  /** L169 : contenu figé hors nouveautés (absent = ligne de nouveauté). */
+  block?: "advice" | "partner"
+  /** L169 : code d'une offre partenaire (`title` = produit, `body` = partenaire, `href` = lien). */
+  code?: string
 }
 
 export type NewsletterRenderInput = {
@@ -32,6 +41,10 @@ export type NewsletterRenderInput = {
   /** Nom de l'entreprise du compte (« POUR : … »). */
   companyName?: string | null
   part?: { index: number; total: number }
+  /** L169 : conseil de la semaine (« 01 ASTUCE TERRAIN », ticket 1/2 seulement). « Flow s'occupe de ça » : comptes seulement. */
+  advice?: NewsletterItem | null
+  /** L169 : « CODE PARTENAIRE » (comptes seulement, ticket 1/2). */
+  offers?: NewsletterItem[]
 }
 
 // À rebrancher sur lib/brand.ts après l'intégration de main (absent de cette branche).
@@ -56,6 +69,8 @@ export function ticketParts<T>(items: readonly T[]): T[][] {
 
 export function newsletterSubject(items: NewsletterItem[], part?: { index: number; total: number }): string {
   const n = items.length
+  // L169 : ticket du mardi sans nouveauté (conseil seul).
+  if (!n) return `Votre ticket ${BRAND.name} : le conseil de la semaine`
   const base = `Vos nouveautés ${BRAND.name} : ${n} nouveauté${n > 1 ? "s" : ""}`
   return oneLine(part && part.total > 1 ? `${base} (${part.index}/${part.total})` : base)
 }
@@ -100,6 +115,12 @@ export function renderNewsletter(input: NewsletterRenderInput): { subject: strin
   const openUrl = account ? `${base}/admin/login` : `${base}/nouveautes`
   const openLabel = account ? "OUVRIR MON ESPACE DETAILFLOW" : "VOIR LES NOUVEAUTÉS"
   const openButton = account ? `Ouvrir mon espace ${BRAND.name}` : "Voir les nouveautés"
+  const advice = !part || part.index === 1 ? (input.advice ?? null) : null
+  // L169 : les nouveautés sont numérotées après le conseil et les codes partenaires.
+  const offers = account ? (input.offers ?? []) : []
+  const offset = (input.advice ? 1 : 0) + (offers.length ? 1 : 0)
+  const partners = !part || part.index === 1 ? offers : []
+  const partnerNum = input.advice ? "02" : "01"
   const newCount = input.items.filter((i) => i.kind !== "improved").length
   const upCount = input.items.length - newCount
   const summary = [
@@ -109,6 +130,8 @@ export function renderNewsletter(input: NewsletterRenderInput): { subject: strin
     .filter(Boolean)
     .join(", ")
   const pay = account ? "Montant à payer : 0 €, tout est inclus dans votre abonnement." : "Montant à payer : 0 €."
+  // Après un conseil ou des codes, les nouveautés forment une section numérotée (leurs lignes ne le sont plus).
+  const newsNum = offset && input.items.length ? String(offset + 1).padStart(2, "0") : null
 
   const rows = input.items.map((i, idx) => ({
     num: String(idx + 1 + (part ? (part.index - 1) * MAX_ROWS_PER_TICKET : 0)).padStart(2, "0"),
@@ -141,7 +164,7 @@ export function renderNewsletter(input: NewsletterRenderInput): { subject: strin
   const featuredBlock = featured
     ? `<tr><td style="padding:0 0 6px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${INK};border-radius:14px"><tr><td style="padding:18px 18px 16px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
-<tr><td style="font:700 11px ${MONO};letter-spacing:.14em;color:#7FB0FF"><span style="background:${BRAND.accent};color:#ffffff;padding:2px 7px">${featured.num}</span>&nbsp; À ESSAYER EN PREMIER · ${featured.label}</td></tr>
+<tr><td style="font:700 11px ${MONO};letter-spacing:.14em;color:#7FB0FF">${newsNum ? "" : `<span style="background:${BRAND.accent};color:#ffffff;padding:2px 7px">${featured.num}</span>&nbsp; `}À ESSAYER EN PREMIER · ${featured.label}</td></tr>
 <tr><td style="padding:10px 0 6px;font:800 21px/1.2 ${SANS};color:#ffffff">${escapeHtml(featured.title)}</td></tr>
 <tr><td style="font:14.5px/1.5 ${SANS};color:#C8D4EA">${escapeHtml(featured.body)}</td></tr>${
         featured.where ? `\n<tr><td style="padding:8px 0 0;font:12.5px ${SANS};color:#9FB0CE">Où : <span style="color:#ffffff;font-weight:600">${escapeHtml(featured.where)}</span></td></tr>` : ""
@@ -149,6 +172,48 @@ export function renderNewsletter(input: NewsletterRenderInput): { subject: strin
 <tr><td style="padding:14px 0 0"><a href="${escapeHtml(featured.url)}" style="display:block;text-align:center;background:${BLUE};color:#ffffff;font:700 15px ${SANS};padding:13px;border-radius:10px;text-decoration:none">${escapeHtml(featured.ctaLabel)}</a></td></tr>
 </table></td></tr></table></td></tr>`
     : ""
+  const badge = (n: string) => `<span style="background:${BRAND.accent};color:#ffffff;padding:2px 7px">${n}</span>&nbsp; `
+  const adviceFlow = Boolean(advice && account && advice.flowTitle && advice.flowBody)
+  const adviceUrl = advice?.href?.startsWith("/") ? `${base}${advice.href}` : `${base}/admin/login`
+  const adviceCta = oneLine(advice?.cta ?? "Ouvrir mon espace").toUpperCase()
+  const sectionTitle = (n: string, t: string) =>
+    `<tr><td style="padding:18px 0 10px;font:700 11px ${MONO};letter-spacing:.14em;color:${INK}">${badge(n)}${t}</td></tr>`
+  const adviceBlock = advice
+    ? `${sectionTitle("01", "ASTUCE TERRAIN")}
+<tr><td style="font:700 16.5px/1.3 ${SANS};color:${INK}">${escapeHtml(oneLine(advice.title))}</td></tr>
+<tr><td style="padding:4px 0 10px;font:14.5px/1.5 ${SANS};color:${GREY}">${escapeHtml(advice.body).replace(/\r?\n/g, "<br>")}</td></tr>${
+        adviceFlow
+          ? `
+<tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${INK};border-radius:14px"><tr><td style="padding:16px 18px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+<tr><td style="font:700 11px ${MONO};letter-spacing:.1em;color:#7FB0FF">FLOW S'OCCUPE DE ÇA</td></tr>
+<tr><td style="padding:8px 0 0;font:700 16px/1.3 ${SANS};color:#ffffff">${escapeHtml(oneLine(advice.flowTitle ?? ""))}</td></tr>
+<tr><td style="padding:6px 0 0;font:14.5px/1.5 ${SANS};color:#C8D4EA">${escapeHtml(advice.flowBody ?? "")}</td></tr>${
+              advice.where
+                ? `
+<tr><td style="padding:8px 0 0;font:12.5px ${SANS};color:#9FB0CE">Où : <span style="color:#ffffff;font-weight:600">${escapeHtml(oneLine(advice.where))}</span></td></tr>`
+                : ""
+            }
+<tr><td style="padding:14px 0 0"><a class="cta" href="${escapeHtml(adviceUrl)}" style="display:inline-block;text-align:center;background:${BRAND.accent};color:#ffffff;font:700 14px ${SANS};padding:13px 18px;border-radius:10px;text-decoration:none">${escapeHtml(adviceCta)}</a></td></tr>${
+              advice.zeroMin
+                ? `
+<tr><td style="padding:10px 0 0;font:11.5px ${MONO};letter-spacing:.1em;color:#C8D4EA">Temps passé de votre côté : 0 min</td></tr>`
+                : ""
+            }
+</table></td></tr></table></td></tr>`
+          : ""
+      }`
+    : ""
+  const partnerBlock = partners.length
+    ? `${sectionTitle(partnerNum, "CODE PARTENAIRE")}${partners
+        .map(
+          (o) => `
+<tr><td style="font:700 15px/1.3 ${SANS};color:${INK}">${escapeHtml(oneLine(o.body))} · ${escapeHtml(oneLine(o.title))}</td></tr>
+<tr><td style="padding:4px 0 12px;font:13px ${MONO};color:${SOFT}">Code : <span style="color:${INK};font-weight:700">${escapeHtml(oneLine(o.code ?? ""))}</span> · <a href="${escapeHtml(o.href ?? "")}" style="color:${BLUE}">Voir l'offre</a></td></tr>`,
+        )
+        .join("")}`
+    : ""
+  const newsTitle = newsNum ? `${sectionTitle(newsNum, "NOUVEAUTÉS")}\n` : ""
   const block = listRows
     .map(
       (r, i) => `<tr><td style="padding:16px 0;${i < listRows.length - 1 ? "border-bottom:1px solid #EEF1F5" : ""}"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
@@ -161,41 +226,41 @@ export function renderNewsletter(input: NewsletterRenderInput): { subject: strin
     )
     .join("\n")
   const count = `${input.items.length} nouveauté${input.items.length > 1 ? "s" : ""}`
-  const headline = `${count}${part ? ` (${part.index}/${part.total})` : ""}, <span style="color:${BLUE}">0 € de plus</span>${account ? " sur votre abonnement." : "."}`
+  const headline = !input.items.length ? "Le conseil de la semaine" : `${count}${part ? ` (${part.index}/${part.total})` : ""}, <span style="color:${BLUE}">0 € de plus</span>${account ? " sur votre abonnement." : "."}`
   const totRow = (label: string, value: string) =>
     `<tr><td style="padding:3px 0;font:12.5px ${MONO};color:${SOFT}">${label}</td><td align="right" style="padding:3px 0;font:12.5px ${MONO};color:${SOFT}">${value}</td></tr>`
 
-  const html = keepColorsInDarkMode(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><style>:root{color-scheme:light dark;supported-color-schemes:light dark}</style><title>${escapeHtml(subject)}</title></head>
+  const html = keepColorsInDarkMode(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><style>:root{color-scheme:light dark;supported-color-schemes:light dark}@media (max-width:480px){.cta{display:block!important}}</style><title>${escapeHtml(subject)}</title></head>
 <body style="margin:0;padding:0;background:${INK};color:${INK};font-family:${SANS}">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${INK}"><tr><td align="center" style="padding:26px 12px 30px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:440px">
 <tr><td align="center" style="font:800 26px ${SANS};letter-spacing:-.5px;color:#ffffff">${escapeHtml(BRAND.name)}<span style="color:${BRAND.accent}">.</span></td></tr>
-<tr><td align="center" style="padding:8px 0 18px;font:13px ${MONO};letter-spacing:.12em;color:#9FB0CE">VOS NOUVEAUTÉS DE LA SEMAINE</td></tr>
+<tr><td align="center" style="padding:8px 0 18px;font:13px ${MONO};letter-spacing:.12em;color:#9FB0CE">${input.items.length ? "VOS NOUVEAUTÉS DE LA SEMAINE" : "LE CONSEIL DE LA SEMAINE"}</td></tr>
 <tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#ffffff"><tr><td style="padding:24px 22px 22px">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0">
 <tr><td style="font:12px/1.8 ${MONO};letter-spacing:.06em;color:${SOFT}">RELEVÉ N° ${number} &nbsp;·&nbsp; ${escapeHtml(when)}<br>DE LA PART DE : ${escapeHtml(BRAND.name.toUpperCase())}<br>POUR : ${escapeHtml(forWho.toUpperCase())}</td></tr>
 <tr><td style="padding:16px 0 8px;font:800 26px/1.15 ${SANS};letter-spacing:-.5px;color:${INK}">${headline}</td></tr>
-<tr><td style="font:15px/1.5 ${SANS};color:${GREY}">Ce qui a changé dans votre espace : ${escapeHtml(summary)}.</td></tr>
+${input.items.length ? `<tr><td style="font:15px/1.5 ${SANS};color:${GREY}">Ce qui a changé dans votre espace : ${escapeHtml(summary)}.</td></tr>` : ""}
 ${cut}
-${featuredBlock}
+${adviceBlock}${partnerBlock}${newsTitle}${featuredBlock}
 ${block}
 ${cut}
-<tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+${input.items.length ? `<tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0">
 ${totRow("Nouvelles fonctions", String(newCount))}
 ${totRow("Améliorations", String(upCount))}
 ${totRow("Prix des nouveautés", "Inclus")}
 <tr><td style="padding:10px 0 0;font:800 18px ${SANS};color:${INK}">Total</td><td align="right" style="padding:10px 0 0"><span style="background:${INK};color:#ffffff;padding:3px 10px;font:800 16px ${MONO}">0,00 €</span></td></tr>
 </table></td></tr>
-<tr><td style="padding:8px 0 0;font:12px/1.6 ${SANS};color:${SOFT}">${escapeHtml(pay)}</td></tr>
+<tr><td style="padding:8px 0 0;font:12px/1.6 ${SANS};color:${SOFT}">${escapeHtml(pay)}</td></tr>` : ""}
 <tr><td style="padding:18px 0 6px"><a href="${escapeHtml(openUrl)}" style="display:block;text-align:center;background:${INK};color:#ffffff;font:700 15px ${SANS};padding:14px;border-radius:10px;text-decoration:none">${escapeHtml(openButton)}</a></td></tr>
-<tr><td align="center" style="padding:16px 0 0;font:12px/1.9 ${MONO};letter-spacing:.14em;color:${SOFT}">MERCI DE TRAVAILLER AVEC NOUS<br>À MARDI PROCHAIN</td></tr>
+${adviceFlow ? `<tr><td align="center" style="padding:16px 0 0;font:12px/1.9 ${MONO};letter-spacing:.1em;color:${INK}">FLOW VOUS FAIT GAGNER TANT DE TEMPS</td></tr>\n` : ""}<tr><td align="center" style="padding:16px 0 0;font:12px/1.9 ${MONO};letter-spacing:.14em;color:${SOFT}">MERCI DE TRAVAILLER AVEC NOUS<br>À MARDI PROCHAIN</td></tr>
 </table></td></tr></table></td></tr>
 <tr><td align="center" style="padding:18px 0 0;font:11.5px/1.7 ${SANS};color:#9FB0CE">Une question ? Répondez à cet e-mail.<br>${escapeHtml(reason)}<br><a href="${escapeHtml(input.unsubscribeUrl)}" style="color:#C8D4EA">Me désinscrire en un clic</a><br>${escapeHtml(footer)}</td></tr>
 </table></td></tr></table></body></html>`)
 
   const text = [
     `${BRAND.name.toUpperCase()}${part ? ` — relevé ${part.index}/${part.total}` : ""}`,
-    "Les nouveautés de votre espace qui se lisent en un coup d'œil",
+    input.items.length ? "Les nouveautés de votre espace qui se lisent en un coup d'œil" : "Le conseil de la semaine pour gagner du temps",
     "",
     `RELEVÉ N° ${number} · ${when}`,
     `DE LA PART DE : ${BRAND.name.toUpperCase()}`,
@@ -203,8 +268,23 @@ ${totRow("Prix des nouveautés", "Inclus")}
     "",
     "----------------------------------------",
     "",
+    ...(advice
+      ? [
+          "01 ASTUCE TERRAIN",
+          oneLine(advice.title),
+          advice.body,
+          ...(adviceFlow
+            ? ["", "FLOW S'OCCUPE DE ÇA", oneLine(advice.flowTitle ?? ""), advice.flowBody ?? "", ...(advice.where ? [`Où : ${oneLine(advice.where)}`] : []), `→ ${adviceCta} : ${adviceUrl}`, ...(advice.zeroMin ? ["Temps passé de votre côté : 0 min"] : [])]
+            : []),
+          "",
+        ]
+      : []),
+    ...(partners.length
+      ? [`${partnerNum} CODE PARTENAIRE`, ...partners.map((o) => `${oneLine(o.body)} · ${oneLine(o.title)} : code ${oneLine(o.code ?? "")} (${o.href ?? ""})`), ""]
+      : []),
+    ...(newsNum ? [`${newsNum} NOUVEAUTÉS`, ""] : []),
     ...rows.flatMap((r) => [
-      `${r.num} ${r.section} [${r.label}]`,
+      `${newsNum ? "" : `${r.num} `}${r.section} [${r.label}]`,
       `${r.title} — Inclus`,
       r.body,
       ...(r.where ? [`Où : ${r.where}`] : []),
@@ -212,12 +292,10 @@ ${totRow("Prix des nouveautés", "Inclus")}
       "",
     ]),
     "----------------------------------------",
-    `TOTAL : ${input.items.length} nouveauté${input.items.length > 1 ? "s" : ""}`,
-    `${summary}.`,
-    pay,
-    "",
+    ...(input.items.length ? [`TOTAL : ${input.items.length} nouveauté${input.items.length > 1 ? "s" : ""}`, `${summary}.`, pay, ""] : []),
     `${openLabel} : ${openUrl}`,
     "",
+    ...(adviceFlow ? ["FLOW VOUS FAIT GAGNER TANT DE TEMPS", ""] : []),
     "MERCI DE TRAVAILLER AVEC NOUS — À MARDI PROCHAIN",
     "",
     "--",
@@ -243,4 +321,85 @@ export function keepColorsInDarkMode(html: string): string {
       `<td${a}style="${b}color:${color}${c}"${d}><span style="color:${color}">${inner}</span></td>`,
     )
     .replace(/<table([^>]*?)style="([^"]*?)background:(#[0-9A-Fa-f]{3,6})/g, '<table$1bgcolor="$3" style="$2background:$3')
+}
+
+export type TicketRenderInput = {
+  type: "campagne"
+  item: NewsletterItem
+  subject: string
+  unsubscribeUrl: string
+  baseUrl?: string
+  /** Numéro de campagne. */
+  reportNumber?: number
+  date?: Date
+  companyName?: string | null
+}
+
+/** L169 — Ticket de campagne (message saisi par le super-admin) : comptes uniquement, même pied et désinscription que les nouveautés. */
+export function renderTicket(input: TicketRenderInput): { subject: string; html: string; text: string } {
+  const base = (input.baseUrl ?? siteBaseUrl()).replace(/\/+$/, "")
+  const number = String(input.reportNumber ?? 0).padStart(3, "0")
+  const when = ticketDate(input.date ?? new Date())
+  const forWho = oneLine(input.companyName ?? "") || "votre entreprise"
+  const subject = oneLine(input.subject)
+  const reason = receptionReason("account", null)
+  const footer = legalFooterLine()
+  const i = input.item
+  const href = i.href ?? "/admin/login"
+  const url = href.startsWith("/") ? `${base}${href}` : href
+  const cta = oneLine(i.cta ?? "Ouvrir mon espace").toUpperCase()
+  const title = "Un message de l'équipe DetailFlow"
+  const head = "MESSAGE"
+  const closing = "MERCI DE TRAVAILLER AVEC NOUS"
+  const label = (n: string, t: string) =>
+    `<tr><td style="padding:0 0 12px;font:700 12px ${MONO};letter-spacing:.14em;color:#ffffff"><span style="background:${BRAND.accent};color:#ffffff;padding:2px 8px">${n}</span>&nbsp; ${escapeHtml(t)}</td></tr>`
+  const cut = `<tr><td style="padding:18px 0 0;border-top:1px dashed #2A3956;font-size:0;line-height:0">&nbsp;</td></tr>`
+  const link = `<a href="${escapeHtml(url)}" style="font:12.5px ${MONO};letter-spacing:.1em;color:#ffffff;text-decoration:underline">→ ${escapeHtml(cta)}</a>`
+  const bodyHtml = (t: string) =>
+    `<tr><td style="padding:8px 0 14px;font:12.5px/1.75 ${MONO};letter-spacing:.02em;color:#A9B7D0">${escapeHtml(t).replace(/\r?\n/g, "<br>")}</td></tr>`
+  const blocks = `<tr><td style="padding:0 0 24px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${label("01", "MESSAGE")}
+<tr><td style="font:700 14px ${MONO};color:#ffffff">${escapeHtml(oneLine(i.title))}</td></tr>${bodyHtml(i.body)}<tr><td>${link}</td></tr></table></td></tr>`
+
+  const html = `<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(subject)}</title></head>
+<body style="margin:0;padding:0;background:${BRAND.edge};color:#DCE6F7;font-family:${MONO}">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${BRAND.edge}"><tr><td align="center" style="padding:24px 8px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:640px;background:${BRAND.bg};border-top:2px dashed #2A3956;border-bottom:2px dashed #2A3956"><tr><td style="padding:34px 26px 30px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+<tr><td align="center" style="font:800 26px Arial,Helvetica,sans-serif;color:#ffffff">Detail<span style="color:${BRAND.accent}">Flow</span></td></tr>
+<tr><td align="center" style="padding:10px 0 22px;font:13px/1.6 ${MONO};color:#C8D4EA">${title}</td></tr>
+<tr><td style="font:11.5px/2 ${MONO};letter-spacing:.08em;color:#9FB0CE">${head} N° ${number} &nbsp;·&nbsp; ${escapeHtml(when)}<br>DE LA PART DE : ${escapeHtml(BRAND.name.toUpperCase())}<br>POUR : ${escapeHtml(forWho.toUpperCase())}</td></tr>
+${cut}
+<tr><td style="font-size:0;line-height:18px">&nbsp;</td></tr>
+${blocks}
+${cut}
+<tr><td align="center" style="padding:18px 0 0;font:11.5px/2 ${MONO};letter-spacing:.18em;color:#9FB0CE">${closing}</td></tr>
+<tr><td align="center" style="padding:12px 0 0;font:10.5px/1.7 ${MONO};color:#7686A3">Une question ? Répondez à cet e-mail.<br>${escapeHtml(reason)}<br><a href="${escapeHtml(input.unsubscribeUrl)}" style="color:#9FB0CE">Me désinscrire en un clic</a><br>${escapeHtml(footer)}</td></tr>
+</table></td></tr></table></td></tr></table></body></html>`
+
+  const text = [
+    BRAND.name.toUpperCase(),
+    "Un message de l'équipe DetailFlow",
+    "",
+    `${head} N° ${number} · ${when}`,
+    `DE LA PART DE : ${BRAND.name.toUpperCase()}`,
+    `POUR : ${forWho.toUpperCase()}`,
+    "",
+    "----------------------------------------",
+    "",
+    "01 MESSAGE",
+    oneLine(i.title),
+    i.body,
+    `→ ${cta} : ${url}`,
+    "",
+    "----------------------------------------",
+    closing,
+    "",
+    "--",
+    "Une question ? Répondez à cet e-mail.",
+    footer,
+    reason,
+    `Me désinscrire en un clic : ${input.unsubscribeUrl}`,
+  ].join("\n")
+
+  return { subject, html, text }
 }

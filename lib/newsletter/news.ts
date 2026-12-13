@@ -8,6 +8,8 @@
  * mention d'outil interne). Les identifiants déjà envoyés sont mémorisés en base.
  */
 
+import advicePack from "./packs/conseils-semaine.json"
+
 export type NewsItem = {
   /** Identifiant stable = numéro du lot (ex. « L97 »). Ne jamais le réutiliser. */
   id: string
@@ -35,6 +37,13 @@ export const NEWS: readonly NewsItem[] = [
     body: "Découvrez les marques de produits que DetailFlow recommande, à commencer par Algopure.",
     kind: "new",
     href: "/partenaires",
+  },
+  {
+    id: "L169",
+    date: "2026-12-11",
+    title: "Un conseil de terrain chaque semaine",
+    body: "Chaque mardi, un conseil de terrain dans votre ticket, et ce que Flow fait à votre place quand il le peut.",
+    kind: "new",
   },
   {
     id: "L160",
@@ -209,8 +218,13 @@ export const NEWS: readonly NewsItem[] = [
   },
 ]
 
+/** L169 : la nouveauté « conseil de la semaine » n'est annoncée qu'avec au moins un conseil validé. */
+function publishedNews(): readonly NewsItem[] {
+  return advicePack.some((a) => a.valide) ? NEWS : NEWS.filter((n) => n.id !== "L169")
+}
+
 /** Nouveautés triées, la plus récente d'abord (tri stable). */
-export function listNews(items: readonly NewsItem[] = NEWS): NewsItem[] {
+export function listNews(items: readonly NewsItem[] = publishedNews()): NewsItem[] {
   return items
     .map((item, index) => ({ item, index }))
     .sort((a, b) => (a.item.date === b.item.date ? a.index - b.index : a.item.date < b.item.date ? 1 : -1))
@@ -230,7 +244,7 @@ export const MAX_ROWS_PER_TICKET = 8
  */
 export function pickFreshNews(
   sentIds: Iterable<string>,
-  items: readonly NewsItem[] = NEWS,
+  items: readonly NewsItem[] = publishedNews(),
 ): { all: NewsItem[]; shown: NewsItem[] } {
   const sent = new Set(sentIds)
   const fresh = listNews(items).filter((item) => !sent.has(item.id))
