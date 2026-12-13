@@ -131,19 +131,30 @@ describe("L93 — créer une invitation", () => {
 describe("L93 — accepter une invitation", () => {
   const acct = { id: "u2", email: "Jean@Exemple.fr", emailVerified: true }
 
+  it("L94 — formule sans team_members depuis l'envoi : refus, jeton non consommé", async () => {
+    s.selects = [[{ companyId: 7 }]]
+    s.updateRows = [{ companyId: 7 }]
+    s.feature = false
+    expect(await acceptInvitation("tok", acct)).toMatchObject({ ok: false })
+    expect(s.txInserted).toHaveLength(0)
+  })
+
   it("jeton valide : une ligne consommée → membre EMPLOYEE du tenant de l'invitation", async () => {
+    s.selects = [[{ companyId: 7 }]]
     s.updateRows = [{ companyId: 7 }]
     expect(await acceptInvitation("tok", acct)).toEqual({ ok: true, companyId: 7 })
     expect(s.txInserted).toEqual([{ companyId: 7, userId: "u2", role: "EMPLOYEE" }])
   })
 
   it("jeton inconnu / expiré / déjà utilisé / autre e-mail (aucune ligne renvoyée) : refus, aucun membre créé", async () => {
+    s.selects = [[{ companyId: 7 }]]
     s.updateRows = []
     expect(await acceptInvitation("tok", acct)).toMatchObject({ ok: false })
     expect(s.txInserted).toHaveLength(0)
   })
 
   it("deux acceptations simultanées : seule la première obtient la ligne", async () => {
+    s.selects = [[{ companyId: 7 }], [{ companyId: 7 }]]
     let first = true
     Object.defineProperty(s, "updateRows", { get: () => (first ? ((first = false), [{ companyId: 7 }]) : []), configurable: true })
     const [a, b] = await Promise.all([acceptInvitation("tok", acct), acceptInvitation("tok", acct)])

@@ -236,8 +236,10 @@ async function bookingCustomerAddress(
 export async function createInvoiceFromBooking(
   bookingId: number,
 ): Promise<ActionResult<{ invoiceId: number; existed: boolean }>> {
-  const { tenant } = await requireCompanyMember()
-  const companyId = tenant.id
+  const member = await requireCompanyMember(ALL_ROLES)
+  const companyId = member.tenant.id
+  // L94 — Collaborateur : facture de SES rendez-vous seulement (fin de visite).
+  if (!(await canSeeBooking(companyId, member, bookingId))) return { ok: false, error: "Réservation introuvable." }
 
   // Réservation : doit appartenir à l'entreprise courante.
   const [booking] = await db
@@ -755,8 +757,19 @@ export async function saveInvoiceDraft(input: SaveDraftInput): Promise<ActionRes
 /* -------------------------------------------------------------------------- */
 
 export async function issueInvoice(invoiceId: number): Promise<ActionResult<{ number: string }>> {
-  const { tenant } = await requireCompanyMember()
-  const companyId = tenant.id
+  const member = await requireCompanyMember(ALL_ROLES)
+  const companyId = member.tenant.id
+  // L94 — Collaborateur : seulement la facture d'un de SES rendez-vous ; jamais une facture libre.
+  if (member.role === "EMPLOYEE" && !member.isSuperAdmin) {
+    const [own] = await db
+      .select({ bookingId: invoices.bookingId })
+      .from(invoices)
+      .where(and(eq(invoices.id, invoiceId), eq(invoices.companyId, companyId)))
+      .limit(1)
+    if (own?.bookingId == null || !(await canSeeBooking(companyId, member, own.bookingId))) {
+      return { ok: false, error: "Facture introuvable." }
+    }
+  }
 
   const [company] = await db
     .select({ country: companiesTable.country })

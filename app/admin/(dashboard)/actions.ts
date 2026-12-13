@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache"
 import { and, eq } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { bookings } from "@/lib/db/schema"
-import { requireCompanyMember } from "@/lib/admin"
+import { requireCompanyMember, ALL_ROLES } from "@/lib/admin"
+import { canSeeBooking } from "@/lib/team/staff"
 import { sendStatusChangeEmail } from "@/lib/email/notifications"
 import { stampBookingCompletedAt, clearBookingCompletedAt } from "@/lib/notifications/completion"
 import type { BookingStatus } from "@/lib/booking/status"
@@ -30,7 +31,12 @@ export async function updateBookingStatus(
   bookingId: number,
   next: BookingStatus,
 ): Promise<ActionResult> {
-  const { tenant } = await requireCompanyMember()
+  const member = await requireCompanyMember(ALL_ROLES)
+  const { tenant } = member
+  // L94 — le Collaborateur ne peut que TERMINER un rendez-vous qui est le sien (fin de visite).
+  if (member.role === "EMPLOYEE" && !member.isSuperAdmin && (next !== "completed" || !(await canSeeBooking(tenant.id, member, bookingId)))) {
+    return { ok: false, error: "Réservation introuvable." }
+  }
 
   // Lecture scopée entreprise : une réservation d'un autre tenant est invisible.
   const rows = await db

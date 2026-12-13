@@ -8,9 +8,11 @@ const state = vi.hoisted(() => ({
   session: null as null | { user: { id: string; email: string; name: string } },
   queue: [] as unknown[][],
   tenantId: 1,
+  teamFeature: true,
 }))
 
 vi.mock("server-only", () => ({}))
+vi.mock("@/lib/licensing/enforce", () => ({ canUseFeature: async () => state.teamFeature }))
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }))
 vi.mock("@/lib/auth", () => ({ auth: { api: { getSession: async () => state.session } } }))
 vi.mock("next/navigation", () => ({
@@ -44,9 +46,20 @@ beforeEach(() => {
   state.tenantId = 1
   state.session = null
   state.queue = []
+  state.teamFeature = true
 })
 
 describe("L93 — refus par défaut du Collaborateur", () => {
+  it("L94 — formule sans team_members (rétrogradation) : le Collaborateur n'a plus aucun accès, le gérant si", async () => {
+    state.teamFeature = false
+    as("EMPLOYEE")
+    await expect(requireCompanyMember(ALL_ROLES)).rejects.toThrow("NOT_FOUND")
+    as("EMPLOYEE")
+    expect(await getCompanyMemberContext(ALL_ROLES)).toBeNull()
+    as("OWNER")
+    expect((await requireCompanyMember()).role).toBe("OWNER")
+  })
+
   it("requireCompanyMember() sans rôles refuse EMPLOYEE (404)", async () => {
     as("EMPLOYEE")
     await expect(requireCompanyMember()).rejects.toThrow("NOT_FOUND")

@@ -134,6 +134,15 @@ export async function acceptInvitation(
   if (!token || token.length > 200) return refus
   if (!account.emailVerified) return { ok: false, error: "Vérifiez d'abord votre adresse e-mail, puis rouvrez le lien." }
 
+  // L94 — formule rétrogradée depuis l'envoi : refus, sans consommer le jeton.
+  const [invitation] = await db
+    .select({ companyId: teamInvitations.companyId })
+    .from(teamInvitations)
+    .where(eq(teamInvitations.tokenHash, hashToken(token)))
+    .limit(1)
+  if (!invitation) return refus
+  if (!(await canUseFeature(invitation.companyId, "team_members"))) return refus
+
   return db.transaction(async (tx) => {
     const [used] = await tx
       .update(teamInvitations)

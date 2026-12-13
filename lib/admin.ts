@@ -31,6 +31,16 @@ export type MemberContext = {
   isSuperAdmin: boolean
 }
 
+/**
+ * L94 — un compte Collaborateur n'a accès que si la formule inclut `team_members` (après une rétrogradation,
+ * plus d'accès). Import dynamique : les gérants ne chargent ni ne lisent rien de plus.
+ */
+async function roleIncluded(role: Role, companyId: number): Promise<boolean> {
+  if (role !== "EMPLOYEE") return true
+  const { canUseFeature } = await import("@/lib/licensing/enforce")
+  return canUseFeature(companyId, "team_members")
+}
+
 /** Renvoie la session courante (ou null). */
 export async function getSession() {
   return auth.api.getSession({ headers: await headers() })
@@ -115,6 +125,7 @@ export async function requireCompanyMember(
   const role: Role = (membership?.role as Role) ?? "OWNER" // super-admin => OWNER virtuel
 
   if (!superAdmin && !roles.includes(role)) notFound()
+  if (!superAdmin && !(await roleIncluded(role, effectiveTenant.id))) notFound()
 
   return {
     user: {
@@ -199,6 +210,7 @@ export async function getCompanyMemberContext(
 
   const role: Role = (membership?.role as Role) ?? "OWNER"
   if (!superAdmin && !roles.includes(role)) return null
+  if (!superAdmin && !(await roleIncluded(role, effectiveTenant.id))) return null
 
   return {
     user: { id: session.user.id, email: session.user.email, name: session.user.name },
