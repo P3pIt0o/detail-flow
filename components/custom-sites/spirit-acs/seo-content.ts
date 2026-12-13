@@ -35,6 +35,7 @@ import {
   spiritKm,
   spiritMin,
   spiritNote,
+  spiritOriginalNote,
   spiritPrice,
 } from "./prices"
 
@@ -783,7 +784,7 @@ export function buildSpiritServices(prices: SitePrices): ServiceContent[] {
     priceKind: "from",
     formules: [
       sf("etriers", "Peinture d'étriers", {
-        note: spiritCents(prices, "etriers-sticker") == null ? undefined : `${spiritAmount(prices, "etriers-sticker")} avec sticker/logo.`,
+        note: spiritOriginalNote(prices, "etriers") || undefined,
       }),
       sf("ppf", "PPF (phares, montants de portes, vitres, bas de coffre, pare-pierre latéraux)"),
       sf("passages-roues", "Traitement des passages de roues"),
@@ -894,7 +895,7 @@ export function buildSpiritServices(prices: SitePrices): ServiceContent[] {
     priceKind: "from",
     formules: [
       sf("moto-nettoyage", "Nettoyage moto", {
-        note: `Options : cire carrosserie (~3 mois) ${spiritAmount(prices, "moto-cire-3-mois")} · cire (~1 an) ${spiritAmount(prices, "moto-cire-1-an")} · rénovation plastique / céramique (~2 ans) ${spiritAmount(prices, "moto-plastique")} · céramique visière casque (~1 an) ${spiritAmount(prices, "moto-visiere")}.`,
+        note: spiritOriginalNote(prices, "moto-nettoyage"),
       }),
       sf("moto-polissage", "Polissage moto", { note: "Sur devis selon l'état de la carrosserie." }),
       sf("moto-ceramique", "Cire / céramique carrosserie (1 à 5 ans)", { note: "Sur devis selon la protection retenue." }),
@@ -952,10 +953,10 @@ export function buildSpiritServices(prices: SitePrices): ServiceContent[] {
       sf("fauteuil", "Fauteuil"),
       sf("chaise", "Chaise"),
       sf("chaises-5", "À partir de 5 chaises", {
-        note: spiritCents(prices, "chaises-5") == null ? undefined : `${spiritAmount(prices, "chaises-5")} par chaise.`,
+        note: spiritOriginalNote(prices, "chaises-5") || undefined,
         priceUnit: "par chaise",
       }),
-      sf("cuir", "Nettoyage cuir", { note: `Hydratation du cuir en complément : ${spiritAmount(prices, "textile-hydratation-cuir")}.` }),
+      sf("cuir", "Nettoyage cuir", { note: spiritOriginalNote(prices, "cuir") }),
     ],
     priceCaveat:
       `Déplacement offert à moins de 10 km de Lagny-sur-Marne, puis ${spiritKm(prices)} au-delà. Le tarif final est confirmé après étude de votre demande.`,

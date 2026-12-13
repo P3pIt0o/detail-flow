@@ -95,21 +95,8 @@ const LINES: PriceLine[] = [
   { ...line("Déplacement", "km", "Déplacement : prix par km au-delà de 10 km", 70), noQuote: true, kinds: ["exact"] },
 ]
 
-/** Notes d'origine du site, préremplies à l'écran (les textes affichés vivent dans les gabarits). */
-const NOTES: Record<string, string> = {
-  ...Object.fromEntries(SPIRIT_VEHICLES.map((v) => [`combo-${v.id}`, "Intérieur complet et extérieur dans le détail."])),
-  moteur: "Sur devis, après analyse du compartiment moteur.",
-  echappement: "Sur devis, selon l'état et le type de véhicule.",
-  etriers: "270 € avec sticker/logo.",
-  "chaises-5": "15 € par chaise.",
-  cuir: "Hydratation du cuir en complément : sur devis.",
-  "moto-nettoyage":
-    "Options : cire carrosserie (~3 mois) 30 € · cire (~1 an) 45 € · rénovation plastique / céramique (~2 ans) 20 € · céramique visière casque (~1 an) 20 €.",
-  "moto-polissage": "Sur devis selon l'état de la carrosserie.",
-  "moto-ceramique": "Sur devis selon la protection retenue.",
-  "moto-ceramique-plastique": "Sur devis selon la moto",
-  "moto-sellerie": "Sur devis selon la moto",
-}
+/** Valeurs du code sans les notes (les notes d'origine se calculent à partir d'elles). */
+const BASE_PRICES = defaultPrices(LINES)
 
 /** Lignes dont le site n'affiche que le montant. */
 const NO_NOTE = new Set([
@@ -133,13 +120,6 @@ const NO_NOTE = new Set([
   "km",
 ])
 
-export const SPIRIT_PRICE_LINES: PriceLine[] = LINES.map((l) => {
-  const id = l.key.replace("spirit-acs:", "")
-  return { ...l, noNote: NO_NOTE.has(id), def: { ...l.def, note: NOTES[id] ?? "" } }
-})
-
-export const SPIRIT_DEFAULT_PRICES: SitePrices = defaultPrices(SPIRIT_PRICE_LINES)
-
 /** Ligne enregistrée (par identifiant court, sans le préfixe `spirit-acs:`). */
 export const spiritPrice = (prices: SitePrices, id: string) => prices[k(id)] ?? SPIRIT_DEFAULT_PRICES[k(id)]
 
@@ -159,7 +139,7 @@ export function spiritFromLabel(prices: SitePrices, ids: string[]): string {
 export function spiritAmount(prices: SitePrices, id: string): string {
   const p = spiritPrice(prices, id)
   if (p.priceCents == null) return "sur devis"
-  const changedToFrom = p.priceKind === "a_partir_de" && SPIRIT_DEFAULT_PRICES[k(id)].priceKind !== "a_partir_de"
+  const changedToFrom = p.priceKind === "a_partir_de" && BASE_PRICES[k(id)].priceKind !== "a_partir_de"
   return changedToFrom ? `à partir de ${euros(p.priceCents)}` : euros(p.priceCents)
 }
 
@@ -181,3 +161,34 @@ export function spiritNote(prices: SitePrices, id: string, original?: string): s
   if (p.note !== SPIRIT_DEFAULT_PRICES[k(id)].note) return p.note || undefined
   return SPIRIT_DEFAULT_PRICES[k(id)].priceKind === "sur_devis" && p.priceKind !== "sur_devis" ? undefined : original
 }
+
+/** Notes d'origine du site, préremplies à l'écran et affichées, avec les montants du moment. */
+const NOTES: Record<string, (prices: SitePrices) => string> = {
+  ...Object.fromEntries(SPIRIT_VEHICLES.map((v) => [`combo-${v.id}`, () => "Intérieur complet et extérieur dans le détail."])),
+  moteur: () => "Sur devis, après analyse du compartiment moteur.",
+  echappement: () => "Sur devis, selon l'état et le type de véhicule.",
+  etriers: (p) => (spiritCents(p, "etriers-sticker") == null ? "" : `${spiritAmount(p, "etriers-sticker")} avec sticker/logo.`),
+  "chaises-5": (p) => (spiritCents(p, "chaises-5") == null ? "" : `${spiritAmount(p, "chaises-5")} par chaise.`),
+  cuir: (p) => `Hydratation du cuir en complément : ${spiritAmount(p, "textile-hydratation-cuir")}.`,
+  "moto-nettoyage": (p) =>
+    `Options : cire carrosserie (~3 mois) ${spiritAmount(p, "moto-cire-3-mois")} · cire (~1 an) ${spiritAmount(p, "moto-cire-1-an")} · rénovation plastique / céramique (~2 ans) ${spiritAmount(p, "moto-plastique")} · céramique visière casque (~1 an) ${spiritAmount(p, "moto-visiere")}.`,
+  "moto-polissage": () => "Sur devis selon l'état de la carrosserie.",
+  "moto-ceramique": () => "Sur devis selon la protection retenue.",
+  "moto-ceramique-plastique": () => "Sur devis selon la moto",
+  "moto-sellerie": () => "Sur devis selon la moto",
+}
+
+/** Note d'origine à jour ; vide si la ligne était « sur devis » et a maintenant un montant. */
+export function spiritOriginalNote(prices: SitePrices, id: string): string {
+  if (BASE_PRICES[k(id)].priceKind === "sur_devis" && spiritPrice(prices, id).priceKind !== "sur_devis") return ""
+  return NOTES[id]?.(prices) ?? ""
+}
+
+export const SPIRIT_PRICE_LINES: PriceLine[] = LINES.map((l) => {
+  const id = l.key.replace("spirit-acs:", "")
+  const note = NOTES[id]?.(BASE_PRICES) ?? ""
+  const original = NOTES[id] ? (prices: SitePrices) => spiritOriginalNote(prices, id) : undefined
+  return { ...l, noNote: NO_NOTE.has(id), original, def: { ...l.def, note } }
+})
+
+export const SPIRIT_DEFAULT_PRICES: SitePrices = defaultPrices(SPIRIT_PRICE_LINES)

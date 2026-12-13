@@ -8,12 +8,18 @@ import { MAX_NOTE, PRICE_KINDS, amountText, type PriceKind, type PriceLine, type
 
 const FIELD = "h-11 rounded-lg"
 const KIND_LABEL: Record<PriceKind, string> = { exact: "Prix exact", a_partir_de: "À partir de", sur_devis: "Sur devis" }
-const COLUMNS = "md:grid md:grid-cols-[minmax(0,1fr)_8rem_10rem_minmax(0,1fr)_8rem] md:items-end md:gap-3"
+const COLUMNS = "md:grid md:grid-cols-[minmax(0,1fr)_8rem_10rem_minmax(0,1fr)_13rem] md:items-end md:gap-3"
 
 function Row({ line, initial }: { line: PriceLine; initial: SitePrice }) {
   const [amount, setAmount] = useState(initial.priceCents == null ? "" : amountText(initial.priceCents))
   const [kind, setKind] = useState<PriceKind>(initial.priceKind)
   const [note, setNote] = useState(initial.note)
+  // La note d'origine suit les prix : on reprend celle du serveur quand elle change.
+  const [serverNote, setServerNote] = useState(initial.note)
+  if (serverNote !== initial.note) {
+    setServerNote(initial.note)
+    setNote(initial.note)
+  }
   const [status, setStatus] = useState<"idle" | "saved" | { error: string }>("idle")
   const [pending, start] = useTransition()
   const error = typeof status === "object" ? status.error : null
@@ -41,7 +47,7 @@ function Row({ line, initial }: { line: PriceLine; initial: SitePrice }) {
       <div className={`flex flex-col gap-2 ${COLUMNS}`}>
         <p className="self-center text-sm font-medium">{line.label}</p>
         <label className="text-sm text-muted-foreground">
-          Montant (€)
+          <span className="md:sr-only">Montant (€)</span>
           <Input
             className={`${FIELD} text-right tabular-nums text-foreground`}
             inputMode="decimal"
@@ -53,7 +59,7 @@ function Row({ line, initial }: { line: PriceLine; initial: SitePrice }) {
         </label>
         {kinds.length > 1 ? (
           <label className="text-sm text-muted-foreground">
-            Type de prix
+            <span className="md:sr-only">Type de prix</span>
             <select
               className={`${FIELD} block w-full border border-input bg-background px-2 text-sm text-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50`}
               value={kind}
@@ -73,13 +79,16 @@ function Row({ line, initial }: { line: PriceLine; initial: SitePrice }) {
           <span className="hidden md:block" />
         ) : (
           <label className="text-sm text-muted-foreground">
-            Note (facultative)
+            <span className="md:sr-only">Note (facultative)</span>
             <Input className={`${FIELD} text-foreground`} maxLength={MAX_NOTE} value={note} onChange={(e) => edit(setNote, e.target.value)} />
           </label>
         )}
-        <Button type="submit" variant="secondary" className="h-11" disabled={pending}>
-          {status === "saved" ? "Enregistré" : "Enregistrer"}
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button type="submit" variant="secondary" className="h-11" disabled={pending}>
+            Enregistrer
+          </Button>
+          {status === "saved" && <span className="text-sm text-emerald-700 dark:text-emerald-400">✓ Enregistré</span>}
+        </div>
       </div>
       <p role="status" className={error ? "mt-1 text-sm text-destructive" : "sr-only"}>
         {error ?? (status === "saved" ? `${line.label} : prix enregistré` : "")}
@@ -95,6 +104,13 @@ export function SitePricesEditor({ lines, prices }: { lines: PriceLine[]; prices
       {pages.map((page) => (
         <section key={page} className="mt-8">
           <h2 className="text-lg font-semibold">{page}</h2>
+          {/* En-têtes de la version ordinateur ; chaque champ garde son libellé pour les lecteurs d'écran. */}
+          <div aria-hidden="true" className={`hidden border-b border-border pt-2 pb-1 text-sm text-muted-foreground ${COLUMNS}`}>
+            <span>Ligne</span>
+            <span>Montant (€)</span>
+            <span>Type</span>
+            <span>Note</span>
+          </div>
           {lines
             .filter((l) => l.page === page)
             .map((l) => (

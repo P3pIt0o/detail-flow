@@ -23,7 +23,13 @@ export type PriceLine = {
   kinds?: PriceKind[]
   /** Le site n'affiche aucune note pour cette ligne. */
   noNote?: boolean
+  /** Note d'origine recalculée sur les prix (elle peut citer un montant modifiable). */
+  original?: (prices: SitePrices) => string
 }
+
+/** Note montrée à l'écran : celle enregistrée, ou celle d'origine à jour si elle n'a pas été changée. */
+export const shownNote = (line: PriceLine, prices: SitePrices) =>
+  line.original && prices[line.key].note === line.def.note ? line.original(prices) : prices[line.key].note
 
 export const MAX_PRICE_CENTS = 10_000_000 // 100 000 €
 export const MAX_NOTE = 160

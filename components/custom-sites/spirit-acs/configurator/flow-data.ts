@@ -26,6 +26,7 @@
 import { amountText, type SitePrices } from "@/lib/custom-sites/prices"
 import {
   SPIRIT_DEFAULT_PRICES,
+  spiritAmount,
   spiritAt,
   spiritCents,
   spiritFromLabel,
@@ -318,8 +319,8 @@ export function buildFamilies(prices: SitePrices): Family[] {
   const polish = (level: 1 | 2 | 3, label: string): Formula => {
     const ids = [`polissage-${level}-citadine`, `polissage-${level}-berline`, `polissage-${level}-suv`]
     const min = spiritMin(prices, ids)
-    const [citadine, berline, suv] = ids.map((id) => priceText(f(id, label)))
-    const amounts = `Citadine ${citadine} · Berline ${berline} · SUV ${suv}`.replace(/dès /g, "")
+    const [citadine, berline, suv] = ids.map((id) => (spiritCents(prices, id) == null ? "Sur devis" : spiritAmount(prices, id)))
+    const amounts = `Citadine ${citadine} · Berline ${berline} · SUV ${suv}`
     return {
       label,
       kind: min == null ? "quote" : "from",

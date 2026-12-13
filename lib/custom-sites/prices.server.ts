@@ -25,7 +25,8 @@ export function priceLinesFor(siteKey: string | null | undefined): PriceLine[] |
 const readRows = cache(async (companyId: number) => {
   try {
     return await db.select().from(customSitePrices).where(eq(customSitePrices.companyId, companyId))
-  } catch {
+  } catch (error) {
+    console.error("[L184] lecture des prix du site impossible, valeurs du code affichées", error)
     return []
   }
 })

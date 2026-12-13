@@ -75,7 +75,7 @@ export const CLZ_PRICE_LINES: PriceLine[] = [
       : [line(`cleanyzer:textile-${t.key}`, TEXTILE, t.label, t.price, t.hint, t.priceLabel.startsWith("à partir") ? "a_partir_de" : "exact")],
   ),
   ...TEXTILE_SUPPLEMENTS.map((s, i) => line(`cleanyzer:supplement-${SUPPLEMENT_KEYS[i]}`, TEXTILE, s.label, amounts(s.priceLabel)[0])),
-  { ...line(KM_KEY, "Déplacement", "Kilomètre supplémentaire", TRAVEL.pricePerExtraKm), noQuote: true },
+  { ...line(KM_KEY, "Déplacement", "Kilomètre supplémentaire", TRAVEL.pricePerExtraKm), noQuote: true, kinds: ["exact"] },
 ]
 
 export const CLZ_DEFAULT_PRICES: SitePrices = defaultPrices(CLZ_PRICE_LINES)
@@ -125,7 +125,7 @@ export function buildClzContent(prices: SitePrices = CLZ_DEFAULT_PRICES) {
         const priceLabel =
           min.priceCents == null
             ? "Sur devis"
-            : max.priceCents == null
+            : max.priceCents == null || max.priceCents <= min.priceCents
               ? `à partir de ${euros(min.priceCents)}`
               : o.priceLabel!.replace(/\d+ à \d+/, `${amountText(min.priceCents)} à ${amountText(max.priceCents)}`)
         return { ...o, priceLabel, note: min.note || undefined }

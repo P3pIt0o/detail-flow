@@ -4,8 +4,8 @@ import { revalidatePath } from "next/cache"
 import { requireCompanyMember } from "@/lib/admin"
 import { db } from "@/lib/db"
 import { customSitePrices } from "@/lib/db/schema"
-import { parseEuros, validatePrice, type PriceKind } from "@/lib/custom-sites/prices"
-import { priceLinesFor } from "@/lib/custom-sites/prices.server"
+import { parseEuros, shownNote, validatePrice, type PriceKind } from "@/lib/custom-sites/prices"
+import { getSitePrices, priceLinesFor } from "@/lib/custom-sites/prices.server"
 
 export async function saveSitePrice(input: {
   cle: string
@@ -17,10 +17,13 @@ export async function saveSitePrice(input: {
   // La clé reçue doit appartenir au site de CETTE entreprise.
   const line = priceLinesFor(tenant.customSiteKey)?.find((l) => l.key === input.cle)
   if (!line) return { ok: false, error: "Ce prix n'existe pas sur votre site." }
+  // Note d'origine renvoyée telle quelle : on ne la fige pas, elle continue de suivre les prix.
+  const untouched =
+    line.original && String(input.note).trim() === shownNote(line, await getSitePrices(tenant.customSiteKey!.trim(), tenant.id))
   const checked = validatePrice(line, {
     priceKind: input.priceKind,
     priceCents: parseEuros(input.amount),
-    note: input.note,
+    note: untouched ? line.def.note : input.note,
   })
   if (!checked.ok) return checked
   const value = { ...checked.value, updatedAt: new Date() }
