@@ -7,8 +7,7 @@ import "server-only"
 import { createHmac, timingSafeEqual } from "node:crypto"
 import { and, eq, inArray, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
-import { formationAnswers, formationChecks, formationProgress, newsletterContacts, user } from "@/lib/db/schema"
-import type { ImportedContact } from "@/lib/newsletter/csv"
+import { formationAnswers, formationChecks, formationProgress, user } from "@/lib/db/schema"
 import { nextStep, parseAnswer, parseCheck, parseStepKey } from "./progress"
 import { stepPath } from "./seo"
 import type { Answers } from "./types"
@@ -40,8 +39,8 @@ export function signTicketChoice(
 
 export function readTicketChoice(token: unknown, now = Date.now(), secret = process.env.BETTER_AUTH_SECRET): TicketChoice | null {
   if (!secret || typeof token !== "string") return null
-  const [body, signature] = token.split(".")
-  if (!body || !signature) return null
+  const [body, signature, ...rest] = token.split(".")
+  if (!body || !signature || rest.length) return null
   const expected = Buffer.from(ticketSignature(body, secret))
   const received = Buffer.from(signature)
   if (expected.length !== received.length || !timingSafeEqual(expected, received)) return null
@@ -52,11 +51,6 @@ export function readTicketChoice(token: unknown, now = Date.now(), secret = proc
   } catch {
     return null
   }
-}
-
-/** Abonnement au Ticket depuis la formation : une fiche déjà connue n'est JAMAIS modifiée. */
-export async function subscribeFromFormation(contact: ImportedContact): Promise<void> {
-  await db.insert(newsletterContacts).values({ ...contact, updatedAt: new Date() }).onConflictDoNothing()
 }
 
 export async function listDoneSteps(userId: string): Promise<Set<string>> {

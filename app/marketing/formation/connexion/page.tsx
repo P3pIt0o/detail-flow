@@ -53,7 +53,7 @@ export default async function Connexion({ searchParams }: { searchParams: Promis
             <input name="site" tabIndex={-1} autoComplete="off" aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 opacity-0" />
             <label className="flex items-start gap-3 text-[15px] leading-snug">
               <input name="ticket" type="checkbox" value="oui" className="mt-0.5 h-5 w-5 shrink-0" />
-              Recevoir le Ticket DetailFlow chaque semaine, avec les nouveautés. Désinscription en un clic.
+              Recevoir le Ticket DetailFlow chaque semaine, avec les nouveautés. Désinscription en un clic. Envoyé en France, Belgique, Suisse et Luxembourg.
             </label>
             <button type="submit" className="fm-btn">Recevoir mon lien de connexion</button>
             <p className="fm-muted text-sm">Déjà un accès ou un compte DetailFlow ? Utilise la même adresse : le lien te reconnecte.</p>

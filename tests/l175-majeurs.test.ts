@@ -11,12 +11,16 @@ const h = vi.hoisted(() => ({
 vi.mock("server-only", () => ({}))
 vi.mock("@/lib/db", () => ({
   db: {
+    select: () => ({ from: () => ({ where: () => ({ limit: async () => [] }) }) }),
     insert: () => ({
       values: (v: Record<string, unknown>) => ({
-        onConflictDoNothing: async () => {
-          if (h.dbDown) throw new Error("base indisponible")
-          h.inserted.push(v)
-        },
+        onConflictDoNothing: () => ({
+          returning: async () => {
+            if (h.dbDown) throw new Error("base indisponible")
+            h.inserted.push(v)
+            return [v]
+          },
+        }),
       }),
     }),
   },
@@ -35,7 +39,7 @@ vi.mock("next/navigation", () => ({
   },
 }))
 
-import { GET } from "@/app/marketing/formation/ticket/route"
+import { POST } from "@/app/marketing/formation/ticket/route"
 import { sendMagicLinkEmail, sendResetPasswordEmail } from "@/lib/auth"
 import { signTicketChoice } from "@/lib/formation/store"
 
@@ -80,7 +84,8 @@ describe("L175 — lien de création de mot de passe sans BETTER_AUTH_URL", () =
 })
 
 describe("L175 — confirmation du Ticket indépendante du lien de connexion", () => {
-  const arrive = (token: string) => GET(new Request(`https://www.detailflow.fr/formation/ticket?t=${token}`))
+  const arrive = async (t: string) =>
+    (await POST(new Request("https://www.detailflow.fr/formation/ticket", { method: "POST", body: new URLSearchParams({ t }) }))).headers.get("location")
 
   it("le bouton de confirmation ne porte pas le jeton de connexion à usage unique", async () => {
     const callback = "/formation/ticket?t=jeton"
@@ -91,7 +96,7 @@ describe("L175 — confirmation du Ticket indépendante du lien de connexion", (
   })
   it("sans session (jeton de connexion déjà consommé, autre navigateur) : inscrit et confirmé à l'écran", async () => {
     const token = signTicketChoice("X@exemple.fr", "FR", Date.now(), undefined, "Léo")!
-    await expect(arrive(token)).rejects.toThrow("redirect:/formation?ticket=confirme")
+    expect(await arrive(token)).toBe("/formation?ticket=confirme")
     expect(h.inserted).toEqual([expect.objectContaining({ email: "x@exemple.fr", firstName: "Léo", country: "FR", consent: true })])
   })
   it("lien falsifié ou périmé : rien n'est inscrit et c'est dit", async () => {
@@ -99,13 +104,13 @@ describe("L175 — confirmation du Ticket indépendante du lien de connexion", (
     const [body, signature] = token.split(".")
     const forged = Buffer.from(JSON.stringify({ m: "autre@exemple.fr", p: "FR", e: Date.now() + 1000 })).toString("base64url")
     for (const bad of [`${token}x`, `${forged}.${signature}`, body, signTicketChoice("x@exemple.fr", "FR", 0)!]) {
-      await expect(arrive(bad), bad).rejects.toThrow("redirect:/formation?ticket=expire")
+      expect(await arrive(bad), bad).toBe("/formation?ticket=expire")
     }
     expect(h.inserted).toEqual([])
   })
   it("base indisponible : aucune fausse confirmation", async () => {
     h.dbDown = true
-    await expect(arrive(signTicketChoice("x@exemple.fr", "FR")!)).rejects.toThrow("redirect:/formation?ticket=erreur")
+    expect(await arrive(signTicketChoice("x@exemple.fr", "FR")!)).toBe("/formation?ticket=erreur")
   })
   it("l'accueil affiche le résultat", () => {
     const home = read("app/marketing/formation/page.tsx")

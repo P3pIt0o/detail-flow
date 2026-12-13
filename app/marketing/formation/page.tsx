@@ -18,6 +18,9 @@ export const metadata: Metadata = {
 /** Retour du bouton « Confirmer mon inscription au Ticket » de l'e-mail. */
 const TICKET: Record<string, string> = {
   confirme: "Inscription au Ticket confirmée.",
+  connu: "Cette adresse était déjà dans notre liste : rien n'a été modifié.",
+  bloque: "Cette adresse est désinscrite du Ticket ou ne reçoit plus nos e-mails : tu n'as pas été inscrit.",
+  pays: "Le Ticket n'est pas encore envoyé dans ton pays : tu n'as pas été inscrit.",
   expire: "Ce lien de confirmation n'est plus valable : tu n'as pas été inscrit au Ticket.",
   erreur: "L'inscription au Ticket n'a pas pu être enregistrée. Réessaie avec le même bouton dans quelques minutes.",
 }

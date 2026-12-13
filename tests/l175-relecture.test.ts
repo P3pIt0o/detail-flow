@@ -11,11 +11,15 @@ const state = vi.hoisted(() => ({
 vi.mock("server-only", () => ({}))
 vi.mock("@/lib/db", () => ({
   db: {
+    select: () => ({ from: () => ({ where: () => ({ limit: async () => [] }) }) }),
     insert: () => ({
       values: (v: Record<string, unknown>) => ({
-        onConflictDoNothing: async () => {
-          state.inserted.push(v)
-        },
+        onConflictDoNothing: () => ({
+          returning: async () => {
+            state.inserted.push(v)
+            return [v]
+          },
+        }),
         onConflictDoUpdate: async () => {
           state.updates++
         },
@@ -31,7 +35,7 @@ vi.mock("next/navigation", () => ({
   },
 }))
 
-import { GET } from "@/app/marketing/formation/ticket/route"
+import { POST } from "@/app/marketing/formation/ticket/route"
 import { buildDossier, parseFormationSignup } from "@/lib/formation/progress"
 import { readTicketChoice, signTicketChoice } from "@/lib/formation/store"
 
@@ -44,7 +48,8 @@ beforeEach(() => {
   state.updates = 0
 })
 
-const arrive = (token: string) => GET(new Request(`https://www.detailflow.fr/formation/ticket?t=${token}`))
+const arrive = async (t: string) =>
+  (await POST(new Request("https://www.detailflow.fr/formation/ticket", { method: "POST", body: new URLSearchParams({ t }) }))).headers.get("location")
 
 describe("L175 — Ticket : double confirmation, sans jamais écraser une fiche", () => {
   it("l'inscription par le formulaire n'abonne personne", () => {
@@ -59,18 +64,18 @@ describe("L175 — Ticket : double confirmation, sans jamais écraser une fiche"
   it("au clic, l'adresse du jeton est abonnée, sans mise à jour d'une fiche existante", async () => {
     const token = signTicketChoice("X@exemple.fr", "FR")!
     expect(token).not.toContain("exemple")
-    await expect(arrive(token)).rejects.toThrow("redirect:/formation")
+    expect(await arrive(token)).toBe("/formation?ticket=confirme")
     expect(state.inserted).toEqual([expect.objectContaining({ email: "x@exemple.fr", country: "FR", consent: true })])
     expect(state.updates).toBe(0)
   })
   it("l'adresse vient du jeton, jamais de la session ouverte", async () => {
     state.user = { id: "u2", email: "autre@exemple.fr", name: "B" }
-    await expect(arrive(signTicketChoice("x@exemple.fr", "FR")!)).rejects.toThrow("redirect:/formation")
+    expect(await arrive(signTicketChoice("x@exemple.fr", "FR")!)).toBe("/formation?ticket=confirme")
     expect(state.inserted).toEqual([expect.objectContaining({ email: "x@exemple.fr" })])
   })
   it("jeton falsifié ou périmé : aucune inscription", async () => {
     const token = signTicketChoice("x@exemple.fr", "FR")!
-    await expect(arrive(`${token}x`)).rejects.toThrow("redirect:/formation")
+    expect(await arrive(`${token}x`)).toBe("/formation?ticket=expire")
     expect(state.inserted).toEqual([])
     expect(readTicketChoice(signTicketChoice("x@exemple.fr", "FR", 0))).toBeNull()
   })
