@@ -25,6 +25,9 @@ import {
   type KnownVehicle,
 } from "@/lib/admin/client-crm"
 import { visitReportsFor } from "@/lib/visits/store"
+import { homeAddress } from "@/lib/admin/last-service"
+import { getLocationConfig } from "@/lib/booking/location"
+import { formatWorkshopAddress } from "@/lib/booking/location-shared"
 import type { VisitPhoto } from "@/lib/visits/rules"
 
 /**
@@ -219,7 +222,8 @@ export async function getClientProfileByBookingId(
       name: linked?.name || booking.customerName,
       email: booking.customerEmail?.trim() || linked?.email?.trim() || null,
       phone: booking.customerPhone?.trim() || linked?.phone?.trim() || null,
-      address: linked?.address ?? booking.address ?? null,
+      // RDV à l'atelier : son adresse n'est pas celle du client (ni « Itinéraire » vers chez lui).
+      address: linked?.address ?? homeAddress(booking.address, formatWorkshopAddress(await getLocationConfig(cid))),
     },
   })
 }
