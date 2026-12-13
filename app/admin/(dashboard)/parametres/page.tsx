@@ -714,6 +714,10 @@ export default async function ParametresPage({
                           wero={depositSettings.wero}
                           delayHours={depositSettings.delayHours}
                           connected={paymentConfig.chargesEnabled}
+                          collecting={
+                            paymentConfig.paymentsEnabled &&
+                            (paymentConfig.paymentMode === "deposit" || paymentConfig.paymentMode === "choice")
+                          }
                           cardAllowed={canOnlinePayments}
                           paymentsHref={withTenant("/admin/parametres?tab=payments", tenantParam ?? null)}
                         />

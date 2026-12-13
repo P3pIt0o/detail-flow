@@ -76,8 +76,10 @@ export const formatIban = (raw: string): string => normalizeIban(raw).replace(/(
 
 /* ------------------------------- Date limite ------------------------------ */
 
-export function depositDueAt(now: Date, hours: number): Date {
-  return new Date(now.getTime() + depositDelay(hours) * 3_600_000)
+export function depositDueAt(now: Date, hours: number, appointmentAt?: Date | null): Date {
+  const due = new Date(now.getTime() + depositDelay(hours) * 3_600_000)
+  // Jamais après le début du rendez-vous (réservation de dernière minute).
+  return appointmentAt && appointmentAt < due ? appointmentAt : due
 }
 
 /** « mardi 15 décembre à 14 h 30 », dans le fuseau de l'entreprise. */
@@ -179,11 +181,12 @@ export async function startTransferDeposit(
   companyId: number,
   bookingId: number,
   now: Date,
+  appointmentAt?: Date | null,
 ): Promise<void> {
   const s = await readDepositSettings(db, companyId)
   if (!s.ready || s.mode !== "transfer" || !s.iban) return
   await db.execute(sql`update bookings set "depositStatus" = 'pending',
-    "depositDueAt" = ${depositDueAt(now, s.delayHours).toISOString()}::timestamp
+    "depositDueAt" = ${depositDueAt(now, s.delayHours, appointmentAt).toISOString()}::timestamp
     where "companyId" = ${companyId} and id = ${bookingId}`)
 }
 

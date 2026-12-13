@@ -8,6 +8,7 @@ import { Label } from "@/components/ui/label"
 import { StickySaveBar } from "@/components/admin/settings/more-options"
 import { saveDepositChoice } from "@/app/admin/(dashboard)/parametres/actions"
 import { DEPOSIT_DELAYS, formatIban, isValidIban, type DepositChoice } from "@/lib/booking/deposit"
+import { previewDeposit } from "@/lib/booking/v2"
 import { formatPrice } from "@/lib/format"
 import { cn } from "@/lib/utils"
 
@@ -33,6 +34,8 @@ type Props = {
   delayHours: number
   /** Compte de paiement relié et capable d'encaisser. */
   connected: boolean
+  /** L'acompte est réellement demandé par carte à la réservation. */
+  collecting: boolean
   cardAllowed: boolean
   paymentsHref: string
 }
@@ -54,10 +57,11 @@ export function DepositSettings(props: Props) {
 
   const amount = Number.parseFloat(value.replace(",", ".")) || 0
   const stored = type === "fixed" ? Math.round(amount * 100) : Math.round(amount)
-  const example =
-    type === "fixed" ? Math.min(stored, EXAMPLE_CENTS) : Math.round((EXAMPLE_CENTS * Math.min(stored, 100)) / 100)
+  const example = previewDeposit(EXAMPLE_CENTS, type, type === "percent" ? Math.min(stored, 100) : stored)
   const badIban = choice === "transfer" && iban.trim() !== "" && !isValidIban(iban)
   const cardBlocked = choice === "card" && (!props.cardAllowed || !props.connected)
+  // Choix « carte » déjà enregistré ou repris, mais paiement en ligne coupé ailleurs.
+  const cardInactive = choice === "card" && props.initialChoice === "card" && !cardBlocked && !props.collecting
 
   function save() {
     setMsg(null)
@@ -81,51 +85,55 @@ export function DepositSettings(props: Props) {
         <fieldset className="space-y-2">
           <legend className="mb-3 text-lg font-semibold">Comment vos clients règlent-ils l&apos;acompte ?</legend>
           {CHOICES.map((c) => (
-            <label
+            <div
               key={c.value}
               className={cn(
-                "flex min-h-11 cursor-pointer items-start gap-3 rounded-xl border bg-card p-3",
+                "rounded-xl border bg-card",
                 choice === c.value ? "border-2 border-primary" : "border-border",
               )}
             >
-              <input
-                type="radio"
-                name="depositChoice"
-                value={c.value}
-                checked={choice === c.value}
-                onChange={() => setChoice(c.value)}
-                className="mt-0.5 size-4 shrink-0 accent-primary"
-              />
-              <span className="text-sm">
-                <span className="font-semibold text-foreground">{c.title}</span>
-                {c.value === "card" && (
-                  <span className="ml-2 rounded-full bg-primary px-2 py-0.5 text-xs text-primary-foreground">
-                    Recommandé
-                  </span>
-                )}
-                {c.detail && <span className="block text-muted-foreground">{c.detail}</span>}
-              </span>
-            </label>
+              <label className="flex min-h-11 cursor-pointer items-start gap-3 p-3">
+                <input
+                  type="radio"
+                  name="depositChoice"
+                  value={c.value}
+                  checked={choice === c.value}
+                  onChange={() => setChoice(c.value)}
+                  className="mt-0.5 size-4 shrink-0 accent-primary"
+                />
+                <span className="text-sm">
+                  <span className="font-semibold text-foreground">{c.title}</span>
+                  {c.value === "card" && (
+                    <span className="ml-2 rounded-full bg-primary px-2 py-0.5 text-xs text-primary-foreground">
+                      Recommandé
+                    </span>
+                  )}
+                  {c.detail && <span className="block text-muted-foreground">{c.detail}</span>}
+                </span>
+              </label>
+
+              {c.value === "card" && (cardBlocked || cardInactive) && (
+                <div className="mx-3 mb-3 space-y-3 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-foreground">
+                  {cardInactive ? (
+                    <p>Le paiement en ligne n&rsquo;est pas actif : rien n&rsquo;est encaissé. Enregistrez pour l&rsquo;activer.</p>
+                  ) : props.cardAllowed ? (
+                    <>
+                      <p>Reliez votre compte de paiement pour encaisser par carte.</p>
+                      <Link
+                        href={props.paymentsHref}
+                        className="inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-primary px-4 font-semibold text-primary-foreground sm:w-auto"
+                      >
+                        Relier mon compte de paiement
+                      </Link>
+                    </>
+                  ) : (
+                    <p>Le paiement par carte n&apos;est pas compris dans votre formule.</p>
+                  )}
+                </div>
+              )}
+            </div>
           ))}
         </fieldset>
-
-        {cardBlocked && (
-          <div className="space-y-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-foreground">
-            {props.cardAllowed ? (
-              <>
-                <p>Reliez votre compte de paiement pour encaisser par carte.</p>
-                <Link
-                  href={props.paymentsHref}
-                  className="inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-primary px-4 font-semibold text-primary-foreground sm:w-auto"
-                >
-                  Relier mon compte de paiement
-                </Link>
-              </>
-            ) : (
-              <p>Le paiement par carte n&apos;est pas compris dans votre formule.</p>
-            )}
-          </div>
-        )}
 
         {choice === "transfer" && (
           <div className="space-y-4">

@@ -59,6 +59,7 @@ import { eq, sql } from "drizzle-orm"
 import { randomBytes } from "crypto"
 import { recordCampaignBooking } from "@/lib/ad-campaigns/store"
 import { loadTransferInstructions, startTransferDeposit, type TransferInstructions } from "@/lib/booking/deposit"
+import { zonedToUtcMs } from "@/lib/calendar-sync/ics-parse"
 
 /* -------------------------------------------------------------------------- */
 /*  Devis en direct (appelé quand le client modifie ses choix)               */
@@ -414,6 +415,18 @@ function generateManageToken(): string {
 }
 
 const emailRe = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+/** Début du rendez-vous (heure locale de l'entreprise). `null` si illisible : pas de plafond. */
+function appointmentStart(date: string, startTime: string, timeZone: string | null | undefined): Date | null {
+  const [y, mo, d] = date.split("-").map(Number)
+  const [h, mi] = startTime.split(":").map(Number)
+  try {
+    const start = new Date(zonedToUtcMs(y, mo, d, h, mi, 0, timeZone || "Europe/Paris"))
+    return Number.isNaN(start.getTime()) ? null : start
+  } catch {
+    return null
+  }
+}
 
 export async function createBookingAction(input: CreateBookingInput): Promise<CreateBookingResult> {
   const { selections, date, startTime, customer, address, notes, promoCode } = input
@@ -783,7 +796,10 @@ export async function createBookingAction(input: CreateBookingInput): Promise<Cr
     })
     if (!requiresOnlinePayment) {
       // L185 — acompte par virement/Wero : attente et date limite, AVANT l'e-mail qui les affiche.
-      if (finalDepositCents > 0) await startTransferDeposit(db, companyId, result.id, new Date()).catch(() => {})
+      if (finalDepositCents > 0) {
+        await startTransferDeposit(db, companyId, result.id, new Date(), appointmentStart(date, startTime, tenant.timezone))
+          .catch(() => {})
+      }
       await sendBookingCreatedEmails(result.id)
       // L123 : notification au pro. Avec paiement en ligne, elle part du webhook
       // à l'encaissement (comme les e-mails). Non bloquante.

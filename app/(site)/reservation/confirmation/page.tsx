@@ -88,6 +88,9 @@ export default async function ConfirmationPage({
                 Votre créneau est réservé provisoirement. Le rendez-vous sera confirmé dès réception de
                 l&apos;acompte. Un email récapitulatif vous a également été envoyé.
               </p>
+              {transfer && (
+                <p className="mt-2 text-muted-foreground">Les coordonnées pour régler figurent dans cet email.</p>
+              )}
               {depositMethods.length > 0 && (
                 <p className="mt-2 text-muted-foreground">
                   Moyens de paiement acceptés :{" "}
