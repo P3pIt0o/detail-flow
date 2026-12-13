@@ -35,6 +35,22 @@ calcul, tu peux les retirer »). Jamais de vente de l'abonnement, rien ne part s
 Choix de la façon de démarcher enregistré et isolé par utilisateur ; célébration déclenchée une seule fois ; aucune animation avec
 `prefers-reduced-motion` ; aucun objet d'e-mail contenant « URGENT » dans les modèles ; contraste ≥ 4,5:1 sur les écrans modifiés.
 
+## Décisions prises par délégation
+1. « Étape 7 » = étape `premiers-clients`. La liste « J'ai eu mon premier client / Pas encore » devient le bloc adaptatif, avec un bouton
+   « J'ai mon premier client » annulable (la célébration ne se rejoue pas).
+2. Réponses sur le compte, sans migration : façon de démarcher et campagne (20 noms d'entreprises au plus, nombre de réponses par objet).
+   Aucune adresse e-mail enregistrée.
+3. DetailFlow n'envoie rien : le detailer envoie depuis sa messagerie. Ouvertures non mesurées, donc jamais affichées ; le meilleur objet est
+   celui qui a le plus de réponses (égalité ou zéro : aucun).
+4. La liste de 20 est écrite par le detailer. Membre d'une entreprise : lien vers « Trouver des prospects ».
+5. Objets répartis par tiers, rythme J0 / J+3 / J+7, e-mail avec identification et « répondez stop », rappel et script pour les pros seulement.
+6. Récapitulatif de la prestation : le detailer choisit (facultatif) une de ses formules gardées.
+7. Étapes clés célébrées : taux horaire, formules, page de réservation, puis fin de parcours et premier client. Une seule fois par compte.
+8. La ligne « Premier client » du dossier passe à « Réservé » dès que la réponse est « oui ».
+9. Transition entre étapes : fondu CSS (View Transitions non activé, option expérimentale qui toucherait toute l'application).
+10. La façon de démarcher est affichée « pour mémoire » sur la page de reprise, sans écriture dans les réglages.
+11. Bleu du thème clair foncé pour le texte (contraste).
+
 ## Pour les clients
 - Formation DetailFlow : une étape « premier client » qui suit votre façon de démarcher, et une formation plus agréable à suivre.
 
