@@ -3,6 +3,7 @@
 import { useMemo, useState, useTransition } from "react"
 import {
   DEFAULT_CONTRIBUTION_BP,
+  autoSavePayload,
   clampContributionBp,
   computeCeramicPrice,
   computeHourlyRate,
@@ -34,15 +35,23 @@ function Field({ label, hint, value, onChange, suffix, inputMode = "decimal" }: 
   )
 }
 
-/** Champs d'un calculateur : `touched` reste faux tant que la personne n'a rien saisi (les exemples ne sont pas les siens). */
-function useFields<T extends Record<string, string>>(initial: T) {
+/**
+ * Champs d'un calculateur : `touched` reste faux tant que la personne n'a rien saisi (les exemples ne sont pas les siens).
+ * `own` : les champs qui n'affichent plus un exemple ; `reloaded` : ceux qui le sont dès l'ouverture.
+ */
+function useFields<T extends Record<string, string>>(initial: T, reloaded: string[]) {
   const [values, setValues] = useState(initial)
   const [touched, setTouched] = useState(false)
-  const set = (k: keyof T) => (v: string) => {
+  const [own, setOwn] = useState<ReadonlySet<string>>(() => new Set(reloaded))
+  const fields = Object.keys(initial)
+  const set = (k: keyof T & string) => (v: string) => {
     setTouched(true)
+    setOwn((prev) => new Set(prev).add(k))
     setValues((prev) => ({ ...prev, [k]: v }))
   }
-  return { values, set, touched }
+  /** « Garder » : la personne a relu tous les chiffres affichés. */
+  const confirm = () => setOwn(new Set(fields))
+  return { values, set, touched, fields, own, confirm }
 }
 
 function Examples({ saved }: { saved: boolean }) {
@@ -50,7 +59,7 @@ function Examples({ saved }: { saved: boolean }) {
 }
 
 /** Bouton + phrase obligatoire sous chaque outil : les réponses sont gardées sur le compte. */
-function Keep({ onSave, disabled }: { onSave: () => Promise<boolean>; disabled: boolean }) {
+function Keep({ onSave, disabled, remind }: { onSave: () => Promise<boolean>; disabled: boolean; remind: boolean }) {
   const [state, setState] = useState<"idle" | "ok" | "ko">("idle")
   const [pending, start] = useTransition()
   return (
@@ -63,6 +72,7 @@ function Keep({ onSave, disabled }: { onSave: () => Promise<boolean>; disabled: 
       >
         Garder ce résultat
       </button>
+      {remind ? <p className="text-sm font-semibold">Il reste des chiffres d&apos;exemple : remplace-les, ou appuie sur « Garder ce résultat ».</p> : null}
       <p role="status" className="min-h-5 text-sm" style={{ color: state === "ko" ? "var(--fm-danger)" : "var(--fm-ok)" }}>
         {state === "ok" ? "C'est gardé sur ton compte." : state === "ko" ? "Impossible de garder ce résultat pour le moment." : ""}
       </p>
@@ -73,12 +83,16 @@ function Keep({ onSave, disabled }: { onSave: () => Promise<boolean>; disabled: 
 
 function HourlyRate({ signedIn, answers }: { signedIn: boolean; answers: Answers }) {
   const saved = answers["taux-horaire"]
-  const { values, set, touched } = useFields({
-    charges: saved ? toField(saved.chargesCents / 100) : "400",
-    revenu: saved ? toField(saved.revenuCents / 100) : "2000",
-    taux: saved ? toField(saved.tauxBp / 100) : "21,2",
-    heures: saved ? toField(saved.heures) : "80",
-  })
+  const { values, set, touched, fields, own, confirm } = useFields(
+    {
+      charges: saved ? toField(saved.chargesCents / 100) : "400",
+      revenu: saved ? toField(saved.revenuCents / 100) : "2000",
+      taux: saved ? toField(saved.tauxBp / 100) : "21,2",
+      heures: saved ? toField(saved.heures) : "80",
+    },
+    // Le taux de cotisations prérempli est le taux légal sourcé, pas un exemple.
+    saved ? ["charges", "revenu", "taux", "heures"] : ["taux"],
+  )
   const input = useMemo(() => {
     const c = parseEuroInput(values.charges)
     const r = parseEuroInput(values.revenu)
@@ -87,7 +101,8 @@ function HourlyRate({ signedIn, answers }: { signedIn: boolean; answers: Answers
   }, [values])
   const result = input.c !== null && input.r !== null ? computeHourlyRate({ chargesCents: input.c, revenuCents: input.r, tauxBp: input.tauxBp, heures: input.h }) : null
   const payload = touched && result ? { chargesCents: input.c, revenuCents: input.r, tauxBp: result.tauxBp, heures: input.h, resultCents: result.rateCents } : null
-  const leave = useSaveOnLeave("taux-horaire", signedIn ? payload : null)
+  const auto = autoSavePayload(payload, fields, own)
+  const leave = useSaveOnLeave("taux-horaire", signedIn ? auto : null)
   return (
     <div className="fm-card p-5" onBlur={leave.onBlur}>
       <Examples saved={!!saved} />
@@ -122,8 +137,10 @@ function HourlyRate({ signedIn, answers }: { signedIn: boolean; answers: Answers
       {signedIn ? (
         <Keep
           disabled={!touched || !payload}
+          remind={!!payload && !auto}
           onSave={async () => {
             const { ok } = await saveAnswerAction("taux-horaire", payload)
+            if (ok) confirm()
             if (ok) leave.markSaved(payload)
             return ok
           }}
@@ -135,16 +152,20 @@ function HourlyRate({ signedIn, answers }: { signedIn: boolean; answers: Answers
 
 function Ceramic({ signedIn, answers }: { signedIn: boolean; answers: Answers }) {
   const saved = answers.ceramique
-  const { values, set, touched } = useFields({
-    produit: saved ? toField(saved.productCents / 100) : "80",
-    minutes: saved ? toField(saved.minutes) : "240",
-    taux: saved ? toField(saved.hourlyRateCents / 100) : "40",
-  })
+  const { values, set, touched, fields, own, confirm } = useFields(
+    {
+      produit: saved ? toField(saved.productCents / 100) : "80",
+      minutes: saved ? toField(saved.minutes) : "240",
+      taux: saved ? toField(saved.hourlyRateCents / 100) : "40",
+    },
+    saved ? ["produit", "minutes", "taux"] : [],
+  )
   const p = parseEuroInput(values.produit)
   const t = parseEuroInput(values.taux)
   const r = p !== null && t !== null ? computeCeramicPrice({ productCostCents: p, laborMinutes: parseDecimalInput(values.minutes), hourlyRateCents: t }) : null
   const payload = touched && r ? { productCents: p, minutes: parseDecimalInput(values.minutes), hourlyRateCents: t, totalCents: r.totalCents } : null
-  const leave = useSaveOnLeave("ceramique", signedIn ? payload : null)
+  const auto = autoSavePayload(payload, fields, own)
+  const leave = useSaveOnLeave("ceramique", signedIn ? auto : null)
   return (
     <div className="fm-card p-5" onBlur={leave.onBlur}>
       <Examples saved={!!saved} />
@@ -167,8 +188,10 @@ function Ceramic({ signedIn, answers }: { signedIn: boolean; answers: Answers })
       {signedIn ? (
         <Keep
           disabled={!touched || !payload}
+          remind={!!payload && !auto}
           onSave={async () => {
             const { ok } = await saveAnswerAction("ceramique", payload)
+            if (ok) confirm()
             if (ok) leave.markSaved(payload)
             return ok
           }}
@@ -180,18 +203,23 @@ function Ceramic({ signedIn, answers }: { signedIn: boolean; answers: Answers })
 
 function Travel({ signedIn, answers }: { signedIn: boolean; answers: Answers }) {
   const saved = answers.deplacement
-  const { values, set, touched } = useFields({
-    km: "20",
-    kmCost: "0,50",
-    free: saved ? toField(saved.zoneKm) : "10",
-    minutes: "30",
-    taux: "40",
-  })
+  const { values, set, touched, fields, own, confirm } = useFields(
+    {
+      km: "20",
+      kmCost: "0,50",
+      free: saved ? toField(saved.zoneKm) : "10",
+      minutes: "30",
+      taux: "40",
+    },
+    // Seule la zone offerte est gardée : les autres champs redeviennent des exemples à la réouverture.
+    saved ? ["free"] : [],
+  )
   const c = parseEuroInput(values.kmCost)
   const t = parseEuroInput(values.taux)
   const r = c !== null && t !== null ? computeTravelFee({ distanceKm: parseDecimalInput(values.km), costPerKmCents: c, freeKm: parseDecimalInput(values.free), travelMinutes: parseDecimalInput(values.minutes), hourlyRateCents: t }) : null
   const payload = touched && r ? { zoneKm: parseDecimalInput(values.free), fraisCents: r.totalCents } : null
-  const leave = useSaveOnLeave("deplacement", signedIn ? payload : null)
+  const auto = autoSavePayload(payload, fields, own)
+  const leave = useSaveOnLeave("deplacement", signedIn ? auto : null)
   return (
     <div className="fm-card p-5" onBlur={leave.onBlur}>
       <Examples saved={false} />
@@ -217,8 +245,10 @@ function Travel({ signedIn, answers }: { signedIn: boolean; answers: Answers }) 
       {signedIn ? (
         <Keep
           disabled={!touched || !payload}
+          remind={!!payload && !auto}
           onSave={async () => {
             const { ok } = await saveAnswerAction("deplacement", payload)
+            if (ok) confirm()
             if (ok) leave.markSaved(payload)
             return ok
           }}

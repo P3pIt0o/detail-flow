@@ -61,9 +61,9 @@ export default async function Reprise({ searchParams }: { searchParams: Promise<
             </form>
           ) : null}
         </div>
-      ) : (
+      ) : sp.fait === undefined ? (
         <p className="fm-muted mt-4 text-[16px]">Rien à reprendre pour le moment.</p>
-      )}
+      ) : null}
       <Link href="/formation" className="fm-link mt-5 inline-flex min-h-12 items-center underline">Retour à la formation</Link>
     </FormationShell>
   )
