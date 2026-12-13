@@ -205,7 +205,8 @@ export function SocialPlanner({ data }: { data: PlannerData }) {
         <ScheduleForm data={data} />
 
         <section className={box} aria-label="Publications">
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="mr-auto font-semibold">Publications</p>
             {TABS.map((t) => (
               <Button
                 key={t.key}
