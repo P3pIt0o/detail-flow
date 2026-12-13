@@ -37,6 +37,10 @@ export async function getSitePrices(siteKey: string, companyId: number): Promise
 
 /** Prix du site public de la requête courante. */
 export async function getPublicSitePrices(siteKey: string): Promise<SitePrices> {
-  const tenant = await getCurrentTenant()
+  // Les signaux internes de Next (rendu dynamique, 404) portent un `digest` : ils doivent remonter.
+  const tenant = await getCurrentTenant().catch((e: { digest?: string }) => {
+    if (e.digest) throw e
+    return null
+  })
   return tenant ? getSitePrices(siteKey, tenant.id) : defaultPrices(priceLinesFor(siteKey) ?? [])
 }

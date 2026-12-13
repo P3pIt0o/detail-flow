@@ -39,7 +39,8 @@ vi.mock("@/lib/db", () => ({
 }))
 
 import { saveSitePrice } from "@/app/admin/(dashboard)/prix-site/actions"
-import { getSitePrices, priceLinesFor } from "@/lib/custom-sites/prices.server"
+import { getPublicSitePrices, getSitePrices, priceLinesFor } from "@/lib/custom-sites/prices.server"
+import { getCurrentTenant } from "@/lib/tenant"
 import { buildPlusGroups } from "@/lib/admin/nav"
 import { defaultPrices } from "@/lib/custom-sites/prices"
 
@@ -95,6 +96,13 @@ describe("L184 — enregistrement des prix", () => {
     h.broken = true
     expect(await getSitePrices("cleanyzer", 1)).toEqual(defaultPrices(lines))
     expect((await save()).ok).toBe(false)
+  })
+
+  it("tenant illisible : valeurs du code, les signaux internes de Next remontent", async () => {
+    vi.mocked(getCurrentTenant).mockRejectedValueOnce(new Error("base indisponible"))
+    expect(await getPublicSitePrices("cleanyzer")).toEqual(defaultPrices(lines))
+    vi.mocked(getCurrentTenant).mockRejectedValueOnce(Object.assign(new Error("dynamique"), { digest: "DYNAMIC_SERVER_USAGE" }))
+    await expect(getPublicSitePrices("cleanyzer")).rejects.toThrow("dynamique")
   })
 
   it("entrée « Prix de mon site » : sites sur mesure, propriétaire ou administrateur", () => {
