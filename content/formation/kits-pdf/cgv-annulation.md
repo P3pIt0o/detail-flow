@@ -15,7 +15,7 @@ Le prix applicable est celui annoncé au client avant la prestation. Un supplém
 Un acompte de [TON ACOMPTE] peut être demandé à la réservation. Il est déduit du prix final.
 
 ## 4. Annulation et report
-Le client peut annuler ou reporter sans frais jusqu'à [TON DÉLAI] avant le rendez-vous. Passé ce délai, l'acompte reste acquis au prestataire, sauf cas de force majeure. Si le prestataire annule, l'acompte est intégralement remboursé et le prestataire verse au client une indemnité d'un montant équivalent, sauf cas de force majeure.
+Le client peut annuler ou reporter sans frais jusqu'à [TON DÉLAI] avant le rendez-vous. Passé ce délai, l'acompte reste acquis au prestataire, sauf cas de force majeure. Si le prestataire annule, l'acompte est intégralement remboursé. Sauf cas de force majeure, le prestataire verse en plus au client une indemnité d'un montant équivalent.
 
 ## 5. Rendez-vous non honoré
 Un rendez-vous non honoré sans prévenir entraîne la perte de l'acompte versé.
@@ -37,7 +37,7 @@ Toute réclamation est adressée par écrit au prestataire. Sans solution, le cl
 Conditions de vente lues et approuvées. Date et signature du client : ______________________________
 
 ## Politique d'annulation
-Votre rendez-vous vous est réservé. Vous pouvez l'annuler ou le déplacer sans frais jusqu'à [TON DÉLAI] avant l'heure prévue, en appelant le {{telephone}} ou en écrivant à {{email}}. Après ce délai, ou en cas d'absence, l'acompte de [TON ACOMPTE] n'est pas remboursé. Si nous annulons, votre acompte vous est remboursé et le prestataire verse au client une indemnité d'un montant équivalent, sauf cas de force majeure. Ces règles ne limitent pas votre droit de rétractation.
+Votre rendez-vous vous est réservé. Vous pouvez l'annuler ou le déplacer sans frais jusqu'à [TON DÉLAI] avant l'heure prévue, en appelant le {{telephone}} ou en écrivant à {{email}}. Après ce délai, ou en cas d'absence, l'acompte de [TON ACOMPTE] n'est pas remboursé. Si nous annulons, votre acompte vous est remboursé. Sauf cas de force majeure, nous vous versons en plus une indemnité d'un montant équivalent. Ces règles ne limitent pas votre droit de rétractation.
 
 Signature du client, précédée de « lu et approuvé » : ______________________________
 

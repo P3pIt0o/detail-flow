@@ -44,9 +44,13 @@ describe("L178 — mise en page des kits", () => {
     await renderKitPdf(getKit("cgv-annulation")!, null)
     const lu = flatten(rendered.doc as ReactNode).join("\n")
     const page = lu.indexOf("Politique d'annulation")
-    const reciproque = /verse au client une indemnité d'un montant équivalent, sauf cas de force majeure/
-    expect(lu.slice(0, page)).toMatch(reciproque)
-    expect(lu.slice(page)).toMatch(reciproque)
+    // La force majeure excuse l'indemnité seule, jamais le remboursement : deux phrases distinctes.
+    expect(lu.slice(0, page)).toMatch(
+      /l'acompte est intégralement remboursé\. Sauf cas de force majeure, le prestataire verse en plus au client une indemnité d'un montant équivalent\./,
+    )
+    expect(lu.slice(page)).toMatch(
+      /votre acompte vous est remboursé\. Sauf cas de force majeure, nous vous versons en plus une indemnité d'un montant équivalent\./,
+    )
   })
   it("les cases à cocher numérotées gardent leur numéro", async () => {
     await renderKitPdf(getKit("creer-micro")!, null)
