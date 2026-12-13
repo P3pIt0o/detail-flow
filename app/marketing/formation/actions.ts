@@ -26,7 +26,9 @@ export async function requestFormationLink(formData: FormData): Promise<void> {
   if (!parsed.ok) redirect(`/formation/connexion?erreur=${parsed.error}`)
   if (!parsed.robot) {
     // Case « Ticket » : rien n'est inscrit ici. Le choix part, signé, dans le lien (double confirmation).
-    const choix = parsed.ticket.ok && parsed.ticket.contact ? signTicketChoice(parsed.email, parsed.ticket.contact.country) : null
+    const choix = parsed.ticket.ok && parsed.ticket.contact
+      ? signTicketChoice(parsed.email, parsed.ticket.contact.country, Date.now(), process.env.BETTER_AUTH_SECRET, parsed.firstName.slice(0, 40) || null)
+      : null
     try {
       await requestMagicLink(
         { email: parsed.email, name: parsed.firstName, callbackURL: choix ? `/formation/ticket?t=${choix}` : "/formation" },

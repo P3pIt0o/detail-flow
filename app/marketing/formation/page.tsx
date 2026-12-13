@@ -11,13 +11,26 @@ import { getAnswers, listDoneSteps } from "@/lib/formation/store"
 
 export const metadata: Metadata = {
   title: "Formation DetailFlow — le centre de formation gratuit des detailers",
-  description: "Quatre parcours, des calculateurs et des checklists pour lancer et développer ton activité de detailing. Gratuit, sans abonnement.",
+  description: "Deux parcours prêts (Démarrer et Lancer), deux autres bientôt, des calculateurs et des checklists pour ton activité de detailing. Gratuit, sans abonnement.",
   alternates: { canonical: "/formation" },
 }
 
-export default async function FormationHome() {
+/** Retour du bouton « Confirmer mon inscription au Ticket » de l'e-mail. */
+const TICKET: Record<string, string> = {
+  confirme: "Inscription au Ticket confirmée.",
+  expire: "Ce lien de confirmation n'est plus valable : tu n'as pas été inscrit au Ticket.",
+  erreur: "L'inscription au Ticket n'a pas pu être enregistrée. Réessaie avec le même bouton dans quelques minutes.",
+}
+
+function TicketNotice({ etat }: { etat?: string }) {
+  const text = etat && Object.hasOwn(TICKET, etat) ? TICKET[etat] : null
+  return text ? <p role="status" className="fm-card mb-4 p-4 text-[16px] font-semibold">{text}</p> : null
+}
+
+export default async function FormationHome({ searchParams }: { searchParams?: Promise<{ ticket?: string }> } = {}) {
   const user = await getFormationUser()
-  if (!user) return <Public />
+  const ticket = (await searchParams)?.ticket
+  if (!user) return <Public ticket={ticket} />
   const [done, answers] = await Promise.all([listDoneSteps(user.id), getAnswers(user.id)])
   const next = nextStep(done)
   const num = next ? stepNumber(next.key) : null
@@ -31,6 +44,7 @@ export default async function FormationHome() {
   const proposal = ctx ? await loadFlowProposal(user.id, ctx.tenant.id) : null
   return (
     <FormationShell active="accueil" signedIn>
+      <TicketNotice etat={ticket} />
       <p className="fm-muted text-sm">Bonjour {first}</p>
       <h1 className="mt-1 text-[28px] font-extrabold leading-tight tracking-tight lg:text-4xl">{homeHeadline(done)}</h1>
       {badges.length ? (
@@ -138,14 +152,15 @@ export default async function FormationHome() {
   )
 }
 
-function Public() {
+function Public({ ticket }: { ticket?: string }) {
   const ready = TOOLS.filter((t) => t.ready)
   return (
     <FormationShell active={null} signedIn={false}>
+      <TicketNotice etat={ticket} />
       <p className="fm-muted text-sm">Formation DetailFlow · gratuite</p>
       <h1 className="mt-1 text-[30px] font-extrabold leading-tight tracking-tight lg:text-5xl">Lance et développe ton activité de detailing, étape par étape.</h1>
       <p className="fm-muted mt-3 max-w-2xl text-[17px] leading-relaxed">
-        Quatre parcours, des calculateurs et des checklists, écrits pour les detailers. Gratuit, sans abonnement : tu crées ton accès avec ton prénom et ton e-mail.
+        Deux parcours prêts (Démarrer et Lancer), deux autres bientôt, des calculateurs et des checklists, écrits pour les detailers. Gratuit, sans abonnement : tu crées ton accès avec ton prénom et ton e-mail.
       </p>
       <Link href="/formation/connexion" className="fm-btn mt-6 w-full sm:w-auto">Commencer gratuitement</Link>
       <p className="mt-2">

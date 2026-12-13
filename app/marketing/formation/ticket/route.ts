@@ -1,24 +1,26 @@
 import { redirect } from "next/navigation"
-import { getFormationUser } from "@/lib/formation/session"
 import { readTicketChoice, subscribeFromFormation } from "@/lib/formation/store"
 
 /**
- * L175 — arrivée du lien de connexion quand la case « Ticket » était cochée : c'est la seconde confirmation.
- * L'adresse vient de la session ; le jeton n'est valable que pour elle.
+ * L175 — bouton « Confirmer mon inscription au Ticket » de l'e-mail : la seconde confirmation. Aucune session
+ * requise : l'adresse vient du jeton signé par le serveur et envoyé à cette seule adresse.
  */
 export async function GET(request: Request): Promise<never> {
-  const user = await getFormationUser()
-  if (!user) redirect("/formation/connexion")
-  const choix = readTicketChoice(new URL(request.url).searchParams.get("t"), user.email)
-  if (choix) {
+  const choix = readTicketChoice(new URL(request.url).searchParams.get("t"))
+  if (!choix) redirect("/formation?ticket=expire")
+  let etat = "confirme"
+  try {
     await subscribeFromFormation({
-      email: user.email.trim().toLowerCase(),
-      firstName: user.name.trim().slice(0, 40) || null,
+      email: choix.email,
+      firstName: choix.firstName,
       company: null,
       country: choix.country,
       consent: true,
       source: "inscription formation detailflow.fr/formation",
-    }).catch((e) => console.error("[formation] Inscription au Ticket non faite :", e instanceof Error ? e.message : e))
+    })
+  } catch (e) {
+    console.error("[formation] Inscription au Ticket non faite :", e instanceof Error ? e.message : e)
+    etat = "erreur"
   }
-  redirect("/formation")
+  redirect(`/formation?ticket=${etat}`)
 }

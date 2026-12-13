@@ -56,25 +56,23 @@ describe("L175 — Ticket : double confirmation, sans jamais écraser une fiche"
     const r = parseFormationSignup({ email: "x@exemple.fr", firstName: "Léo", ticket: "oui", country: "FR" })
     expect(r.ok && !r.robot && r.ticket.ok && r.ticket.contact?.country).toBe("FR")
   })
-  it("au clic, l'adresse connectée est abonnée, sans mise à jour d'une fiche existante", async () => {
-    state.user = { id: "u1", email: "X@exemple.fr", name: "Léo" }
-    const token = signTicketChoice("x@exemple.fr", "FR")!
+  it("au clic, l'adresse du jeton est abonnée, sans mise à jour d'une fiche existante", async () => {
+    const token = signTicketChoice("X@exemple.fr", "FR")!
     expect(token).not.toContain("exemple")
     await expect(arrive(token)).rejects.toThrow("redirect:/formation")
     expect(state.inserted).toEqual([expect.objectContaining({ email: "x@exemple.fr", country: "FR", consent: true })])
     expect(state.updates).toBe(0)
   })
-  it("jeton d'une autre adresse, falsifié ou périmé : aucune inscription", async () => {
+  it("l'adresse vient du jeton, jamais de la session ouverte", async () => {
     state.user = { id: "u2", email: "autre@exemple.fr", name: "B" }
+    await expect(arrive(signTicketChoice("x@exemple.fr", "FR")!)).rejects.toThrow("redirect:/formation")
+    expect(state.inserted).toEqual([expect.objectContaining({ email: "x@exemple.fr" })])
+  })
+  it("jeton falsifié ou périmé : aucune inscription", async () => {
     const token = signTicketChoice("x@exemple.fr", "FR")!
-    await expect(arrive(token)).rejects.toThrow("redirect:/formation")
     await expect(arrive(`${token}x`)).rejects.toThrow("redirect:/formation")
     expect(state.inserted).toEqual([])
-    expect(readTicketChoice(signTicketChoice("x@exemple.fr", "FR", 0), "x@exemple.fr")).toBeNull()
-  })
-  it("sans session : renvoi vers la connexion, rien d'écrit", async () => {
-    await expect(arrive(signTicketChoice("x@exemple.fr", "FR")!)).rejects.toThrow("redirect:/formation/connexion")
-    expect(state.inserted).toEqual([])
+    expect(readTicketChoice(signTicketChoice("x@exemple.fr", "FR", 0))).toBeNull()
   })
 })
 

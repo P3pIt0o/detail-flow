@@ -93,7 +93,8 @@ describe("L175 — e-mail de connexion et Ticket", () => {
   })
   const link = (callback: string) =>
     `https://detailflow.fr/api/auth/magic-link/verify?token=abc&callbackURL=${encodeURIComponent(callback)}`
-  const hrefs = () => [...state.sent[0].html.matchAll(/href="([^"]+)"/g)].map((m) => m[1].replaceAll("&amp;", "&")).filter((h) => h.includes("magic-link"))
+  const hrefs = () =>
+    [...state.sent[0].html.matchAll(/href="([^"]+)"/g)].map((m) => m[1].replaceAll("&amp;", "&")).filter((h) => /magic-link|formation\/ticket/.test(h))
   const callbackOf = (h: string) => new URL(h).searchParams.get("callbackURL")
 
   it("case cochée : deux boutons, seul celui du Ticket mène à la confirmation", async () => {
@@ -102,7 +103,7 @@ describe("L175 — e-mail de connexion et Ticket", () => {
     expect(out).toContain("Ouvrir la formation")
     expect(out).toContain("Confirmer mon inscription au Ticket")
     const open = hrefs().filter((h) => callbackOf(h) === "/formation")
-    const confirm = hrefs().filter((h) => callbackOf(h) === "/formation/ticket?t=jeton")
+    const confirm = hrefs().filter((h) => h === "https://detailflow.fr/formation/ticket?t=jeton")
     expect(open).toHaveLength(1)
     expect(confirm).toHaveLength(1)
     expect(open.length + confirm.length).toBe(hrefs().length)

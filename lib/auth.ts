@@ -6,6 +6,7 @@ import { getSettings } from "@/lib/booking/queries"
 import { sendEmail } from "@/lib/email/send"
 import { magicLinkEmail, resetPasswordEmail, verificationEmail } from "@/lib/email/templates"
 import { siteConfig } from "@/config/site"
+import { fallbackOrigin } from "@/lib/formation/seo"
 
 /**
  * Envoi du lien « mot de passe oublié ». Toute erreur est capturée et journalisée :
@@ -21,7 +22,9 @@ export async function sendResetPasswordEmail({
 }) {
   try {
     const brand = siteConfig.brand.name
-    const { subject, html } = resetPasswordEmail({ url, name: user.name, businessName: brand })
+    // Appel direct `auth.api` sans `BETTER_AUTH_URL` : Better Auth rend un chemin relatif, mort dans un e-mail.
+    const link = url.startsWith("/") ? `${fallbackOrigin()}/api/auth${url}` : url
+    const { subject, html } = resetPasswordEmail({ url: link, name: user.name, businessName: brand })
     const res = await sendEmail({ to: user.email, subject, html, fromName: brand })
     // Le détail (pouvant contenir l'adresse) est déjà tracé par sendEmail.
     if (!res.ok && !res.skipped) console.error("[auth] Email de réinitialisation non envoyé")
@@ -32,13 +35,15 @@ export async function sendResetPasswordEmail({
 
 /**
  * Case « Ticket » cochée : le retour demandé est `/formation/ticket`, qui inscrit. L'e-mail propose alors deux
- * boutons : « Ouvrir » (retour simple, n'inscrit pas) et « Confirmer » (inscrit). Sinon le lien est inchangé.
+ * boutons : « Ouvrir » (connexion, n'inscrit pas) et « Confirmer » (inscrit). « Confirmer » vise directement la
+ * page signée, sans le jeton de connexion à usage unique : il marche même après « Ouvrir ».
  */
 function magicLinkUrls(url: string): { url: string; ticketUrl?: string } {
   const open = new URL(url)
-  if (!open.searchParams.get("callbackURL")?.startsWith("/formation/ticket?")) return { url }
+  const callback = open.searchParams.get("callbackURL")
+  if (!callback?.startsWith("/formation/ticket?")) return { url }
   open.searchParams.set("callbackURL", "/formation")
-  return { url: open.toString(), ticketUrl: url }
+  return { url: open.toString(), ticketUrl: new URL(callback, open.origin).toString() }
 }
 
 /**

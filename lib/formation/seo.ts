@@ -3,9 +3,16 @@
  * le détail (méthode, outil, cases) n'est affiché qu'après connexion. Fichier pur.
  */
 import type { MetadataRoute } from "next"
+import { siteConfig } from "@/config/site"
 import { STEPS } from "./content"
 
 export const FORMATION_BASE_PATH = "/formation"
+
+/** Adresse de repli, FIXE : jamais tirée de l'en-tête « host » du visiteur (un lien envoyé ne doit pas pouvoir pointer ailleurs). */
+export function fallbackOrigin(): string {
+  if (process.env.VERCEL_ENV === "preview" && process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`
+  return process.env.NODE_ENV === "development" ? "http://localhost:3000" : siteConfig.seo.url
+}
 
 export function stepPath(stepKey: string): string {
   return `${FORMATION_BASE_PATH}/etape/${stepKey}`

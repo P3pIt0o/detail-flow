@@ -6,18 +6,12 @@ import "server-only"
  */
 import { headers } from "next/headers"
 import { auth } from "@/lib/auth"
-import { siteConfig } from "@/config/site"
+import { fallbackOrigin } from "./seo"
 
 type LinkBody = { email: string; name: string; callbackURL: string }
 type LinkAuth = {
   api: { signInMagicLink: (input: { body: LinkBody; headers: Headers }) => Promise<unknown> }
   handler: (request: Request) => Promise<Response>
-}
-
-/** Adresse de repli, FIXE : jamais tirée de l'en-tête « host » du visiteur (le lien ne doit pas pouvoir pointer ailleurs). */
-function fallbackOrigin(): string {
-  if (process.env.VERCEL_ENV === "preview" && process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`
-  return process.env.NODE_ENV === "development" ? "http://localhost:3000" : siteConfig.seo.url
 }
 
 /**
