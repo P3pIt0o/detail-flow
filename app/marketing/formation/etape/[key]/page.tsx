@@ -111,7 +111,8 @@ export default async function EtapePage({ params }: { params: Promise<{ key: str
           ) : null}
         </article>
 
-        <div className="flex flex-col gap-6">
+        {/* Téléphone, étape « premier client » : la question vient juste sous le titre, avant la lecture. */}
+        <div className={`flex flex-col gap-6${step.key === "premiers-clients" ? " order-first lg:order-none" : ""}`}>
           <section aria-labelledby="s-outil">
             <h2 id="s-outil" className="mb-2 text-lg font-bold">L&apos;outil</h2>
             {step.outil.kind === "calculateur" ? <Calculator id={step.outil.id} signedIn answers={answers} /> : null}
