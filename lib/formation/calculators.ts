@@ -23,6 +23,14 @@ export type HourlyResult = {
   tauxBp: number
 }
 
+/**
+ * Enregistrement automatique : seulement quand plus aucun champ n'affiche un exemple (chaque champ saisi, repris d'une
+ * réponse gardée ou relu avec « Garder »). Sinon on garderait un résultat que la personne n'a pas calculé.
+ */
+export function autoSavePayload<T>(payload: T | null, fields: readonly string[], own: ReadonlySet<string>): T | null {
+  return fields.every((f) => own.has(f)) ? payload : null
+}
+
 function isMoney(n: unknown): n is number {
   return typeof n === "number" && Number.isFinite(n) && n >= 0 && n <= MAX_CENTS
 }
