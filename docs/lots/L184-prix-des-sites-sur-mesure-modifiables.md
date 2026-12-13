@@ -30,15 +30,6 @@ et le site affiche le nouveau prix immédiatement, partout où il apparaît (tar
 - Inclus pour les entreprises qui ont un site sur mesure ; aucun prix d'abonnement inventé.
 - Vouvoiement, aucun jargon à l'écran.
 
-## Décisions prises par délégation
-- Sites concernés : Cleanyzer, Spirit ACS et Rozan.
-- Un montant = une ligne (un tarif par véhicule = une ligne par véhicule). Identifiants `<client>:<ligne>`, stables.
-- Écran réservé aux rôles OWNER et ADMIN. Montant de 0 à 100 000 €, note de 160 caractères au plus.
-- « Sur devis » : aucun montant ; les « à partir de » calculés l'ignorent. Les lignes de calcul au kilomètre ne
-  l'acceptent pas.
-- Table absente ou lecture en échec : le site affiche les valeurs du code. Aperçus : valeurs du code.
-- Cleanyzer : la réservation en ligne garde les prix de « Mes prestations » et des réglages (signalé à l'écran).
-
 ## Pour les clients
 Vous pouvez désormais modifier vous-même les prix de votre site sur mesure, depuis Plus › Mon site › Prix de mon site.
 
