@@ -53,6 +53,7 @@ import * as actions from "@/app/super-admin/reseaux/actions"
 import Page from "@/app/super-admin/reseaux/page"
 import { createOAuthState } from "@/lib/flow/social/signing"
 import { requireCompanyMember } from "@/lib/admin"
+import { connectAccount } from "@/lib/platform-social/service"
 
 const SECRET = "s".repeat(32)
 const body = {
@@ -217,6 +218,36 @@ describe("L182 — écrans réservés au super-admin", () => {
     expect(res.headers.get("location")).toContain("/super-admin/reseaux?erreur=state")
     expect(store.saveAccount).not.toHaveBeenCalled()
     expect(saveCompanyAccount).not.toHaveBeenCalled()
+  })
+})
+
+describe("L182 — un compte Instagram par emplacement", () => {
+  const input = (providerUserId: string) => ({
+    providerUserId,
+    username: "x",
+    tokenCiphertext: "c",
+    expiresAt: null,
+    connectedByUserId: "sa1",
+    now: new Date(),
+  })
+  beforeEach(() => {
+    store.listAccounts.mockResolvedValue({ available: true, accounts: [{ slot: "detailflow", providerUserId: "1" }] })
+  })
+
+  it.each([
+    ["compte déjà pris par l'autre emplacement", "groomflow" as const, "1"],
+    ["emplacement relié à un autre compte", "detailflow" as const, "2"],
+  ])("%s : refusé, rien d'enregistré", async (_l, slot, id) => {
+    expect(await connectAccount(slot, input(id))).toBe(false)
+    expect(store.saveAccount).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ["reconnexion du même compte", "detailflow" as const, "1"],
+    ["second compte distinct", "groomflow" as const, "2"],
+  ])("%s : enregistré", async (_l, slot, id) => {
+    expect(await connectAccount(slot, input(id))).toBe(true)
+    expect(store.saveAccount).toHaveBeenCalledWith(slot, expect.objectContaining({ providerUserId: id }))
   })
 })
 

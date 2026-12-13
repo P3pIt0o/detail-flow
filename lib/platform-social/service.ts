@@ -5,7 +5,7 @@ import { decryptSecret, encryptSecret } from "@/lib/flow/social/crypto"
 import { refreshAccountToken } from "@/lib/flow/social/publisher"
 import { getProviderClient } from "@/lib/flow/social/service"
 import { signedMediaUrl } from "@/lib/flow/social/signing"
-import { failureMessage, KIND_LABELS, cleanKey, SLOT_LABELS, validatePost, type FailureCode, type QueuedPlatformPost } from "./model"
+import { failureMessage, KIND_LABELS, cleanKey, SLOT_LABELS, validatePost, type FailureCode, type PlatformSlot, type QueuedPlatformPost } from "./model"
 import { publishPlatformPost, type PlatformPublisherDeps } from "./publisher"
 import * as store from "./store"
 
@@ -47,6 +47,17 @@ export async function schedulePost(input: unknown, createdByUserId: string, now 
     console.error("[platform-social] schedule_failed", { kind: e instanceof Error ? e.name : "unknown" })
     return { ok: false, httpStatus: 503, error: "Enregistrement impossible. Vérifiez que la migration L182 est appliquée." }
   }
+}
+
+/**
+ * Enregistre un compte connecté. Refus (false) s'il occupe déjà l'autre emplacement, ou si celui-ci est relié à un
+ * autre compte : les publications programmées partiraient ailleurs (« Déconnecter » d'abord les annule).
+ */
+export async function connectAccount(slot: PlatformSlot, input: Parameters<typeof store.saveAccount>[1]): Promise<boolean> {
+  const { accounts } = await store.listAccounts()
+  if (accounts.some((a) => (a.slot === slot) !== (a.providerUserId === input.providerUserId))) return false
+  await store.saveAccount(slot, input)
+  return true
 }
 
 /** E-mail aux super-admins à chaque échec définitif. Ne lève jamais. */

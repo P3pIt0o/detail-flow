@@ -7,6 +7,7 @@ import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, X } from "lucide-react"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { useConfirm } from "@/components/ui/confirm-dialog"
 import { Input } from "@/components/ui/input"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import {
   KIND_LABELS,
@@ -64,6 +65,7 @@ const accepted = (kind: PostKind) =>
 
 const box = "rounded-xl border border-border bg-card p-4"
 const label = "flex flex-col gap-1.5 text-sm font-medium text-muted-foreground"
+const trigger = "w-full text-foreground data-[size=default]:h-11"
 
 export function SocialPlanner({ data }: { data: PlannerData }) {
   const [pending, start] = useTransition()
@@ -87,7 +89,7 @@ export function SocialPlanner({ data }: { data: PlannerData }) {
   const rows = tab === "upcoming" ? [...inTab(current.statuses)].reverse() : inTab(current.statuses)
 
   return (
-    <div className="flex flex-col gap-4">
+    <div data-page="reseaux" className="flex flex-col gap-4">
       {confirmDialog}
       <div>
         <h1 className="text-2xl font-semibold tracking-tight text-foreground">Réseaux</h1>
@@ -183,7 +185,10 @@ export function SocialPlanner({ data }: { data: PlannerData }) {
                 .filter((p) => p.day === d.key && p.status !== "cancelled")
                 .reverse()
                 .map((p) => (
-                  <p key={p.id} className="mt-1 rounded-md bg-secondary px-2 py-1 tabular-nums">
+                  <p
+                    key={p.id}
+                    className={`mt-1 rounded-md border-l-[3px] bg-secondary px-2 py-1 tabular-nums ${p.status === "published" ? "border-success" : p.status === "failed" ? "border-destructive" : "border-primary"}`}
+                  >
                     {p.time} · {KIND_LABELS[p.kind]}
                     <span className={`block ${STATUS[p.status]?.tone ?? ""}`}>
                       {SLOT_LABELS[p.slot]}
@@ -275,6 +280,10 @@ function ScheduleForm({ data }: { data: PlannerData }) {
   const key = useRef<{ content: string; id: string } | null>(null)
   const sent = useRef<{ files: File[]; paths: string[] } | null>(null)
   const ready = data.accounts.some((a) => a.slot === slot && a.username)
+  const accountLabel = (s: PlatformSlot) => {
+    const username = data.accounts.find((a) => a.slot === s)?.username
+    return username ? `${SLOT_LABELS[s]} (@${username})` : SLOT_LABELS[s]
+  }
 
   const move = (i: number, step: -1 | 1) => {
     const next = [...files]
@@ -336,36 +345,42 @@ function ScheduleForm({ data }: { data: PlannerData }) {
       }}
     >
       <p className="font-semibold">Programmer</p>
-      <fieldset className={label}>
-        <legend className="mb-1.5">Compte</legend>
-        <div className="flex flex-wrap gap-2">
-          {data.accounts.map((a) => (
-            <Button key={a.slot} type="button" variant={a.slot === slot ? "default" : "secondary"} aria-pressed={a.slot === slot} className="min-h-11" onClick={() => setSlot(a.slot)}>
-              {SLOT_LABELS[a.slot]}
-            </Button>
-          ))}
-        </div>
-      </fieldset>
-      <fieldset className={label}>
-        <legend className="mb-1.5">Type</legend>
-        <div className="flex flex-wrap gap-2">
-          {POST_KINDS.map((k) => (
-            <Button
-              key={k}
-              type="button"
-              variant={k === kind ? "default" : "secondary"}
-              aria-pressed={k === kind}
-              className="min-h-11"
-              onClick={() => {
-                setKind(k)
-                setFiles([])
-              }}
-            >
-              {KIND_LABELS[k]}
-            </Button>
-          ))}
-        </div>
-      </fieldset>
+      <div className={label}>
+        Compte
+        <Select value={slot} onValueChange={(v) => setSlot(v as PlatformSlot)}>
+          <SelectTrigger aria-label="Compte" className={trigger}>
+            <SelectValue>{accountLabel(slot)}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {data.accounts.map((a) => (
+              <SelectItem key={a.slot} value={a.slot} className="min-h-11">
+                {accountLabel(a.slot)}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
+      <div className={label}>
+        Type
+        <Select
+          value={kind}
+          onValueChange={(v) => {
+            setKind(v as PostKind)
+            setFiles([])
+          }}
+        >
+          <SelectTrigger aria-label="Type" className={trigger}>
+            <SelectValue>{KIND_LABELS[kind]}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {POST_KINDS.map((k) => (
+              <SelectItem key={k} value={k} className="min-h-11">
+                {KIND_LABELS[k]}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
       <label className={label}>
         Médias (image JPEG 8 Mo, vidéo MP4 ou MOV 100 Mo)
         <Input

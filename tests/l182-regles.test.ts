@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import { validatePost } from "@/lib/platform-social/model"
+import { failureMessage, validatePost } from "@/lib/platform-social/model"
+import { createProviderClient } from "@/lib/flow/social/meta-client"
 import { isCompanyMediaPath, isPlatformMediaPath, mediaCompanyId } from "@/lib/flow/social/media-path"
 import { zonedDateTime } from "@/lib/flow/social/schedule"
 import { createOAuthState, signedMediaUrl, verifyMediaRequest, verifyOAuthState } from "@/lib/flow/social/signing"
@@ -125,6 +126,21 @@ describe("L182 — isolation plateforme / entreprise", () => {
     )
     expect(res).toEqual({ ok: false, reason: "company" })
     expect(saveAccount).not.toHaveBeenCalled()
+  })
+})
+
+describe("L182 — issues de publication", () => {
+  it("média refusé : le message ne propose pas « Annuler », absent d'une publication en échec", () => {
+    expect(failureMessage("rejected")).not.toMatch(/annul/i)
+  })
+
+  it.each([1, 2])("media_publish en 500 avec le code Meta %i : issue inconnue", async (code) => {
+    const client = createProviderClient({
+      appId: "a",
+      appSecret: "s",
+      fetch: async () => new Response(JSON.stringify({ error: { code } }), { status: 500 }),
+    })
+    await expect(client.publish("T", "1", "c")).rejects.toMatchObject({ kind: "unknown_outcome" })
   })
 })
 

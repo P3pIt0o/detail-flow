@@ -5,8 +5,8 @@ import { cookies } from "next/headers"
 import { requireSuperAdmin } from "@/lib/admin"
 import { encryptSecret } from "@/lib/flow/social/crypto"
 import { finalizePick } from "@/lib/flow/social/pick"
-import { isSlot } from "@/lib/platform-social/model"
-import { schedulePost } from "@/lib/platform-social/service"
+import { ACCOUNT_MISMATCH, isSlot } from "@/lib/platform-social/model"
+import { connectAccount, schedulePost } from "@/lib/platform-social/service"
 import * as store from "@/lib/platform-social/store"
 
 /** L182 — actions de Super-admin › Réseaux. Chaque action revérifie le super-admin côté serveur. */
@@ -48,10 +48,17 @@ export async function chooseAccountAction(slot: string, providerUserId: string):
   if (!isSlot(slot)) return { ok: false, error: "Compte inconnu." }
   const jar = await cookies()
   const name = `platform_social_pick_${slot}`
+  let refused = false
   const r = await finalizePick(
     { cookie: jar.get(name)?.value, member: { companyId: 0, userId: admin.id }, providerUserId, now: new Date() },
-    { encrypt: (p) => encryptSecret(p), saveAccount: (input) => store.saveAccount(slot, input) },
+    {
+      encrypt: (p) => encryptSecret(p),
+      saveAccount: async (input) => {
+        refused = !(await connectAccount(slot, input))
+      },
+    },
   )
+  if (refused) return done(false, ACCOUNT_MISMATCH)
   if (r.ok) jar.set(name, "", { httpOnly: true, path: PAGE, maxAge: 0 })
   return done(r.ok, "Ce choix a expiré. Relancez la connexion.")
 }

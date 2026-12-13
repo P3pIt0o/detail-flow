@@ -263,7 +263,8 @@ export function createProviderClient(opts: {
           "unknown_outcome",
         )
       } catch (e) {
-        if (e instanceof ProviderError && e.kind === "transient" && /^http_5/.test(e.code)) {
+        if (e instanceof ProviderError && e.kind === "transient" && /^(http_5\d\d|1|2)$/.test(e.code)) {
+          // Codes Meta 1 et 2 (erreur inconnue, service indisponible) : la publication a pu passer.
           throw new ProviderError("unknown_outcome", e.code)
         }
         throw e

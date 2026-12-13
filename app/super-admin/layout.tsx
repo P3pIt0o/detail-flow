@@ -54,7 +54,7 @@ export default async function SuperAdminLayout({ children }: { children: React.R
             </Link>
             <Link
               href="/super-admin/reseaux"
-              className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+              className="text-sm font-medium text-muted-foreground transition-colors hover:text-foreground group-has-[[data-page=reseaux]]/sa:text-foreground"
             >
               Réseaux
             </Link>

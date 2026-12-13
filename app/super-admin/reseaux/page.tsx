@@ -2,7 +2,7 @@ import { cookies } from "next/headers"
 import { requireSuperAdmin } from "@/lib/admin"
 import { isSocialPublishingConfigured } from "@/lib/flow/social/config"
 import { openPickFor } from "@/lib/flow/social/pick"
-import { failureMessage, PLATFORM_SLOTS, PLATFORM_TIMEZONE, isSlot } from "@/lib/platform-social/model"
+import { ACCOUNT_MISMATCH, failureMessage, PLATFORM_SLOTS, PLATFORM_TIMEZONE, isSlot } from "@/lib/platform-social/model"
 import * as store from "@/lib/platform-social/store"
 import { SocialPlanner, type PlannerData } from "@/components/super-admin/social-planner"
 
@@ -14,6 +14,7 @@ const CONNECT_ERRORS: Record<string, string> = {
   company: "La demande de connexion ne correspond pas à votre session. Relancez-la.",
   provider: "Instagram a refusé la connexion. Vérifiez qu'il s'agit d'un compte professionnel.",
   no_account: "Aucun compte Instagram n'est relié à cette connexion.",
+  account_mismatch: ACCOUNT_MISMATCH,
   unavailable: "La connexion Instagram n'est pas configurée sur ce serveur.",
 }
 

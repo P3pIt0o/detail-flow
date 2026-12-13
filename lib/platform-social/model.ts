@@ -31,11 +31,14 @@ export type FailureCode = "not_connected" | "reconnect" | "rejected" | "unavaila
 export const FAILURE_MESSAGES: Record<FailureCode, string> = {
   not_connected: "Le compte Instagram n'est pas connecté. Connectez-le puis réessayez.",
   reconnect: "La connexion à Instagram a expiré. Reconnectez le compte puis réessayez.",
-  rejected: "Instagram a refusé le média. Annulez et choisissez-en un autre, ou réessayez.",
+  rejected: "Instagram a refusé le média. Programmez une nouvelle publication avec un autre média, ou réessayez.",
   unavailable: "Instagram n'a pas répondu après plusieurs essais. Réessayez plus tard.",
   timeout: "La vidéo n'a pas été prête à temps (délai dépassé). Réessayez.",
   check_instagram: "Vérifiez sur Instagram : la publication est peut-être déjà en ligne. Elle ne sera pas renvoyée.",
 }
+
+export const ACCOUNT_MISMATCH =
+  "Compte non enregistré : il est déjà relié à l'autre emplacement, ou celui-ci est relié à un autre compte (déconnectez-le d'abord)."
 
 export function failureMessage(code: string | null): string {
   return FAILURE_MESSAGES[code as FailureCode] ?? FAILURE_MESSAGES.unavailable

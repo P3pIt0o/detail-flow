@@ -1,7 +1,7 @@
 import { type NextRequest, NextResponse } from "next/server"
 import { requireCompanyMember, requireSuperAdmin } from "@/lib/admin"
 import type { PlatformSlot } from "@/lib/platform-social/model"
-import * as platformStore from "@/lib/platform-social/store"
+import { connectAccount } from "@/lib/platform-social/service"
 import { callbackUrl, getMetaConfig, OAUTH_COOKIE, PICK_COOKIE, PICK_TTL_MS } from "@/lib/flow/social/config"
 import { encryptSecret } from "@/lib/flow/social/crypto"
 import { createProviderClient } from "@/lib/flow/social/meta-client"
@@ -112,6 +112,7 @@ async function platformCallback(request: NextRequest, slot: PlatformSlot) {
   if (!cfg) return back("erreur=unavailable")
 
   // `companyId: 0` : aucune entreprise ; l'enregistrement va dans les tables de la plateforme.
+  let refused = false
   const result = await completeOAuth(
     {
       code: sp.get("code"),
@@ -125,9 +126,12 @@ async function platformCallback(request: NextRequest, slot: PlatformSlot) {
     {
       client: createProviderClient({ appId: cfg.appId, appSecret: cfg.appSecret, loginConfigId: cfg.loginConfigId }),
       encrypt: (p) => encryptSecret(p),
-      saveAccount: (input) => platformStore.saveAccount(slot, input),
+      saveAccount: async (input) => {
+        refused = !(await connectAccount(slot, input))
+      },
     },
   )
+  if (refused) return back("erreur=account_mismatch")
   if (!result.ok) {
     console.warn("[platform-social] connect_refused", { reason: result.reason })
     return back(`erreur=${result.reason}`)
