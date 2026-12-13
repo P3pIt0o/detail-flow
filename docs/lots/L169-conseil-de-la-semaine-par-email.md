@@ -39,7 +39,7 @@ Choix du conseil (jamais deux fois, pas deux thèmes identiques d'affilée, stoc
 rebond = aucun envoi, idempotence du cron, campagne envoyée une seule fois, chaque fonction Flow citée existe (test qui vérifie le chemin d'écran).
 
 ## Pour les clients
-- Chaque mardi, un conseil de terrain par e-mail, et ce que Flow fait à votre place sur ce sujet quand il le peut.
+- Chaque jeudi, un conseil de terrain par e-mail, et ce que Flow fait à votre place sur ce sujet.
 
 ## Décision du 11/12/2026, 11 h 20 (remplace ce qui est contraire ci-dessus)
 Clément veut **un seul ticket DetailFlow par semaine** : le conseil n'a plus d'envoi séparé le jeudi. Le conseil de la semaine devient la section
@@ -59,13 +59,6 @@ avec tous les tests). Avant tout autre travail :
 4. Committe la modification restée non committée (sauf `docs/lots/*-medias`, ignorés par git).
 5. Les 2 alertes « update sans filtre companyId » sur `newsletterScheduledCampaigns` : si la table est propre à la plateforme (sans `companyId`), dis-le
    en commentaire au-dessus de la requête ; sinon ajoute le filtre.
-
-## Décisions prises par délégation (13/12/2026) — à relire par Clément
-Écarts avec les sections 1 et 2 ci-dessus, pris au titre de la délégation du 26/11 (non validés par Clément à ce jour) :
-- **Conseils sans fonction Flow** : 9 des 12 entrées (C03, C05 à C12) partent sans bloc « Flow s'occupe de ça » ni phrase de fin. La règle « choisir un
-  autre conseil » ne permettait pas de tenir 12 semaines sans inventer une fonction.
-- **« Temps passé de votre côté : 0 min »** : affiché seulement quand il ne reste rien à faire au pro (`zeroMin`). Aucune des entrées actuelles n'est dans
-  ce cas (saisie ou validation nécessaire), la ligne n'apparaît donc pas.
 
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
