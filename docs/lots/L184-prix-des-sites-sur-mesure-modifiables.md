@@ -31,15 +31,7 @@ et le site affiche le nouveau prix immédiatement, partout où il apparaît (tar
 - Vouvoiement, aucun jargon à l'écran.
 
 ## Pour les clients
-Si vous avez un site sur mesure, vous pouvez désormais modifier vous-même ses prix, depuis Plus › Mon site › Prix de mon site.
+Vous pouvez désormais modifier vous-même les prix de votre site sur mesure, depuis Plus › Mon site › Prix de mon site.
 
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
-
-## Décisions prises par délégation
-- Un champ sans effet sur le site (note ou type de prix) n'est pas proposé à l'écran.
-- La note d'origine est préremplie : inchangée, elle suit les prix cités ; vidée, elle disparaît du site.
-- Une note sur l'entretien mensuel s'ajoute après les montants mensuel et bimestriel.
-- Prix barré masqué s'il n'est pas supérieur au prix.
-- Sans changement : la réservation en ligne garde les prix de « Mes prestations » (l'écran le signale sur Cleanyzer et Rozan ; pas sur Spirit ACS, dont le site n'a pas de réservation en ligne).
-- Une note déjà personnalisée ou vidée est conservée quand on réenregistre sa ligne.
