@@ -45,6 +45,8 @@ Statistiques (on garde la lecture Metricool tant qu'elle marche), autres réseau
   « Reconnecter », sans lequel renouveler la connexion obligerait à déconnecter, ce qui annule les publications à
   venir ; nom du compte dans les pastilles du calendrier ; extrait de la légende dans la liste) ; un reel apparaît
   aussi sur la grille du profil (`share_to_feed`).
+- Prises par délégation à la revue UI/UX, à valider par Clément (absentes de l'aperçu) : sur téléphone, lien
+  « Programmer une publication » en haut de l'écran ; liste vide avec un message propre à chaque onglet.
 
 ## Pour les clients
 Rien à annoncer.

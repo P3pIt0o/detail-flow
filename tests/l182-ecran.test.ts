@@ -35,4 +35,13 @@ describe("L182 — écran Réseaux", () => {
   it("la liste porte le titre « Publications »", () => {
     expect(html).toMatch(/>Publications<\//)
   })
+
+  it("sur téléphone, un lien mène au formulaire dès le haut de l'écran", () => {
+    expect(html).toMatch(/<a href="#programmer"[^>]*>Programmer une publication<\/a>/)
+    expect(html).toContain('id="programmer"')
+  })
+
+  it("la liste vide dit quoi faire", () => {
+    expect(html).toContain("Aucune publication à venir. Programmez-en une avec le formulaire « Programmer ».")
+  })
 })

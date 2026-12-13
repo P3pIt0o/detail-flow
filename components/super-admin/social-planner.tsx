@@ -47,9 +47,9 @@ export type PlannerData = {
 }
 
 const TABS = [
-  { key: "upcoming", label: "À venir", statuses: ["scheduled", "publishing"] },
-  { key: "published", label: "Publiées", statuses: ["published"] },
-  { key: "failed", label: "En échec", statuses: ["failed"] },
+  { key: "upcoming", label: "À venir", statuses: ["scheduled", "publishing"], empty: "Aucune publication à venir. Programmez-en une avec le formulaire « Programmer »." },
+  { key: "published", label: "Publiées", statuses: ["published"], empty: "Aucune publication publiée pour le moment." },
+  { key: "failed", label: "En échec", statuses: ["failed"], empty: "Aucune publication en échec." },
 ] as const
 
 const STATUS: Record<string, { label: string; tone: string }> = {
@@ -95,6 +95,10 @@ export function SocialPlanner({ data }: { data: PlannerData }) {
         <h1 className="text-2xl font-semibold tracking-tight text-foreground">Réseaux</h1>
         <p className="mt-1 text-sm text-muted-foreground">Publications Instagram de DetailFlow et GroomFlow.</p>
       </div>
+      {/* Sur téléphone, le formulaire est sous le calendrier : ce lien évite de le chercher. */}
+      <a href="#programmer" className={buttonVariants({ variant: "secondary", className: "min-h-11 lg:hidden" })}>
+        Programmer une publication
+      </a>
 
       {!data.available ? (
         <p className={box}>La base n&apos;est pas prête : appliquez la migration L182, puis rechargez la page.</p>
@@ -219,7 +223,7 @@ export function SocialPlanner({ data }: { data: PlannerData }) {
               </Button>
             ))}
           </div>
-          {rows.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">Aucune publication ici.</p> : null}
+          {rows.length === 0 ? <p className="mt-4 text-sm text-muted-foreground">{current.empty}</p> : null}
           <ul className="mt-2 divide-y divide-border">
             {rows.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
@@ -339,7 +343,8 @@ function ScheduleForm({ data }: { data: PlannerData }) {
 
   return (
     <form
-      className={`${box} flex flex-col gap-4`}
+      id="programmer"
+      className={`${box} flex scroll-mt-20 flex-col gap-4`}
       onSubmit={(e) => {
         e.preventDefault()
         void submit(e.currentTarget)
