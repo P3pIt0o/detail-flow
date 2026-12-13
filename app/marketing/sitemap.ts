@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next"
 import { siteConfig } from "@/config/site"
+import { formationSitemapEntries } from "@/lib/formation/seo"
 
 /**
  * Sitemap des pages de la vitrine (`/marketing/sitemap.xml`), déclaré par robots.txt sur la
@@ -7,5 +8,5 @@ import { siteConfig } from "@/config/site"
  */
 export default function sitemap(): MetadataRoute.Sitemap {
   const base = siteConfig.seo.url.replace(/\/+$/, "")
-  return [{ url: `${base}/partenaires`, changeFrequency: "monthly", priority: 0.5 }]
+  return [{ url: `${base}/partenaires`, changeFrequency: "monthly", priority: 0.5 }, ...formationSitemapEntries(base)]
 }
