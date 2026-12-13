@@ -64,13 +64,14 @@ export function StepDateTime({
   useEffect(() => {
     if (!tooSoon) return
     let stale = false
-    bookableFromLine(true, () => findFirstAvailableDateAction(durationMin, vehicleCount)).then((line) => {
+    const serviceIds = serviceKey ? serviceKey.split(",").map(Number) : []
+    bookableFromLine(true, () => findFirstAvailableDateAction(durationMin, vehicleCount, serviceIds)).then((line) => {
       if (!stale) setBookableFrom(line)
     })
     return () => {
       stale = true
     }
-  }, [tooSoon, durationMin, vehicleCount])
+  }, [tooSoon, durationMin, vehicleCount, serviceKey])
 
   const loadSlots = useCallback(
     async (d: string) => {

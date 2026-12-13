@@ -4,7 +4,7 @@ import { calendarExternalBlocks } from "@/lib/db/schema"
 import { requireCompanyMember, ALL_ROLES } from "@/lib/admin"
 import { getBookingsBetween, type StaffScope } from "@/lib/admin/queries"
 import { can } from "@/lib/team/permissions"
-import { getTeamContext, listStaff } from "@/lib/team/staff"
+import { getTeamContext, listStaff, ownAgenda } from "@/lib/team/staff"
 import { addDaysIso, addMonthsIso, zonedNow } from "@/lib/admin/agenda"
 import { computeAgendaDays, shortestDurationMin } from "@/lib/admin/agenda-slots"
 import { buildMyAvailabilityText } from "@/lib/admin/my-availability"
@@ -38,26 +38,25 @@ export default async function CalendrierPage({ searchParams }: { searchParams: P
   const sp = await searchParams
   const requested = parseCalendarDate(sp.date)
   // L103 : entreprise de la session uniquement ; toutes les lectures ci-dessous filtrent par ce companyId.
-  const { tenant, role, user } = await requireCompanyMember(ALL_ROLES)
+  const { tenant, role, user, isSuperAdmin } = await requireCompanyMember(ALL_ROLES)
   const companyId = tenant.id
 
   // L94 — mode équipe (décidé serveur). Gérant : filtre facultatif `?collab=` (validé dans SES collaborateurs).
   // Collaborateur : TOUJOURS forcé sur son propre profil (`userId` de la session), `?collab=` ignoré.
   const team = await getTeamContext(companyId)
   const staffList = team ? await listStaff(companyId, true) : []
-  const isManager = can(role, "team")
+  const isManager = isSuperAdmin || can(role, "team")
+  // Fermé par défaut pour le Collaborateur dès qu'un agenda existe, même désactivé.
+  const mine = await ownAgenda(companyId, { role, isSuperAdmin, user })
   let scope: StaffScope | undefined
   let activeStaffId: number | null = null
-  if (team) {
-    if (isManager) {
-      const wanted = Number(Array.isArray(sp.collab) ? sp.collab[0] : sp.collab)
-      activeStaffId = staffList.find((s) => s.id === wanted)?.id ?? null
-      // Toute l'équipe est lue : le filtre s'applique à l'affichage, l'occupation reste celle de tous.
-      scope = { staffId: null }
-    } else {
-      const mine = staffList.find((s) => s.userId === user.id)
-      scope = mine ? { staffId: mine.id } : "none"
-    }
+  if (isManager && team) {
+    const wanted = Number(Array.isArray(sp.collab) ? sp.collab[0] : sp.collab)
+    activeStaffId = staffList.find((s) => s.id === wanted)?.id ?? null
+    // Toute l'équipe est lue : le filtre s'applique à l'affichage, l'occupation reste celle de tous.
+    scope = { staffId: null }
+  } else if (mine) {
+    scope = mine === "none" ? "none" : { staffId: mine.id }
   }
   const tz = tenant.timezone || "Europe/Paris"
   const now = zonedNow(tz)
@@ -81,7 +80,7 @@ export default async function CalendrierPage({ searchParams }: { searchParams: P
   const dates: string[] = []
   for (let d = now.date; d <= end; d = addDaysIso(d, 1)) dates.push(d)
   // L94 — le Collaborateur consulte son agenda : ni créneaux « + heure » ni « Mes disponibilités ».
-  const ownOnly = Boolean(team) && !isManager
+  const ownOnly = Boolean(mine)
   const days = ownOnly
     ? {}
     : computeAgendaDays({
@@ -105,7 +104,8 @@ export default async function CalendrierPage({ searchParams }: { searchParams: P
       <AdminCalendar
         bookings={activeStaffId == null ? bookings : bookings.filter((b) => "staffId" in b && b.staffId === activeStaffId)}
         initialDate={date}
-        phoneSync
+        phoneSync={isManager}
+        employee={!isManager}
         ownOnly={ownOnly}
         staff={team && isManager ? staffList.map((s) => ({ id: s.id, name: s.displayName })) : undefined}
         activeStaffId={activeStaffId}

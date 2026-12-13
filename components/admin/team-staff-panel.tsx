@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input"
 import {
   addStaffAction,
   changeBookingStaffAction,
+  linkStaffAccountAction,
   addStaffTimeOffAction,
   removeStaffTimeOffAction,
   saveStaffHoursAction,
@@ -19,6 +20,7 @@ import {
 export type StaffView = {
   id: number
   name: string
+  userId: string | null
   active: boolean
   hours: { dayOfWeek: number; isOpen: boolean; openTime: string; closeTime: string }[]
   timeOff: { id: number; startDate: string; endDate: string; startTime: string | null; endTime: string | null }[]
@@ -79,6 +81,9 @@ export function TeamStaffPanel({ staff, services, accounts }: Props) {
           Chaque collaborateur a son agenda. Sans horaires propres, il suit ceux de l&apos;entreprise ; sans compétences cochées, il
           peut réaliser toutes les prestations. Un créneau reste proposé tant qu&apos;un collaborateur est libre.
         </p>
+        <p className="mt-1 text-sm font-medium text-foreground">
+          Dès le premier agenda, seules les personnes ayant un agenda reçoivent des rendez-vous : créez aussi le vôtre.
+        </p>
       </div>
 
       <Form action={addStaffAction} className="flex flex-wrap items-center gap-2">
@@ -106,6 +111,21 @@ export function TeamStaffPanel({ staff, services, accounts }: Props) {
               <input type="hidden" name="active" value={s.active ? "0" : "1"} />
               <Button type="submit" variant="outline" size="sm">
                 {s.active ? "Désactiver" : "Réactiver"}
+              </Button>
+            </Form>
+
+            <Form action={linkStaffAccountAction} className="flex flex-wrap items-center gap-2 text-sm">
+              <input type="hidden" name="staffId" value={s.id} />
+              <select name="userId" aria-label="Compte lié" defaultValue={s.userId ?? ""} className="h-9 rounded-md border border-input bg-background px-2 text-sm">
+                <option value="">Sans compte</option>
+                {accounts.map((a) => (
+                  <option key={a.userId} value={a.userId}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
+              <Button type="submit" variant="outline" size="sm">
+                Lier un compte
               </Button>
             </Form>
 
@@ -181,14 +201,16 @@ export function TeamStaffPanel({ staff, services, accounts }: Props) {
 
 /** Changement de collaborateur d'un rendez-vous (gérant) — le serveur revérifie droit, tenant, compétence et disponibilité. */
 export function BookingStaffForm({ bookingId, staff, currentId }: { bookingId: number; staff: { id: number; name: string }[]; currentId: number | null }) {
+  // Agenda désactivé ou aucun : « Sans attribution », jamais le premier de la liste.
+  const assigned = staff.some((m) => m.id === currentId) ? currentId : null
   return (
     <Form action={changeBookingStaffAction} className="flex flex-wrap items-center gap-2 text-sm">
       <input type="hidden" name="bookingId" value={bookingId} />
       <label htmlFor="booking-staff" className="text-muted-foreground">
         Collaborateur
       </label>
-      <select id="booking-staff" name="staffId" defaultValue={currentId ?? ""} className="h-9 rounded-md border border-input bg-background px-2 text-sm" required>
-        {currentId == null && <option value="">Sans attribution</option>}
+      <select id="booking-staff" name="staffId" defaultValue={assigned ?? ""} className="h-9 rounded-md border border-input bg-background px-2 text-sm" required>
+        {assigned == null && <option value="">Sans attribution</option>}
         {staff.map((m) => (
           <option key={m.id} value={m.id}>
             {m.name}

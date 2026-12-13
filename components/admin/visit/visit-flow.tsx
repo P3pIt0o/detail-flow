@@ -106,6 +106,8 @@ export function VisitFlow(p: {
   sameServices: string
   /** L129 — « Débrief en 20 secondes » (absent sans migration ou sans Flow). */
   debrief?: ReactNode
+  /** L94 — faux pour un Collaborateur : les pages de facture lui sont fermées. */
+  canOpenInvoice?: boolean
 }) {
   const router = useRouter()
   const [photos, setPhotos] = useState(p.photos)
@@ -376,7 +378,7 @@ export function VisitFlow(p: {
               <Check className="size-5 text-primary" aria-hidden="true" />
               {done.collectedCents > 0 ? `Visite terminée · ${formatPrice(done.collectedCents)} encaissés` : "Visite terminée"}
             </p>
-            {done.invoiceId ? (
+            {done.invoiceId && p.canOpenInvoice !== false ? (
               <Link href={withTenant(`/admin/factures/${done.invoiceId}`, p.tenant)} className={btnOutline}>
                 Voir la facture
               </Link>
@@ -454,7 +456,7 @@ export function VisitFlow(p: {
             {error}
           </p>
         ) : null}
-        {failed && failed.error === error ? <FinishRefusal error={failed.error} invoiceId={failed.invoiceId} tenant={p.tenant} /> : null}
+        {p.canOpenInvoice !== false && failed && failed.error === error ? <FinishRefusal error={failed.error} invoiceId={failed.invoiceId} tenant={p.tenant} /> : null}
         {!finished ? (
           <p className="mt-2 text-sm text-muted-foreground">Le client reçoit l&apos;e-mail habituel de fin de prestation.</p>
         ) : null}

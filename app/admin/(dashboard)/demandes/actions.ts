@@ -6,7 +6,7 @@ import { db } from "@/lib/db"
 import { bookings, bookingItems, customRequests } from "@/lib/db/schema"
 import { requireCompanyMember } from "@/lib/admin"
 import { getTeamContext } from "@/lib/team/staff"
-import { attachStaff, pickStaff } from "@/lib/team/staff-assignment"
+import { attachStaff, pickStaffForManager } from "@/lib/team/staff-assignment"
 import { sendCustomRequestProposal } from "@/lib/email/custom-requests"
 import { canCreateWithinLimit, LIMIT_REACHED_MESSAGE } from "@/lib/licensing/enforce"
 
@@ -197,7 +197,8 @@ export async function convertToBookingAction(formData: FormData): Promise<Action
       let staffId: number | null = null
       if (team) {
         await tx.execute(sql`SELECT pg_advisory_xact_lock(${tenant.id}, ${Number.parseInt(date.replace(/-/g, "").slice(2), 10)})`)
-        staffId = await pickStaff(tx, { companyId: tenant.id, staff: team, date, startMin, durationMin, serviceIds: [] })
+        // Comme au déplacement : le gérant peut placer hors horaires ou sur une absence.
+        staffId = await pickStaffForManager(tx, { companyId: tenant.id, staff: team, date, startMin, durationMin, serviceIds: [] })
         if (staffId == null) return { error: "Aucun collaborateur n'est disponible sur ce créneau. Choisissez une autre date ou heure." as const }
       }
 

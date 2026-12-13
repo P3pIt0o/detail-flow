@@ -67,8 +67,8 @@ describe("L94 — tests de source (garde-fous)", () => {
 
   it("agenda : le Collaborateur est forcé sur son profil, ?collab= ignoré ; sans profil = aucun rendez-vous", () => {
     const p = src("app/admin/(dashboard)/calendrier/page.tsx")
-    const mgr = p.indexOf("if (isManager)")
-    const emp = p.indexOf("s.userId === user.id")
+    const mgr = p.indexOf("if (isManager && team)")
+    const emp = p.indexOf('mine === "none"')
     expect(mgr).toBeGreaterThan(-1)
     expect(emp).toBeGreaterThan(mgr)
     // `collab` n'est lu que dans la branche gérant.
@@ -85,11 +85,28 @@ describe("L94 — tests de source (garde-fous)", () => {
     expect(step).toContain("getAvailabilityRangeAction(dates, durationMin, vehicleCount, serviceIds)")
     expect(step).toContain("getAdvisedSlotsAction(travel?.address ?? address, activeDate as string, durationMin, vehicleCount, serviceIds)")
     // La clé SWR change avec le panier : pas de créneaux resservis d'une autre prestation.
-    expect(step.match(/reloadKey, serviceKey\]/g)).toHaveLength(2)
+    expect(step.match(/reloadKey, serviceKey\]/g)).toHaveLength(3)
+    expect(step).toContain("findFirstAvailableDateAction(durationMin, vehicleCount, serviceIds)")
+    expect(src("components/booking/step-datetime.tsx")).toContain("findFirstAvailableDateAction(durationMin, vehicleCount, serviceIds)")
   })
 
   it("fiche d'un rendez-vous : un Collaborateur ne peut ouvrir que les siens", () => {
     const p = src("app/admin/(dashboard)/reservations/[id]/page.tsx")
-    expect(p).toContain("if (!mine || current !== mine.id) notFound()")
+    expect(p).toContain("if (!(await canSeeBooking(currentTenant.id, { role, isSuperAdmin, user }, booking.id))) notFound()")
+  })
+
+  it("gérant : conversion et saisie manuelle placent comme lui, l'alerte de chevauchement suit les agendas", () => {
+    for (const f of ["app/admin/(dashboard)/demandes/actions.ts", "app/admin/(dashboard)/reservations/nouveau/actions.ts"]) {
+      expect(src(f)).toContain("pickStaffForManager(")
+      expect(src(f)).not.toMatch(/\bpickStaff\(/)
+    }
+    expect(src("lib/booking/admin-booking.ts")).toContain("deps.schedule(companyId, input.date, {")
+  })
+
+  it("Collaborateur : liens de facture et « Relier à mon téléphone » masqués", () => {
+    expect(src("app/admin/(dashboard)/calendrier/page.tsx")).toContain("phoneSync={isManager}")
+    expect(src("components/admin/visit/visit-flow.tsx").match(/p\.canOpenInvoice !== false/g)).toHaveLength(2)
+    expect(src("app/admin/(dashboard)/reservations/[id]/fin-de-visite/page.tsx")).toContain("canOpenInvoice={")
+    expect(src("app/admin/(dashboard)/clients/[id]/page.tsx")).toContain("visibleBookingIds(tenant.id, member)")
   })
 })

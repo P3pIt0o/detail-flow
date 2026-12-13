@@ -264,8 +264,10 @@ const firstAvailableCache = createFirstAvailableCache()
 export async function findFirstAvailableDateAction(
   durationMin: number,
   vehicleCount: number,
+  serviceIds?: number[],
 ): Promise<string | null | { rateLimited: true }> {
   if (!isValidSearch(durationMin, vehicleCount)) return null
+  const ids = cartServiceIds(serviceIds).sort((a, b) => a - b)
   // Tenant de la requête publique (jamais fourni par le client) : sert de clé à la limite et à la mémoire courte.
   const tenant = await resolvePublicRequestTenant()
   if (!tenant) return null
@@ -273,11 +275,11 @@ export async function findFirstAvailableDateAction(
   if (await isSearchRateLimited(await headers(), tenant.id)) return { rateLimited: true }
   // Contexte propre à CETTE recherche : réglages, horaires et congés lus une seule fois.
   const context = createAvailabilityContext()
-  return firstAvailableCache.run(String(tenant.id), {
+  return firstAvailableCache.run(`${tenant.id}|${ids.join(",")}`, {
     from: new Date(),
     durationMin,
     vehicleCount,
-    getDay: (date, duration, count) => getAvailability(date, duration, count, context),
+    getDay: (date, duration, count) => getAvailability(date, duration, count, context, undefined, ids),
   })
 }
 

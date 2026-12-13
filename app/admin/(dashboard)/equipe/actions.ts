@@ -9,6 +9,7 @@ import { canManageTeam } from "@/lib/team/permissions"
 import {
   addStaff,
   addStaffTimeOff,
+  linkStaffAccount,
   removeStaffTimeOff,
   saveStaffHours,
   saveStaffServices,
@@ -99,6 +100,10 @@ async function run(fn: (companyId: number) => Promise<StaffResult>): Promise<Tea
 
 export async function addStaffAction(_prev: TeamActionState, fd: FormData): Promise<TeamActionState> {
   return run((cid) => addStaff(cid, { displayName: str(fd.get("displayName")), userId: str(fd.get("userId")) }))
+}
+
+export async function linkStaffAccountAction(_prev: TeamActionState, fd: FormData): Promise<TeamActionState> {
+  return run((cid) => linkStaffAccount(cid, num(fd.get("staffId")), str(fd.get("userId"))))
 }
 
 export async function setStaffActiveAction(_prev: TeamActionState, fd: FormData): Promise<TeamActionState> {

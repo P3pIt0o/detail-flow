@@ -52,15 +52,51 @@ function financialStatusLabel(status: string | null): string {
   return FINANCIAL_STATUS_LABEL[status] ?? status
 }
 
+/**
+ * L94 — vue d'un Collaborateur : ses rendez-vous seulement (`null` = tous, sans agenda créé), sans montants,
+ * factures, paiements, demandes ni modification.
+ */
+function restrictForEmployee(profile: ClientProfile, bookingIds: Set<number> | null): ClientProfile {
+  const mine = (id: number) => !bookingIds || bookingIds.has(id)
+  const timeline = profile.timeline
+    .filter((e) => (e.kind === "booking" || e.kind === "completed") && mine(Number(e.href?.split("/").pop())))
+    .map((e) => ({ ...e, amountCents: null }))
+  const done = timeline.filter((e) => e.kind === "completed")
+  const lastCompletedDay = done[0]?.day ?? null
+  return {
+    ...profile,
+    timeline,
+    invoices: [],
+    photos: [],
+    vehicles: bookingIds
+      ? profile.vehicles.flatMap((v) => {
+          const visits = v.visits?.filter((x) => mine(x.bookingId)) ?? []
+          return visits.length ? [{ ...v, visits }] : []
+        })
+      : profile.vehicles,
+    stats: {
+      bookingsCount: timeline.length - done.length,
+      completedCount: done.length,
+      lastCompletedDay,
+      daysSinceLastCompleted: null,
+      reservedCents: 0,
+      collectedNetCents: 0,
+    },
+  }
+}
+
 export function ClientProfileView({
-  profile,
+  profile: full,
   tenantParam,
   tenantSlug,
+  employee,
 }: {
   profile: ClientProfile
   tenantParam: string | null
   tenantSlug: string
+  employee?: { bookingIds: Set<number> | null }
 }) {
+  const profile = employee ? restrictForEmployee(full, employee.bookingIds) : full
   const typeLabel = profile.customerType ? CUSTOMER_TYPE_LABEL[profile.customerType] : "À confirmer"
   const telHref = toTelHref(profile.phone)
   const waDigits = toWhatsAppDigits(profile.phone)
@@ -101,7 +137,7 @@ export function ClientProfileView({
             {profile.address && <p className="text-pretty">{profile.address}</p>}
           </div>
         </div>
-        {profile.hasManualRecord && profile.clientId != null && (
+        {!employee && profile.hasManualRecord && profile.clientId != null && (
           <Link
             href={withTenant(`/admin/clients/${profile.clientId}/modifier`, tenantParam)}
             className="inline-flex h-9 w-fit items-center gap-1.5 rounded-lg border border-border bg-secondary px-3 text-sm font-medium text-secondary-foreground transition-colors hover:bg-secondary/80"
@@ -161,8 +197,12 @@ export function ClientProfileView({
           value={s.lastCompletedDay ? formatDateShort(s.lastCompletedDay) : "—"}
           hint={s.daysSinceLastCompleted != null ? `il y a ${s.daysSinceLastCompleted} j` : undefined}
         />
-        <Stat label="Montant réservé" value={formatPrice(s.reservedCents)} />
-        <Stat label="Encaissé net" value={formatPrice(s.collectedNetCents)} />
+        {!employee && (
+          <>
+            <Stat label="Montant réservé" value={formatPrice(s.reservedCents)} />
+            <Stat label="Encaissé net" value={formatPrice(s.collectedNetCents)} />
+          </>
+        )}
       </div>
 
       {/* Relance client légère (manuelle, jamais automatique) */}
@@ -205,7 +245,7 @@ export function ClientProfileView({
           </section>
 
           {/* Documents (factures & avoirs liés aux réservations reconnues) */}
-          <section className="rounded-xl border border-border bg-card p-5">
+          <section hidden={Boolean(employee)} className="rounded-xl border border-border bg-card p-5">
             <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
               Factures & avoirs
             </h2>

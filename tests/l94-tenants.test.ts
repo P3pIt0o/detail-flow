@@ -89,7 +89,7 @@ vi.mock("@/lib/booking/queries", () => ({
 }))
 
 import { canSeeBooking, visibleBookingIds } from "@/lib/team/staff"
-import { addStaff, addStaffTimeOff, removeStaffTimeOff, saveStaffHours, saveStaffServices, setStaffActive } from "@/lib/team/staff-actions"
+import { addStaff, addStaffTimeOff, linkStaffAccount,removeStaffTimeOff, saveStaffHours, saveStaffServices, setStaffActive } from "@/lib/team/staff-actions"
 import { changeBookingStaff } from "@/lib/team/staff-assignment"
 import { removeMember } from "@/lib/team/invitations"
 
@@ -160,8 +160,30 @@ describe("L94 — un Collaborateur ne voit que ses rendez-vous", () => {
     expect(await canSeeBooking(A, employee("inconnu"), 100)).toBe(false)
   })
 
-  it("entreprise sans collaborateur actif : comportement d'avant, aucune restriction", async () => {
+  it("entreprise sans aucun agenda : comportement d'avant, aucune restriction", async () => {
     h.data.staff = []
     expect(await visibleBookingIds(A, employee("ua"))).toBeNull()
+  })
+
+  it("agendas tous désactivés : fermé par défaut, le Collaborateur ne voit rien", async () => {
+    h.data.staff[0].active = false
+    expect(await visibleBookingIds(A, employee("ua"))).toEqual(new Set())
+  })
+})
+
+describe("L94 — lier un compte à un agenda existant", () => {
+  it("compte et agenda du tenant seulement, un agenda par compte", async () => {
+    h.data.members.push({ id: 2, companyId: A, userId: "uc", role: "EMPLOYEE" }, { id: 3, companyId: B, userId: "ub", role: "EMPLOYEE" })
+    const before = snapshot()
+    expect((await linkStaffAccount(B, 1, "ub")).ok).toBe(false) // agenda de A
+    expect((await linkStaffAccount(A, 1, "ub")).ok).toBe(false) // compte de B
+    h.data.staff.push({ id: 3, companyId: A, userId: null, displayName: "Cy", active: true, sortOrder: 1 })
+    expect((await linkStaffAccount(A, 3, "ua")).ok).toBe(false) // compte déjà lié
+    h.data.staff.pop()
+    expect(snapshot()).toBe(before)
+    expect((await linkStaffAccount(A, 1, "uc")).ok).toBe(true)
+    expect(h.data.staff[0].userId).toBe("uc")
+    expect((await linkStaffAccount(A, 1, "")).ok).toBe(true)
+    expect(h.data.staff[0].userId).toBeNull()
   })
 })

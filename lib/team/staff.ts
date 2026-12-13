@@ -105,14 +105,21 @@ export async function listStaff(companyId: number, activeOnly = false): Promise<
 export type Member = { role: string; isSuperAdmin?: boolean; user: { id: string } }
 
 /**
- * Rendez-vous visibles par ce membre : `null` = aucune restriction (gérant, ou hors mode équipe) ;
- * sinon ceux attribués à SON profil (aucun sans profil).
+ * Agenda auquel ce membre est limité : `null` = aucune restriction (gérant, ou aucun agenda créé, comme L93) ;
+ * dès qu'un agenda existe (actif ou non), fermé par défaut : `"none"` sans agenda actif à son nom.
  */
-export async function visibleBookingIds(companyId: number, member: Member): Promise<Set<number> | null> {
+export async function ownAgenda(companyId: number, member: Member): Promise<StaffRow | "none" | null> {
   if (member.role !== "EMPLOYEE" || member.isSuperAdmin || can(member.role, "team")) return null
-  if (!(await getTeamContext(companyId))) return null
-  const mine = (await listStaff(companyId, true)).find((s) => s.userId === member.user.id)
-  if (!mine) return new Set()
+  const all = await listStaff(companyId)
+  if (!all.length) return null
+  return all.find((s) => s.active && s.userId === member.user.id) ?? "none"
+}
+
+/** Rendez-vous visibles par ce membre (`null` = tous), selon `ownAgenda`. */
+export async function visibleBookingIds(companyId: number, member: Member): Promise<Set<number> | null> {
+  const mine = await ownAgenda(companyId, member)
+  if (!mine) return null
+  if (mine === "none") return new Set()
   const rows = await db
     .select({ bookingId: bookingStaff.bookingId })
     .from(bookingStaff)

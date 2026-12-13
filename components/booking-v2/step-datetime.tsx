@@ -141,8 +141,8 @@ export function StepDateTime({
   const needsSearch = showSlots && !searchDone && offset === 0 && durationMin > 0 && !isLoading && !error && data !== undefined && !firstAvailable
   const { data: found, error: searchError } = useSWR(
     // Sans `openId`, SWR ne relance pas une recherche encore en vol et peut resservir un ancien refus.
-    needsSearch ? ["bv2-first-available", openId, durationMin, vehicleCount, reloadKey] : null,
-    () => findFirstAvailableDateAction(durationMin, vehicleCount),
+    needsSearch ? ["bv2-first-available", openId, durationMin, vehicleCount, reloadKey, serviceKey] : null,
+    () => findFirstAvailableDateAction(durationMin, vehicleCount, serviceIds),
     { revalidateOnFocus: false },
   )
   useEffect(() => {

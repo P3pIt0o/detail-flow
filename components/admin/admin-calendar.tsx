@@ -77,7 +77,10 @@ export function AdminCalendar({
   staff,
   activeStaffId = null,
   ownOnly = false,
+  employee = false,
 }: {
+  /** L94 : rôle Collaborateur → pas d'actions de gérant dans la fenêtre d'un rendez-vous. */
+  employee?: boolean
   /** L94 : Collaborateur → son agenda seul, sans créneaux ni « Mes disponibilités ». */
   ownOnly?: boolean
   bookings: StaffBooking[]
@@ -229,7 +232,7 @@ export function AdminCalendar({
         <WeekView days={period} today={today} byDate={byDate} agenda={agenda} onSelect={setSelected} />
       )}
 
-      <BookingDetailDialog booking={selected} open={selected !== null} onOpenChange={(v) => !v && setSelected(null)} />
+      <BookingDetailDialog booking={selected} open={selected !== null} onOpenChange={(v) => !v && setSelected(null)} employee={employee} staff={staff} />
     </div>
   )
 }

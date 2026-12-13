@@ -33,20 +33,34 @@ const agendas = (companyId: number) =>
 const withinLimit = (companyId: number, existing: { active: boolean }[]) =>
   canCreateWithinLimit(companyId, "maxTeamMembers", existing.filter((r) => r.active).length)
 
+/** Compte de CETTE équipe sans autre agenda, sinon le message de refus. */
+async function accountRefusal(companyId: number, userId: string, staffId?: number): Promise<string | null> {
+  const [m] = await db
+    .select({ id: companyMembers.id })
+    .from(companyMembers)
+    .where(and(eq(companyMembers.companyId, companyId), eq(companyMembers.userId, userId)))
+    .limit(1)
+  if (!m) return "Ce compte ne fait pas partie de votre équipe."
+  const [dup] = await db.select({ id: teamStaff.id }).from(teamStaff).where(and(eq(teamStaff.companyId, companyId), eq(teamStaff.userId, userId))).limit(1)
+  return dup && dup.id !== staffId ? "Ce compte a déjà un agenda." : null
+}
+
+/** Lie (ou délie, si vide) un compte à un agenda existant. */
+export async function linkStaffAccount(companyId: number, staffId: number, account: string): Promise<StaffResult> {
+  if (!(await ownsStaff(companyId, staffId))) return fail("Collaborateur introuvable.")
+  const userId = account.trim() || null
+  const refusal = userId ? await accountRefusal(companyId, userId, staffId) : null
+  if (refusal) return fail(refusal)
+  await db.update(teamStaff).set({ userId }).where(and(eq(teamStaff.id, staffId), eq(teamStaff.companyId, companyId)))
+  return { ok: true }
+}
+
 export async function addStaff(companyId: number, input: { displayName: string; userId?: string | null }): Promise<StaffResult> {
   const name = input.displayName.trim()
   if (name.length < 1 || name.length > 60) return fail("Indiquez un nom (60 caractères au plus).")
   const userId = input.userId?.trim() || null
-  if (userId) {
-    const [m] = await db
-      .select({ id: companyMembers.id })
-      .from(companyMembers)
-      .where(and(eq(companyMembers.companyId, companyId), eq(companyMembers.userId, userId)))
-      .limit(1)
-    if (!m) return fail("Ce compte ne fait pas partie de votre équipe.")
-    const [dup] = await db.select({ id: teamStaff.id }).from(teamStaff).where(and(eq(teamStaff.companyId, companyId), eq(teamStaff.userId, userId))).limit(1)
-    if (dup) return fail("Ce compte a déjà un agenda.")
-  }
+  const refusal = userId ? await accountRefusal(companyId, userId) : null
+  if (refusal) return fail(refusal)
   const existing = await agendas(companyId)
   if (!(await withinLimit(companyId, existing))) return fail(LIMIT_REACHED)
   const sortOrder = existing.reduce((m, r) => Math.max(m, r.sortOrder), -1) + 1

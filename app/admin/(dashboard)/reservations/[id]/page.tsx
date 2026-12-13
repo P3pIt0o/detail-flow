@@ -16,7 +16,7 @@ import { paymentRefundStatusLabel, refundDialogVisibility } from "@/lib/payments
 import { and, eq } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { can } from "@/lib/team/permissions"
-import { getTeamContext, listStaff } from "@/lib/team/staff"
+import { canSeeBooking, getTeamContext, listStaff } from "@/lib/team/staff"
 import { bookingStaff } from "@/lib/team/staff-schema"
 import { BookingStaffForm } from "@/components/admin/team-staff-panel"
 import { StatusBadge } from "@/components/admin/status-badge"
@@ -51,21 +51,16 @@ export default async function ReservationDetailPage({
   if (!data) notFound()
   const { booking, items } = data
 
-  // L94 — mode équipe (décidé serveur). Collaborateur : seulement SES rendez-vous ; gérant : peut changer le collaborateur.
+  // L94 — Collaborateur : seulement SES rendez-vous (fermé par défaut) ; gérant : peut changer le collaborateur.
+  if (!(await canSeeBooking(currentTenant.id, { role, isSuperAdmin, user }, booking.id))) notFound()
   const team = await getTeamContext(currentTenant.id)
   let staffUi: { current: number | null; staff: { id: number; name: string }[] } | null = null
-  if (team) {
+  if (team && (can(role, "team") || isSuperAdmin)) {
     const [staffList, assigned] = await Promise.all([
       listStaff(currentTenant.id, true),
       db.select({ staffId: bookingStaff.staffId }).from(bookingStaff).where(and(eq(bookingStaff.companyId, currentTenant.id), eq(bookingStaff.bookingId, booking.id))).limit(1),
     ])
-    const current = assigned[0]?.staffId ?? null
-    if (can(role, "team") || isSuperAdmin) {
-      staffUi = { current, staff: staffList.map((s) => ({ id: s.id, name: s.displayName })) }
-    } else {
-      const mine = staffList.find((s) => s.userId === user.id)
-      if (!mine || current !== mine.id) notFound()
-    }
+    staffUi = { current: assigned[0]?.staffId ?? null, staff: staffList.map((s) => ({ id: s.id, name: s.displayName })) }
   }
 
   const existingInvoice = await getInvoiceByBookingId(booking.id)

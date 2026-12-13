@@ -32,7 +32,7 @@ import {
 import { loadPromotionData, setBookingPromotionSnapshot } from "@/lib/booking/promotions-store"
 import { getExternalBusyForDate } from "@/lib/calendar-sync/store"
 import { getTeamContext } from "@/lib/team/staff"
-import { attachStaff, pickStaff } from "@/lib/team/staff-assignment"
+import { attachStaff, pickStaffForManager } from "@/lib/team/staff-assignment"
 import { sendBookingCreatedEmails } from "@/lib/email/notifications"
 import { getBookingsBetween } from "@/lib/admin/queries"
 import { zonedNow } from "@/lib/admin/agenda"
@@ -116,7 +116,10 @@ function buildDeps(tenant: Tenant): AdminBookingDeps {
     // ligne ignorée par le moteur est refusée : un prix d'une autre entreprise ne peut pas être retenu.
     quote: async (_cid, selections, travel) => buildQuote(selections, await loadSettings(), travel, null, tenant),
     promotions: () => loadPromotionData(tenant),
-    async schedule(cid, date) {
+    async schedule(cid, date, slot) {
+      // L94 : en mode équipe, « chevauche » n'est signalé que si aucun collaborateur compétent n'est libre.
+      const team = await getTeamContext(cid)
+      const someoneFree = team != null && (await pickStaffForManager(db, { companyId: cid, staff: team, date, ...slot })) != null
       const [s, hours, timeOff, active, external, bookedCount] = await Promise.all([
         loadSettings(),
         getBusinessHours(cid),
@@ -128,7 +131,7 @@ function buildDeps(tenant: Tenant): AdminBookingDeps {
         getExternalBusyForDate(cid, date),
         countVehiclesForDate(date, cid),
       ])
-      return { hours, timeOff, active, external, bookedCount, bufferMin: s.bufferMin, maxPerDay: s.maxVehiclesPerDay }
+      return { hours, timeOff, active: someoneFree ? [] : active, external, bookedCount, bufferMin: s.bufferMin, maxPerDay: s.maxVehiclesPerDay }
     },
     async save(cid, d) {
       const team = await getTeamContext(cid) // L94 : lu avant la transaction
@@ -211,7 +214,7 @@ function buildDeps(tenant: Tenant): AdminBookingDeps {
         // Aucun libre : le RDV (déjà confirmé par le gérant malgré l'avertissement) reste sans attribution.
         if (team) {
           const startMin = Number(d.startTime.slice(0, 2)) * 60 + Number(d.startTime.slice(3, 5))
-          const staffId = await pickStaff(tx, {
+          const staffId = await pickStaffForManager(tx, {
             companyId: cid,
             staff: team,
             date: d.date,

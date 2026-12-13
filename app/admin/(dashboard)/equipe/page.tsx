@@ -32,7 +32,7 @@ export default async function TeamPage() {
   ])
   const staffView: StaffView[] = staffRows.map((r) => {
     const p = profiles.find((x) => x.id === r.id)
-    return { id: r.id, name: r.displayName, active: r.active, hours: p?.hours ?? [], timeOff: (p?.timeOff ?? []).flatMap((o) => (o.id == null ? [] : [{ ...o, id: o.id }])), serviceIds: p?.serviceIds ?? [] }
+    return { id: r.id, name: r.displayName, userId: r.userId, active: r.active, hours: p?.hours ?? [], timeOff: (p?.timeOff ?? []).flatMap((o) => (o.id == null ? [] : [{ ...o, id: o.id }])), serviceIds: p?.serviceIds ?? [] }
   })
 
   return (

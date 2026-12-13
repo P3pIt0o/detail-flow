@@ -12,6 +12,7 @@ import {
 import { StatusBadge } from "@/components/admin/status-badge"
 import { BookingStatusActions } from "@/components/admin/booking-status-actions"
 import { InvoiceButton } from "@/components/admin/invoice-button"
+import { BookingStaffForm } from "@/components/admin/team-staff-panel"
 import { formatPrice, formatDateLong, formatDuration } from "@/lib/format"
 import { withTenant } from "@/lib/tenant-link"
 import type { CalendarBooking } from "@/lib/admin/types"
@@ -22,10 +23,15 @@ export function BookingDetailDialog({
   booking,
   open,
   onOpenChange,
+  employee = false,
+  staff,
 }: {
-  booking: CalendarBooking | null
+  booking: (CalendarBooking & { staffId?: number | null }) | null
   open: boolean
   onOpenChange: (v: boolean) => void
+  employee?: boolean
+  /** L94 : agendas actifs (gérant en mode équipe) → « Changer de collaborateur ». */
+  staff?: { id: number; name: string }[]
 }) {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -54,18 +60,34 @@ export function BookingDetailDialog({
           <Row icon={Euro} label={formatPrice(booking.totalCents)} />
         </dl>
 
-        <div className="mt-2 border-t border-border pt-4">
-          <BookingStatusActions
-            bookingId={booking.id}
-            status={booking.status}
-            onDone={() => {
-              onOpenChange(false)
-              router.refresh()
-            }}
-          />
-        </div>
+        {/* L94 : le Collaborateur ne fait que terminer, par la « Fin de visite » (le serveur refuse le reste). */}
+        {employee ? (
+          booking.status === "confirmed" && (
+            <button
+              type="button"
+              onClick={() => router.push(withTenant(`/admin/reservations/${booking.id}/fin-de-visite`, tenantParam))}
+              className="mt-2 min-h-11 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground"
+            >
+              Fin de visite
+            </button>
+          )
+        ) : (
+          <div className="mt-2 space-y-3 border-t border-border pt-4">
+            {staff && staff.length > 0 && (
+              <BookingStaffForm bookingId={booking.id} staff={staff} currentId={booking.staffId ?? null} />
+            )}
+            <BookingStatusActions
+              bookingId={booking.id}
+              status={booking.status}
+              onDone={() => {
+                onOpenChange(false)
+                router.refresh()
+              }}
+            />
+          </div>
+        )}
 
-        {booking.status === "completed" && (
+        {!employee && booking.status === "completed" && (
           <div className="pt-1">
             <InvoiceButton
               bookingId={booking.id}

@@ -185,7 +185,7 @@ export type AdminBookingDeps = {
   travel(companyId: number, address: string): Promise<TravelResult>
   quote(companyId: number, selections: BookingSelection[], travel: TravelResult | null): Promise<Quote>
   promotions(companyId: number): Promise<{ ok: true; promotions: Promotion[]; equivalences: EquivalenceRule[] } | { ok: false }>
-  schedule(companyId: number, date: string): Promise<ScheduleContext>
+  schedule(companyId: number, date: string, slot: { startMin: number; durationMin: number; serviceIds: number[] }): Promise<ScheduleContext>
   /** `{ error }` : refus revu sous verrou (doublon ou limite de formule apparus entre-temps), rien n'est écrit. */
   save(companyId: number, draft: AdminBookingDraft): Promise<{ id: number; reference: string } | { error: string }>
   sendConfirmation(bookingId: number): Promise<void>
@@ -305,7 +305,11 @@ export async function prepareAdminBooking(deps: AdminBookingDeps, companyId: num
   const endTime = toTime(Math.min(toMin(input.startTime) + pricing.totalDurationMin, 23 * 60 + 59))
 
   // 5. Avertissements (jamais bloquants).
-  const ctx = await deps.schedule(companyId, input.date)
+  const ctx = await deps.schedule(companyId, input.date, {
+    startMin: toMin(input.startTime),
+    durationMin: pricing.totalDurationMin,
+    serviceIds: [billed.serviceId],
+  })
   const warnings = scheduleWarnings(ctx, { date: input.date, startTime: input.startTime, durationMin: pricing.totalDurationMin, vehicleCount: 1 })
   const tw = atWorkshop ? null : travelWarning(travel)
   if (tw) warnings.push(tw)

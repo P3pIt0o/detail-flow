@@ -30,6 +30,7 @@ import {
 } from "@/lib/db/schema"
 import { requireCompanyMember, ALL_ROLES } from "@/lib/admin"
 import { canSeeBooking } from "@/lib/team/staff"
+import { isPaymentMethod } from "@/lib/visits/rules"
 import { computeInvoice, type InvoiceLineKind } from "@/lib/invoice/calc"
 import { getBookingGiftSummary } from "@/lib/gift-cards/queries"
 import { invoiceGiftSettlementCents } from "@/lib/gift-cards/logic"
@@ -955,8 +956,9 @@ export async function addInvoicePayment(input: {
 
   const inv = await loadOwnedInvoice(input.invoiceId, tenant.id)
   if (!inv) return { ok: false, error: "Facture introuvable." }
-  // L94 : en mode équipe, un Collaborateur n'encaisse que ses rendez-vous.
-  if (inv.bookingId != null && !(await canSeeBooking(tenant.id, member, inv.bookingId))) {
+  // L94 : un Collaborateur n'encaisse que la facture d'un rendez-vous, et en mode équipe du sien.
+  const employee = member.role === "EMPLOYEE" && !member.isSuperAdmin
+  if (employee && (inv.bookingId == null || !(await canSeeBooking(tenant.id, member, inv.bookingId)))) {
     return { ok: false, error: "Facture introuvable." }
   }
   // Un avoir ne se paie pas : il rembourse/annule un montant, il ne reçoit
@@ -968,11 +970,20 @@ export async function addInvoicePayment(input: {
   if (inv.status === "cancelled") return { ok: false, error: "Facture annulée." }
   const amountCents = Math.round(input.amountCents)
   if (!(amountCents > 0)) return { ok: false, error: "Le montant doit être positif." }
+  if (employee) {
+    if (!isPaymentMethod(input.method)) return { ok: false, error: "Moyen de paiement invalide." }
+    const day = new Date(`${input.paidAt}T00:00:00Z`)
+    if (Number.isNaN(day.getTime()) || day.toISOString().slice(0, 10) !== input.paidAt) {
+      return { ok: false, error: "Date de paiement invalide." }
+    }
+  }
 
   // L107 : paiement, écriture du journal et solde dans UNE transaction.
   const settled = await db.transaction(async (tx) => {
     const locked = await lockOwnedInvoice(tx, input.invoiceId, tenant.id)
     if (!locked || locked.status === "draft" || locked.status === "cancelled") return null
+    // Plafond lu sous verrou : deux encaissements simultanés ne dépassent jamais le solde.
+    if (employee && amountCents > locked.balanceCents) return "over_balance" as const
     const [payment] = await tx
       .insert(invoicePayments)
       .values({
@@ -1003,6 +1014,7 @@ export async function addInvoicePayment(input: {
     return true
   })
   if (settled === null) return { ok: false, error: "Cette facture ne peut pas recevoir de paiement." }
+  if (settled === "over_balance") return { ok: false, error: "Le montant dépasse le solde de la facture." }
 
   await logEvent(input.invoiceId, "payment_added", `Paiement enregistré.`)
   if (settled) await logEvent(input.invoiceId, "updated", "Facture soldée : passée au statut « Payée ».")

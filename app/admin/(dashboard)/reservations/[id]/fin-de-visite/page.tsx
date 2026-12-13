@@ -159,6 +159,7 @@ export default async function FinishVisitPage({
       })}
       sameServices={services.join(", ")}
       debrief={debrief}
+      canOpenInvoice={member.isSuperAdmin || member.role !== "EMPLOYEE"}
     />
   )
 }
