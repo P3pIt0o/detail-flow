@@ -14,6 +14,7 @@
  */
 
 import type { CustomRequestType } from "@/lib/custom-requests"
+import type { SitePrices } from "@/lib/custom-sites/prices"
 import { Reveal } from "@/components/ui/reveal"
 import { SpiritSplash } from "./spirit-splash"
 import { SpiritSentences } from "./spirit-sentences"
@@ -27,9 +28,11 @@ type SpiritDemandeDevisProps = {
   types: CustomRequestType[]
   /** Photos choisies dans l'admin, par famille (L32) ; absentes → images d'origine. */
   familyPhotos?: Record<string, SpiritPhotoOverride>
+  /** Tarifs du site (L184) ; absents → tarifs d'origine. */
+  prices?: SitePrices
 }
 
-export function SpiritDemandeDevis({ title, intro, types, familyPhotos }: SpiritDemandeDevisProps) {
+export function SpiritDemandeDevis({ title, intro, types, familyPhotos, prices }: SpiritDemandeDevisProps) {
   return (
     <section
       id={SPIRIT_SECTIONS.demandeDevis}
@@ -69,7 +72,7 @@ export function SpiritDemandeDevis({ title, intro, types, familyPhotos }: Spirit
             la palette sombre Spirit, scopé à ce conteneur uniquement. */}
         <Reveal delay={0.1}>
           <div className="spirit-form-skin rounded-2xl border border-white/10 bg-[var(--spirit-navy-2)] p-5 shadow-[0_30px_80px_-40px_rgba(0,0,0,0.8)] sm:p-7">
-            <SpiritConfigurator types={types} familyPhotos={familyPhotos} />
+            <SpiritConfigurator types={types} familyPhotos={familyPhotos} prices={prices} />
           </div>
         </Reveal>
       </div>

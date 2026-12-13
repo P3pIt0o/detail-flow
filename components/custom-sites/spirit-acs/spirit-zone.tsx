@@ -20,16 +20,19 @@ import { SPIRIT_ANCHOR_PRIMARY, SPIRIT_SECTIONS } from "./tokens"
 import {
   SPIRIT_ZONE_PATH,
   SPIRIT_ZONE_TEXT,
-  SPIRIT_ZONE_TEXTILE_NOTE,
   spiritCityPageFor,
   spiritCityPath,
+  spiritZoneTextileNote,
 } from "./seo-content"
+import { SPIRIT_DEFAULT_PRICES } from "./prices"
+import type { SitePrices } from "@/lib/custom-sites/prices"
 
 export function SpiritZone({
   cities,
   city,
   text,
   tenantSlug = null,
+  prices = SPIRIT_DEFAULT_PRICES,
 }: {
   cities: readonly string[]
   city?: string | null
@@ -37,6 +40,7 @@ export function SpiritZone({
   text?: string
   /** Slug du tenant (liens internes, `?tenant=` préservé hors domaine personnalisé). */
   tenantSlug?: string | null
+  prices?: SitePrices
 }) {
   // Titre = ville réelle du tenant + « et alentours » (aucune géographie
   // inventée). Repli neutre si la ville n'est pas renseignée.
@@ -95,7 +99,7 @@ export function SpiritZone({
             </p>
 
             <p className="mx-auto mt-4 max-w-xl text-sm leading-relaxed text-[color:var(--spirit-muted)]/90">
-              {SPIRIT_ZONE_TEXTILE_NOTE}
+              {spiritZoneTextileNote(prices)}
             </p>
 
             <div className="mt-7 flex justify-center">

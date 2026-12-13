@@ -19,12 +19,15 @@ import { Reveal } from "@/components/ui/reveal"
 import { SpiritSiteShell } from "./site-shell"
 import { buildSpiritShellPropsForSubpage } from "./shell-props"
 import { SPIRIT_SECTIONS } from "./tokens"
+import type { SitePrices } from "@/lib/custom-sites/prices"
+import { getPublicSitePrices } from "@/lib/custom-sites/prices.server"
+import { SPIRIT_DEFAULT_PRICES } from "./prices"
 import {
+  buildSpiritServices,
   SPIRIT_CITIES,
-  SPIRIT_SERVICES,
   SPIRIT_ZONE_PAGE,
   SPIRIT_ZONE_PATH,
-  SPIRIT_ZONE_TEXTILE_NOTE,
+  spiritZoneTextileNote,
   spiritCityPageFor,
   spiritCityPath,
 } from "./seo-content"
@@ -88,11 +91,11 @@ export async function SpiritCrumbs({
  * sa formule ; « Sur devis » si la prestation n'a aucun montant publié.
  * Chaque ligne ouvre la page de la prestation.
  */
-export function SpiritPriceList({ tenantSlug }: { tenantSlug: string }) {
+export function SpiritPriceList({ tenantSlug, prices = SPIRIT_DEFAULT_PRICES }: { tenantSlug: string; prices?: SitePrices }) {
   return (
     <>
       <ul className="mt-4 divide-y divide-black/5 rounded-sm bg-[var(--spirit-paper-2)] ring-1 ring-black/5">
-        {SPIRIT_SERVICES.map((s) => {
+        {buildSpiritServices(prices).map((s) => {
           const price = spiritStartingPriceParts(s)
           return (
             <li key={s.slug}>
@@ -121,7 +124,7 @@ export function SpiritPriceList({ tenantSlug }: { tenantSlug: string }) {
       <p className="mt-3 text-sm text-[color:var(--spirit-muted)]">
         Le tarif final dépend du véhicule et de la prestation. Certaines prestations sont sur devis.
       </p>
-      <p className="mt-1 text-sm text-[color:var(--spirit-muted)]">{SPIRIT_ZONE_TEXTILE_NOTE}</p>
+      <p className="mt-1 text-sm text-[color:var(--spirit-muted)]">{spiritZoneTextileNote(prices)}</p>
     </>
   )
 }
@@ -172,6 +175,7 @@ export function SpiritCityChip({ city, tenantSlug }: { city: string; tenantSlug:
 export async function SpiritZonePage({ data }: { data: CustomSitePublicData }) {
   const slug = data.tenant.slug
   const shell = await buildSpiritShellPropsForSubpage(data)
+  const prices = await getPublicSitePrices("spirit-acs")
 
   return (
     <SpiritSiteShell {...shell}>
@@ -214,7 +218,7 @@ export async function SpiritZonePage({ data }: { data: CustomSitePublicData }) {
               <h2 id="tarifs-title" className="spirit-title text-xl font-semibold">
                 Prestations et tarifs
               </h2>
-              <SpiritPriceList tenantSlug={slug} />
+              <SpiritPriceList tenantSlug={slug} prices={prices} />
             </section>
           </Reveal>
 
