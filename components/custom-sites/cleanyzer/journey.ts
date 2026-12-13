@@ -4,13 +4,15 @@
  *
  * Origine : maquette `visit3d.js` (Z2S, F2S, CLZ_VISIT_DATA.Z) et `film.js` (STEPS).
  * L55 : tout bouton lié à UNE formule présélectionne la formule (`clzBookingHref`).
- * Tarifs : TOUJOURS `content.ts` (aucun prix ici). Scopé au tenant CLEANYZER.
+ * Tarifs : TOUJOURS `content.ts` ou les prix saisis (`prices.ts`), aucun prix ici. Scopé au tenant CLEANYZER.
  *
  * Film : chaque « séquence » est un clip découpé en bandes d'images, lu au
  * défilement (pas de vidéo à timecodes). La séquence exacte = l'index d'étape.
  */
 
-import { EXTERIEUR_FORMULAS, EXTERIEUR_OPTIONS, INTERIEUR_FORMULAS, INTERIEUR_OPTIONS, type Formula } from "./content"
+import type { Formula } from "./content"
+import { buildClzContent } from "./prices"
+import type { SitePrices } from "@/lib/custom-sites/prices"
 import { CLZ_BOOKING_HREF, CLZ_DEMANDE_HREF, CLZ_HOME_HREF, clzBookingHref, clzPath } from "./tokens"
 
 export type ZoneKey = "body" | "optics" | "rims" | "engine" | "entry" | "seats" | "mats" | "vents" | "leather"
@@ -27,6 +29,7 @@ const BOOK: ClzAction = { label: "Réserver", href: CLZ_BOOKING_HREF }
 const ASK: ClzAction = { label: "Faire une demande", href: CLZ_DEMANDE_HREF }
 /** Réservation avec la formule présélectionnée (BookingV2 `?service=`). */
 const bookFormula = (kind: "interieur" | "exterieur", key: string): ClzAction => ({ label: "Réserver", href: clzBookingHref(kind, key) })
+export const CLZ_OPTIQUES_PAGE = clzPath("/prestations/renovation-optiques-phares-annecy")
 
 const pick = (list: Formula[], key: string) => {
   const f = list.find((x) => x.key === key)
@@ -46,7 +49,13 @@ export type JourneyFormula = {
   film: FilmStepId
 }
 
-export const JOURNEY_FORMULAS: Record<FormulaRef, JourneyFormula> = {
+/** Formules et zones avec les prix saisis (sans argument : barème du code). */
+export function buildClzJourney(prices?: SitePrices) {
+const content = buildClzContent(prices)
+const INTERIEUR_FORMULAS = content.interieur
+const EXTERIEUR_FORMULAS = content.exterieur
+
+const formulas: Record<FormulaRef, JourneyFormula> = {
   eco_int: { side: "int", name: "Éco", full: "Nettoyage intérieur Éco", formula: pick(INTERIEUR_FORMULAS, "eco"), href: INT_PAGE, action: bookFormula("interieur", "eco"), note: "Seulement après une première intervention CLEANYZER.", film: "habitacle" },
   premium: { side: "int", name: "Premium", full: "Nettoyage intérieur Premium", formula: pick(INTERIEUR_FORMULAS, "premium"), href: INT_PAGE, action: bookFormula("interieur", "premium"), film: "habitacle" },
   excellence: { side: "int", name: "Excellence", full: "Nettoyage intérieur Excellence", formula: pick(INTERIEUR_FORMULAS, "excellence"), href: INT_PAGE, action: bookFormula("interieur", "excellence"), film: "sieges" },
@@ -56,29 +65,13 @@ export const JOURNEY_FORMULAS: Record<FormulaRef, JourneyFormula> = {
   diamond: { side: "both", name: "Diamond", full: "Formule Diamond sur mesure", formula: pick(INTERIEUR_FORMULAS, "diamond"), href: CLZ_DEMANDE_HREF, action: ASK, note: "Sur devis : le prix est établi après votre demande.", film: "diamond" },
 }
 
-export type JourneyZone = {
-  name: string
-  title: string
-  side: "int" | "ext"
-  /** Ce que chaque formule fait sur cette zone (maquette CLZ_VISIT_DATA.Z). */
-  formulas: Partial<Record<FormulaRef, string>>
-  options: { label: string; price: string }[]
-  /** Séquence du film ; `null` quand aucune séquence ne montre la zone. */
-  film: FilmStepId | null
-  description?: string
-  /** Page de prestation dédiée : remplace l'action par défaut de la zone. */
-  link?: ClzAction
-}
-
 const optPrice = (key: string) => {
-  const o = [...INTERIEUR_OPTIONS, ...EXTERIEUR_OPTIONS].find((x) => x.key === key)
+  const o = [...content.interieurOptions, ...content.exterieurOptions].find((x) => x.key === key)
   return o ? (o.priceLabel ?? `${o.price} €`) : "Sur demande"
 }
 
-export const CLZ_OPTIQUES_PAGE = clzPath("/prestations/renovation-optiques-phares-annecy")
-
 /** Ordre des clés = ordre de la visite (L55). */
-export const JOURNEY_ZONES: Record<ZoneKey, JourneyZone> = {
+const zones: Record<ZoneKey, JourneyZone> = {
   body: { name: "Carrosserie", title: "Carrosserie", side: "ext", film: "exterieur", options: [], formulas: { eco_ext: "Lavage complet de la carrosserie, séchage à la main", exc_ext: "+ détails au pinceau et double séchage", diamond: "Sur devis" } },
   optics: {
     name: "Optiques",
@@ -99,6 +92,25 @@ export const JOURNEY_ZONES: Record<ZoneKey, JourneyZone> = {
   vents: { name: "Aérations", title: "Aérations & plastiques", side: "int", film: "habitacle", options: [], formulas: { eco_int: "Dépoussiérage et nettoyage des plastiques", premium: "Plastiques et tableau de bord", excellence: "+ traitement anti-UV des plastiques", diamond: "Sur devis" } },
   leather: { name: "Volant & commandes", title: "Volant & commandes", side: "int", film: "sieges", options: [], formulas: { premium: "Volant et commandes", excellence: "+ finition détaillée", diamond: "Sur devis" } },
 }
+
+return { formulas, zones }
+}
+
+export type JourneyZone = {
+  name: string
+  title: string
+  side: "int" | "ext"
+  /** Ce que chaque formule fait sur cette zone (maquette CLZ_VISIT_DATA.Z). */
+  formulas: Partial<Record<FormulaRef, string>>
+  options: { label: string; price: string }[]
+  /** Séquence du film ; `null` quand aucune séquence ne montre la zone. */
+  film: FilmStepId | null
+  description?: string
+  /** Page de prestation dédiée : remplace l'action par défaut de la zone. */
+  link?: ClzAction
+}
+
+export const { formulas: JOURNEY_FORMULAS, zones: JOURNEY_ZONES } = buildClzJourney()
 
 /** Ordre des séquences du film (= ordre des étapes dans `prestations-film.tsx`). */
 export const FILM_SEQUENCES: { id: FilmStepId; clip: string; strips: number; zone: ZoneKey | null; action: ClzAction }[] = [

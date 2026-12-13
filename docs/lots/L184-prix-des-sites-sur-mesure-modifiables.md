@@ -30,6 +30,16 @@ et le site affiche le nouveau prix immédiatement, partout où il apparaît (tar
 - Inclus pour les entreprises qui ont un site sur mesure ; aucun prix d'abonnement inventé.
 - Vouvoiement, aucun jargon à l'écran.
 
+## Décisions prises par délégation (13/12)
+- Sites concernés : Cleanyzer, Spirit ACS et Rozan.
+- Un montant = une ligne (un tarif par véhicule = une ligne par véhicule). Sans ligne enregistrée : montants du code.
+- Écran réservé au propriétaire et aux administrateurs. Montant de 0 à 100 000 €, note de 160 caractères au plus.
+- « Sur devis » est refusé sur les prix au kilomètre ; les « à partir de » calculés ignorent les lignes sur devis.
+- La réservation en ligne (Cleanyzer) garde ses propres prix (Prestations et réglages) : l'écran le signale.
+- Sans ligne modifiable : matelas, tapis, moquette, « autre besoin », Diamond et nettoyage moteur Cleanyzer.
+- Rozan : l'acompte reste 30 % du montant affiché ; la mention « tarifs indicatifs » est inchangée.
+- Spirit ACS : un paragraphe d'introduction réécrit par le client garde ses montants.
+
 ## Pour les clients
 Vous pouvez désormais modifier vous-même les prix de votre site sur mesure, depuis Plus › Mon site › Prix de mon site.
 

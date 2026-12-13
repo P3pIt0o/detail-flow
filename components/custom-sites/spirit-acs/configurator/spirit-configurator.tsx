@@ -36,23 +36,25 @@ import type { CustomRequestType } from "@/lib/custom-requests"
 import type { SpiritPhotoOverride } from "../service-photos"
 import { CustomRequestForm } from "@/components/custom-request-form"
 import { usePhotoUploads, type UsePhotoUploads } from "@/components/quote-photo-uploader"
+import type { SitePrices } from "@/lib/custom-sites/prices"
+import { SPIRIT_DEFAULT_PRICES } from "../prices"
 import {
   AVAILABILITY_CHOICES,
-  cleaningBaseCents,
-  cleaningVehicleKey,
-  CLEANING_COMBO_FLOOR,
+  buildFamilies,
+  buildMainFamilies,
+  cleaningPriceLabel,
   CLEANING_DETAILS,
   CLEANING_LEVEL_LABEL,
   CLEANING_ZONE_LABEL,
   computeEstimate,
-  ENTRETIEN_FLOOR,
+  entretienFloorCents,
   ENTRETIEN_FREQUENCY_LABEL,
   estimateHeadline,
   euros,
   getMainFamily,
   includedCleaningOptionIds,
   interiorAddonCentsFor,
-  MAIN_FAMILIES,
+  type MainFamily,
   mainFamilyKeyForSlug,
   prestationsForFamily,
   type CleaningLevel,
@@ -300,11 +302,15 @@ function reducer(state: State, action: Action): State {
 export function SpiritConfigurator({
   types,
   familyPhotos,
+  prices = SPIRIT_DEFAULT_PRICES,
 }: {
   types: CustomRequestType[]
   familyPhotos?: Record<string, SpiritPhotoOverride>
+  prices?: SitePrices
 }) {
   const [s, dispatch] = useReducer(reducer, initialState)
+  const families = useMemo(() => buildFamilies(prices), [prices])
+  const mains = useMemo(() => buildMainFamilies(prices), [prices])
   const patch = (p: Partial<State>) => dispatch({ type: "patch", patch: p })
 
   // Type de demande transmis au moteur (repli sûr sur le premier type actif).
@@ -368,8 +374,8 @@ export function SpiritConfigurator({
 
   const steps = computeSteps(s)
   const stepKey = steps[Math.min(s.i, Math.max(steps.length - 1, 0))] ?? "famille"
-  const family = getFamily(s.serviceKey)
-  const mainFamily = getMainFamily(s.familyKey)
+  const family = families.find((f) => f.key === s.serviceKey)
+  const mainFamily = mains.find((f) => f.key === s.familyKey)
   const totalUserSteps = steps.filter((k) => k !== "confirmation").length
   const humanStep = Math.min(s.i + 1, totalUserSteps)
 
@@ -393,6 +399,7 @@ export function SpiritConfigurator({
         availability: s.avail,
         availabilityNote: s.availNote,
         photoCount: uploader.count,
+        prices,
       })
 
       const fd = new FormData()
@@ -505,7 +512,7 @@ export function SpiritConfigurator({
               </p>
             )}
             <div className="rq-scroll">
-              <Step s={s} dispatch={dispatch} patch={patch} family={family} mainFamily={mainFamily} stepKey={stepKey} uploader={uploader} familyPhotos={familyPhotos} />
+              <Step s={s} dispatch={dispatch} patch={patch} family={family} mainFamily={mainFamily} stepKey={stepKey} uploader={uploader} familyPhotos={familyPhotos} prices={prices} families={families} mains={mains} />
             </div>
             <FlowFooter
               s={s}
@@ -740,6 +747,9 @@ function Step({
   stepKey,
   uploader,
   familyPhotos,
+  prices,
+  families,
+  mains,
 }: {
   s: State
   dispatch: React.Dispatch<Action>
@@ -749,20 +759,23 @@ function Step({
   stepKey: string
   uploader: UsePhotoUploads
   familyPhotos?: Record<string, SpiritPhotoOverride>
+  prices: SitePrices
+  families: Family[]
+  mains: MainFamily[]
 }) {
   switch (stepKey) {
     case "famille":
-      return <FamilleStep s={s} dispatch={dispatch} familyPhotos={familyPhotos} />
+      return <FamilleStep s={s} dispatch={dispatch} familyPhotos={familyPhotos} mains={mains} />
     case "prestation":
-      return <PrestationSousStep s={s} dispatch={dispatch} mainFamily={mainFamily} />
+      return <PrestationSousStep s={s} dispatch={dispatch} mainFamily={mainFamily} families={families} />
     case "formules":
-      return <FormulesStep s={s} patch={patch} dispatch={dispatch} family={family} />
+      return <FormulesStep s={s} patch={patch} dispatch={dispatch} family={family} prices={prices} />
     case "ppfzones":
       return <PpfZonesStep s={s} dispatch={dispatch} family={family} />
     case "vehicule":
       return <VehiculeStep s={s} patch={patch} family={family} />
     case "options":
-      return <OptionsStep s={s} dispatch={dispatch} family={family} />
+      return <OptionsStep s={s} dispatch={dispatch} family={family} prices={prices} />
     case "details":
       return <DetailsStep s={s} dispatch={dispatch} patch={patch} family={family} />
     case "photos":
@@ -772,7 +785,7 @@ function Step({
     case "coordonnees":
       return <CoordonneesStep s={s} patch={patch} />
     case "recap":
-      return <RecapStep s={s} dispatch={dispatch} family={family} mainFamily={mainFamily} uploader={uploader} />
+      return <RecapStep s={s} dispatch={dispatch} family={family} mainFamily={mainFamily} uploader={uploader} prices={prices} />
     default:
       return null
   }
@@ -792,16 +805,18 @@ function FamilleStep({
   s,
   dispatch,
   familyPhotos,
+  mains,
 }: {
   s: State
   dispatch: React.Dispatch<Action>
   familyPhotos?: Record<string, SpiritPhotoOverride>
+  mains: MainFamily[]
 }) {
   return (
     <section>
       <StepIntro title="Choisissez votre prestation" sub="Sélectionnez la famille correspondant à votre besoin." />
       <div className="rq-cards">
-        {MAIN_FAMILIES.map((f) => {
+        {mains.map((f) => {
           const active = s.familyKey === f.key
           return (
             <button
@@ -838,12 +853,14 @@ function PrestationSousStep({
   s,
   dispatch,
   mainFamily,
+  families,
 }: {
   s: State
   dispatch: React.Dispatch<Action>
   mainFamily?: ReturnType<typeof getMainFamily>
+  families: Family[]
 }) {
-  const prestations = prestationsForFamily(s.familyKey)
+  const prestations = prestationsForFamily(s.familyKey).map((p) => families.find((f) => f.key === p.key) ?? p)
   return (
     <section>
       <StepIntro
@@ -877,11 +894,13 @@ function FormulesStep({
   patch,
   dispatch,
   family,
+  prices,
 }: {
   s: State
   patch: (p: Partial<State>) => void
   dispatch: React.Dispatch<Action>
   family?: Family
+  prices: SitePrices
 }) {
   // Accordéon « En savoir plus » des protections céramiques (§5) : un seul
   // ouvert à la fois. Déclaré avant tout retour anticipé (règle des hooks).
@@ -920,9 +939,9 @@ function FormulesStep({
       )}
 
       {family.kind === "nettoyage" ? (
-        <NettoyageChooser s={s} patch={patch} />
+        <NettoyageChooser s={s} patch={patch} prices={prices} />
       ) : family.kind === "entretien" ? (
-        <EntretienChooser s={s} patch={patch} />
+        <EntretienChooser s={s} patch={patch} prices={prices} />
       ) : family.kind === "devis" ? (
         <div className="rq-devis-card">
           <span className="rq-devis-badge">Sur devis</span>
@@ -1114,7 +1133,7 @@ function TextileFormulesStep({ s, dispatch, family }: { s: State; dispatch: Reac
 
       <p className="rq-fgroup-title">Éléments à nettoyer</p>
       <p className="rq-fgroup-note">
-        Vous pouvez sélectionner plusieurs éléments. Déplacement offert à moins de 10 km, puis 0,70 €/km au-delà.
+        Vous pouvez sélectionner plusieurs éléments. {family.formulaGroups[0]?.note}
       </p>
       <div className="rq-formulas">
         {family.formulaGroups
@@ -1156,13 +1175,7 @@ function PackList({ items }: { items: string[] }) {
   )
 }
 
-/** Prix affiché d'une formule nettoyage : exact selon le gabarit, sinon « dès ». */
-function cleaningPriceLabel(zone: CleaningZone, level: CleaningLevel, vehType: string | null, floorCents: number): string {
-  const vk = cleaningVehicleKey(vehType)
-  return vk ? euros(cleaningBaseCents(zone, level, vk)) : `dès ${euros(floorCents)}`
-}
-
-function NettoyageChooser({ s, patch }: { s: State; patch: (p: Partial<State>) => void }) {
+function NettoyageChooser({ s, patch, prices }: { s: State; patch: (p: Partial<State>) => void; prices: SitePrices }) {
   // §4 : une sélection est active PAR DÉFAUT (« Intérieur ») pour ne jamais
   // afficher un écran vide en arrivant sur l'étape. On persiste ce défaut dans
   // l'état (barre de progression / récap cohérents) tout en l'appliquant dès le
@@ -1201,7 +1214,7 @@ function NettoyageChooser({ s, patch }: { s: State; patch: (p: Partial<State>) =
               <div className="rq-pack-head">
                 <span className="rq-pack-title">Intérieur + Extérieur complet</span>
                 <span className="rq-pack-price">
-                  {cleaningPriceLabel("les-deux", "comme-neuf", s.vehType, CLEANING_COMBO_FLOOR)}
+                  {cleaningPriceLabel("les-deux", "comme-neuf", s.vehType, prices)}
                 </span>
               </div>
               <p className="rq-pack-sub">Intérieur « Comme neuf » + Extérieur « Indispensable »</p>
@@ -1220,8 +1233,6 @@ function NettoyageChooser({ s, patch }: { s: State; patch: (p: Partial<State>) =
           <div className="rq-packs">
             {CLEANING_LEVELS.map((lvl) => {
               const active = s.cleaningLevel === lvl
-              // Plancher « dès » (citadine) tant que le gabarit n'est pas résolu.
-              const floor = cleaningBaseCents(zone, lvl, "citadine")
               return (
                 <button
                   key={lvl}
@@ -1231,7 +1242,7 @@ function NettoyageChooser({ s, patch }: { s: State; patch: (p: Partial<State>) =
                 >
                   <span className="rq-pack-head">
                     <span className="rq-pack-title">{CLEANING_LEVEL_LABEL[lvl]}</span>
-                    <span className="rq-pack-price">{cleaningPriceLabel(zone, lvl, s.vehType, floor)}</span>
+                    <span className="rq-pack-price">{cleaningPriceLabel(zone, lvl, s.vehType, prices)}</span>
                   </span>
                   <span className="rq-pack-sub">
                     {lvl === "indispensable" ? "Nettoyage soigné et complet" : "Remise en état la plus poussée"}
@@ -1254,7 +1265,7 @@ function NettoyageChooser({ s, patch }: { s: State; patch: (p: Partial<State>) =
 
 const ENTRETIEN_FREQS: EntretienFrequency[] = ["mensuel", "bimestriel"]
 
-function EntretienChooser({ s, patch }: { s: State; patch: (p: Partial<State>) => void }) {
+function EntretienChooser({ s, patch, prices }: { s: State; patch: (p: Partial<State>) => void; prices: SitePrices }) {
   return (
     <div className="rq-fgroup">
       <p className="rq-fgroup-title">Fréquence d&apos;entretien</p>
@@ -1262,6 +1273,7 @@ function EntretienChooser({ s, patch }: { s: State; patch: (p: Partial<State>) =
       <div className="rq-formulas">
         {ENTRETIEN_FREQS.map((f) => {
           const active = s.entretienFrequency === f
+          const floor = entretienFloorCents(f, prices)
           return (
             <button
               key={f}
@@ -1274,7 +1286,7 @@ function EntretienChooser({ s, patch }: { s: State; patch: (p: Partial<State>) =
                   {f === "mensuel" ? "Une intervention par mois" : "Une intervention tous les deux mois"}
                 </span>
               </span>
-              <span className="rq-formula-price">dès {euros(ENTRETIEN_FLOOR[f])}</span>
+              <span className="rq-formula-price">{floor == null ? "Sur devis" : `dès ${euros(floor)}`}</span>
             </button>
           )
         })}
@@ -1331,7 +1343,17 @@ function VehiculeStep({ s, patch, family }: { s: State; patch: (p: Partial<State
   )
 }
 
-function OptionsStep({ s, dispatch, family }: { s: State; dispatch: React.Dispatch<Action>; family?: Family }) {
+function OptionsStep({
+  s,
+  dispatch,
+  family,
+  prices,
+}: {
+  s: State
+  dispatch: React.Dispatch<Action>
+  family?: Family
+  prices: SitePrices
+}) {
   // §9 : n'afficher que les options COHÉRENTES avec le périmètre nettoyage
   // choisi. Une option « intérieur »/« extérieur » n'apparaît que pour ce
   // périmètre (ou la formule complète) ; sans `scope` elle est toujours
@@ -1377,7 +1399,7 @@ function OptionsStep({ s, dispatch, family }: { s: State; dispatch: React.Dispat
   // gabarit sélectionné (jamais un prix générique).
   const priceFor = (o: (typeof visible)[number]): string => {
     if (o.id === "nettoyage-interieur") {
-      const cents = interiorAddonCentsFor(s.vehType)
+      const cents = interiorAddonCentsFor(s.vehType, prices)
       return cents == null ? "Sur devis" : euros(cents)
     }
     return o.price
@@ -1627,12 +1649,14 @@ function RecapStep({
   family,
   mainFamily,
   uploader,
+  prices,
 }: {
   s: State
   dispatch: React.Dispatch<Action>
   family?: Family
   mainFamily?: ReturnType<typeof getMainFamily>
   uploader: UsePhotoUploads
+  prices: SitePrices
 }) {
   const go = (key: string) => dispatch({ type: "goto", key, fromSummary: true })
   if (!family) return null
@@ -1649,6 +1673,7 @@ function RecapStep({
     entretienFrequency: s.entretienFrequency,
     textileItems: s.textileItems,
     options: s.options,
+    prices,
   } as FlowSelection)
 
   const selectedByGroup =
