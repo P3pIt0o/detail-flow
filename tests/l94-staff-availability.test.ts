@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest"
 import { computeSlotStarts } from "@/lib/booking/slot-times"
 import {
-  attributeLegacy,
   computeTeamSlots,
   freeStaffAt,
+  resolveBusy,
+  unoccupiedAt,
   type StaffProfile,
   type TeamSlotInput,
 } from "@/lib/team/staff-availability"
@@ -95,9 +96,40 @@ describe("L94 disponibilité par collaborateur", () => {
     expect(freeStaffAt(i, 9 * 60).map((s) => s.id)).toEqual([2])
   })
 
-  it("rendez-vous sans attribution comptés sur le premier collaborateur", () => {
-    const rows = attributeLegacy([{ staffId: null, start: 540, end: 660 }, { staffId: 2, start: 600, end: 700 }], [staff(2, { sortOrder: 1 }), staff(1, { sortOrder: 0 })])
-    expect(rows.map((r) => r.staffId)).toEqual([1, 2])
-    expect(attributeLegacy([{ staffId: null, start: 1, end: 2 }], [])).toEqual([])
+  const absent = { startDate: "2026-12-14", endDate: "2026-12-14", startTime: null, endTime: null }
+  const rdv = (staffId: number | null) => ({ staffId, start: 9 * 60, end: 11 * 60 })
+
+  it("RDV sans attribution : consomme un collaborateur présent, pas le premier s'il est absent", () => {
+    const i = base({ staff: [staff(1, { timeOff: [absent] }), staff(2)], busy: [rdv(null)] })
+    expect(resolveBusy(i).map((b) => b.staffId)).toEqual([2])
+    expect(computeTeamSlots(i)).not.toContain("09:00")
+  })
+
+  it("collaborateur désactivé ou retiré : son RDV occupe toujours quelqu'un", () => {
+    const i = base({ staff: [staff(1)], busy: [rdv(99)] })
+    expect(computeTeamSlots(i)).not.toContain("09:00")
+    expect(freeStaffAt(i, 9 * 60)).toEqual([])
+  })
+
+  it("RDV non attribué : un collaborateur compétent d'abord ; jamais un collaborateur déjà pris", () => {
+    const i = base({ staff: [staff(1, { serviceIds: [2] }), staff(2), staff(3)], busy: [rdv(2), rdv(null)], serviceIds: [1] })
+    expect(resolveBusy(i).map((b) => b.staffId)).toEqual([2, 3])
+  })
+
+  it("personne de présent sur toute la durée : le RDV occupe quand même quelqu'un", () => {
+    const late = staff(1, { hours: [{ dayOfWeek: 1, isOpen: true, openTime: "10:00", closeTime: "17:00" }] })
+    expect(computeTeamSlots(base({ staff: [late], busy: [rdv(null)] }))).not.toContain("10:00")
+  })
+
+  it("filtre d'un collaborateur : ses créneaux, occupation résolue sur toute l'équipe", () => {
+    const i = base({ staff: [staff(1), staff(2)], busy: [rdv(null)], only: 2 })
+    expect(computeTeamSlots(i)).toContain("09:00")
+    expect(computeTeamSlots({ ...i, only: 1 })).not.toContain("09:00")
+  })
+
+  it("déplacement par le gérant : compétent et non occupé, horaires et absences ignorés", () => {
+    const i = base({ staff: [staff(1, { timeOff: [absent] }), staff(2, { serviceIds: [5] })], serviceIds: [1] })
+    expect(unoccupiedAt(i, 9 * 60).map((s) => s.id)).toEqual([1])
+    expect(unoccupiedAt({ ...i, busy: [rdv(1)] }, 10 * 60)).toEqual([])
   })
 })

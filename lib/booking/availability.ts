@@ -166,7 +166,7 @@ export async function getAvailability(
     if (!team) return computeSlotStarts({ ...input, minStartFromNotice: minStart })
     return computeTeamSlots({
       staff: team,
-      busy: await loadStaffBusy(db, cid, dateStr, team),
+      busy: await loadStaffBusy(db, cid, dateStr),
       date: dateStr,
       dow,
       companyOpen: open,

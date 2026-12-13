@@ -11,7 +11,7 @@ import { bookingItems, bookings } from "@/lib/db/schema"
 import { getBusinessHours, getSettings, getTimeOff, BLOCKING_STATUSES } from "@/lib/booking/queries"
 import { getExternalBusyForDate } from "@/lib/calendar-sync/store"
 import { timeToMinutes } from "@/lib/booking/slot-times"
-import { freeStaffAt, type Range, type StaffProfile, type TeamSlotInput } from "./staff-availability"
+import { freeStaffAt, unoccupiedAt, type Range, type StaffProfile, type TeamSlotInput } from "./staff-availability"
 import { isMissingTableError, loadStaffBusy, loadStaffProfiles, type Run } from "./staff"
 import { bookingStaff } from "./staff-schema"
 
@@ -27,20 +27,19 @@ export type PickInput = {
   preferStaffId?: number | null
 }
 
-/** Collaborateurs libres (ordre d'attribution) pour ce départ ; vide = créneau pris. Règles du moteur actuel. */
-export async function freeStaffFor(run: Run, p: PickInput): Promise<StaffProfile[]> {
+/** Données du jour. `open` faux : entreprise fermée, congé ou journée bloquée. */
+async function dayInput(run: Run, p: PickInput): Promise<{ open: boolean; input: TeamSlotInput }> {
   const [settings, hours, off, external, busy] = await Promise.all([
     getSettings(p.companyId),
     getBusinessHours(p.companyId),
     getTimeOff(p.companyId),
     getExternalBusyForDate(p.companyId, p.date),
-    loadStaffBusy(run, p.companyId, p.date, p.staff, p.excludeBookingId),
+    loadStaffBusy(run, p.companyId, p.date, p.excludeBookingId),
   ])
   const dow = new Date(p.date + "T00:00:00").getDay()
   const day = hours.find((h) => h.dayOfWeek === dow)
-  if (!day || !day.isOpen || external.fullDay) return []
   const dayOff = off.filter((r) => p.date >= r.startDate && p.date <= r.endDate)
-  if (dayOff.some((r) => !r.startTime || !r.endTime)) return []
+  const open = Boolean(day?.isOpen) && !external.fullDay && !dayOff.some((r) => !r.startTime || !r.endTime)
   const blocked: Range[] = dayOff
     .filter((r) => r.startTime && r.endTime)
     .map((r) => ({ start: timeToMinutes(r.startTime as string), end: timeToMinutes(r.endTime as string) }))
@@ -50,8 +49,8 @@ export async function freeStaffFor(run: Run, p: PickInput): Promise<StaffProfile
     busy,
     date: p.date,
     dow,
-    companyOpen: timeToMinutes(day.openTime),
-    companyClose: timeToMinutes(day.closeTime),
+    companyOpen: day?.isOpen ? timeToMinutes(day.openTime) : 0,
+    companyClose: day?.isOpen ? timeToMinutes(day.closeTime) : 0,
     durationMin: p.durationMin,
     step: settings.slotIntervalMin,
     buffer: settings.bufferMin,
@@ -59,7 +58,23 @@ export async function freeStaffFor(run: Run, p: PickInput): Promise<StaffProfile
     blockedRanges: blocked,
     serviceIds: p.serviceIds,
   }
-  return freeStaffAt(input, p.startMin, p.preferStaffId)
+  return { open, input }
+}
+
+/** Collaborateurs libres (ordre d'attribution) pour ce départ ; vide = créneau pris. Règles du moteur actuel. */
+export async function freeStaffFor(run: Run, p: PickInput): Promise<StaffProfile[]> {
+  const { open, input } = await dayInput(run, p)
+  return open ? freeStaffAt(input, p.startMin, p.preferStaffId) : []
+}
+
+/**
+ * Déplacement par le GÉRANT : libre selon ses horaires d'abord, sinon tout collaborateur compétent sans
+ * rendez-vous (comme sans équipe, le gérant peut placer hors horaires ou sur une absence).
+ */
+export async function pickStaffForManager(run: Run, p: PickInput): Promise<number | null> {
+  const { open, input } = await dayInput(run, p)
+  const free = open ? freeStaffAt(input, p.startMin, p.preferStaffId) : []
+  return (free[0] ?? unoccupiedAt(input, p.startMin, p.preferStaffId)[0])?.id ?? null
 }
 
 /** Premier collaborateur libre (ou le préféré), sinon null. */
@@ -75,7 +90,8 @@ export async function attachStaff(
   await run.execute(sql`
     DELETE FROM booking_staff WHERE "companyId" = ${a.companyId} AND "staffId" = ${a.staffId}
       AND date = ${a.date} AND "startTime" = ${a.startTime}
-      AND "bookingId" NOT IN (SELECT id FROM bookings WHERE "companyId" = ${a.companyId} AND status IN ('pending_deposit','confirmed','completed'))`)
+      AND "bookingId" NOT IN (SELECT id FROM bookings WHERE "companyId" = ${a.companyId} AND status IN ('pending_deposit','confirmed','completed')
+        AND date = ${a.date} AND "startTime" = ${a.startTime})`)
   await run
     .insert(bookingStaff)
     .values(a)
@@ -105,14 +121,21 @@ export async function changeBookingStaff(companyId: number, bookingId: number, s
   if (!Number.isInteger(bookingId) || !Number.isInteger(staffId)) return { ok: false, error: "Demande invalide." }
   try {
     return await db.transaction(async (tx) => {
-      const [b] = await tx
-        .select({ id: bookings.id, date: bookings.date, startTime: bookings.startTime, endTime: bookings.endTime, status: bookings.status })
-        .from(bookings)
-        .where(and(eq(bookings.id, bookingId), eq(bookings.companyId, companyId)))
-        .limit(1)
-      if (!b || !BLOCKING_STATUSES.includes(b.status)) return { ok: false as const, error: "Rendez-vous introuvable." }
-      const dateKey = Number.parseInt(String(b.date).replace(/-/g, "").slice(2), 10)
+      const read = async () =>
+        (
+          await tx
+            .select({ id: bookings.id, date: bookings.date, startTime: bookings.startTime, endTime: bookings.endTime, status: bookings.status })
+            .from(bookings)
+            .where(and(eq(bookings.id, bookingId), eq(bookings.companyId, companyId)))
+            .limit(1)
+        )[0]
+      const before = await read()
+      if (!before) return { ok: false as const, error: "Rendez-vous introuvable." }
+      const dateKey = Number.parseInt(String(before.date).replace(/-/g, "").slice(2), 10)
       await tx.execute(sql`SELECT pg_advisory_xact_lock(${companyId}, ${dateKey})`)
+      // Relu APRÈS le verrou : un déplacement ou une annulation a pu passer entre-temps.
+      const b = await read()
+      if (!b || b.date !== before.date || !BLOCKING_STATUSES.includes(b.status)) return { ok: false as const, error: "Rendez-vous introuvable." }
       const staff = await loadStaffProfiles(tx, companyId)
       if (!staff.some((s) => s.id === staffId)) return { ok: false as const, error: "Collaborateur introuvable ou inactif." }
       const items = await tx.select({ serviceId: bookingItems.serviceId }).from(bookingItems).where(eq(bookingItems.bookingId, bookingId))

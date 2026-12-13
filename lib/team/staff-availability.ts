@@ -15,7 +15,8 @@ export type StaffProfile = {
   serviceIds: number[]
 }
 export type Range = { start: number; end: number }
-export type StaffBusy = { staffId: number; start: number; end: number }
+/** `staffId` null (ou d'un collaborateur inactif) = rendez-vous non attribué : voir `resolveBusy`. */
+export type StaffBusy = { staffId: number | null; start: number; end: number }
 
 export type TeamSlotInput = {
   staff: StaffProfile[]
@@ -33,20 +34,12 @@ export type TeamSlotInput = {
   fixedStarts?: string[]
   /** Prestations du panier : le collaborateur doit être compétent pour toutes. */
   serviceIds: number[]
+  /** Ne proposer que les créneaux de ce collaborateur (occupation résolue sur toute l'équipe). */
+  only?: number | null
 }
 
 export function byOrder<T extends { id: number; sortOrder: number }>(list: T[]): T[] {
   return [...list].sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id)
-}
-
-/** Rendez-vous sans attribution (antérieurs au mode équipe) : comptés sur le premier collaborateur. */
-export function attributeLegacy(
-  rows: Array<{ staffId: number | null; start: number; end: number }>,
-  staff: StaffProfile[],
-): StaffBusy[] {
-  const first = byOrder(staff)[0]
-  if (!first) return []
-  return rows.map((r) => ({ staffId: r.staffId ?? first.id, start: r.start, end: r.end }))
 }
 
 export function isCompetent(s: StaffProfile, serviceIds: number[]): boolean {
@@ -72,6 +65,29 @@ function windowFor(s: StaffProfile, i: TeamSlotInput): { open: number; close: nu
   return close > open ? { open, close, blocked } : null
 }
 
+const overlaps = (a: Range, b: Range, buffer: number) => a.start < b.end + buffer && a.end + buffer > b.start
+
+/**
+ * Chaque rendez-vous non attribué (antérieur au mode équipe, collaborateur désactivé ou retiré) consomme un
+ * collaborateur libre : d'abord un présent sur toute sa durée, compétent de préférence.
+ */
+export function resolveBusy(i: TeamSlotInput): StaffBusy[] {
+  const team = byOrder(i.staff)
+  const isAssigned = (b: StaffBusy) => team.some((s) => s.id === b.staffId)
+  const out = i.busy.filter(isAssigned)
+  for (const b of i.busy.filter((x) => !isAssigned(x)).sort((x, y) => x.start - y.start)) {
+    const rank = (s: StaffProfile) => {
+      const w = windowFor(s, { ...i, blockedRanges: [] })
+      const present = w != null && b.start >= w.open && b.end <= w.close && !w.blocked.some((r) => overlaps(b, r, 0))
+      return (present ? 2 : 0) + (isCompetent(s, i.serviceIds) ? 1 : 0)
+    }
+    const free = team.filter((s) => !out.some((o) => o.staffId === s.id && overlaps(b, o, i.buffer)))
+    const taken = free.sort((x, y) => rank(y) - rank(x))[0]
+    if (taken) out.push({ ...b, staffId: taken.id })
+  }
+  return out
+}
+
 function slotsFor(s: StaffProfile, i: TeamSlotInput, fixed: string[] | undefined, minStart: number): string[] {
   if (!isCompetent(s, i.serviceIds)) return []
   const w = windowFor(s, i)
@@ -92,17 +108,33 @@ function slotsFor(s: StaffProfile, i: TeamSlotInput, fixed: string[] | undefined
 /** Union des créneaux de chaque collaborateur libre et compétent (triée, sans doublon). */
 export function computeTeamSlots(i: TeamSlotInput): string[] {
   const all = new Set<string>()
-  for (const s of i.staff) for (const t of slotsFor(s, i, i.fixedStarts, i.minStartFromNotice)) all.add(t)
+  const r = { ...i, busy: resolveBusy(i) }
+  for (const s of r.staff) {
+    if (r.only != null && s.id !== r.only) continue
+    for (const t of slotsFor(s, r, r.fixedStarts, r.minStartFromNotice)) all.add(t)
+  }
   return [...all].sort()
 }
 
-/**
- * Collaborateurs libres pour un départ précis, dans l'ordre d'attribution (sortOrder puis id).
- * `preferId` passé en premier s'il est libre (déplacement : garde le même collaborateur).
- */
+/** `preferId` passé en premier (déplacement : garde le même collaborateur). */
+function preferred(list: StaffProfile[], preferId?: number | null): StaffProfile[] {
+  const pref = list.find((s) => s.id === preferId)
+  return pref ? [pref, ...list.filter((s) => s !== pref)] : list
+}
+
+/** Collaborateurs libres pour un départ précis, dans l'ordre d'attribution (sortOrder puis id). */
 export function freeStaffAt(i: TeamSlotInput, startMin: number, preferId?: number | null): StaffProfile[] {
   const t = minutesToTime(startMin)
-  const free = byOrder(i.staff).filter((s) => slotsFor(s, i, [t], 0).includes(t))
-  const pref = free.find((s) => s.id === preferId)
-  return pref ? [pref, ...free.filter((s) => s !== pref)] : free
+  const r = { ...i, busy: resolveBusy(i) }
+  return preferred(byOrder(r.staff).filter((s) => slotsFor(s, r, [t], 0).includes(t)), preferId)
+}
+
+/** Déplacement par le gérant : compétents sans rendez-vous à cette heure (horaires et absences ignorés). */
+export function unoccupiedAt(i: TeamSlotInput, startMin: number, preferId?: number | null): StaffProfile[] {
+  const busy = resolveBusy(i)
+  const slot = { start: startMin, end: startMin + i.durationMin }
+  const free = byOrder(i.staff).filter(
+    (s) => isCompetent(s, i.serviceIds) && !busy.some((b) => b.staffId === s.id && overlaps(slot, b, i.buffer)),
+  )
+  return preferred(free, preferId)
 }

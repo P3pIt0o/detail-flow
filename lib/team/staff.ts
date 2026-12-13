@@ -13,7 +13,7 @@ import { canUseFeature } from "@/lib/licensing/enforce"
 import { AGENDA_BLOCKING_STATUSES } from "@/lib/admin/agenda-slots"
 import { timeToMinutes } from "@/lib/booking/slot-times"
 import { can } from "./permissions"
-import { attributeLegacy, type StaffBusy, type StaffProfile } from "./staff-availability"
+import type { StaffBusy, StaffProfile } from "./staff-availability"
 import { bookingStaff, teamStaff, teamStaffHours, teamStaffServices, teamStaffTimeOff } from "./staff-schema"
 
 /** `db` ou la transaction en cours. */
@@ -68,12 +68,11 @@ export async function getTeamContext(companyId: number): Promise<StaffProfile[] 
   }
 }
 
-/** Occupation par collaborateur pour une date (rendez-vous bloquants ; sans attribution → premier collaborateur). */
+/** Rendez-vous bloquants d'une date avec leur collaborateur (null = non attribué, réparti par `resolveBusy`). */
 export async function loadStaffBusy(
   run: Run,
   companyId: number,
   date: string,
-  staff: StaffProfile[],
   excludeBookingId?: number,
 ): Promise<StaffBusy[]> {
   const rows = await run
@@ -81,10 +80,9 @@ export async function loadStaffBusy(
     .from(bookings)
     .leftJoin(bookingStaff, and(eq(bookingStaff.bookingId, bookings.id), eq(bookingStaff.companyId, companyId)))
     .where(and(eq(bookings.companyId, companyId), eq(bookings.date, date), inArray(bookings.status, AGENDA_BLOCKING_STATUSES)))
-  return attributeLegacy(
-    rows.filter((r) => r.id !== excludeBookingId).map((r) => ({ staffId: r.staffId, start: timeToMinutes(r.start), end: timeToMinutes(r.end) })),
-    staff,
-  )
+  return rows
+    .filter((r) => r.id !== excludeBookingId)
+    .map((r) => ({ staffId: r.staffId, start: timeToMinutes(r.start), end: timeToMinutes(r.end) }))
 }
 
 export type StaffRow = { id: number; userId: string | null; displayName: string; active: boolean; sortOrder: number }

@@ -38,7 +38,7 @@ import { sendBookingUpdatedEmail, sendRefundConfirmationEmail } from "@/lib/emai
 import type { BookingSelection } from "@/lib/booking/types"
 import { BLOCKING_STATUSES } from "@/lib/booking/queries"
 import { getTeamContext } from "@/lib/team/staff"
-import { attachStaff, pickStaff } from "@/lib/team/staff-assignment"
+import { attachStaff, pickStaffForManager } from "@/lib/team/staff-assignment"
 import { bookingStaff } from "@/lib/team/staff-schema"
 
 export type UpdateBookingVehicle = {
@@ -198,7 +198,7 @@ export async function updateBookingAction(input: UpdateBookingInput): Promise<Up
           .select({ staffId: bookingStaff.staffId })
           .from(bookingStaff)
           .where(and(eq(bookingStaff.companyId, companyId), eq(bookingStaff.bookingId, input.bookingId)))
-        staffId = await pickStaff(tx, {
+        staffId = await pickStaffForManager(tx, {
           companyId,
           staff: team,
           date: input.date,
@@ -208,7 +208,7 @@ export async function updateBookingAction(input: UpdateBookingInput): Promise<Up
           excludeBookingId: input.bookingId,
           preferStaffId: current?.staffId,
         })
-        if (staffId == null) return { conflict: "slot_taken" as const }
+        if (staffId == null) return { conflict: "no_staff" as const }
       }
 
       const booked = await countVehiclesForDate(input.date, companyId, input.bookingId)
@@ -303,7 +303,11 @@ export async function updateBookingAction(input: UpdateBookingInput): Promise<Up
     })
 
     if ("conflict" in result) {
-      return { ok: false, error: "Ce créneau n'est plus disponible. Merci d'en choisir un autre.", code: "slot_taken" }
+      const error =
+        result.conflict === "no_staff"
+          ? "Aucun collaborateur compétent n'est libre sur ce créneau."
+          : "Ce créneau n'est plus disponible. Merci d'en choisir un autre."
+      return { ok: false, error, code: "slot_taken" }
     }
   } catch (e) {
     console.log("[v0] updateBookingAction error:", e instanceof Error ? e.message : e)
