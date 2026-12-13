@@ -19,12 +19,16 @@ export default async function ClientsPage({
 }: {
   searchParams: Promise<{ tenant?: string; relance?: string }>
 }) {
-  const { tenant: company } = await requireCompanyMember(ALL_ROLES)
+  const { tenant: company, role, isSuperAdmin } = await requireCompanyMember(ALL_ROLES)
   const { tenant, relance } = await searchParams
+  // L94 : le Collaborateur consulte la liste, sans montants ni actions de gérant.
+  const isEmployee = role === "EMPLOYEE" && !isSuperAdmin
   const lapsedOnly = relance === "1"
-  const clients = lapsedOnly
+  const allClients = lapsedOnly
     ? await loadLapsedClients(company.id, { timezone: company.timezone })
     : await getMergedClients(company.id)
+  // Les montants ne quittent pas le serveur pour un Collaborateur.
+  const clients = isEmployee ? allClients.map(({ reservedCents: _, ...c }) => c) : allClients
   const newHref = withTenant("/admin/clients/new", tenant ?? null)
   // Liste vide hors relance : l'état vide porte déjà « Ajouter un client ».
   const emptyWithButton = !lapsedOnly && clients.length === 0
@@ -45,7 +49,7 @@ export default async function ClientsPage({
         </div>
         {/* Téléphone : fixé en bas, au-dessus de la barre d'onglets ; ordinateur : en haut.
             Liste vide (hors relance) : le bouton est déjà dans la carte, pas de doublon. */}
-        {emptyWithButton ? null : (
+        {emptyWithButton || isEmployee ? null : (
           <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 border-t border-border bg-background/95 px-4 pt-3 pb-6 backdrop-blur lg:static lg:z-auto lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
             <Link href={newHref} className={cn(buttonVariants(), "h-11 w-full lg:w-auto")}>
               <UserPlus className="size-4" aria-hidden="true" />
@@ -69,7 +73,8 @@ export default async function ClientsPage({
       ) : null}
       <ClientsTable
         clients={clients}
-        newHref={lapsedOnly ? undefined : newHref}
+        restricted={isEmployee}
+        newHref={lapsedOnly || isEmployee ? undefined : newHref}
         emptyText={lapsedOnly ? "Aucun client à relancer pour le moment." : "Aucun client pour le moment."}
       />
     </div>

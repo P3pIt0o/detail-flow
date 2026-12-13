@@ -100,23 +100,14 @@ export function TeamStaffPanel({ staff, services, accounts }: Props) {
       </Form>
 
       {staff.map((s) => (
-        <details key={s.id} className="rounded-lg border border-border p-3">
-          <summary className="cursor-pointer text-sm font-medium">
-            {s.name} {s.active ? "" : "(désactivé)"}
-            <span className="block pl-4 text-xs font-normal text-muted-foreground">{staffSummary(s, services)}</span>
-          </summary>
-          <div className="mt-3 space-y-5">
-            <Form action={setStaffActiveAction}>
-              <input type="hidden" name="staffId" value={s.id} />
-              <input type="hidden" name="active" value={s.active ? "0" : "1"} />
-              <Button type="submit" variant="outline" size="sm">
-                {s.active ? "Désactiver" : "Réactiver"}
-              </Button>
-            </Form>
-
+        <div key={s.id} className="space-y-2 rounded-lg border border-border p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-medium">
+              {s.name} {s.active ? "" : "(désactivé)"}
+            </p>
             <Form action={linkStaffAccountAction} className="flex flex-wrap items-center gap-2 text-sm">
               <input type="hidden" name="staffId" value={s.id} />
-              <select name="userId" aria-label="Compte lié" defaultValue={s.userId ?? ""} className="h-9 rounded-md border border-input bg-background px-2 text-sm">
+              <select name="userId" aria-label={`Compte lié à ${s.name}`} defaultValue={s.userId ?? ""} className="h-11 rounded-md border border-input bg-background px-2 text-sm">
                 <option value="">Sans compte</option>
                 {accounts.map((a) => (
                   <option key={a.userId} value={a.userId}>
@@ -124,8 +115,19 @@ export function TeamStaffPanel({ staff, services, accounts }: Props) {
                   </option>
                 ))}
               </select>
-              <Button type="submit" variant="outline" size="sm">
+              <Button type="submit" variant="outline" size="sm" className="h-11">
                 Lier un compte
+              </Button>
+            </Form>
+          </div>
+          <details>
+          <summary className="min-h-11 cursor-pointer text-xs text-muted-foreground">{staffSummary(s, services)}</summary>
+          <div className="mt-3 space-y-5">
+            <Form action={setStaffActiveAction}>
+              <input type="hidden" name="staffId" value={s.id} />
+              <input type="hidden" name="active" value={s.active ? "0" : "1"} />
+              <Button type="submit" variant="outline" size="sm">
+                {s.active ? "Désactiver" : "Réactiver"}
               </Button>
             </Form>
 
@@ -193,7 +195,8 @@ export function TeamStaffPanel({ staff, services, accounts }: Props) {
               </Button>
             </Form>
           </div>
-        </details>
+          </details>
+        </div>
       ))}
     </section>
   )

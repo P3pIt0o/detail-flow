@@ -71,10 +71,14 @@ export async function freeStaffFor(run: Run, p: PickInput): Promise<StaffProfile
  * Déplacement par le GÉRANT : libre selon ses horaires d'abord, sinon tout collaborateur compétent sans
  * rendez-vous (comme sans équipe, le gérant peut placer hors horaires ou sur une absence).
  */
-export async function pickStaffForManager(run: Run, p: PickInput): Promise<number | null> {
+async function managerCandidates(run: Run, p: PickInput): Promise<StaffProfile[]> {
   const { open, input } = await dayInput(run, p)
   const free = open ? freeStaffAt(input, p.startMin, p.preferStaffId) : []
-  return (free[0] ?? unoccupiedAt(input, p.startMin, p.preferStaffId)[0])?.id ?? null
+  return [...free, ...unoccupiedAt(input, p.startMin, p.preferStaffId)]
+}
+
+export async function pickStaffForManager(run: Run, p: PickInput): Promise<number | null> {
+  return (await managerCandidates(run, p))[0]?.id ?? null
 }
 
 /** Premier collaborateur libre (ou le préféré), sinon null. */
@@ -141,7 +145,8 @@ export async function changeBookingStaff(companyId: number, bookingId: number, s
       const items = await tx.select({ serviceId: bookingItems.serviceId }).from(bookingItems).where(eq(bookingItems.bookingId, bookingId))
       const serviceIds = items.map((i) => i.serviceId).filter((x): x is number => x != null)
       const startMin = timeToMinutes(b.startTime)
-      const free = await freeStaffFor(tx, {
+      // Même règle qu'au déplacement : le gérant peut changer un rendez-vous placé hors horaires.
+      const free = await managerCandidates(tx, {
         companyId,
         staff,
         date: String(b.date),

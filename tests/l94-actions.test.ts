@@ -10,7 +10,7 @@ type Cond = ((r: Row) => boolean) | undefined
 const h = vi.hoisted(() => {
   const data: Record<string, Record<string, unknown>[]> = {}
   const table = (name: string) => new Proxy({ __t: name } as Record<string, string>, { get: (t, k) => (k === "__t" ? t.__t : String(k)) })
-  const state = { role: "OWNER", userId: "boss", within: true }
+  const state = { role: "OWNER", userId: "boss", within: true, active: [] as { startTime: string; endTime: string }[] }
   return { data, table, state }
 })
 
@@ -96,7 +96,7 @@ vi.mock("@/lib/booking/queries", () => ({
   getSettings: async () => ({ slotIntervalMin: 60, bufferMin: 0, minNoticeHours: 0, maxVehiclesPerDay: 10 }),
   getBusinessHours: async () => [0, 1, 2, 3, 4, 5, 6].map((d) => ({ dayOfWeek: d, isOpen: true, openTime: "09:00", closeTime: "12:00" })),
   getTimeOff: async () => [],
-  getActiveBookingsForDate: async () => [],
+  getActiveBookingsForDate: async () => h.state.active,
   countVehiclesForDate: async () => 0,
 }))
 vi.mock("@/lib/booking/pricing", () => ({
@@ -122,6 +122,7 @@ import { updateBookingStatus } from "@/app/admin/(dashboard)/actions"
 import ReservationsPage from "@/app/admin/(dashboard)/reservations/page"
 import { getAvailability } from "@/lib/booking/availability"
 import { addStaff, setStaffActive } from "@/lib/team/staff-actions"
+import { changeBookingStaff } from "@/lib/team/staff-assignment"
 
 const DATE = "2035-03-05"
 const agenda = (id: number, userId: string, active = true) => ({ id, companyId: 1, userId, displayName: userId, active, sortOrder: id })
@@ -132,7 +133,7 @@ const rdv = (id: number, startTime: string, endTime: string) => ({
 
 beforeEach(() => {
   for (const k of Object.keys(h.data)) delete h.data[k]
-  Object.assign(h.state, { role: "OWNER", userId: "boss", within: true })
+  Object.assign(h.state, { role: "OWNER", userId: "boss", within: true, active: [] })
   Object.assign(h.data, {
     staff: [agenda(1, "ua"), agenda(2, "ub")],
     hours: [], off: [], services: [], items: [], itemOptions: [], members: [],
@@ -169,6 +170,24 @@ describe("L94 — modification par le gérant (mode équipe)", () => {
     h.data.bookings.push({ ...rdv(102, "09:00", "10:00"), staffId: 2 })
     h.data.bookings[1].startTime = "11:00"
     expect(await move(101, "09:00")).toMatchObject({ ok: false, error: "Aucun collaborateur compétent n'est libre sur ce créneau." })
+  })
+})
+
+describe("L94 — changement de collaborateur et retour hors équipe", () => {
+  it("rendez-vous hors horaires : le gérant peut encore changer le collaborateur", async () => {
+    await move(101, "14:00")
+    Object.assign(h.data.bookings[1], { startTime: "14:00", endTime: "15:00", start: "14:00", end: "15:00" })
+    expect(await changeBookingStaff(1, 101, 1)).toEqual({ ok: true })
+    expect(staffOf(101)).toBe(1)
+  })
+
+  it("sans équipe : le chevauchement n'est revérifié que si le créneau change", async () => {
+    h.data.staff = []
+    // Rendez-vous simultané hérité de l'équipe.
+    h.state.active = [{ startTime: "11:00", endTime: "12:00" }]
+    h.data.items = [{ id: 1, bookingId: 101, serviceId: 10 }]
+    expect(await move(101, "11:00")).toEqual({ ok: true })
+    expect((await move(101, "11:30")).ok).toBe(false)
   })
 })
 

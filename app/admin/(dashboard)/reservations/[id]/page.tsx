@@ -19,6 +19,7 @@ import { can } from "@/lib/team/permissions"
 import { canSeeBooking, getTeamContext, listStaff } from "@/lib/team/staff"
 import { bookingStaff } from "@/lib/team/staff-schema"
 import { BookingStaffForm } from "@/components/admin/team-staff-panel"
+import { AGENDA_BLOCKING_STATUSES } from "@/lib/admin/agenda-slots"
 import { StatusBadge } from "@/components/admin/status-badge"
 import { BookingStatusActions } from "@/components/admin/booking-status-actions"
 import { InvoiceButton } from "@/components/admin/invoice-button"
@@ -55,7 +56,8 @@ export default async function ReservationDetailPage({
   if (!(await canSeeBooking(currentTenant.id, { role, isSuperAdmin, user }, booking.id))) notFound()
   const team = await getTeamContext(currentTenant.id)
   let staffUi: { current: number | null; staff: { id: number; name: string }[] } | null = null
-  if (team && (can(role, "team") || isSuperAdmin)) {
+  // Un rendez-vous annulé n'a plus d'attribution à changer.
+  if (team && (can(role, "team") || isSuperAdmin) && (AGENDA_BLOCKING_STATUSES as readonly string[]).includes(booking.status)) {
     const [staffList, assigned] = await Promise.all([
       listStaff(currentTenant.id, true),
       db.select({ staffId: bookingStaff.staffId }).from(bookingStaff).where(and(eq(bookingStaff.companyId, currentTenant.id), eq(bookingStaff.bookingId, booking.id))).limit(1),

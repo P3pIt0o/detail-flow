@@ -184,7 +184,8 @@ export async function updateBookingAction(input: UpdateBookingInput): Promise<Up
       // Mode équipe : les rendez-vous simultanés sont permis, un collaborateur libre et compétent suffit
       // (le même s'il le reste). Hors mode équipe : contrôle global historique.
       let staffId: number | null = null
-      if (!team) {
+      // Créneau inchangé : rien à revérifier (un rendez-vous simultané hérité de l'équipe reste modifiable).
+      if (!team && slotChanged) {
         const buffer = settings.bufferMin
         const active = await getActiveBookingsForDate(input.date, companyId, input.bookingId)
         const overlaps = active.some((b) => {
@@ -193,7 +194,7 @@ export async function updateBookingAction(input: UpdateBookingInput): Promise<Up
           return startMin < be + buffer && endMin + buffer > bs
         })
         if (overlaps) return { conflict: "slot_taken" as const }
-      } else if (slotChanged && BLOCKING_STATUSES.includes(existing.status)) {
+      } else if (team && slotChanged && BLOCKING_STATUSES.includes(existing.status)) {
         const [current] = await tx
           .select({ staffId: bookingStaff.staffId })
           .from(bookingStaff)

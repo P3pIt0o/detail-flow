@@ -35,7 +35,7 @@ describe("L94 — tests de source (garde-fous)", () => {
       expect(s.indexOf("pg_advisory_xact_lock(${companyId}")).toBeLessThan(s.indexOf("pickStaff(tx"))
     }
     const c = src("lib/team/staff-assignment.ts")
-    expect(c.indexOf("pg_advisory_xact_lock")).toBeLessThan(c.indexOf("freeStaffFor(tx"))
+    expect(c.indexOf("pg_advisory_xact_lock")).toBeLessThan(c.indexOf("managerCandidates(tx"))
     expect(src("scripts/team-staff-migration.sql")).toContain('booking_staff_slot_unique ON booking_staff ("staffId", date, "startTime")')
   })
 

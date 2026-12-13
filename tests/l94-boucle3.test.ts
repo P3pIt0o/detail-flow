@@ -104,7 +104,7 @@ describe("L94 — fenêtre d'un rendez-vous", () => {
     const html = dialog({ employee: true })
     expect(html).not.toContain("Annuler")
     expect(html).not.toContain("Changer")
-    expect(html).toContain("Fin de visite")
+    expect(html).toContain("Terminé")
     expect(dialog({ employee: true, booking: { ...booking, status: "completed" } })).not.toContain("Créer la facture")
   })
 })

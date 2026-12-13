@@ -80,7 +80,7 @@ export default async function CalendrierPage({ searchParams }: { searchParams: P
   const dates: string[] = []
   for (let d = now.date; d <= end; d = addDaysIso(d, 1)) dates.push(d)
   // L94 — le Collaborateur consulte son agenda : ni créneaux « + heure » ni « Mes disponibilités ».
-  const ownOnly = Boolean(mine)
+  const ownOnly = !isManager
   const days = ownOnly
     ? {}
     : computeAgendaDays({

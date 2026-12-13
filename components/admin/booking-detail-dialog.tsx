@@ -13,6 +13,7 @@ import { StatusBadge } from "@/components/admin/status-badge"
 import { BookingStatusActions } from "@/components/admin/booking-status-actions"
 import { InvoiceButton } from "@/components/admin/invoice-button"
 import { BookingStaffForm } from "@/components/admin/team-staff-panel"
+import { AGENDA_BLOCKING_STATUSES } from "@/lib/admin/agenda-slots"
 import { formatPrice, formatDateLong, formatDuration } from "@/lib/format"
 import { withTenant } from "@/lib/tenant-link"
 import type { CalendarBooking } from "@/lib/admin/types"
@@ -68,12 +69,12 @@ export function BookingDetailDialog({
               onClick={() => router.push(withTenant(`/admin/reservations/${booking.id}/fin-de-visite`, tenantParam))}
               className="mt-2 min-h-11 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground"
             >
-              Fin de visite
+              Terminé
             </button>
           )
         ) : (
           <div className="mt-2 space-y-3 border-t border-border pt-4">
-            {staff && staff.length > 0 && (
+            {staff && staff.length > 0 && (AGENDA_BLOCKING_STATUSES as readonly string[]).includes(booking.status) && (
               <BookingStaffForm bookingId={booking.id} staff={staff} currentId={booking.staffId ?? null} />
             )}
             <BookingStatusActions

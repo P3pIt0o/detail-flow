@@ -10,6 +10,7 @@ import { statusMeta } from "@/lib/booking/status"
 import { formatPrice } from "@/lib/format"
 import { BookingDetailDialog } from "@/components/admin/booking-detail-dialog"
 import { MyAvailability } from "@/components/admin/my-availability"
+import { AGENDA_BLOCKING_STATUSES } from "@/lib/admin/agenda-slots"
 import {
   addDaysIso,
   addMonthsIso,
@@ -362,10 +363,13 @@ function StaffColumns({
   slots: string[]
   onSelect: (b: CalendarBooking) => void
 }) {
+  // Un rendez-vous annulé n'occupe plus personne : listé à part, hors des colonnes.
+  const active = bookings.filter((b) => (AGENDA_BLOCKING_STATUSES as readonly string[]).includes(b.status))
+  const cancelled = bookings.filter((b) => !active.includes(b))
   // Tout rendez-vous sans colonne (non attribué, collaborateur désactivé) reste visible dans « Sans attribution ».
   const columnOf = (b: StaffBooking) => columns.find((c) => c.id === b.staffId)?.id ?? -1
-  const all = bookings.some((b) => columnOf(b) === -1) ? [...columns, { id: -1, name: "Sans attribution" }] : columns
-  const times = [...new Set([...bookings.map((b) => b.startTime), ...slots])].sort()
+  const all = active.some((b) => columnOf(b) === -1) ? [...columns, { id: -1, name: "Sans attribution" }] : columns
+  const times = [...new Set([...active.map((b) => b.startTime), ...slots])].sort()
   return (
     <div className="hidden gap-2 md:grid" style={{ gridTemplateColumns: "4.5rem repeat(" + all.length + ", minmax(0, 1fr))" }}>
       <span />
@@ -384,7 +388,7 @@ function StaffColumns({
             <span className="self-center text-sm text-muted-foreground">{t}</span>
           )}
           {all.map((c) => {
-            const here = bookings.filter((b) => b.startTime === t && columnOf(b) === c.id)
+            const here = active.filter((b) => b.startTime === t && columnOf(b) === c.id)
             return (
               <div key={c.id} className="space-y-1">
                 {here.length ? here.map((b) => <EventChip key={b.id} booking={b} onSelect={onSelect} hideStaff />) : <p className="py-2 text-center text-muted-foreground">—</p>}
@@ -393,6 +397,14 @@ function StaffColumns({
           })}
         </Fragment>
       ))}
+      {cancelled.length > 0 && (
+        <div className="col-span-full space-y-1 border-t border-border pt-2">
+          <p className="text-sm font-semibold text-muted-foreground">Annulés</p>
+          {cancelled.map((b) => (
+            <EventChip key={b.id} booking={b} onSelect={onSelect} />
+          ))}
+        </div>
+      )}
     </div>
   )
 }

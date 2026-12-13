@@ -23,7 +23,7 @@ type Client = {
   phone: string | null
   bookingsCount: number
   /** Montant réservé (réservations non annulées, hors données de démo). */
-  reservedCents: number
+  reservedCents?: number
   lastDate: string | null
   source: "manual" | "booking" | "both"
   /** Véhicules et plaques (recherche). */
@@ -40,8 +40,11 @@ export function ClientsTable({
   clients,
   newHref,
   emptyText = "Aucun client pour le moment.",
+  restricted = false,
 }: {
   clients: Client[]
+  /** L94 : Collaborateur → ni montants, ni modification, ni fiches réservées au gérant. */
+  restricted?: boolean
   /** Lien « Ajouter un client » de l'état vide (déjà porteur de `?tenant=`). */
   newHref?: string
   /** Texte de la liste vide (ex. vue « Clients à relancer »). */
@@ -71,7 +74,7 @@ export function ClientsTable({
   // ancrée sur une réservation représentative (jamais d'email/téléphone en URL).
   function detailHref(c: Client): string | null {
     if (c.clientId != null) return withTenant(`/admin/clients/${c.clientId}`, tenantParam)
-    if (c.anchorBookingId != null) return withTenant(`/admin/clients/reservation/${c.anchorBookingId}`, tenantParam)
+    if (c.anchorBookingId != null && !restricted) return withTenant(`/admin/clients/reservation/${c.anchorBookingId}`, tenantParam)
     return null
   }
 
@@ -136,10 +139,11 @@ export function ClientsTable({
                     )}
                     <span className="block truncate text-sm text-muted-foreground">{c.email ?? c.phone ?? "—"}</span>
                     <span className="block text-sm text-muted-foreground">
-                      {SOURCE_LABEL[c.source]} · Réservations : {c.bookingsCount} · {formatPrice(c.reservedCents)}
+                      {SOURCE_LABEL[c.source]} · Réservations : {c.bookingsCount}
+                      {restricted ? null : ` · ${formatPrice(c.reservedCents ?? 0)}`}
                     </span>
                   </div>
-                  {c.clientId != null ? (
+                  {c.clientId != null && !restricted ? (
                     <Link
                       href={editHref(c)}
                       className={cn(editClass, "relative z-10 shrink-0")}
@@ -163,16 +167,20 @@ export function ClientsTable({
               <th className="px-4 py-3 font-medium">Téléphone</th>
               <th className="px-4 py-3 text-center font-medium">Réservations</th>
               <th className="px-4 py-3 font-medium">Dernière</th>
-              <th className="px-4 py-3 text-right font-medium">Montant réservé</th>
-              <th className="px-4 py-3 text-right font-medium">
-                <span className="sr-only">Modifier</span>
-              </th>
+              {restricted ? null : (
+                <>
+                  <th className="px-4 py-3 text-right font-medium">Montant réservé</th>
+                  <th className="px-4 py-3 text-right font-medium">
+                    <span className="sr-only">Modifier</span>
+                  </th>
+                </>
+              )}
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
             {filtered.length === 0 ? (
               <tr>
-                <td colSpan={6}>{noMatch}</td>
+                <td colSpan={restricted ? 4 : 6}>{noMatch}</td>
               </tr>
             ) : (
               filtered.map((c) => {
@@ -225,24 +233,28 @@ export function ClientsTable({
                     <td className="px-4 py-3 text-muted-foreground">
                       {c.lastDate ? formatDateShort(c.lastDate) : "—"}
                     </td>
-                    <td className="px-4 py-3 text-right font-medium text-foreground">
-                      {formatPrice(c.reservedCents)}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      {c.clientId != null ? (
-                        <Link
-                          href={editHref(c)}
-                          onClick={(e) => e.stopPropagation()}
-                          className={editClass}
-                          aria-label={`Modifier ${c.name}`}
-                        >
-                          <Pencil className="size-4" aria-hidden="true" />
-                          Modifier
-                        </Link>
-                      ) : (
-                        <span className="text-sm text-muted-foreground/60">—</span>
-                      )}
-                    </td>
+                    {restricted ? null : (
+                      <>
+                        <td className="px-4 py-3 text-right font-medium text-foreground">
+                          {formatPrice(c.reservedCents ?? 0)}
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          {c.clientId != null ? (
+                            <Link
+                              href={editHref(c)}
+                              onClick={(e) => e.stopPropagation()}
+                              className={editClass}
+                              aria-label={`Modifier ${c.name}`}
+                            >
+                              <Pencil className="size-4" aria-hidden="true" />
+                              Modifier
+                            </Link>
+                          ) : (
+                            <span className="text-sm text-muted-foreground/60">—</span>
+                          )}
+                        </td>
+                      </>
+                    )}
                   </tr>
                 )
               })

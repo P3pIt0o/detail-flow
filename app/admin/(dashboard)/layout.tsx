@@ -105,14 +105,15 @@ export default async function DashboardLayout({ children }: { children: React.Re
   }
 
   // L123 : un super-admin en assistance (non membre) ne s'abonne pas aux notifications.
-  const canSubscribePush = !ctx.isSuperAdmin || (await isCompanyMember(ctx.tenant.id, ctx.user.id))
+  // L94 : ni au Collaborateur (les actions de notification sont réservées au gérant).
+  const canSubscribePush = !isEmployee && (!ctx.isSuperAdmin || (await isCompanyMember(ctx.tenant.id, ctx.user.id)))
 
   // L158 : fenêtre « offre de lancement » (non abonnés, pendant le lancement, une seule fois). Ne lève jamais :
   // toute erreur de lecture est avalée pour ne pas casser l'espace admin.
   let launchOffer: LaunchOfferView | null = null
   try {
     const now = new Date()
-    if (OFFRE_UNIQUE && isLaunchPeriod(now) && canSubscribePush && !isEmployee) {
+    if (OFFRE_UNIQUE && isLaunchPeriod(now) && canSubscribePush) {
       // Jamais une entreprise que le Checkout refuserait (abonnée, Lifetime, Fondateur).
       const company = await findLaunchOfferCompany(ctx.tenant.id, createPgSubscriptionStore())
       if (company) {
