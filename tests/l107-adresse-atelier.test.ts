@@ -47,7 +47,7 @@ vi.mock("@/lib/db", () => {
   })
   return { db: { select, insert, transaction: async (cb: (tx: unknown) => unknown) => cb({ insert }) } }
 })
-vi.mock("@/lib/admin", () => ({ requireCompanyMember: async () => ({ tenant: { id: 104 } }) }))
+vi.mock("@/lib/admin", () => ({ ALL_ROLES: ["OWNER", "ADMIN", "EMPLOYEE"], requireCompanyMember:async () => ({ tenant: { id: 104 } }) }))
 vi.mock("@/lib/licensing/enforce", () => ({ canCreateWithinLimit: async () => true, LIMIT_REACHED_MESSAGE: "" }))
 
 import { createInvoiceFromBooking } from "@/lib/invoice/actions"

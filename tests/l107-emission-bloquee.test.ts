@@ -11,7 +11,7 @@ vi.mock("server-only", () => ({}))
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }))
 vi.mock("@vercel/blob", () => ({ del: vi.fn(async () => {}) }))
 vi.mock("@/lib/auth", () => ({ auth: {} }))
-vi.mock("@/lib/admin", () => ({ requireCompanyMember: async () => ({ tenant: { id: 1 } }) }))
+vi.mock("@/lib/admin", () => ({ ALL_ROLES: ["OWNER", "ADMIN", "EMPLOYEE"], requireCompanyMember:async () => ({ tenant: { id: 1 } }) }))
 // Chaque entreprise a son atelier : seul celui du tenant courant (1) doit compter.
 vi.mock("@/lib/booking/location", () => ({
   getBookingLocationType: async () => null,

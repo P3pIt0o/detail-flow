@@ -81,7 +81,7 @@ vi.mock("@/lib/booking/location", () => ({
   getBookingLocationType: async () => "workshop",
   getLocationConfig: async () => ({ workshopAddress: "", workshopPostalCode: "", workshopCity: "" }),
 }))
-vi.mock("@/lib/admin", () => ({ requireCompanyMember: async () => ({ tenant: { id: 104 } }) }))
+vi.mock("@/lib/admin", () => ({ ALL_ROLES: ["OWNER", "ADMIN", "EMPLOYEE"], requireCompanyMember:async () => ({ tenant: { id: 104 } }) }))
 vi.mock("@/lib/licensing/enforce", () => ({ canCreateWithinLimit: async () => true, LIMIT_REACHED_MESSAGE: "" }))
 
 import { createInvoiceFromBooking, getInvoiceIssueReadiness } from "@/lib/invoice/actions"
