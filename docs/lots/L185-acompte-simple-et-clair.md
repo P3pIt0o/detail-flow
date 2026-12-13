@@ -1,0 +1,45 @@
+# L185 — Acompte : un choix clair à la place des cases à cocher
+
+Demande de Clément (12/12/2026, 16 h 07, capture de Plus › Paiements et factures › Acompte) : « ça n'a plus de sens de
+proposer un moyen de paiement, cliquer sur Wero ou Dieu sait quoi […] c'est pas adapté ».
+Risque : critique (paiement, Stripe Connect, e-mails clients). Modèle : sonnet.
+Aperçu validé à fournir : `docs/lots/apercus/L185-acompte.html` (copie de apollon/lots/apercus/L185-acompte.html).
+
+## Problème actuel
+- Quatre cases à cocher (Virement, Wero, Paiement en ligne, Autre) sans effet réel : « Paiement en ligne » ne déclenche pas
+  le paiement par carte, et le detailer doit écrire lui-même ses instructions dans un champ libre (placeholder IBAN…).
+- L'onglet « Acompte » est coupé à gauche ; le bouton d'aide « ? » recouvre « Enregistrer » sur téléphone.
+
+## Ce qu'il faut faire (voir l'aperçu, 3 écrans)
+1. Une seule question « Comment vos clients règlent-ils l'acompte ? », trois choix exclusifs (cartes radio) :
+   - **Par carte, au moment de réserver** (recommandé) : utilise le paiement en ligne existant (Stripe Connect,
+     `lib/payments/`) ; si le compte de paiement n'est pas relié, bouton « Relier mon compte de paiement » (onglet Paiements).
+   - **Par virement ou Wero, après la réservation** : champs IBAN (format vérifié), titulaire, numéro Wero facultatif,
+     délai pour payer (24/48/72 h, 48 h par défaut). Instructions écrites automatiquement pour le client (écran de
+     confirmation + e-mail) avec une référence unique de réservation et la date limite ; bouton « Copier l'IBAN ».
+   - **Pas d'acompte**.
+2. Montant (pourcentage ou fixe) seulement si un acompte est demandé, avec un exemple calculé (« pour 150 €, le client
+   paie 45 € »).
+3. Dans l'agenda / la fiche de réservation : « Acompte de X € en attente » + bouton « J'ai reçu l'acompte » ; une fois le
+   délai passé sans paiement, la réservation est signalée au detailer (pas d'annulation automatique).
+4. Corriger l'onglet coupé et le chevauchement du bouton d'aide avec « Enregistrer ».
+
+## Données
+- Colonnes additives sur les réglages : mode d'acompte (`card` | `transfer` | `none`), IBAN, titulaire, Wero, délai (h) ;
+  migration `scripts/deposit-mode-migration.sql` idempotente. Reprise de l'existant : `depositType none` → « Pas
+  d'acompte » ; méthodes contenant le paiement en ligne et compte relié → « Par carte » ; sinon « Par virement ou Wero »
+  avec les anciennes instructions conservées et affichées tant que l'IBAN n'est pas saisi. Aucune colonne supprimée.
+- Sur la réservation : statut d'acompte (en attente / reçu) et date de réception.
+
+## Règles
+- `companyId` uniquement depuis `requireCompanyMember()` ; test « l'entreprise B ne voit ni ne modifie l'acompte de A ».
+- Montants en centimes ; arrondi de l'acompte en pourcentage testé (cas limites 0 %, 100 %, montants impairs).
+- L'IBAN n'est jamais journalisé ; affiché seulement au client de la réservation concernée.
+- Vouvoiement, aucun jargon (« Stripe » n'apparaît pas : « compte de paiement »).
+
+## Pour les clients
+L'acompte se règle désormais en un choix : par carte au moment de réserver, ou par virement/Wero avec des instructions
+écrites pour vous et une référence de réservation. Un toucher pour noter l'acompte reçu.
+
+## Délégation de Clément (26/11)
+Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
