@@ -20,6 +20,7 @@ import { RozanServicePage } from "@/components/custom-sites/rozan/service-page"
 import { getRozanService, rozanServiceSlugs, getRozanServicePage } from "@/components/custom-sites/rozan/content"
 import { CleanyzerServicePage } from "@/components/custom-sites/cleanyzer/service-page"
 import { getClzServicePage, clzServiceSlugs } from "@/components/custom-sites/cleanyzer/seo-content"
+import { getPublicSitePrices } from "@/lib/custom-sites/prices.server"
 
 /**
  * Prégénère les chemins connus de TOUS les sites personnalisés (contenu
@@ -61,7 +62,7 @@ export async function generateMetadata({
   }
 
   if (customSite?.key === "cleanyzer") {
-    const page = getClzServicePage(slug)
+    const page = getClzServicePage(slug, await getPublicSitePrices("cleanyzer"))
     if (!page) return {}
     return buildTenantMetadata({
       path: `/prestations/${page.slug}`,
@@ -97,18 +98,20 @@ export default async function CustomSiteServiceRoute({
   if (customSite?.key === "rozan") {
     const service = getRozanService(slug)
     if (!service) notFound()
-    return <RozanServicePage slug={service.slug} />
+    return <RozanServicePage slug={service.slug} prices={await getPublicSitePrices("rozan")} />
   }
 
   // CLEANYZER — pages prestations indexables (intérieur, extérieur, textile).
   if (customSite?.key === "cleanyzer") {
-    const page = getClzServicePage(slug)
+    const prices = await getPublicSitePrices("cleanyzer")
+    const page = getClzServicePage(slug, prices)
     if (!page) notFound()
     const data = await getCustomSitePublicData()
     const contact = data ? await data.getContact() : null
     return (
       <CleanyzerServicePage
         page={page}
+        prices={prices}
         contact={contact ? { phone: contact.phone, phoneRaw: contact.phoneRaw, email: contact.email } : null}
       />
     )

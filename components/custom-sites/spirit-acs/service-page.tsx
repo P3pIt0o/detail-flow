@@ -26,7 +26,8 @@ import { SpiritSiteShell } from "./site-shell"
 import { SpiritFaq } from "./spirit-faq"
 import { Reveal } from "@/components/ui/reveal"
 import { buildSpiritShellPropsForSubpage } from "./shell-props"
-import { SPIRIT_BUSINESS, SPIRIT_SERVICES, type ServiceContent } from "./seo-content"
+import { getPublicSitePrices } from "@/lib/custom-sites/prices.server"
+import { buildSpiritServices, SPIRIT_BUSINESS, type ServiceContent } from "./seo-content"
 import { spiritPhotoOverrides } from "./service-photos"
 
 /**
@@ -34,14 +35,14 @@ import { spiritPhotoOverrides } from "./service-photos"
  * éditoriale curée (`current.related`) quand elle existe — pertinence + effet
  * « pages non clones » — sinon repli sur les 3 premières autres prestations.
  */
-function relatedServices(current: ServiceContent): ServiceContent[] {
+function relatedServices(current: ServiceContent, all: ServiceContent[]): ServiceContent[] {
   if (current.related?.length) {
     const picked = current.related
-      .map((slug) => SPIRIT_SERVICES.find((s) => s.slug === slug))
+      .map((slug) => all.find((s) => s.slug === slug))
       .filter((s): s is ServiceContent => s !== undefined && s.slug !== current.slug)
     if (picked.length) return picked.slice(0, 3)
   }
-  return SPIRIT_SERVICES.filter((s) => s.slug !== current.slug).slice(0, 3)
+  return all.filter((s) => s.slug !== current.slug).slice(0, 3)
 }
 
 /** Libellé de prix d'une formule — jamais de faux total (« Sur devis » sinon). */
@@ -55,21 +56,28 @@ function formulaPriceLabel(f: NonNullable<ServiceContent["formules"]>[number]): 
 
 export async function SpiritServicePage({
   data,
-  service,
+  service: defaultService,
 }: {
   data: CustomSitePublicData
   service: ServiceContent
 }) {
   const slug = data.tenant.slug
-  const [shell, gallery, spiritTexts] = await Promise.all([
+  const [shell, gallery, spiritTexts, prices] = await Promise.all([
     buildSpiritShellPropsForSubpage(data),
     data.getGallery(),
     data.getSpiritTexts(),
+    getPublicSitePrices("spirit-acs"),
   ])
+  // La même prestation, chiffrée avec les tarifs enregistrés (L184).
+  const services = buildSpiritServices(prices)
+  const service = services.find((s) => s.slug === defaultService.slug) ?? defaultService
   // Paragraphes d'introduction effectifs : override du tenant, sinon les
   // paragraphes exacts de `SPIRIT_SERVICES` (aucun autre contenu n'est modifié —
   // H1, breadcrumb, méta, tarifs, FAQ, mode de conversion restent statiques).
-  const introParagraphs = spiritTexts.serviceIntros[service.slug] ?? service.intro
+  // Un paragraphe resté d'origine suit les tarifs (frais de déplacement).
+  const introParagraphs = (spiritTexts.serviceIntros[service.slug] ?? service.intro).map((p, i) =>
+    p === defaultService.intro[i] ? (service.intro[i] ?? p) : p,
+  )
   // Photo choisie dans l'admin (L32) ; sinon l'image d'origine du code.
   const photo = spiritPhotoOverrides(slug, spiritTexts.servicePhotos).services[service.slug]
   const image = photo?.src ?? service.image
@@ -113,7 +121,7 @@ export async function SpiritServicePage({
   // n'est construit ici : on prépare seulement la référence.
   const quoteHref = withTenant(`/?prestation=${encodeURIComponent(service.slug)}#demande-devis`, slug)
   const ctaLabel = service.ctaLabel ?? "Réserver cette prestation"
-  const related = relatedServices(service)
+  const related = relatedServices(service, services)
 
   // Réalisations : on montre jusqu'à 3 comparateurs existants si disponibles
   // (aucune donnée inventée ; section masquée si la galerie est vide).

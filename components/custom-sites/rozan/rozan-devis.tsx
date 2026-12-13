@@ -6,8 +6,10 @@
 
 import { RozanQuoteForm } from "./rozan-quote-form"
 import { ROZAN_SECTIONS } from "./tokens"
+import type { SitePrices } from "@/lib/custom-sites/prices"
 
-export function RozanDevis() {
+/** `prices` absent (aperçu) : montants par défaut du code. */
+export function RozanDevis({ prices }: { prices?: SitePrices }) {
   return (
     <section id={ROZAN_SECTIONS.devis} className="bg-[var(--rozan-bg)]">
       <div className="mx-auto w-full max-w-3xl px-4 py-16 sm:px-6 lg:px-8 lg:py-24">
@@ -24,7 +26,7 @@ export function RozanDevis() {
           </p>
         </div>
         <div className="mt-8">
-          <RozanQuoteForm />
+          <RozanQuoteForm prices={prices} />
         </div>
       </div>
     </section>

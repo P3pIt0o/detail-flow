@@ -3868,3 +3868,22 @@ export const giftCardIncidents = pgTable(
     sessionKey: uniqueIndex("gift_card_incidents_session_key").on(t.companyId, t.externalPaymentId),
   }),
 )
+
+// L184 — prix modifiés par le detailer d'un site sur mesure (sans ligne : valeur du code).
+export const customSitePrices = pgTable(
+  "custom_site_prices",
+  {
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    cle: text("cle").notNull(),
+    priceCents: integer("priceCents"),
+    // exact | a_partir_de | sur_devis
+    priceKind: text("priceKind").notNull().default("exact"),
+    note: text("note").notNull().default(""),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    pk: primaryKey({ name: "custom_site_prices_pkey", columns: [t.companyId, t.cle] }),
+  }),
+)
