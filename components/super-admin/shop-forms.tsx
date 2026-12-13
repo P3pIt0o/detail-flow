@@ -107,7 +107,7 @@ export function PartnersSection({
                     type="button"
                     size="sm"
                     variant="outline"
-                    className="h-11 border-primary"
+                    className="h-11 border-primary text-sm"
                     disabled={photos.pending}
                     onClick={() => {
                       setImportingId(p.id)
@@ -117,14 +117,14 @@ export function PartnersSection({
                     {photos.pending && importingId === p.id ? "Récupération…" : "Récupérer les photos manquantes"}
                   </Button>
                 ) : null}
-                <Button type="button" size="sm" variant="outline" className="h-11" onClick={() => setEditing(p)}>
+                <Button type="button" size="sm" variant="outline" className="h-11 text-sm" onClick={() => setEditing(p)}>
                   Modifier
                 </Button>
                 <Button
                   type="button"
                   size="sm"
                   variant="outline"
-                  className="h-11"
+                  className="h-11 text-sm"
                   disabled={toggle.pending}
                   onClick={() => toggle.run(() => setPartnerActiveAction(p.id, !p.active))}
                 >
