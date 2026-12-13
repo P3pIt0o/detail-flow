@@ -52,6 +52,12 @@ describe("L178 — mise en page des kits", () => {
       /votre acompte vous est remboursé\. Sauf cas de force majeure, nous vous versons en plus une indemnité d'un montant équivalent\./,
     )
   })
+  it("CGV : la force majeure protège le client partout où son acompte est retenu", async () => {
+    await renderKitPdf(getKit("cgv-annulation")!, null)
+    const lu = flatten(rendered.doc as ReactNode).join("\n")
+    expect(lu).toMatch(/non honoré sans prévenir entraîne la perte de l'acompte versé, sauf cas de force majeure\./)
+    expect(lu).toMatch(/l'acompte de _+ n'est pas remboursé, sauf cas de force majeure\./)
+  })
   it("les cases à cocher numérotées gardent leur numéro", async () => {
     await renderKitPdf(getKit("creer-micro")!, null)
     const lu = flatten(rendered.doc as ReactNode)
