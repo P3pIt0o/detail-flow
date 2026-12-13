@@ -4,10 +4,39 @@ import { memoryAdapter } from "better-auth/adapters/memory"
 import { magicLink } from "better-auth/plugins/magic-link"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-vi.mock("server-only", () => ({}))
-vi.mock("@/lib/db", () => ({ db: {}, pool: {} }))
-vi.mock("@/lib/auth", () => ({ auth: {} }))
+// Base simulée : les lectures dépilent `rows`, les écritures sont notées dans `inserted`.
+const h = vi.hoisted(() => ({
+  rows: [] as unknown[][],
+  inserted: [] as Array<{ table: unknown; values: any }>,
+  mails: [] as Array<{ to: string; html: string }>,
+}))
 
+vi.mock("server-only", () => ({}))
+vi.mock("@/lib/db", () => {
+  const select = () => {
+    const chain: any = { from: () => chain, where: () => chain, limit: async () => h.rows.shift() ?? [] }
+    return chain
+  }
+  const insert = (table: unknown) => ({
+    values: (values: unknown) => {
+      h.inserted.push({ table, values })
+      const done: any = Promise.resolve()
+      done.returning = async () => [{ id: 1 }]
+      done.onConflictDoNothing = async () => {}
+      return done
+    },
+  })
+  return { db: { select, insert }, pool: {} }
+})
+vi.mock("@/lib/auth", () => ({
+  auth: { $context: Promise.resolve({ password: { hash: async (p: string) => `hache:${p}` } }) },
+}))
+vi.mock("@/lib/email/send", () => ({
+  sendEmail: async (m: { to: string; html: string }) => void h.mails.push(m),
+}))
+
+import { provisionCompany } from "@/lib/company/provision"
+import { account } from "@/lib/db/schema"
 import { computeTravelFee } from "@/lib/formation/calculators"
 import { buildFlowProposal } from "@/lib/formation/flow-import"
 import { requestMagicLink } from "@/lib/formation/session"
@@ -74,5 +103,41 @@ describe("L175 — lien de connexion sans BETTER_AUTH_URL", () => {
   })
   it("la variable est documentée", () => {
     expect(read(".env.example")).toMatch(/^BETTER_AUTH_URL=/m)
+  })
+})
+
+describe("L175 — inscrit à la formation, puis espace créé depuis le super-admin", () => {
+  const input = { name: "Éclat Auto", slug: "eclat-auto", ownerName: "Léa", ownerEmail: "Lea@Exemple.fr" }
+  const accounts = () => h.inserted.filter((i) => i.table === account)
+  afterEach(() => {
+    h.rows.length = 0
+    h.inserted.length = 0
+    h.mails.length = 0
+  })
+
+  it("compte sans mot de passe : mot de passe temporaire créé et invitation envoyée", async () => {
+    // Lectures dans l'ordre : adresse libre, compte existant, aucun mot de passe.
+    h.rows.push([], [{ id: "u-formation" }], [])
+    const r = await provisionCompany(input)
+    expect(r.ownerCreated).toBe(true)
+    expect(r.tempPassword).not.toBe("")
+    expect(accounts()).toHaveLength(1)
+    expect(accounts()[0].values).toMatchObject({
+      userId: "u-formation",
+      providerId: "credential",
+      password: `hache:${r.tempPassword}`,
+    })
+    expect(h.mails).toHaveLength(1)
+    expect(h.mails[0].to).toBe("lea@exemple.fr")
+    expect(h.mails[0].html).toContain(r.tempPassword)
+  })
+
+  it("compte qui a déjà un mot de passe : rien ne change, aucun e-mail", async () => {
+    h.rows.push([], [{ id: "u-pro" }], [{ id: "a-1" }])
+    const r = await provisionCompany(input)
+    expect(r.ownerCreated).toBe(false)
+    expect(r.tempPassword).toBe("")
+    expect(accounts()).toHaveLength(0)
+    expect(h.mails).toHaveLength(0)
   })
 })
