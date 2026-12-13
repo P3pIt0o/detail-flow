@@ -1,8 +1,8 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useRef, useState, useTransition } from "react"
 import { saveAnswerAction } from "@/app/marketing/formation/actions"
-import { parseEuroInput } from "@/lib/formation/calculators"
+import { formulasToKeep, readFormulaRow } from "@/lib/formation/calculators"
 import { useSaveOnLeave } from "./save-on-leave"
 import type { Answers, Formula } from "@/lib/formation/types"
 
@@ -86,22 +86,23 @@ function Formules({ answers }: { answers: Answers }) {
   const [state, setState] = useState<"idle" | "ok" | "ko">("idle")
   const [pending, start] = useTransition()
   const set = (i: number, k: "nom" | "contenu" | "prix" | "duree", v: string) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, [k]: v } : r)))
-  const build = (): Formula[] | null => {
-    const out: Formula[] = []
-    // Une formule ajoutée puis laissée entièrement vide ne bloque pas les autres.
-    for (const r of rows.filter((x) => `${x.nom}${x.contenu}${x.prix}${x.duree}`.trim())) {
-      const prix = parseEuroInput(r.prix)
-      const duree = Number(r.duree)
-      if (!r.nom.trim() || prix === null || !Number.isInteger(duree) || duree <= 0) return null
-      out.push({ nom: r.nom, contenu: r.contenu, prixCents: prix, dureeMin: duree })
-    }
-    return out.length ? out : null
+  // Par ligne, la version déjà gardée : un champ vidé un instant ne supprime pas la formule.
+  const kept = useRef<Array<Formula | null>>(answers.formules ?? [])
+  const ready = formulasToKeep(rows, kept.current)
+  const remember = () => {
+    kept.current = rows.map((r, i) => formulasToKeep([r], [kept.current[i] ?? null])?.[0] ?? null)
   }
-  const ready = build()
   const [edited, setEdited] = useState(false)
   const leave = useSaveOnLeave("formules", edited ? ready : null)
   return (
-    <div className="flex flex-col gap-4" onBlur={leave.onBlur} onChange={() => setEdited(true)}>
+    <div
+      className="flex flex-col gap-4"
+      onBlur={(e) => {
+        leave.onBlur(e)
+        if (edited && !e.currentTarget.contains(e.relatedTarget)) remember()
+      }}
+      onChange={() => setEdited(true)}
+    >
       {rows.map((r, i) => (
         <div key={i} className="fm-card flex flex-col gap-3 p-4">
           <p className="text-[15px] font-semibold">Formule {i + 1}</p>
@@ -111,6 +112,11 @@ function Formules({ answers }: { answers: Answers }) {
             <input aria-label={`Prix de la formule ${i + 1} en euros`} placeholder="Prix en €" inputMode="decimal" className="fm-field" value={r.prix} onChange={(e) => set(i, "prix", e.target.value)} />
             <input aria-label={`Durée de la formule ${i + 1} en minutes`} placeholder="Durée en min" inputMode="numeric" className="fm-field" value={r.duree} onChange={(e) => set(i, "duree", e.target.value)} />
           </div>
+          {readFormulaRow(r).problemes.map((p) => (
+            <p key={p} className="text-sm" style={{ color: "var(--fm-danger)" }}>
+              {p}
+            </p>
+          ))}
         </div>
       ))}
       {rows.length < 3 ? (
@@ -120,7 +126,10 @@ function Formules({ answers }: { answers: Answers }) {
       ) : null}
       <button type="button" className="fm-btn fm-btn-sec disabled:opacity-50" disabled={pending || !ready} onClick={() => start(async () => {
         const { ok } = await saveAnswerAction("formules", ready)
-        if (ok) leave.markSaved(ready)
+        if (ok) {
+          leave.markSaved(ready)
+          remember()
+        }
         setState(ok ? "ok" : "ko")
       })}>
         Garder mes formules

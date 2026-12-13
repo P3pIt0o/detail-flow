@@ -3,6 +3,8 @@
  * Fichier pur (testé aux cas limites). Les valeurs affichées par défaut sont des EXEMPLES, jamais des prix imposés.
  */
 
+import type { Formula } from "./types"
+
 /** Cotisations micro, prestations de services BIC 2026 (21,2 %). Modifiable. Source : service-public.gouv.fr/vosdroits/F36232. */
 export const DEFAULT_CONTRIBUTION_BP = 2120
 /** Au-delà de 90 %, la formule n'a plus de sens : le taux est borné. */
@@ -101,4 +103,39 @@ export function parseEuroInput(raw: string): number | null {
   const [e, c = ""] = s.split(".")
   const cents = Number(e) * 100 + Number(c.padEnd(2, "0"))
   return Number.isSafeInteger(cents) && cents <= MAX_CENTS ? cents : null
+}
+
+/** Le prix d'une formule finit dans `services.basePriceCents` (entier SQL). */
+export const MAX_SERVICE_PRICE_CENTS = 2_147_483_647
+
+export type FormulaRow = { nom: string; contenu: string; prix: string; duree: string }
+
+const isEmptyRow = (r: FormulaRow) => !`${r.nom}${r.contenu}${r.prix}${r.duree}`.trim()
+
+/** Lit une ligne de formule : la formule si elle est complète, sinon ce qu'il faut compléter. Ligne vide : rien à dire. */
+export function readFormulaRow(r: FormulaRow): { formula: Formula | null; problemes: string[] } {
+  if (isEmptyRow(r)) return { formula: null, problemes: [] }
+  const prix = parseEuroInput(r.prix)
+  const duree = Number(r.duree)
+  const prixOk = prix !== null && prix <= MAX_SERVICE_PRICE_CENTS
+  const dureeOk = Number.isInteger(duree) && duree > 0 && duree <= 1440
+  const problemes: string[] = []
+  if (!r.nom.trim()) problemes.push("Indique le nom pour garder cette formule.")
+  if (!prixOk) problemes.push("Indique le prix en euros (ex. 49,90) pour garder cette formule.")
+  if (!dureeOk) problemes.push("Indique la durée en minutes (ex. 120) pour garder cette formule.")
+  const formula = problemes.length ? null : { nom: r.nom, contenu: r.contenu, prixCents: prix as number, dureeMin: duree }
+  return { formula, problemes }
+}
+
+/**
+ * Liste à enregistrer (elle remplace toute la précédente). `kept` : par ligne, la version déjà gardée. Une ligne
+ * incomplète garde cette version ; une ligne entièrement vidée est retirée. `null` : rien à garder.
+ */
+export function formulasToKeep(rows: FormulaRow[], kept: Array<Formula | null>): Formula[] | null {
+  const out = rows.flatMap((r, i) => {
+    if (isEmptyRow(r)) return []
+    const formula = readFormulaRow(r).formula ?? kept[i]
+    return formula ? [formula] : []
+  })
+  return out.length ? out : null
 }

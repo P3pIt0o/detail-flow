@@ -3,12 +3,11 @@
  */
 import { parseTicketSignup } from "@/lib/newsletter/signup"
 import { STEPS, PATHS, stepsOfPath, getStep, isKnownCheck } from "./content"
-import { clampContributionBp } from "./calculators"
+import { clampContributionBp, MAX_SERVICE_PRICE_CENTS } from "./calculators"
 import { isAnswerKey, type AnswerKey, type Answers, type Formula, type PathId, type Step } from "./types"
 
 const MAX_TEXT = 400
 const MAX_CENTS = 10_000_000_000
-const MAX_SERVICE_PRICE_CENTS = 2_147_483_647
 
 function cleanText(v: unknown, max = MAX_TEXT): string | null {
   if (typeof v !== "string") return null
