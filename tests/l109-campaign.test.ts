@@ -423,8 +423,8 @@ describe("L109 — campagne", () => {
     }
     expect(state.deliveries.filter((d) => d.dayKey === "2026-12-03")).toHaveLength(500)
     // Mardi suivant : le reste (100) part.
-    await runNewsletterTick({ now: TUE_WINTER_10H, store, sender, config: READY, news: NEWS })
-    await runNewsletterTick({ now: new Date("2026-12-15T10:00:00Z"), store, sender, config: READY, news: NEWS })
+    await runNewsletterTick({ now: TUE_WINTER_10H, store, sender, config: READY, news: NEWS, advice: [] })
+    await runNewsletterTick({ now: new Date("2026-12-15T10:00:00Z"), store, sender, config: READY, news: NEWS, advice: [] })
     expect(state.deliveries).toHaveLength(600)
     expect(state.campaigns[0].status).toBe("done")
   })
@@ -743,7 +743,7 @@ describe("L109 — deux tickets (1/2 et 2/2)", () => {
       reason: "hors-fenetre",
     })
     expect(sent).toHaveLength(0)
-    const tue = await runNewsletterTick({ now: TUE_WINTER_10H, store, sender, config: READY, news: nine })
+    const tue = await runNewsletterTick({ now: TUE_WINTER_10H, store, sender, config: READY, news: nine, advice: [] })
     expect(tue).toMatchObject({ part2Sent: 2, completed: true })
     expect(state.campaigns[0].status).toBe("done")
   })
