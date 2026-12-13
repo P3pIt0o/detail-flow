@@ -25,6 +25,15 @@ const format = (d: Date, options: Intl.DateTimeFormatOptions) =>
 /** Midi UTC : le jour ne change pas en passant à Zurich. */
 const noon = (key: string, offset = 0) => new Date(Date.parse(`${key}T12:00:00Z`) + offset * 86_400_000)
 
+/** « Semaine du 14 au 20 décembre » ; les deux mois seulement quand la semaine est à cheval. */
+function weekLabel(monday: string) {
+  const sunday = noon(monday, 6)
+  const sameMonth = monday.slice(5, 7) === dayKey(sunday).slice(5, 7)
+  const day = (d: Date, withMonth: boolean) =>
+    format(d, { day: "numeric", month: withMonth ? "long" : undefined }).replace(/^1\b/, "1er")
+  return `Semaine du ${day(noon(monday), !sameMonth)} au ${day(sunday, true)}`
+}
+
 export default async function SuperAdminSocialPage({
   searchParams,
 }: {
@@ -70,7 +79,7 @@ export default async function SuperAdminSocialPage({
         pick,
         accounts: PLATFORM_SLOTS.map((slot) => ({ slot, username: accounts.find((a) => a.slot === slot)?.username ?? null })),
         week: {
-          label: `Semaine du ${format(noon(monday), { day: "numeric", month: "long" })} au ${format(noon(monday, 6), { day: "numeric", month: "long" })}`,
+          label: weekLabel(monday),
           previous: dayKey(noon(monday, -7)),
           next: dayKey(noon(monday, 7)),
           days: Array.from({ length: 7 }, (_, i) => ({
