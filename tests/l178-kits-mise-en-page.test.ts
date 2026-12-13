@@ -40,6 +40,20 @@ describe("L178 — mise en page des kits", () => {
     expect(lu[saut + 1]).toBe(FOR_YOU)
     expect(lu.indexOf(kit.resume)).toBeGreaterThan(saut)
   })
+  it("CGV : si le prestataire annule, indemnité au client égale à l'acompte, à l'article 4 et sur la page d'annulation", async () => {
+    await renderKitPdf(getKit("cgv-annulation")!, null)
+    const lu = flatten(rendered.doc as ReactNode).join("\n")
+    const page = lu.indexOf("Politique d'annulation")
+    const reciproque = /verse au client une indemnité d'un montant équivalent, sauf cas de force majeure/
+    expect(lu.slice(0, page)).toMatch(reciproque)
+    expect(lu.slice(page)).toMatch(reciproque)
+  })
+  it("les cases à cocher numérotées gardent leur numéro", async () => {
+    await renderKitPdf(getKit("creer-micro")!, null)
+    const lu = flatten(rendered.doc as ReactNode)
+    expect(lu.some((t) => t.startsWith("1. Choisis ton statut"))).toBe(true)
+    expect(lu.some((t) => t.startsWith("10. Prépare ta facture"))).toBe(true)
+  })
   it("sans compte, « Version vierge » reste sur la ligne du titre à 390 px", () => {
     const list = (signedIn: boolean) => renderToStaticMarkup(createElement(KitList, { signedIn }))
     expect(list(false)).not.toContain("flex-col")

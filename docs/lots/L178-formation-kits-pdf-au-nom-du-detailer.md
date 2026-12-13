@@ -51,3 +51,4 @@ Si une décision métier manque, ne t arrête pas : prends l option la plus logi
 - Abonnement : même identité du prestataire que les CGV (nom, « EI », SIREN) et une ligne pour le client.
 - Conditions de vente : signature après l'article 9 ; la page d'annulation garde sa propre signature.
 - Contrat pro : le tableau mensuel est un « Relevé des interventions » sans TVA ni total à payer ; la facture se fait avec le kit « Facture ».
+- Conditions de vente : si le prestataire annule, il rembourse l'acompte et verse au client une indemnité d'un montant équivalent, sauf force majeure (réciprocité de la perte de l'acompte). Aucun montant ajouté. À relire par Clément.

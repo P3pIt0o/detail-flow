@@ -117,7 +117,7 @@ function BlockView({ block, profile, qr }: { block: Block; profile: KitProfile |
           {block.items.map((item, i) => (
             <View key={i} style={s.item} wrap={false}>
               {block.type === "check" ? <View style={s.box} /> : <T style={s.bullet}>{block.type === "ol" ? `${i + 1}.` : "•"}</T>}
-              <T style={s.flex}><Rich text={t(item.replace(/^\d+\. /, ""))} /></T>
+              <T style={s.flex}><Rich text={t(item)} /></T>
             </View>
           ))}
         </View>
