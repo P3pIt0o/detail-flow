@@ -205,6 +205,17 @@ describe("Customer Portal SaaS admin", () => {
     const raw = {
       customers: { retrieve: vi.fn(async (id: string) => ({ id, metadata: { company_id: customerCompanyId } })) },
       billingPortal: {
+        configurations: {
+          retrieve: vi.fn(async () => ({
+            active: true,
+            features: {
+              subscription_update: { enabled: false },
+              subscription_cancel: { enabled: true, mode: "at_period_end" },
+              payment_method_update: { enabled: true },
+              invoice_history: { enabled: true },
+            },
+          })),
+        },
         sessions: {
           create: vi.fn(async (params: { customer: string; return_url: string }) => {
             sessions.push(params)
@@ -219,7 +230,10 @@ describe("Customer Portal SaaS admin", () => {
   it("9. le portail conserve le tenant A dans return_url", async () => {
     const { store } = memoryStore([company(A.id, { stripeCustomerId: "cus_A" })])
     const { stripe, sessions } = portalStripe(String(A.id))
-    await openSaasAdminPortal({ member: owner(), origin: ORIGIN }, { stripe, store })
+    await openSaasAdminPortal(
+      { member: owner(), origin: ORIGIN },
+      { stripe, store, env: { STRIPE_BILLING_PORTAL_CONFIGURATION_ID: "bpc_1" } },
+    )
     expect(sessions).toHaveLength(1)
     expect(sessions[0].customer).toBe("cus_A")
     expect(sessions[0].return_url).toBe(`${ORIGIN}/admin/abonnement?tenant=autocare`)
@@ -228,7 +242,8 @@ describe("Customer Portal SaaS admin", () => {
   it("8bis. portail refusé si le Customer appartient au tenant B", async () => {
     const { store } = memoryStore([company(A.id, { stripeCustomerId: "cus_B" })])
     const { stripe, raw } = portalStripe(String(B.id))
-    await expect(openSaasAdminPortal({ member: owner(), origin: ORIGIN }, { stripe, store })).rejects.toThrow()
+    const env = { STRIPE_BILLING_PORTAL_CONFIGURATION_ID: "bpc_1" }
+    await expect(openSaasAdminPortal({ member: owner(), origin: ORIGIN }, { stripe, store, env })).rejects.toThrow()
     expect(raw.billingPortal.sessions.create).not.toHaveBeenCalled()
   })
 
