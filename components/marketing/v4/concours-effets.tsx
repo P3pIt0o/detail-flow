@@ -209,7 +209,7 @@ export function ConcoursBarre({ cible, href }: { cible: string; href: string }) 
   }, [cible])
   return (
     <div
-      className={`fixed inset-x-3 bottom-3 z-40 transition-transform duration-300 md:hidden ${visible ? "translate-y-0" : "translate-y-[140%]"}`}
+      className={`fixed inset-x-3 bottom-3 z-40 transition-transform duration-300 md:hidden ${visible ? "translate-y-0" : "translate-y-24"}`}
     >
       <a
         href={href}
