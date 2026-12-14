@@ -29,3 +29,7 @@ Ouvrir l'admin Spirit sur téléphone, puis demander à Corentin s'il reste un r
 
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
+
+## Décisions prises par délégation
+- Les masquages Spirit déjà codés dans `lib/admin/nav.ts` et `lib/admin/settings-nav.ts` (Prestations, Rendez-vous, Horaires, Paiements…) ne sont ni retirés ni déplacés.
+- « Mon lien de réservation » reste inchangé (déjà hors du menu de Spirit).
