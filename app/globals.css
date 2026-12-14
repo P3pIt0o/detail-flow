@@ -335,7 +335,7 @@ html.df-bv2-bar [data-df-whatsapp] a {
 
 /* L175 — Centre de formation DetailFlow (/formation). Téléphone : clair par défaut (lecture en plein soleil), sombre si le
    téléphone l'est. Ordinateur : fond marine (aperçu). `screen` seulement : l'impression des checklists reste claire. */
-.fm { --fm-bg: #f6f8fc; --fm-card: #ffffff; --fm-ink: #0b1220; --fm-muted: #4b5563; --fm-line: #d5dce6; --fm-blue: #1f6bff; --fm-ok: #14803c; --fm-danger: #b42318; background: var(--fm-bg); color: var(--fm-ink); }
+.fm { --fm-bg: #f6f8fc; --fm-card: #ffffff; --fm-ink: #0b1220; --fm-muted: #4b5563; --fm-line: #d5dce6; --fm-blue: #1a5fe0; --fm-ok: #14803c; --fm-danger: #b42318; background: var(--fm-bg); color: var(--fm-ink); }
 @media screen and (prefers-color-scheme: dark), screen and (min-width: 1024px) {
   .fm { --fm-bg: #0b1220; --fm-card: #121b2e; --fm-ink: #f1f5fb; --fm-muted: #9fb0ce; --fm-line: #28344d; --fm-blue: #5b9bff; --fm-ok: #4ade80; --fm-danger: #f97066; }
 }

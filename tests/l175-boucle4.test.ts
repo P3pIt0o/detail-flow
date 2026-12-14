@@ -13,8 +13,8 @@ describe("L175 — « Faire revenir tes clients » mène aux relances", () => {
     expect(daf.text).toContain("Plus › Flow › Réglages")
     expect(daf.text).toContain("Plus › Cartes cadeaux")
   })
-  it("les rappels de Flow sont annoncés selon PLAN_MATRIX", () => {
-    if (!planFeature("FREE", "flow")) expect(step("fideliser").daf!.text).toContain("offre payante")
+  it("Flow est inclus dans l'offre gratuite : aucune offre payante à annoncer", () => {
+    expect(planFeature("FREE", "flow")).toBe(true)
   })
 })
 
