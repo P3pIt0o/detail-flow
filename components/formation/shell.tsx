@@ -4,7 +4,7 @@ import type { ReactNode } from "react"
 const TABS = [
   { id: "accueil", href: "/formation", label: "Accueil" },
   { id: "parcours", href: "/formation/parcours", label: "Parcours" },
-  { id: "outils", href: "/formation/outils", label: "Tes outils" },
+  { id: "outils", href: "/formation/outils", label: "Outils" },
   { id: "bibliotheque", href: "/formation/bibliotheque", label: "Bibliothèque" },
 ] as const
 
@@ -23,7 +23,7 @@ export function FormationShell({ active, signedIn, children }: { active: Formati
                   <Link
                     href={t.href}
                     aria-current={active === t.id ? "page" : undefined}
-                    className="fm-link flex min-h-[56px] items-center justify-center px-3 text-[15px] font-semibold lg:min-h-12 lg:rounded-full lg:px-5"
+                    className="fm-link flex min-h-[56px] items-center justify-center whitespace-nowrap px-1 text-[14px] font-semibold sm:px-3 sm:text-[15px] lg:min-h-12 lg:rounded-full lg:px-5"
                     style={active === t.id ? { color: "var(--fm-blue)", borderTop: "3px solid var(--fm-blue)" } : { color: "var(--fm-muted)", borderTop: "3px solid transparent" }}
                   >
                     {t.label}
