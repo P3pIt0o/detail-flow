@@ -23,6 +23,7 @@ import { CleanyzerZonePage } from "@/components/custom-sites/cleanyzer/service-p
 import { CLZ_ZONE_PAGE, isClzZoneSlug } from "@/components/custom-sites/cleanyzer/seo-content"
 import { SpiritZonePage } from "@/components/custom-sites/spirit-acs/zone-page"
 import { SPIRIT_ZONE_PAGE, SPIRIT_ZONE_PATH, SPIRIT_ZONE_SLUG } from "@/components/custom-sites/spirit-acs/seo-content"
+import { getPublicSitePrices } from "@/lib/custom-sites/prices.server"
 
 /** Candidats connus (Rozan, Cleanyzer, Spirit). Rendu dynamique : dépend de l'en-tête tenant. */
 export function generateStaticParams(): { localSlug: string }[] {
@@ -81,6 +82,7 @@ export default async function CustomSiteLocalRoute({
     const contact = data ? await data.getContact() : null
     return (
       <CleanyzerZonePage
+        prices={await getPublicSitePrices("cleanyzer")}
         contact={contact ? { phone: contact.phone, phoneRaw: contact.phoneRaw, email: contact.email } : null}
       />
     )
@@ -100,5 +102,12 @@ export default async function CustomSiteLocalRoute({
   const page = getRozanLocalPage(localSlug)
   if (!page) notFound()
 
-  return <RozanLocalPage slug={page.serviceSlug} city={page.city} nearbyCities={page.nearby} />
+  return (
+    <RozanLocalPage
+      slug={page.serviceSlug}
+      city={page.city}
+      nearbyCities={page.nearby}
+      prices={await getPublicSitePrices("rozan")}
+    />
+  )
 }

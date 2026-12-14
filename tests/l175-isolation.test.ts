@@ -74,7 +74,7 @@ describe("L175 — reprise par Flow : seulement vers l'entreprise du même utili
   it("l'accueil mène à la proposition, avec l'entreprise de la session et sans rien écrire", () => {
     const home = read("app/marketing/formation/page.tsx")
     expect(home).toMatch(/href="\/formation\/reprise"/)
-    expect(home).toMatch(/getCompanyMemberContext\(\)/)
+    expect(home).toMatch(/await getCompanyMemberContext\(\)/)
     expect(home).toMatch(/loadFlowProposal\(user\.id, ctx\.tenant\.id\)/)
     // Une entreprise archivée ne doit pas mettre la page en 404.
     expect(home).not.toMatch(/requireCompanyMember/)

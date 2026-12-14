@@ -3,6 +3,8 @@
  * Fichier pur (testé aux cas limites). Les valeurs affichées par défaut sont des EXEMPLES, jamais des prix imposés.
  */
 
+import type { Formula } from "./types"
+
 /** Cotisations micro, prestations de services BIC 2026 (21,2 %). Modifiable. Source : service-public.gouv.fr/vosdroits/F36232. */
 export const DEFAULT_CONTRIBUTION_BP = 2120
 /** Au-delà de 90 %, la formule n'a plus de sens : le taux est borné. */
@@ -19,6 +21,14 @@ export type HourlyResult = {
   /** Écart à chaque heure si on oublie les cotisations. */
   gapCents: number
   tauxBp: number
+}
+
+/**
+ * Enregistrement automatique : seulement quand plus aucun champ n'affiche un exemple (chaque champ saisi, repris d'une
+ * réponse gardée ou relu avec « Garder »). Sinon on garderait un résultat que la personne n'a pas calculé.
+ */
+export function autoSavePayload<T>(payload: T | null, fields: readonly string[], own: ReadonlySet<string>): T | null {
+  return fields.every((f) => own.has(f)) ? payload : null
 }
 
 function isMoney(n: unknown): n is number {
@@ -39,6 +49,8 @@ export function computeHourlyRate(input: HourlyInput): HourlyResult | null {
   const { chargesCents, revenuCents, heures } = input
   if (!isMoney(chargesCents) || !isMoney(revenuCents)) return null
   if (typeof heures !== "number" || !Number.isFinite(heures) || heures <= 0 || heures > MAX_HOURS) return null
+  // Taux vide ou illisible : aucun résultat (jamais compté comme 0 %).
+  if (!Number.isFinite(input.tauxBp)) return null
   const tauxBp = clampContributionBp(input.tauxBp)
   const gross = Math.round((revenuCents * 10_000) / (10_000 - tauxBp))
   const rateCents = Math.round((chargesCents + gross) / heures)
@@ -68,10 +80,19 @@ export function computeTravelFee(input: TravelInput): { kmCents: number; timeCen
   const nums = [distanceKm, freeKm, travelMinutes]
   if (nums.some((n) => typeof n !== "number" || !Number.isFinite(n) || n < 0 || n > 5000)) return null
   if (!isMoney(costPerKmCents) || !isMoney(hourlyRateCents)) return null
-  const billedKm = Math.max(0, distanceKm * 2 - freeKm)
+  // Au dixième de kilomètre : pas de « 14.600000000000001 km » à l'écran, et le montant suit le chiffre affiché.
+  const billedKm = Math.round(Math.max(0, distanceKm * 2 - freeKm) * 10) / 10
   const kmCents = Math.round(billedKm * costPerKmCents)
   const timeCents = Math.round((travelMinutes * hourlyRateCents) / 60)
   return { kmCents, timeCents, totalCents: kmCents + timeCents, billedKm }
+}
+
+/** Saisie « 21,2 » ou « 1 200 » → nombre. Champ vide ou illisible (« 21,2% ») → NaN, jamais 0. */
+export function parseDecimalInput(raw: string): number {
+  const s = raw.replace(/\s/g, "").replace(",", ".")
+  if (!s) return Number.NaN
+  const n = Number(s)
+  return Number.isFinite(n) ? n : Number.NaN
 }
 
 /** « 62,50 € » à partir de centimes entiers. */
@@ -90,4 +111,39 @@ export function parseEuroInput(raw: string): number | null {
   const [e, c = ""] = s.split(".")
   const cents = Number(e) * 100 + Number(c.padEnd(2, "0"))
   return Number.isSafeInteger(cents) && cents <= MAX_CENTS ? cents : null
+}
+
+/** Le prix d'une formule finit dans `services.basePriceCents` (entier SQL). */
+export const MAX_SERVICE_PRICE_CENTS = 2_147_483_647
+
+export type FormulaRow = { nom: string; contenu: string; prix: string; duree: string }
+
+const isEmptyRow = (r: FormulaRow) => !`${r.nom}${r.contenu}${r.prix}${r.duree}`.trim()
+
+/** Lit une ligne de formule : la formule si elle est complète, sinon ce qu'il faut compléter. Ligne vide : rien à dire. */
+export function readFormulaRow(r: FormulaRow): { formula: Formula | null; problemes: string[] } {
+  if (isEmptyRow(r)) return { formula: null, problemes: [] }
+  const prix = parseEuroInput(r.prix)
+  const duree = Number(r.duree)
+  const prixOk = prix !== null && prix <= MAX_SERVICE_PRICE_CENTS
+  const dureeOk = Number.isInteger(duree) && duree > 0 && duree <= 1440
+  const problemes: string[] = []
+  if (!r.nom.trim()) problemes.push("Indique le nom pour garder cette formule.")
+  if (!prixOk) problemes.push("Indique le prix en euros (ex. 49,90) pour garder cette formule.")
+  if (!dureeOk) problemes.push("Indique la durée en minutes (ex. 120) pour garder cette formule.")
+  const formula = problemes.length ? null : { nom: r.nom, contenu: r.contenu, prixCents: prix as number, dureeMin: duree }
+  return { formula, problemes }
+}
+
+/**
+ * Liste à enregistrer (elle remplace toute la précédente). `kept` : par ligne, la version déjà gardée. Une ligne
+ * incomplète garde cette version ; une ligne entièrement vidée est retirée. `null` : rien à garder.
+ */
+export function formulasToKeep(rows: FormulaRow[], kept: Array<Formula | null>): Formula[] | null {
+  const out = rows.flatMap((r, i) => {
+    if (isEmptyRow(r)) return []
+    const formula = readFormulaRow(r).formula ?? kept[i]
+    return formula ? [formula] : []
+  })
+  return out.length ? out : null
 }

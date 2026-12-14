@@ -4,12 +4,54 @@ import "server-only"
  * (`getFormationUser`), jamais d'un formulaire, d'une URL ou du navigateur. Toute requête filtre `userId`.
  * Aucune donnée d'entreprise (tenant) n'est lue ou écrite ici.
  */
+import { createHmac, timingSafeEqual } from "node:crypto"
 import { and, eq, inArray, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { formationAnswers, formationChecks, formationProgress, user } from "@/lib/db/schema"
 import { nextStep, parseAnswer, parseCheck, parseStepKey } from "./progress"
 import { stepPath } from "./seo"
 import type { Answers } from "./types"
+
+/**
+ * Ticket demandé à l'inscription : double confirmation. La case n'inscrit personne tout de suite ; le choix part,
+ * signé, dans un lien envoyé à la seule adresse concernée. L'abonnement n'a lieu qu'au clic sur ce lien.
+ */
+const TICKET_TTL_MS = 24 * 60 * 60 * 1000
+
+export type TicketChoice = { email: string; country: string | null; firstName: string | null }
+
+function ticketSignature(body: string, secret: string): string {
+  return createHmac("sha256", secret).update(`formation-ticket:${body}`).digest("base64url")
+}
+
+/** Jeton autonome (adresse, pays, prénom, échéance), signé : il ne dépend pas de la connexion. Null sans secret. */
+export function signTicketChoice(
+  email: string,
+  country: string | null,
+  now = Date.now(),
+  secret = process.env.BETTER_AUTH_SECRET,
+  firstName: string | null = null,
+): string | null {
+  if (!secret) return null
+  const body = Buffer.from(JSON.stringify({ m: email.trim().toLowerCase(), p: country, f: firstName, e: now + TICKET_TTL_MS })).toString("base64url")
+  return `${body}.${ticketSignature(body, secret)}`
+}
+
+export function readTicketChoice(token: unknown, now = Date.now(), secret = process.env.BETTER_AUTH_SECRET): TicketChoice | null {
+  if (!secret || typeof token !== "string") return null
+  const [body, signature, ...rest] = token.split(".")
+  if (!body || !signature || rest.length) return null
+  const expected = Buffer.from(ticketSignature(body, secret))
+  const received = Buffer.from(signature)
+  if (expected.length !== received.length || !timingSafeEqual(expected, received)) return null
+  try {
+    const v = JSON.parse(Buffer.from(body, "base64url").toString()) as { m?: unknown; p?: unknown; f?: unknown; e?: unknown }
+    if (typeof v.m !== "string" || typeof v.e !== "number" || v.e < now) return null
+    return { email: v.m, country: typeof v.p === "string" ? v.p : null, firstName: typeof v.f === "string" ? v.f : null }
+  } catch {
+    return null
+  }
+}
 
 export async function listDoneSteps(userId: string): Promise<Set<string>> {
   const rows = await db.select({ stepKey: formationProgress.stepKey }).from(formationProgress).where(eq(formationProgress.userId, userId))

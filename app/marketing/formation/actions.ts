@@ -3,12 +3,9 @@
 import { headers } from "next/headers"
 import { redirect } from "next/navigation"
 import { revalidatePath } from "next/cache"
-import { auth } from "@/lib/auth"
-import { importNewsletterContacts } from "@/lib/newsletter/store"
 import { parseFormationSignup } from "@/lib/formation/progress"
-import { isFormationLinkRateLimited } from "@/lib/formation/rate-limit"
-import { getFormationUser } from "@/lib/formation/session"
-import { markStepDone, saveAnswer, setCheck, unmarkStepDone } from "@/lib/formation/store"
+import { getFormationUser, requestMagicLink } from "@/lib/formation/session"
+import { markStepDone, saveAnswer, setCheck, signTicketChoice, unmarkStepDone } from "@/lib/formation/store"
 import { confirmFlowImport } from "@/lib/formation/flow-import"
 import { requireCompanyMember } from "@/lib/admin"
 
@@ -23,22 +20,23 @@ export async function requestFormationLink(formData: FormData): Promise<void> {
     email: formData.get("email"),
     firstName: formData.get("prenom"),
     ticket: formData.get("ticket"),
+    country: formData.get("pays"),
     trap: formData.get("site"),
   })
   if (!parsed.ok) redirect(`/formation/connexion?erreur=${parsed.error}`)
-  // Au-delà de la limite : même réponse, rien n'est envoyé ni inscrit.
-  const h = await headers()
-  if (!parsed.robot && !(await isFormationLinkRateLimited(h, parsed.email))) {
+  if (!parsed.robot) {
+    // Case « Ticket » : rien n'est inscrit ici. Le choix part, signé, dans le lien (double confirmation).
+    const choix = parsed.ticket.ok && parsed.ticket.contact
+      ? signTicketChoice(parsed.email, parsed.ticket.contact.country, Date.now(), process.env.BETTER_AUTH_SECRET, parsed.firstName.slice(0, 40) || null)
+      : null
     try {
-      await auth.api.signInMagicLink({
-        body: { email: parsed.email, name: parsed.firstName, callbackURL: "/formation" },
-        headers: h,
-      })
-    } catch {
-      // Aucune différence visible selon l'adresse : on ne révèle rien.
-    }
-    if (parsed.ticket.ok && parsed.ticket.contact) {
-      await importNewsletterContacts([{ ...parsed.ticket.contact, source: "inscription formation detailflow.fr/formation" }]).catch(() => undefined)
+      await requestMagicLink(
+        { email: parsed.email, name: parsed.firstName, callbackURL: choix ? `/formation/ticket?t=${choix}` : "/formation" },
+        await headers(),
+      )
+    } catch (e) {
+      // Aucune différence visible selon l'adresse (on ne révèle rien), mais la panne est journalisée, sans l'adresse.
+      console.error("[formation] Lien de connexion non demandé :", e instanceof Error ? e.message : e)
     }
   }
   redirect("/formation/connexion?envoye=1")

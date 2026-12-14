@@ -54,7 +54,7 @@ describe("L175 — contenu", () => {
     }
   })
   it("« Le faire dans DetailFlow » seulement vers des fonctions existantes", () => {
-    const known = new Set(["/admin/prestations", "/admin/mon-lien", "/admin/parametres?tab=reviews", "/admin/abonnements-clients", "/admin/cartes-cadeaux", "/admin/analyse"])
+    const known = new Set(["/admin/prestations", "/admin/mon-lien", "/admin/parametres?tab=reviews", "/admin/abonnements-clients", "/admin/cartes-cadeaux", "/admin/analyse", "/admin/factures", "/admin/flow/reglages"])
     for (const s of STEPS) if (s.daf) expect(known.has(s.daf.href), `${s.key} ${s.daf.href}`).toBe(true)
   })
   it("4 parcours ; 3 et 4 nommés sans étape rédigée", () => {
@@ -185,8 +185,8 @@ describe("L175 — Plus › Formation et référencement", () => {
 
 describe("L175 — reprise par Flow (proposition)", () => {
   const formule = { nom: "Essentiel", contenu: "Lavage", prixCents: 5000, dureeMin: 90 }
-  it("rien à proposer sans réponse, hors étape suivante", () => {
-    expect(buildFlowProposal({}, new Set())!.services).toEqual([])
+  it("rien à proposer sans réponse ni étape faite", () => {
+    expect(buildFlowProposal({}, new Set())).toBeNull()
   })
   it("propose formules, taux horaire et frais ; une seule ligne « Flow · … »", () => {
     const p = buildFlowProposal(

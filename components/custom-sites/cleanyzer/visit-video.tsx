@@ -11,11 +11,13 @@
  * Aucune image au rendu serveur : chargement quand la section approche (arrêts d'abord).
  */
 
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { ClzLink as Link } from "./clz-link"
 import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react"
-import { VEHICLES, type VehicleKey } from "./content"
+import { VEHICLES, formulaPriceLabel, type VehicleKey } from "./content"
+import { useClzPrices } from "./price-context"
 import {
+  buildClzJourney,
   CLZ_VISIT_ANCHOR,
   JOURNEY_FORMULAS,
   JOURNEY_ZONES,
@@ -317,13 +319,16 @@ export function VisitVideo() {
       }
 
   const step = zone ? STEPS.indexOf(zone) : -1
-  const z = zone ? JOURNEY_ZONES[zone] : null
+  // L184 : options et formules aux prix saisis.
+  const prices = useClzPrices()
+  const priced = useMemo(() => buildClzJourney(prices), [prices])
+  const z = zone ? priced.zones[zone] : null
   const zf = zone ? zoneFormulas(zone) : []
   const best = zf.filter((k) => k !== "diamond").slice(-1)[0] ?? null
   const fromFilm = journey.origin?.kind === "film" ? journey.origin.step : null
   const finalOn = stop === LAST
-  const F = JOURNEY_FORMULAS[form]
-  const price = F.formula.prices[veh]
+  const F = priced.formulas[form]
+  const price = formulaPriceLabel(F.formula, veh, "Sur devis")
   const formZones = ZONE_KEYS.filter((k) => zoneFormulas(k).includes(form))
 
   return (
@@ -464,7 +469,7 @@ export function VisitVideo() {
             ))}
           </div>
           <div className="v3-fbox">
-            <div className="pr">{price == null ? "Sur devis" : `${price} €`}</div>
+            <div className="pr">{price}</div>
             <div className="tx">
               <b>{F.full}</b>
               <div className="v3-zones" aria-label="Zones traitées">

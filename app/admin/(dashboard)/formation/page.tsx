@@ -11,5 +11,6 @@ export default async function FormationRedirect() {
   const host = (await headers()).get("host")
   const root = process.env.NEXT_PUBLIC_ROOT_DOMAIN
   const tenantHost = resolveHost(host, root, null).kind === "tenant" || (customDomainsEnabled() && customDomainHost(host, root) !== null)
-  redirect(tenantHost ? `${marketingOrigin(root)}/formation` : "/formation")
+  // La session n'est pas partagée avec le domaine public : on passe par la connexion (déjà connecté → formation).
+  redirect(tenantHost ? `${marketingOrigin(root)}/formation/connexion` : "/formation")
 }

@@ -26,27 +26,20 @@ import { PageHero, DirectAnswer } from "./page-primitives"
 import { CleanyzerFaq } from "./faq"
 import { CLZ_SITE_NAV_ITEMS } from "./nav"
 import { FormulaCard, CrossCta } from "./prestations"
-import { ClzPairCard, PAIRS } from "./realisations-tom"
+import { buildClzPairs, ClzPairCard } from "./realisations-tom"
 import { ZoneSection } from "./zone-section"
 import { JOURNEY_ZONES, filmDeepLink, visitDeepLink, zonesForSide } from "./journey"
 import { ZONE_COMMUNES, ZONE_SECTORS, joinNames } from "./zones"
+import { BRAND, TEXTILE_BASE, TRAVEL, VEHICLES } from "./content"
+import { amount, at, buildClzContent } from "./prices"
+import { priceText, type SitePrices } from "@/lib/custom-sites/prices"
 import {
-  BRAND,
-  TEXTILE_BASE,
-  TEXTILE_ITEMS,
-  TEXTILE_SUPPLEMENTS,
-  TRAVEL,
-  VEHICLES,
-  formulasFor,
-  optionsFor,
-} from "./content"
-import {
+  buildClzSeo,
   CLZ_AREA_SERVED,
-  CLZ_OPTIQUES_PRICE,
-  CLZ_PRICES,
   CLZ_SERVICE_PAGES,
   CLZ_ZONE_PAGE,
   type ClzFaq,
+  type ClzSeo,
   type ClzServicePage,
 } from "./seo-content"
 import { CLEANYZER_TENANT_SLUG, CLZ_BOOKING_HREF, CLZ_DEMANDE_HREF, CLZ_HOME_HREF, clzBookingHref, clzPath } from "./tokens"
@@ -85,19 +78,21 @@ function faqJsonLd(entries: ClzFaq[]) {
 }
 
 /** Offres à prix fixe publiés d'une prestation (les « sur devis » sont exclus). */
-export function clzServiceOffers(page: ClzServicePage): { name: string; price: number }[] {
+export function clzServiceOffers(page: ClzServicePage, content = buildClzContent()): { name: string; price: number }[] {
   // Optiques : option d'un lavage extérieur, non réservable seule → pas d'Offer autonome.
   if (page.kind === "optiques") return []
   if (page.kind === "textile") {
-    return TEXTILE_ITEMS.filter((t) => t.price != null && !t.priceLabel.startsWith("à partir")).map((t) => ({
+    return content.textile.filter((t) => t.price != null && !t.priceLabel.startsWith("à partir")).map((t) => ({
       name: t.label,
       price: t.price as number,
     }))
   }
-  return formulasFor(page.kind).flatMap((f) =>
+  return (page.kind === "interieur" ? content.interieur : content.exterieur).flatMap((f) =>
     VEHICLES.flatMap((v) => {
       const price = f.prices[v.key]
-      return price == null ? [] : [{ name: `${f.name} ${page.kind === "interieur" ? "intérieur" : "extérieur"} — ${v.label}`, price }]
+      return price == null || f.labels?.[v.key]?.startsWith("à partir")
+        ? []
+        : [{ name: `${f.name} ${page.kind === "interieur" ? "intérieur" : "extérieur"} — ${v.label}`, price }]
     }),
   )
 }
@@ -106,19 +101,20 @@ export function clzServiceOffers(page: ClzServicePage): { name: string; price: n
 /*  Blocs partagés                                                             */
 /* -------------------------------------------------------------------------- */
 
-function Related({ current }: { current?: string }) {
+function Related({ current, seo }: { current?: string; seo: ClzSeo }) {
+  const from = (min: number | null) => (min == null ? "sur devis" : `à partir de ${amount(min)}`)
   const items = [
     ...CLZ_SERVICE_PAGES.filter((p) => p.slug !== current).map((p) => ({
       href: clzPath(`/prestations/${p.slug}`),
       label: p.linkLabel ?? p.h1.replace(/ à domicile à Annecy$/, ""),
       sub:
         p.kind === "interieur"
-          ? `à partir de ${CLZ_PRICES.interieurMin} €`
+          ? from(seo.prices.interieurMin)
           : p.kind === "exterieur"
-            ? `à partir de ${CLZ_PRICES.exterieurMin} €`
+            ? from(seo.prices.exterieurMin)
             : p.kind === "optiques"
-              ? `option à ${CLZ_OPTIQUES_PRICE} €`
-              : `canapé à partir de ${CLZ_PRICES.textileMin} €`,
+              ? `option ${at(seo.optiques)}`
+              : `canapé ${from(seo.prices.textileMin)}`,
     })),
     ...(current === CLZ_ZONE_PAGE.slug
       ? []
@@ -207,7 +203,9 @@ function ZoneJourney({ kind, slug }: { kind: "interieur" | "exterieur"; slug: st
 /*  Page prestation                                                            */
 /* -------------------------------------------------------------------------- */
 
-export function CleanyzerServicePage({ page, contact }: { page: ClzServicePage; contact?: ClzContact | null }) {
+/** `prices` : prix saisis (route) ; `page` doit venir du même `getClzServicePage(slug, prices)`. */
+export function CleanyzerServicePage({ page, contact, prices }: { page: ClzServicePage; contact?: ClzContact | null; prices?: SitePrices }) {
+  const seo = buildClzSeo(prices)
   const path = `/prestations/${page.slug}`
   // FAQPage = réponse directe (affichée en tête) + FAQ affichée plus bas.
   const faq = [page.answer, ...page.faq]
@@ -227,11 +225,11 @@ export function CleanyzerServicePage({ page, contact }: { page: ClzServicePage; 
     },
     areaServed: CLZ_AREA_SERVED,
     image: `${ASSET_ORIGIN}${page.image}`,
-    offers: clzServiceOffers(page),
+    offers: clzServiceOffers(page, seo.content),
   })
 
   // La page optiques affiche ses paires dans son propre corps (pas de doublon).
-  const pairs = page.kind === "optiques" ? [] : PAIRS.filter((p) => p.kind === page.kind)
+  const pairs = page.kind === "optiques" ? [] : buildClzPairs(seo.optiques).filter((p) => p.kind === page.kind)
 
   return (
     <CleanyzerShell navItems={CLZ_SITE_NAV_ITEMS} active="Prestations" contact={contact}>
@@ -292,11 +290,11 @@ export function CleanyzerServicePage({ page, contact }: { page: ClzServicePage; 
       </section>
 
       {page.kind === "textile" ? (
-        <TextileBody />
+        <TextileBody seo={seo} />
       ) : page.kind === "optiques" ? (
-        <OptiquesBody />
+        <OptiquesBody seo={seo} />
       ) : (
-        <AutoBody kind={page.kind} />
+        <AutoBody kind={page.kind} seo={seo} />
       )}
       {(page.kind === "interieur" || page.kind === "exterieur") && <ZoneJourney kind={page.kind} slug={page.slug} />}
 
@@ -315,13 +313,13 @@ export function CleanyzerServicePage({ page, contact }: { page: ClzServicePage; 
       )}
 
       <Faq title={`Questions fréquentes — ${page.label.toLowerCase()}`} entries={page.faq} />
-      <Related current={page.slug} />
+      <Related current={page.slug} seo={seo} />
       <CrossCta textile={page.kind === "textile"} />
     </CleanyzerShell>
   )
 }
 
-function AutoBody({ kind }: { kind: "interieur" | "exterieur" }) {
+function AutoBody({ kind, seo }: { kind: "interieur" | "exterieur"; seo: ClzSeo }) {
   const label = kind === "interieur" ? "intérieur" : "extérieur"
   return (
     <>
@@ -333,7 +331,7 @@ function AutoBody({ kind }: { kind: "interieur" | "exterieur" }) {
             s&apos;affiche avant validation.
           </p>
           <div className="mt-10 grid gap-6 md:grid-cols-2 lg:grid-cols-4">
-            {formulasFor(kind).map((f) => (
+            {seo.content[kind].map((f) => (
               <FormulaCard key={f.key} f={f} reserveHref={clzBookingHref(kind, f.key)} />
             ))}
           </div>
@@ -344,7 +342,7 @@ function AutoBody({ kind }: { kind: "interieur" | "exterieur" }) {
         <h2 className="clz-display clz-h2 text-[var(--clz-fg)]">Options {label}</h2>
         <p className="mt-3 max-w-2xl text-[var(--clz-muted)]">Options disponibles en complément d&apos;une formule, selon le barème CLEANYZER.</p>
         <ul className="mt-8 grid gap-x-8 gap-y-3 sm:grid-cols-2">
-          {optionsFor(kind).map((o) => (
+          {seo.content[`${kind}Options`].map((o) => (
             <li key={o.key} className="flex items-start justify-between gap-4 border-b border-[var(--clz-line)] py-3">
               <span className="flex items-start gap-2.5 text-[var(--clz-fg)]">
                 <span className="clz-check mt-0.5 h-5 w-5"><Check className="h-3 w-3" /></span>
@@ -377,8 +375,8 @@ const OPTIQUES_BENEFITS = [
   "Préparer le véhicule avant le contrôle technique.",
 ]
 
-function OptiquesBody() {
-  const pairs = PAIRS.filter((p) => p.service === "optiques")
+function OptiquesBody({ seo }: { seo: ClzSeo }) {
+  const pairs = buildClzPairs(seo.optiques).filter((p) => p.service === "optiques")
   return (
     <>
       <section>
@@ -437,8 +435,9 @@ function OptiquesBody() {
           <span className="text-[var(--clz-fg)]">
             Rénovation des optiques de phares
             <span className="block text-sm text-[var(--clz-muted)]">Option d&apos;une formule de lavage extérieur</span>
+            {seo.optiques.note && <span className="block text-sm text-[var(--clz-muted)]">{seo.optiques.note}</span>}
           </span>
-          <span className="whitespace-nowrap text-lg font-semibold text-[var(--clz-fg)]">{CLZ_OPTIQUES_PRICE} €</span>
+          <span className="whitespace-nowrap text-lg font-semibold text-[var(--clz-fg)]">{priceText(seo.optiques)}</span>
         </div>
         <p className="mt-4 leading-relaxed text-[var(--clz-muted)]">
           La rénovation s&apos;ajoute à une formule de{" "}
@@ -464,7 +463,7 @@ function OptiquesBody() {
   )
 }
 
-function TextileBody() {
+function TextileBody({ seo }: { seo: ClzSeo }) {
   return (
     <section>
       <div className="mx-auto max-w-3xl px-4 py-14 md:px-6 md:py-20">
@@ -475,7 +474,7 @@ function TextileBody() {
             <p className="mt-1 text-sm text-[var(--clz-muted)]">{TEXTILE_BASE}</p>
           </div>
           <ul>
-            {TEXTILE_ITEMS.map((t) => (
+            {seo.content.textile.map((t) => (
               <li key={t.key} className="flex items-center justify-between gap-4 border-b border-[var(--clz-line)] px-5 py-4 last:border-0">
                 <span className="text-[var(--clz-fg)]">
                   {t.label}
@@ -487,9 +486,10 @@ function TextileBody() {
           </ul>
         </div>
         <div className="mt-4 flex flex-wrap gap-2">
-          {TEXTILE_SUPPLEMENTS.map((s) => (
+          {seo.content.supplements.map((s) => (
             <span key={s.label} className="rounded-full border border-[var(--clz-line)] px-3 py-1.5 text-sm text-[var(--clz-fg)]">
               {s.label} <span className="text-[var(--clz-blue)]">{s.priceLabel}</span>
+              {s.note && <span className="ml-1.5 text-[var(--clz-muted)]">{s.note}</span>}
             </span>
           ))}
         </div>
@@ -505,10 +505,11 @@ function TextileBody() {
 /*  Page zone d'intervention                                                   */
 /* -------------------------------------------------------------------------- */
 
-export function CleanyzerZonePage({ contact }: { contact?: ClzContact | null }) {
+export function CleanyzerZonePage({ contact, prices }: { contact?: ClzContact | null; prices?: SitePrices }) {
+  const seo = buildClzSeo(prices)
   const path = `/${CLZ_ZONE_PAGE.slug}`
   // FAQPage = réponse directe (affichée en tête) + FAQ affichée plus bas.
-  const faq = [CLZ_ZONE_PAGE.answer, ...CLZ_ZONE_PAGE.faq]
+  const faq = [seo.zonePage.answer, ...seo.zonePage.faq]
   const breadcrumb = buildBreadcrumbJsonLd([
     { name: "Accueil", url: clzCanonical("/") },
     { name: CLZ_ZONE_PAGE.label, url: clzCanonical(path) },
@@ -528,7 +529,7 @@ export function CleanyzerZonePage({ contact }: { contact?: ClzContact | null }) 
       />
 
       <section className="mx-auto max-w-3xl px-4 pt-14 md:px-6 md:pt-20">
-        <DirectAnswer question={CLZ_ZONE_PAGE.answer.q} answer={CLZ_ZONE_PAGE.answer.a} />
+        <DirectAnswer question={seo.zonePage.answer.q} answer={seo.zonePage.answer.a} />
         <KeyFacts />
       </section>
 
@@ -554,8 +555,8 @@ export function CleanyzerZonePage({ contact }: { contact?: ClzContact | null }) 
         </div>
       </section>
 
-      <Faq title="Questions fréquentes — zone d'intervention" entries={CLZ_ZONE_PAGE.faq} />
-      <Related current={CLZ_ZONE_PAGE.slug} />
+      <Faq title="Questions fréquentes — zone d'intervention" entries={seo.zonePage.faq} />
+      <Related current={CLZ_ZONE_PAGE.slug} seo={seo} />
       <CrossCta />
     </CleanyzerShell>
   )

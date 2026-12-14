@@ -3,7 +3,7 @@
  */
 import { parseTicketSignup } from "@/lib/newsletter/signup"
 import { STEPS, PATHS, stepsOfPath, getStep, isKnownCheck } from "./content"
-import { clampContributionBp } from "./calculators"
+import { clampContributionBp, MAX_SERVICE_PRICE_CENTS } from "./calculators"
 import { isAnswerKey, type AnswerKey, type Answers, type Formula, type PathId, type Step } from "./types"
 
 const MAX_TEXT = 400
@@ -12,6 +12,13 @@ const MAX_CENTS = 10_000_000_000
 function cleanText(v: unknown, max = MAX_TEXT): string | null {
   if (typeof v !== "string") return null
   const t = v.replace(/\s+/g, " ").trim()
+  return t.length <= max ? t : null
+}
+
+/** Saisie sur plusieurs lignes (listes) : les retours à la ligne sont gardés, le reste des espaces est réduit. */
+function cleanLines(v: unknown, max = MAX_TEXT): string | null {
+  if (typeof v !== "string") return null
+  const t = v.replace(/\r\n?/g, "\n").replace(/[^\S\n]+/g, " ").replace(/ ?\n ?/g, "\n").replace(/\n{3,}/g, "\n\n").trim()
   return t.length <= max ? t : null
 }
 
@@ -32,7 +39,7 @@ export function parseAnswer(key: unknown, value: unknown): { key: AnswerKey; val
       return value === "oui" || value === "non" ? { key, value } : null
     case "materiel":
     case "objectifs": {
-      const t = cleanText(value)
+      const t = cleanLines(value)
       return t === null ? null : { key, value: t }
     }
     case "taux-horaire": {
@@ -42,8 +49,9 @@ export function parseAnswer(key: unknown, value: unknown): { key: AnswerKey; val
       const revenu = cents(v.revenuCents)
       const result = cents(v.resultCents)
       const heures = typeof v.heures === "number" && Number.isFinite(v.heures) && v.heures > 0 && v.heures <= 744 ? v.heures : null
-      if (charges === null || revenu === null || result === null || heures === null) return null
-      return { key, value: { chargesCents: charges, revenuCents: revenu, tauxBp: clampContributionBp(v.tauxBp), heures, resultCents: result } }
+      const taux = typeof v.tauxBp === "number" && Number.isFinite(v.tauxBp) ? clampContributionBp(v.tauxBp) : null
+      if (charges === null || revenu === null || result === null || heures === null || taux === null) return null
+      return { key, value: { chargesCents: charges, revenuCents: revenu, tauxBp: taux, heures, resultCents: result } }
     }
     case "deplacement": {
       const v = value as Record<string, unknown> | null
@@ -52,6 +60,17 @@ export function parseAnswer(key: unknown, value: unknown): { key: AnswerKey; val
       const zone = typeof v.zoneKm === "number" && Number.isFinite(v.zoneKm) && v.zoneKm >= 0 && v.zoneKm <= 5000 ? v.zoneKm : null
       return frais === null || zone === null ? null : { key, value: { zoneKm: zone, fraisCents: frais } }
     }
+    case "ceramique": {
+      const v = value as Record<string, unknown> | null
+      if (!v || typeof v !== "object") return null
+      const product = cents(v.productCents)
+      const rate = cents(v.hourlyRateCents)
+      const total = cents(v.totalCents)
+      const minutes = typeof v.minutes === "number" && Number.isFinite(v.minutes) && v.minutes >= 0 && v.minutes <= 100_000 ? v.minutes : null
+      return product === null || rate === null || total === null || minutes === null
+        ? null
+        : { key, value: { productCents: product, minutes, hourlyRateCents: rate, totalCents: total } }
+    }
     case "formules": {
       if (!Array.isArray(value) || value.length === 0 || value.length > 3) return null
       const out: Formula[] = []
@@ -59,10 +78,11 @@ export function parseAnswer(key: unknown, value: unknown): { key: AnswerKey; val
         const f = raw as Record<string, unknown> | null
         if (!f || typeof f !== "object") return null
         const nom = cleanText(f.nom, 60)
-        const contenu = cleanText(f.contenu, 300)
+        const contenu = cleanLines(f.contenu, 300)
         const prix = cents(f.prixCents)
         const duree = typeof f.dureeMin === "number" && Number.isInteger(f.dureeMin) && f.dureeMin > 0 && f.dureeMin <= 1440 ? f.dureeMin : null
-        if (!nom || contenu === null || prix === null || duree === null) return null
+        // Le prix finit dans `services.basePriceCents` (entier SQL).
+        if (!nom || contenu === null || prix === null || prix > MAX_SERVICE_PRICE_CENTS || duree === null) return null
         out.push({ nom, contenu, prixCents: prix, dureeMin: duree })
       }
       return { key, value: out }
@@ -81,7 +101,7 @@ export type FormationSignup =
  * Inscription gratuite : prénom + e-mail. La case « Ticket » est NON cochée par défaut ; l'inscription au Ticket
  * n'a lieu que si elle est cochée (même accord explicite que L174). Champ piège rempli = robot, rien n'est fait.
  */
-export function parseFormationSignup(input: { email: unknown; firstName: unknown; ticket: unknown; trap?: unknown }): FormationSignup {
+export function parseFormationSignup(input: { email: unknown; firstName: unknown; ticket: unknown; country?: unknown; trap?: unknown }): FormationSignup {
   const str = (v: unknown) => (typeof v === "string" ? v.trim() : "")
   if (str(input.trap)) return { ok: true, robot: true }
   const email = str(input.email).toLowerCase()
@@ -89,7 +109,7 @@ export function parseFormationSignup(input: { email: unknown; firstName: unknown
   const firstName = str(input.firstName).slice(0, 40)
   if (!firstName) return { ok: false, error: "prenom" }
   const wantsTicket = str(input.ticket) === "oui"
-  const ticket = parseTicketSignup({ email, firstName, country: "", consent: wantsTicket ? "oui" : "" })
+  const ticket = parseTicketSignup({ email, firstName, country: input.country, consent: wantsTicket ? "oui" : "" })
   return { ok: true, robot: false, email, firstName, ticket }
 }
 
@@ -142,7 +162,15 @@ export function homeHeadline(doneKeys: ReadonlySet<string>): string {
   return `Encore ${left} étape${left > 1 ? "s" : ""} et tu peux prendre ton premier client`
 }
 
-export type DossierLine = { id: string; label: string; stepKey: string; stepNumber: number; value: string | null }
+export type DossierLine = { id: string; label: string; stepKey: string; stepNumber: number; value: string | null; done: boolean }
+
+/** Parcours entièrement terminés (badge « Parcours … terminé »). */
+export function completedPaths(doneKeys: ReadonlySet<string>): string[] {
+  return PATHS.filter((p) => {
+    const prog = pathProgress(p.id, doneKeys)
+    return prog.total > 0 && prog.done === prog.total
+  }).map((p) => p.title)
+}
 
 const DOSSIER: Array<{ id: string; label: string; stepKey: string; answer: AnswerKey }> = [
   { id: "statut", label: "Statut", stepKey: "statut", answer: "statut" },
@@ -154,10 +182,13 @@ const DOSSIER: Array<{ id: string; label: string; stepKey: string; answer: Answe
   { id: "client", label: "Premier client", stepKey: "premiers-clients", answer: "premier-client" },
 ]
 
+/** Réponse négative : même si l'étape est passée, la ligne du dossier n'est pas cochée. */
+const NEGATIVE = new Set<unknown>(["non", "pas-encore"])
+
 const STATUT_LABEL = { micro: "Micro-entreprise", societe: "Société", autre: "Autre statut", "pas-encore": "Pas encore choisi" } as const
 
-/** « Ton dossier d'entreprise » : une ligne par réponse enregistrée (valeur lisible) ou en pointillés (null) avec le numéro d'étape. */
-export function buildDossier(answers: Answers): DossierLine[] {
+/** « Ton dossier d'entreprise » : cochée quand l'étape est faite (`done`), en pointillés sinon ; `value` = réponse lisible. */
+export function buildDossier(answers: Answers, doneKeys: ReadonlySet<string> = new Set()): DossierLine[] {
   return DOSSIER.map((d, i) => {
     const raw = answers[d.answer]
     let value: string | null = null
@@ -169,6 +200,6 @@ export function buildDossier(answers: Answers): DossierLine[] {
       else if (d.answer === "formules") value = `${(raw as Formula[]).length} formule${(raw as Formula[]).length > 1 ? "s" : ""}`
       else value = raw === "oui" ? "Oui" : "Pas encore"
     }
-    return { id: d.id, label: d.label, stepKey: d.stepKey, stepNumber: i + 1, value }
+    return { id: d.id, label: d.label, stepKey: d.stepKey, stepNumber: i + 1, value, done: doneKeys.has(d.stepKey) && !NEGATIVE.has(raw) }
   })
 }

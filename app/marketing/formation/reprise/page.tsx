@@ -15,12 +15,13 @@ export default async function Reprise({ searchParams }: { searchParams: Promise<
   const user = await getFormationUser()
   if (!user) redirect("/formation/connexion")
   const sp = await searchParams
+  // `getCompanyMemberContext` ne lève ni 404 ni redirection (entreprise archivée, aucun espace).
   const ctx = await getCompanyMemberContext()
   if (!ctx) {
     return (
       <FormationShell active={null} signedIn>
         <h1 className="text-[26px] font-extrabold tracking-tight">Reprise par Flow</h1>
-        <p className="fm-muted mt-3 text-[16px]">Quand tu ouvres ton espace DetailFlow, Flow peut reprendre tes réponses de la formation. Tu gardes la main : rien n&apos;est copié sans ton accord.</p>
+        <p className="fm-muted mt-3 text-[16px]">Quand tu ouvres ton espace DetailFlow, Flow peut reprendre tes formules de la formation. Tu gardes la main : rien n&apos;est copié sans ton accord.</p>
         <Link href="/formation" className="fm-btn mt-5">Retour à la formation</Link>
       </FormationShell>
     )
@@ -46,18 +47,22 @@ export default async function Reprise({ searchParams }: { searchParams: Promise<
               ))}
             </ul>
           ) : null}
-          {proposal.hourlyRateCents !== null ? <p className="mt-3 text-[16px]">Taux horaire de référence : {formatEuroCents(proposal.hourlyRateCents)}</p> : null}
+          {proposal.hourlyRateCents !== null || proposal.travelFeeCents !== null ? (
+            <p className="fm-muted mt-4 text-sm">Pour mémoire, tes calculs. Ils ne sont pas copiés dans tes réglages.</p>
+          ) : null}
+          {proposal.hourlyRateCents !== null ? <p className="mt-1 text-[16px]">Taux horaire de référence : {formatEuroCents(proposal.hourlyRateCents)}</p> : null}
           {proposal.travelFeeCents !== null ? <p className="mt-1 text-[16px]">Frais de déplacement : {formatEuroCents(proposal.travelFeeCents)}</p> : null}
           {proposal.resume ? <p className="mt-3 text-[16px]">Tu en étais à l&apos;étape {proposal.resume.n} : {proposal.resume.title}.</p> : null}
           {proposal.services.length ? (
             <form action={confirmFlowImportAction} className="mt-4">
+              <p className="mb-2 text-[16px]">Entreprise : <strong>{ctx.tenant.name}</strong></p>
               <button type="submit" className="fm-btn w-full sm:w-auto">Ajouter mes formules à mes prestations</button>
             </form>
           ) : null}
         </div>
-      ) : (
+      ) : sp.fait === undefined ? (
         <p className="fm-muted mt-4 text-[16px]">Rien à reprendre pour le moment.</p>
-      )}
+      ) : null}
       <Link href="/formation" className="fm-link mt-5 inline-flex min-h-12 items-center underline">Retour à la formation</Link>
     </FormationShell>
   )

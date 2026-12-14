@@ -25,6 +25,7 @@ import { RozanShot } from "./rozan-shot"
 import { RozanGoogleProof } from "./rozan-google-proof"
 import { ROZAN_SECTIONS, type RozanNavItem } from "./tokens"
 import { ROZAN_BRAND, ROZAN_GOOGLE, ROZAN_PHOTOS, ROZAN_SERVICES, type RozanServiceSlug } from "./content"
+import type { SitePrices } from "@/lib/custom-sites/prices"
 
 const SUBPAGE_NAV: RozanNavItem[] = [
   { id: "p", label: "Prestations", route: `/#${ROZAN_SECTIONS.prestations}` },
@@ -38,10 +39,12 @@ export function RozanLocalPage({
   slug,
   city,
   nearbyCities = [],
+  prices,
 }: {
   slug: RozanServiceSlug
   city: string
   nearbyCities?: string[]
+  prices?: SitePrices
 }) {
   const service = ROZAN_SERVICES.find((s) => s.slug === slug) ?? ROZAN_SERVICES[1]
   const serviceLower = service.label.toLowerCase()
@@ -176,7 +179,7 @@ export function RozanLocalPage({
       )}
 
       <RozanFaq />
-      <RozanDevis />
+      <RozanDevis prices={prices} />
     </RozanSiteShell>
   )
 }

@@ -20,8 +20,9 @@ export type FlowFormationProposal = {
   line: string
 }
 
-/** Fonction pure : ce que Flow peut proposer à partir des réponses (rien si rien n'a été répondu). */
+/** Fonction pure : ce que Flow peut proposer à partir des réponses (rien si rien n'a été répondu ni fait). */
 export function buildFlowProposal(answers: Answers, doneKeys: ReadonlySet<string>): FlowFormationProposal | null {
+  if (Object.keys(answers).length === 0 && doneKeys.size === 0) return null
   const formules = answers.formules ?? []
   const hourly = answers["taux-horaire"]?.resultCents ?? null
   const travel = answers.deplacement?.fraisCents ?? null
@@ -29,11 +30,12 @@ export function buildFlowProposal(answers: Answers, doneKeys: ReadonlySet<string
   const num = next ? stepNumber(next.key) : null
   const resume = next && num ? { title: next.title, n: num.n, total: num.total } : null
   if (formules.length === 0 && hourly === null && travel === null && !resume) return null
-  const parts: string[] = []
-  if (formules.length) parts.push(`tes ${formules.length} formule${formules.length > 1 ? "s" : ""}`)
-  if (hourly !== null) parts.push("ton taux horaire")
-  if (travel !== null) parts.push("tes frais de déplacement")
-  const line = parts.length ? `Flow · je peux reprendre ${parts.join(", ")} de la formation. Rien ne change sans ton accord.` : "Flow · tu peux reprendre ta formation là où tu t'es arrêté."
+  // La ligne ne promet que ce que la confirmation copie vraiment : les formules. Taux et frais sont montrés pour mémoire.
+  const line = formules.length
+    ? `Flow · je peux reprendre ${formules.length > 1 ? `tes ${formules.length} formules` : "ta formule"} de la formation. Rien ne change sans ton accord.`
+    : hourly !== null || travel !== null
+      ? "Flow · retrouve tes repères de la formation."
+      : "Flow · tu peux reprendre ta formation là où tu t'es arrêté."
   return { services: formules, hourlyRateCents: hourly, travelFeeCents: travel, resume, line }
 }
 
@@ -84,29 +86,30 @@ export async function confirmFlowImport(userId: string, companyId: number): Prom
   const answers = await getAnswers(userId)
   const formules = answers.formules ?? []
   let created = 0
+  // Slugs déjà pris dans CETTE entreprise : une prestation existante ne doit pas faire perdre une formule.
+  const existing = await db.select({ slug: services.slug }).from(services).where(eq(services.companyId, companyId))
+  const used = new Set<string>(existing.map((s) => s.slug))
   for (const [i, f] of formules.entries()) {
+    // Deux noms proches (« Premium » et « Premium + ») donnent le même slug : on suffixe pour n'en perdre aucune.
     const base = slugOf(f.nom)
-    // Slug déjà pris (même nom, ou reprise d'un collègue) : suffixe, pour ne perdre aucune formule.
-    for (let n = 1; n <= 20; n++) {
-      const inserted = await db
-        .insert(services)
-        .values({
-          companyId,
-          name: f.nom,
-          slug: n === 1 ? base : `${base}-${n}`,
-          description: f.contenu || null,
-          basePriceCents: f.prixCents,
-          durationMin: f.dureeMin,
-          sortOrder: 100 + i,
-          visible: false,
-        })
-        .onConflictDoNothing()
-        .returning({ id: services.id })
-      if (inserted.length) {
-        created++
-        break
-      }
-    }
+    let slug = base
+    for (let n = 2; used.has(slug); n++) slug = `${base}-${n}`
+    used.add(slug)
+    const inserted = await db
+      .insert(services)
+      .values({
+        companyId,
+        name: f.nom,
+        slug,
+        description: f.contenu || null,
+        basePriceCents: f.prixCents,
+        durationMin: f.dureeMin,
+        sortOrder: 100 + i,
+        visible: false,
+      })
+      .onConflictDoNothing()
+      .returning({ id: services.id })
+    created += inserted.length
   }
   await db.insert(formationImports).values({ userId, companyId }).onConflictDoNothing()
   return { ok: true, created }

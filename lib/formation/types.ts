@@ -23,6 +23,8 @@ export type Step = {
   path: PathId
   title: string
   minutes: number
+  /** Parcours « Lancer » : repère dans les 90 premiers jours (J1 à J90). */
+  jour?: number
   /** Résumé public (titre + intro) : seul contenu visible sans connexion. */
   intro: string
   sauras: string
@@ -63,6 +65,7 @@ export const ANSWER_KEYS = [
   "taux-horaire",
   "formules",
   "deplacement",
+  "ceramique",
   "page-reservation",
   "premier-client",
   "objectifs",
@@ -77,7 +80,10 @@ export type Formula = { nom: string; contenu: string; prixCents: number; dureeMi
 export type HourlyAnswer = { chargesCents: number; revenuCents: number; tauxBp: number; heures: number; resultCents: number }
 export type TravelAnswer = { zoneKm: number; fraisCents: number }
 
+export type CeramicAnswer = { productCents: number; minutes: number; hourlyRateCents: number; totalCents: number }
+
 export type AnswerValueMap = {
+  ceramique: CeramicAnswer
   statut: "micro" | "societe" | "autre" | "pas-encore"
   assurance: "oui" | "en-cours" | "non"
   materiel: string

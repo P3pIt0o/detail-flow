@@ -8,5 +8,12 @@ import { formationSitemapEntries } from "@/lib/formation/seo"
  */
 export default function sitemap(): MetadataRoute.Sitemap {
   const base = siteConfig.seo.url.replace(/\/+$/, "")
-  return [{ url: `${base}/partenaires`, changeFrequency: "monthly", priority: 0.5 }, ...formationSitemapEntries(base)]
+  // 14/12 (Search Console) : toutes les pages publiques indexables de la vitrine, pas seulement /partenaires.
+  // Les pages en noindex (concours, diagnostic, mentions, conditions, cookies) restent exclues.
+  return [
+    { url: `${base}/nouveautes`, changeFrequency: "weekly", priority: 0.6 },
+    { url: `${base}/ticket`, changeFrequency: "weekly", priority: 0.6 },
+    { url: `${base}/partenaires`, changeFrequency: "monthly", priority: 0.5 },
+    ...formationSitemapEntries(base),
+  ]
 }

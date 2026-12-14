@@ -5,6 +5,8 @@ import { Calculator } from "@/components/formation/calculators"
 import { AnswerForm } from "@/components/formation/answer-form"
 import { Checks } from "@/components/formation/checks"
 import { FormationShell } from "@/components/formation/shell"
+import { getCompanyMemberContext } from "@/lib/admin"
+import { loadFlowProposal } from "@/lib/formation/flow-import"
 import { STEPS, getChecklist, getStep } from "@/lib/formation/content"
 import { isPathUnlocked, stepNumber } from "@/lib/formation/progress"
 import { stepMetadata, stepPath } from "@/lib/formation/seo"
@@ -54,6 +56,9 @@ export default async function EtapePage({ params }: { params: Promise<{ key: str
     )
   }
 
+  // Flow : une seule ligne discrète, pour un membre d'entreprise (entreprise lue dans la session).
+  const ctx = await getCompanyMemberContext()
+  const proposal = ctx ? await loadFlowProposal(user.id, ctx.tenant.id) : null
   const num = stepNumber(step.key)!
   const idx = STEPS.findIndex((s) => s.key === step.key)
   const following = STEPS[idx + 1]
@@ -64,8 +69,13 @@ export default async function EtapePage({ params }: { params: Promise<{ key: str
 
   return (
     <FormationShell active="parcours" signedIn>
-      <p className="fm-muted text-sm">Étape {num.n} sur {num.total} · {step.minutes} min de lecture</p>
+      <p className="fm-muted text-sm">Étape {num.n} sur {num.total}{step.jour ? ` · vers le jour ${step.jour}` : ""} · {step.minutes} min de lecture</p>
       <h1 className="mt-1 text-[28px] font-extrabold leading-tight tracking-tight lg:text-4xl">{step.title}</h1>
+      {proposal ? (
+        <Link href="/formation/reprise" className="fm-link fm-muted mt-2 inline-flex min-h-12 items-center text-sm underline">
+          {proposal.line}
+        </Link>
+      ) : null}
       <div className="mt-6 grid gap-5 lg:grid-cols-[1.3fr_1fr]">
         <article className="flex flex-col gap-6 text-[16px] leading-relaxed">
           <section aria-labelledby="s-sauras">
@@ -102,7 +112,7 @@ export default async function EtapePage({ params }: { params: Promise<{ key: str
         <div className="flex flex-col gap-6">
           <section aria-labelledby="s-outil">
             <h2 id="s-outil" className="mb-2 text-lg font-bold">L&apos;outil</h2>
-            {step.outil.kind === "calculateur" ? <Calculator id={step.outil.id} signedIn /> : null}
+            {step.outil.kind === "calculateur" ? <Calculator id={step.outil.id} signedIn answers={answers} /> : null}
             {step.outil.kind === "texte" ? <p className="fm-muted mb-3 text-[15px]">{step.outil.text}</p> : null}
             {checklist ? (
               <div className="fm-card px-4">
@@ -126,6 +136,10 @@ export default async function EtapePage({ params }: { params: Promise<{ key: str
               <h2 id="s-daf" className="text-base font-bold">Le faire dans DetailFlow</h2>
               <p className="fm-muted mt-1 text-[15px]">{step.daf.text}</p>
               <Link href={step.daf.href} className="fm-link mt-2 inline-flex min-h-12 items-center text-[15px] font-semibold underline" style={{ color: "var(--fm-blue)" }}>{step.daf.label}</Link>
+              <p className="fm-muted text-[15px]">
+                Pas encore d&apos;espace ?{" "}
+                <Link href="/demarrer" className="fm-link inline-flex min-h-12 items-center underline">Crée-le gratuitement.</Link>
+              </p>
             </section>
           ) : null}
         </div>

@@ -245,6 +245,9 @@ export type MainNavIcon = AdminNavIcon | "today" | "more" | "export" | "reviews"
 /** L78 (décision L56) : sites sur mesure sans blog — pas d'entrée « Blog » dans « Plus ». */
 const SITE_KEYS_WITHOUT_BLOG = new Set(["cleanyzer", "rozan"])
 
+/** L184 : sites sur mesure dont les prix sont modifiables (mêmes clés que `prices.server.ts`). */
+const SITE_KEYS_WITH_PRICES = new Set(["cleanyzer", "rozan", "spirit-acs"])
+
 /** L125 : assistant Flow — jamais pour Spirit ACS (écran d'accueil à part). */
 export function showFlow(opts: { customSiteKey: string | null; flow?: boolean }): boolean {
   return opts.flow !== false && opts.customSiteKey !== "spirit-acs"
@@ -325,6 +328,10 @@ export function buildPlusGroups(opts: {
         // L155 : « Bonnes pratiques » sous Flow, masquée comme Flow (avec phrase d'aide, exigée par L106).
         ...(showFlow(opts) ? [{ href: "/admin/flow/bonnes-pratiques", label: "Bonnes pratiques", icon: "flow" as const }] : []),
         ...fromNav(webNavItem(opts.intent).href),
+        // L184 : `canExport` porte la même règle de rôle (OWNER/ADMIN/super-admin) que l'écran.
+        ...(SITE_KEYS_WITH_PRICES.has(opts.customSiteKey ?? "") && opts.canExport !== false
+          ? [{ href: "/admin/prix-site", label: "Prix de mon site", icon: "web" as const }]
+          : []),
         ...fromNav(BOOKING_LINK_NAV_ITEM.href),
         // L78 : « Référencement » et « Blog » sous « Mon site » (pas d'entrée dans le menu principal).
         { href: "/admin/referencement", label: "Référencement", icon: "seo" as const },
@@ -377,12 +384,13 @@ const PLUS_HINTS: Readonly<Record<string, string>> = {
   "/admin/abonnements-clients": "Les formules d'entretien de vos clients",
   "/admin/ma-reservation": "Votre lien de réservation et votre QR code",
   "/admin/mon-lien": "Le lien à partager pour réserver en ligne",
+  "/admin/prix-site": "Modifier les prix affichés sur votre site",
   "/admin/offres": "Codes promo et réductions",
   "/admin/cartes-cadeaux": "Vendre et suivre vos cartes cadeaux",
   "/admin/boutique": "Les offres de nos partenaires",
   "/admin/referencement": "Être trouvé sur Google",
   "/admin/blog": "Écrire et publier des articles",
-  "/admin/formation": "Parcours, calculateurs et checklists, gratuits",
+  "/admin/formation": "Parcours de 90 jours, calculateurs, checklists",
   "/admin/campagnes": "Faire connaître vos prestations avec une publicité",
   "/admin/parametres?tab=reviews": "Demander et afficher des avis",
   "/admin/site-personnalise": "Un site à votre image, fait pour vous",

@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
+  importPartnerPhotosAction,
   saveProductAction,
   savePartnerAction,
   setPartnerActiveAction,
@@ -56,10 +57,18 @@ function useToggle() {
 
 /* ------------------------------ Partenaires ------------------------------- */
 
-export function PartnersSection({ partners }: { partners: AdminPartner[] }) {
+export function PartnersSection({
+  partners,
+  missingPhotoPartnerIds,
+}: {
+  partners: AdminPartner[]
+  missingPhotoPartnerIds: number[]
+}) {
   const [editing, setEditing] = useState<AdminPartner | null>(null)
   const [state, action, saving] = useActionState(savePartnerAction, null)
   const toggle = useToggle()
+  const photos = useToggle()
+  const [importingId, setImportingId] = useState<number | null>(null)
 
   return (
     <div className="flex flex-col gap-3">
@@ -86,37 +95,48 @@ export function PartnersSection({ partners }: { partners: AdminPartner[] }) {
       </form>
       <Feedback state={toggle.state ?? state} />
       {partners.length > 0 ? (
-        <div className="overflow-x-auto rounded-xl border border-border bg-card">
-          <table className="w-full min-w-[480px] text-sm">
-            <tbody>
-              {partners.map((p) => (
-                <tr key={p.id} className="border-t border-border first:border-t-0">
-                  <td className="px-3 py-2 font-medium text-foreground">{p.name}</td>
-                  <td className="px-3 py-2 text-muted-foreground">{p.active ? "Actif" : "Désactivé"}</td>
-                  <td className="px-3 py-2 text-right">
-                    <div className="flex justify-end gap-2">
-                      <Button type="button" size="sm" variant="outline" onClick={() => setEditing(p)}>
-                        Modifier
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={toggle.pending}
-                        onClick={() => toggle.run(() => setPartnerActiveAction(p.id, !p.active))}
-                      >
-                        {p.active ? "Désactiver" : "Réactiver"}
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ul className="divide-y divide-border rounded-xl border border-border bg-card">
+          {partners.map((p) => (
+            <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2 text-sm">
+              <span className="flex-1 font-medium text-foreground">{p.name}</span>
+              <span className="text-muted-foreground">{p.active ? "Actif" : "Désactivé"}</span>
+              <div className="flex w-full flex-wrap justify-end gap-2 sm:w-auto">
+                {missingPhotoPartnerIds.includes(p.id) ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="h-11 border-primary text-sm"
+                    disabled={photos.pending}
+                    onClick={() => {
+                      setImportingId(p.id)
+                      photos.run(() => importPartnerPhotosAction(p.id))
+                    }}
+                  >
+                    {photos.pending && importingId === p.id ? "Récupération…" : "Récupérer les photos manquantes"}
+                  </Button>
+                ) : null}
+                <Button type="button" size="sm" variant="outline" className="h-11 text-sm" onClick={() => setEditing(p)}>
+                  Modifier
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-11 text-sm"
+                  disabled={toggle.pending}
+                  onClick={() => toggle.run(() => setPartnerActiveAction(p.id, !p.active))}
+                >
+                  {p.active ? "Désactiver" : "Réactiver"}
+                </Button>
+              </div>
+            </li>
+          ))}
+        </ul>
       ) : (
         <p className="text-sm text-muted-foreground">Aucun partenaire pour l&apos;instant.</p>
       )}
+      <Feedback state={photos.pending ? null : photos.state} />
     </div>
   )
 }
@@ -215,7 +235,8 @@ export function ProductsSection({
   const [editing, setEditing] = useState<AdminProduct | null>(null)
   const [state, action, saving] = useActionState(saveProductAction, null)
   const toggle = useToggle()
-  const e = editing
+  // La ligne à jour : un import de photos lancé pendant l'édition ne doit pas être effacé à l'enregistrement.
+  const e = editing && (products.find((p) => p.id === editing.id) ?? editing)
 
   return (
     <div className="flex flex-col gap-3">
@@ -253,7 +274,7 @@ export function ProductsSection({
           <Label htmlFor="product-name">Nom du produit</Label>
           <Input id="product-name" name="name" required maxLength={120} defaultValue={e?.name ?? ""} />
         </div>
-        <PhotoField initial={e?.imagePathname ?? null} />
+        <PhotoField key={e?.imagePathname ?? ""} initial={e?.imagePathname ?? null} />
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="product-public">Prix public (€, facultatif)</Label>
           <Input id="product-public" name="publicPrice" inputMode="decimal" defaultValue={centsToInput(e?.publicPriceCents ?? null)} />

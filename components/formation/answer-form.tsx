@@ -1,8 +1,9 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useRef, useState, useTransition } from "react"
 import { saveAnswerAction } from "@/app/marketing/formation/actions"
-import { parseEuroInput } from "@/lib/formation/calculators"
+import { formulasToKeep, readFormulaRow } from "@/lib/formation/calculators"
+import { useSaveOnLeave } from "./save-on-leave"
 import type { Answers, Formula } from "@/lib/formation/types"
 
 const OPTIONS: Record<string, { key: "statut" | "assurance" | "page-reservation" | "premier-client"; label: string; options: Array<[string, string]> }> = {
@@ -14,13 +15,13 @@ const OPTIONS: Record<string, { key: "statut" | "assurance" | "page-reservation"
 
 function SaveLine({ state }: { state: "idle" | "ok" | "ko" }) {
   return (
-    <p role="status" className="min-h-5 text-sm" style={{ color: state === "ko" ? "#b42318" : "var(--fm-ok)" }}>
+    <p role="status" className="min-h-5 text-sm" style={{ color: state === "ko" ? "var(--fm-danger)" : "var(--fm-ok)" }}>
       {state === "ok" ? "C'est gardé sur ton compte." : state === "ko" ? "Impossible de garder cette réponse pour le moment." : ""}
     </p>
   )
 }
 
-const KEEP = "Tes réponses sont gardées sur ton compte. Si tu ouvres ton espace DetailFlow, Flow s'en sert pour le préparer."
+const KEEP = "Tes réponses sont gardées sur ton compte. Si tu ouvres ton espace DetailFlow, Flow peut ajouter tes formules à tes prestations, avec ton accord."
 
 function Choice({ stepKey, answers }: { stepKey: string; answers: Answers }) {
   const cfg = OPTIONS[stepKey]
@@ -52,16 +53,26 @@ function Choice({ stepKey, answers }: { stepKey: string; answers: Answers }) {
   )
 }
 
-function Materiel({ answers }: { answers: Answers }) {
-  const [text, setText] = useState(answers.materiel ?? "")
+const TEXTS = {
+  materiel: { label: "Ton matériel actuel et ce que tu achètes en premier", button: "Garder ma liste" },
+  objectifs: { label: "Tes objectifs pour les mois qui viennent", button: "Garder mes objectifs" },
+} as const
+
+function TextAnswer({ answers, answerKey }: { answers: Answers; answerKey: keyof typeof TEXTS }) {
+  const [text, setText] = useState(answers[answerKey] ?? "")
   const [state, setState] = useState<"idle" | "ok" | "ko">("idle")
   const [pending, start] = useTransition()
+  const leave = useSaveOnLeave(answerKey, text.trim() && text !== (answers[answerKey] ?? "") ? text : null)
   return (
-    <div className="flex flex-col gap-2">
-      <label className="text-[15px] font-semibold" htmlFor="fm-materiel">Ton matériel actuel et ce que tu achètes en premier</label>
-      <textarea id="fm-materiel" className="fm-field py-3" rows={4} maxLength={400} value={text} onChange={(e) => setText(e.target.value)} />
-      <button type="button" className="fm-btn disabled:opacity-50" disabled={pending || !text.trim()} onClick={() => start(async () => setState((await saveAnswerAction("materiel", text)).ok ? "ok" : "ko"))}>
-        Garder ma liste
+    <div className="flex flex-col gap-2" onBlur={leave.onBlur}>
+      <label className="text-[15px] font-semibold" htmlFor={`fm-${answerKey}`}>{TEXTS[answerKey].label}</label>
+      <textarea id={`fm-${answerKey}`} className="fm-field py-3" rows={4} maxLength={400} value={text} onChange={(e) => setText(e.target.value)} />
+      <button type="button" className="fm-btn fm-btn-sec disabled:opacity-50" disabled={pending || !text.trim()} onClick={() => start(async () => {
+        const { ok } = await saveAnswerAction(answerKey, text)
+        if (ok) leave.markSaved(text)
+        setState(ok ? "ok" : "ko")
+      })}>
+        {TEXTS[answerKey].button}
       </button>
       <SaveLine state={state} />
       <p className="fm-muted text-sm">{KEEP}</p>
@@ -75,19 +86,23 @@ function Formules({ answers }: { answers: Answers }) {
   const [state, setState] = useState<"idle" | "ok" | "ko">("idle")
   const [pending, start] = useTransition()
   const set = (i: number, k: "nom" | "contenu" | "prix" | "duree", v: string) => setRows((rs) => rs.map((r, j) => (j === i ? { ...r, [k]: v } : r)))
-  const build = (): Formula[] | null => {
-    const out: Formula[] = []
-    for (const r of rows) {
-      const prix = parseEuroInput(r.prix)
-      const duree = Number(r.duree)
-      if (!r.nom.trim() || prix === null || !Number.isInteger(duree) || duree <= 0) return null
-      out.push({ nom: r.nom, contenu: r.contenu, prixCents: prix, dureeMin: duree })
-    }
-    return out
+  // Par ligne, la version déjà gardée : un champ vidé un instant ne supprime pas la formule.
+  const kept = useRef<Array<Formula | null>>(answers.formules ?? [])
+  const ready = formulasToKeep(rows, kept.current)
+  const remember = () => {
+    kept.current = rows.map((r, i) => formulasToKeep([r], [kept.current[i] ?? null])?.[0] ?? null)
   }
-  const ready = build()
+  const [edited, setEdited] = useState(false)
+  const leave = useSaveOnLeave("formules", edited ? ready : null)
   return (
-    <div className="flex flex-col gap-4">
+    <div
+      className="flex flex-col gap-4"
+      onBlur={(e) => {
+        leave.onBlur(e)
+        if (edited && !e.currentTarget.contains(e.relatedTarget)) remember()
+      }}
+      onChange={() => setEdited(true)}
+    >
       {rows.map((r, i) => (
         <div key={i} className="fm-card flex flex-col gap-3 p-4">
           <p className="text-[15px] font-semibold">Formule {i + 1}</p>
@@ -97,6 +112,11 @@ function Formules({ answers }: { answers: Answers }) {
             <input aria-label={`Prix de la formule ${i + 1} en euros`} placeholder="Prix en €" inputMode="decimal" className="fm-field" value={r.prix} onChange={(e) => set(i, "prix", e.target.value)} />
             <input aria-label={`Durée de la formule ${i + 1} en minutes`} placeholder="Durée en min" inputMode="numeric" className="fm-field" value={r.duree} onChange={(e) => set(i, "duree", e.target.value)} />
           </div>
+          {readFormulaRow(r).problemes.map((p) => (
+            <p key={p} className="text-sm" style={{ color: "var(--fm-danger)" }}>
+              {p}
+            </p>
+          ))}
         </div>
       ))}
       {rows.length < 3 ? (
@@ -104,7 +124,14 @@ function Formules({ answers }: { answers: Answers }) {
           Ajouter une formule
         </button>
       ) : null}
-      <button type="button" className="fm-btn disabled:opacity-50" disabled={pending || !ready} onClick={() => start(async () => setState((await saveAnswerAction("formules", ready)).ok ? "ok" : "ko"))}>
+      <button type="button" className="fm-btn fm-btn-sec disabled:opacity-50" disabled={pending || !ready} onClick={() => start(async () => {
+        const { ok } = await saveAnswerAction("formules", ready)
+        if (ok) {
+          leave.markSaved(ready)
+          remember()
+        }
+        setState(ok ? "ok" : "ko")
+      })}>
         Garder mes formules
       </button>
       <SaveLine state={state} />
@@ -115,7 +142,8 @@ function Formules({ answers }: { answers: Answers }) {
 
 /** Réponse à enregistrer pour une étape (statut, assurance, matériel, formules, page de réservation, premier client). */
 export function AnswerForm({ stepKey, answers }: { stepKey: string; answers: Answers }) {
-  if (stepKey === "materiel") return <Materiel answers={answers} />
+  if (stepKey === "materiel") return <TextAnswer answers={answers} answerKey="materiel" />
+  if (stepKey === "chiffres") return <TextAnswer answers={answers} answerKey="objectifs" />
   if (stepKey === "formules") return <Formules answers={answers} />
   if (OPTIONS[stepKey]) return <Choice stepKey={stepKey} answers={answers} />
   return null
