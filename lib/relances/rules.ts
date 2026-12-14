@@ -112,6 +112,22 @@ export function nextRelance(s: Snapshot, now: Date): { dayKey: string; rank: num
   return { dayKey, rank }
 }
 
+/** « 2026-12-16 » → « 16/12 ». */
+export const shortDay = (dayKey: string) => `${dayKey.slice(8, 10)}/${dayKey.slice(5, 7)}`
+
+/** État affiché dans la liste : relance récente, sinon la prochaine. */
+export function relanceState(s: Snapshot, now: Date): string | null {
+  if (s.paused) return "relances en pause"
+  const today = parisClock(now).dayKey
+  const last = [...s.sends].sort((a, b) => b.dayKey.localeCompare(a.dayKey))[0]
+  if (last && today < addDays(last.dayKey, MIN_DAYS_BETWEEN)) {
+    const when = last.dayKey === today ? "aujourd'hui" : last.dayKey === addDays(today, -1) ? "hier" : `le ${shortDay(last.dayKey)}`
+    return `relance ${last.rank}/${MAX_PER_BLOCKER} ${when}`
+  }
+  const next = nextRelance(s, now)
+  return next ? `prochaine ${shortDay(next.dayKey)}` : null
+}
+
 /** Prénom du contact, ou null s'il n'est pas connu. */
 export function firstNameOf(name: string | null | undefined): string | null {
   const first = (name ?? "").trim().split(/\s+/)[0]

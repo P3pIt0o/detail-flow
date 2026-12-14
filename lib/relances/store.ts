@@ -70,7 +70,8 @@ export async function loadSnapshots(
   companyId?: number,
   data?: Awaited<ReturnType<typeof loadRelanceData>>,
 ): Promise<Snapshot[]> {
-  const one = <T extends Parameters<typeof eq>[0]>(column: T) => (companyId === undefined ? undefined : eq(column, companyId))
+  const one = (column: typeof companies.id | typeof companyMembers.companyId) =>
+    companyId === undefined ? undefined : eq(column, companyId)
   const [rows, owners, activity, relance] = await Promise.all([
     db
       .select({

@@ -1,0 +1,91 @@
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { createElement } from "react"
+import { renderToStaticMarkup } from "react-dom/server"
+
+const auth = vi.hoisted(() => ({ allowed: true }))
+const reads = vi.hoisted(() => ({
+  loadRelanceData: vi.fn(async () => ({ available: true, sends: [], accounts: [] })),
+  loadSnapshots: vi.fn(async () => []),
+  setRelancePaused: vi.fn(async () => {}),
+  listCompanies: vi.fn(async () => []),
+}))
+
+vi.mock("server-only", () => ({}))
+vi.mock("next/cache", () => ({ revalidatePath: () => {} }))
+vi.mock("next/navigation", () => ({
+  notFound: () => {
+    throw new Error("404")
+  },
+}))
+vi.mock("@/lib/admin", () => ({
+  requireSuperAdmin: async () => {
+    if (!auth.allowed) throw new Error("refusé")
+  },
+}))
+vi.mock("@/lib/relances/store", () => reads)
+vi.mock("@/lib/super-admin/queries", () => ({ listCompanies: reads.listCompanies, getCompanyDetail: vi.fn() }))
+vi.mock("@/lib/licensing/enforce", () => ({ canUseFeature: async () => false }))
+vi.mock("@/components/super-admin/company-card", () => ({ CompanyCard: () => null }))
+
+import FicheClient from "@/app/super-admin/clients/[id]/page"
+import { setRelancePausedAction } from "@/app/super-admin/clients/actions"
+import { ClientsList, type ClientRow } from "@/components/super-admin/companies-list"
+
+const row = (over: Partial<ClientRow> = {}): ClientRow => ({
+  id: 1,
+  name: "WaxLab",
+  slug: "waxlab",
+  ownerEmail: "pro@garage.fr",
+  city: "Lyon",
+  contact: "Julien",
+  createdAt: new Date("2026-12-02T10:00:00Z"),
+  billingMode: "free",
+  subscriptionStatus: null,
+  status: "BETA",
+  blockerLabel: "Aucune prestation",
+  state: "relance 1/3 hier",
+  fillRequested: false,
+  ...over,
+})
+
+beforeEach(() => {
+  auth.allowed = true
+  vi.clearAllMocks()
+})
+
+describe("L168 accès super-admin seul", () => {
+  it("non super-admin : ni fiche, ni historique, ni bascule de pause", async () => {
+    auth.allowed = false
+    await expect(FicheClient({ params: Promise.resolve({ id: "1" }) })).rejects.toThrow("refusé")
+    await expect(setRelancePausedAction(1, true)).rejects.toThrow("refusé")
+    for (const fn of Object.values(reads)) expect(fn).not.toHaveBeenCalled()
+  })
+  it("identifiant invalide ou inconnu : 404", async () => {
+    await expect(FicheClient({ params: Promise.resolve({ id: "abc" }) })).rejects.toThrow("404")
+    await expect(FicheClient({ params: Promise.resolve({ id: "99" }) })).rejects.toThrow("404")
+    expect(await setRelancePausedAction(1.5, true)).toMatchObject({ ok: false })
+    expect(reads.setRelancePaused).not.toHaveBeenCalled()
+  })
+})
+
+describe("L168 liste compacte", () => {
+  const html = (rows: ClientRow[]) =>
+    renderToStaticMarkup(createElement(ClientsList, { rows, requests: createElement("p", null, "DEMANDE WaxLab"), requestCount: 1 }))
+
+  it("une ligne par entreprise (cas WaxLab) : la demande acceptée reste dans « Demandes »", () => {
+    const out = html([row()])
+    expect(out.match(/href="\/super-admin\/clients\/1"/g)).toHaveLength(1)
+    expect(out).toMatch(/<div hidden=""><p>DEMANDE WaxLab/)
+  })
+  it("onglets, pastille, contact, état de la relance ; « À relancer » par défaut", () => {
+    const out = html([row(), row({ id: 2, name: "Sans blocage", blockerLabel: null, state: null })])
+    for (const label of ["À relancer", "Tous", "Payants", "Demandes", "Aucune prestation", "Julien · Lyon", "relance 1/3 hier"]) {
+      expect(out).toContain(label)
+    }
+    expect(out).not.toContain("Sans blocage")
+  })
+  it("rien à relancer : un message qui dit quoi faire", () => {
+    expect(html([])).toContain("Aucune entreprise pour le moment")
+    expect(html([row({ blockerLabel: null })])).toContain("Personne à relancer")
+  })
+})
