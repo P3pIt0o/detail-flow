@@ -103,7 +103,7 @@ function PublicationSwitches({ company }: { company: CompanyCardData }) {
  * téléphone. Actions principales visibles, le reste dans le menu « ⋯ ».
  * `now` vient du serveur (évite tout écart d'affichage à l'hydratation).
  */
-export function CompanyCard({ company, rootDomain, now }: { company: CompanyCardData; rootDomain: string | null; now: number }) {
+export function CompanyCard({ company, rootDomain, now, onFiche }: { company: CompanyCardData; rootDomain: string | null; now: number; onFiche?: boolean }) {
   const [tempPassword, setTempPassword] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
@@ -247,7 +247,8 @@ export function CompanyCard({ company, rootDomain, now }: { company: CompanyCard
         </p>
       )}
 
-      {alert && message && (
+      {/* L168 : la fiche client a déjà « Ouvrir son admin » et « Lui écrire » en haut. */}
+      {!onFiche && alert && message && (
         <a
           href={message}
           className="inline-flex min-h-10 items-center justify-center rounded-lg bg-primary px-3 text-sm font-semibold text-primary-foreground hover:opacity-90"
@@ -256,18 +257,20 @@ export function CompanyCard({ company, rootDomain, now }: { company: CompanyCard
         </a>
       )}
 
-      <div className="grid grid-cols-2 gap-2">
-        <a
-          href={adminUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-semibold ${
-            alert && message ? "border border-border text-foreground hover:bg-muted" : "bg-primary text-primary-foreground hover:opacity-90"
-          }`}
-        >
-          <ExternalLink className="size-4" aria-hidden="true" />
-          Ouvrir son admin
-        </a>
+      <div className={`grid gap-2 ${onFiche ? "" : "grid-cols-2"}`}>
+        {!onFiche && (
+          <a
+            href={adminUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg px-3 text-sm font-semibold ${
+              alert && message ? "border border-border text-foreground hover:bg-muted" : "bg-primary text-primary-foreground hover:opacity-90"
+            }`}
+          >
+            <ExternalLink className="size-4" aria-hidden="true" />
+            Ouvrir son admin
+          </a>
+        )}
         <button
           type="button"
           onClick={copyLink}

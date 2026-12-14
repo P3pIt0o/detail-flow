@@ -93,6 +93,8 @@ vi.mock("@/lib/db", () => {
 })
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
+// L168 : note « horaires enregistrés », hors du périmètre de cette fausse base.
+vi.mock("@/lib/relances/store", () => ({ recordHoursSaved: vi.fn() }))
 vi.mock("@/lib/booking/travel", () => ({ geocodeAddress: vi.fn(async () => null) }))
 
 import { saveBusinessHours } from "@/app/admin/(dashboard)/parametres/actions"

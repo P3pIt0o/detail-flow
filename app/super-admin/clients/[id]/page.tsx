@@ -143,7 +143,7 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
 
       <section className="max-w-xl">
         <h2 className="mb-2 text-lg font-semibold text-foreground">Gestion</h2>
-        <CompanyCard company={company} rootDomain={ROOT_DOMAIN} now={now.getTime()} />
+        <CompanyCard company={company} rootDomain={ROOT_DOMAIN} now={now.getTime()} onFiche />
       </section>
     </div>
   )
