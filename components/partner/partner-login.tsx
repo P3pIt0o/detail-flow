@@ -33,8 +33,7 @@ export function PartnerLogin({ expired }: { expired: boolean }) {
       ) : null}
       {state === "sent" ? (
         <p role="status" className="rounded-xl border border-border bg-card p-4 text-base text-foreground">
-          Si cette adresse dispose d&apos;un accès partenaire, un lien de connexion vient de vous être envoyé. Pensez à
-          regarder dans les courriers indésirables.
+          Si cette adresse dispose d&apos;un accès partenaire, un lien de connexion vient de vous être envoyé.
         </p>
       ) : (
         <form onSubmit={onSubmit} className="flex flex-col gap-3">

@@ -33,7 +33,7 @@ export function PartnerAccessItem({ partner, accesses }: { partner: AdminPartner
 
   return (
     <div className="flex flex-col gap-3 border-t border-border pt-3">
-      <h3 className="text-sm font-medium text-muted-foreground">Accès à l&apos;espace partenaire</h3>
+      <h3 className="text-sm font-medium text-muted-foreground">Accès</h3>
       {accesses.length === 0 ? (
         <p className="text-sm text-muted-foreground">Aucun accès pour l&apos;instant.</p>
       ) : (
@@ -41,7 +41,7 @@ export function PartnerAccessItem({ partner, accesses }: { partner: AdminPartner
           {accesses.map((a) => (
             <li key={a.userId} className="flex flex-wrap items-center justify-between gap-2 text-sm">
               <span className="break-all text-foreground">
-                {a.name} · {a.email}
+                {a.email} · {a.name}
               </span>
               <Button
                 type="button"

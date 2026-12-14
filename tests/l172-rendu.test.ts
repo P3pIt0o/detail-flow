@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { createElement } from "react"
 import { renderToReadableStream } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
@@ -63,12 +64,13 @@ beforeEach(() => {
 })
 
 describe("L172 — écrans", () => {
-  it("vitrine : états des articles, compte des visibles, demande de modification", async () => {
+  it("vitrine : états des articles, demande de modification", async () => {
     const html = await render({})
     for (const text of ["Ma vitrine", "Visible", "Masqué", "Offre terminée", "Demander une modification"]) {
       expect(html).toContain(text)
     }
     expect(html).toMatch(/href="mailto:[^"]+subject=Modification/)
+    expect(html).not.toMatch(/visibles? sur/)
   }, 60_000)
 
   it("résultats : tableau avec « moins de 3 »", async () => {
@@ -98,7 +100,16 @@ describe("L172 — écrans", () => {
     expect(cards[0]).toContain("camille@example.fr")
     expect(cards[0]).toContain("Donner un accès")
     expect(cards[1]).not.toContain("camille@example.fr")
+    // Textes et ordre de l'aperçu validé : titre « Accès », puis « e-mail · prénom ».
+    expect(cards[0]).toContain(">Accès<")
+    expect(cards[0]!.replaceAll("<!-- -->", "")).toContain("camille@example.fr · Camille")
   }, 60_000)
+
+  it("connexion : le message après envoi est celui de l'aperçu, sans ajout", () => {
+    // État « envoyé » purement client : on lit le composant.
+    const source = readFileSync("components/partner/partner-login.tsx", "utf8").replace(/\s+/g, " ")
+    expect(source).toContain("un lien de connexion vient de vous être envoyé. </p>")
+  })
 
   it("sans session : seulement le formulaire de connexion, lien expiré signalé", async () => {
     state.signedIn = false
