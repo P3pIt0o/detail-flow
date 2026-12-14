@@ -274,7 +274,7 @@ export function CompanyCard({ company, rootDomain, now, onFiche }: { company: Co
         <button
           type="button"
           onClick={copyLink}
-          className="inline-flex min-h-10 items-center justify-center gap-1.5 rounded-lg border border-border px-3 text-sm font-semibold text-foreground hover:bg-muted"
+          className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-lg border border-border px-3 text-sm font-semibold text-foreground hover:bg-muted"
         >
           {copied ? <Check className="size-4 text-primary" aria-hidden="true" /> : <Link2 className="size-4" aria-hidden="true" />}
           {copied ? "Lien copié" : "Copier le lien"}
