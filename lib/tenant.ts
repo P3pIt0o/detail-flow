@@ -49,7 +49,8 @@ export const getCurrentTenant = cache(async (): Promise<Tenant | null> => {
  * `null` (aucun repli). En production, les sites publics passent toujours par
  * un sous-domaine (en-tête présent) → ce repli ne s'active jamais pour eux.
  *
- * En cas d'appartenances multiples, prend la plus ancienne (déterministe).
+ * En cas d'appartenances multiples, les rôles de gérant passent avant Collaborateur (L94 : un propriétaire
+ * invité ailleurs reste chez lui), puis la plus ancienne (déterministe).
  * Mémoïsé par requête.
  */
 export const getTenantFromMembership = cache(async (): Promise<Tenant | null> => {
@@ -61,7 +62,7 @@ export const getTenantFromMembership = cache(async (): Promise<Tenant | null> =>
     .from(companyMembers)
     .innerJoin(companies, eq(companyMembers.companyId, companies.id))
     .where(eq(companyMembers.userId, session.user.id))
-    .orderBy(asc(companies.createdAt))
+    .orderBy(asc(eq(companyMembers.role, "EMPLOYEE")), asc(companies.createdAt))
     .limit(1)
 
   const c = rows[0]?.company

@@ -93,8 +93,9 @@ describe("L103 — entreprise de la session uniquement (agenda et Nouveau RDV)",
   })
 
   it("pages : entreprise de la session, passée à chaque lecture", () => {
+    expect(newPage).toContain("await requireCompanyMember()")
+    expect(calendarPage).toContain("await requireCompanyMember(ALL_ROLES)") // L94 : ouvert au Collaborateur
     for (const src of [newPage, calendarPage]) {
-      expect(src).toMatch(/await requireCompanyMember\((ALL_ROLES)?\)/)
       expect(src).toContain("const companyId = tenant.id")
       expect(src).not.toMatch(/requireCompanyId|resolvePublicRequestTenant|searchParams.*companyId/)
     }

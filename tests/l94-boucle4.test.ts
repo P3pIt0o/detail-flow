@@ -180,13 +180,34 @@ describe("L94 — page Équipe", () => {
 
   it("résumé replié : horaires, absences en français, prestations", () => {
     expect(absenceLabel(ana.timeOff[0])).toBe("du 7 janv. 2030 au 8 janv. 2030 · journée entière")
-    expect(staffSummary(ana, [{ id: 5, name: "Lavage" }])).toBe("horaires : lun. 09:00–17:00 · absences : du 7 janv. 2030 au 8 janv. 2030 · journée entière · prestations : Lavage")
+    expect(staffSummary(ana, [{ id: 5, name: "Lavage" }])).toBe("horaires lun 09:00–17:00 · absences : 7–8 janv. 2030 · prestations : Lavage")
+  })
+
+  it("résumé : jours consécutifs identiques regroupés, période courte, année omise si c'est l'année en cours", () => {
+    const y = new Date().getFullYear()
+    const day = (dayOfWeek: number, isOpen = true) => ({ dayOfWeek, isOpen, openTime: "09:00", closeTime: "17:00" })
+    const off = (startDate: string, endDate: string, startTime: string | null = null, endTime: string | null = null) => ({ id: 1, startDate, endDate, startTime, endTime })
+    const s = {
+      ...ana,
+      hours: [1, 2, 3, 4, 5].map((d) => day(d)).concat(day(0, false)),
+      timeOff: [off(`${y}-12-24`, `${y}-12-31`), off(`${y}-03-30`, `${y}-04-02`), off(`${y}-05-05`, `${y}-05-05`, "10:00", "12:00"), off("2030-12-30", "2031-01-02")],
+      serviceIds: [],
+    }
+    expect(staffSummary(s, []).replace(/[  ]/g, " ")).toBe(
+      "horaires lun–ven 09:00–17:00, dim repos · absences : 24–31 déc. ; 30 mars – 2 avr. ; 5 mai 10:00–12:00 ; 30 déc. 2030 – 2 janv. 2031 · prestations : toutes",
+    )
+  })
+
+  it("champs d'horaires et d'absence libellés", () => {
+    const html = render(createElement(TeamStaffPanel, { staff: [ana], services: [], accounts: [] }))
+    for (const t of ['aria-label="Lundi : début"', 'aria-label="Lundi : fin"', ">Du<", ">Au<", ">De<", ">À<"]) expect(html).toContain(t)
   })
 
   it("libellés de l'aperçu validé et droits du Collaborateur", () => {
     expect(render(createElement(TeamStaffPanel, { staff: [], services: [], accounts: [] }))).toContain("Ajouter un collaborateur au planning")
     expect(render(createElement(BookingStaffForm, { bookingId: 1, staff: team, currentId: 1 }))).toContain("Changer de collaborateur")
     const page = readFileSync("app/admin/(dashboard)/equipe/page.tsx", "utf8").replace(/\s+/g, " ")
+    expect(page).toContain("ils voient leur agenda, leurs rendez-vous et les fiches clients.")
     expect(page).toContain("Ils peuvent terminer et encaisser leurs rendez-vous, sans accéder aux réglages ni aux autres factures. Sans agenda créé, cela vaut pour tous les rendez-vous.")
   })
 

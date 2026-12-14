@@ -32,6 +32,7 @@ vi.mock("@/lib/team/staff-schema", () => ({
 vi.mock("@/lib/db/schema", () => ({
   bookings: h.table("bookings"),
   bookingItems: h.table("items"),
+  services: h.table("catalog"),
   companyMembers: h.table("members"),
 }))
 vi.mock("@/lib/db", () => {
@@ -88,7 +89,7 @@ vi.mock("@/lib/booking/queries", () => ({
   getTimeOff: async () => [],
 }))
 
-import { canSeeBooking, visibleBookingIds } from "@/lib/team/staff"
+import { canSeeBooking, listCompanyServices, visibleBookingIds } from "@/lib/team/staff"
 import { addStaff, addStaffTimeOff, linkStaffAccount,removeStaffTimeOff, saveStaffHours, saveStaffServices, setStaffActive } from "@/lib/team/staff-actions"
 import { changeBookingStaff } from "@/lib/team/staff-assignment"
 import { removeMember } from "@/lib/team/invitations"
@@ -108,6 +109,11 @@ beforeEach(() => {
     off: [{ id: 5, companyId: A, staffId: 1, startDate: "2030-01-01", endDate: "2030-01-01", startTime: null, endTime: null }],
     hours: [],
     services: [],
+    catalog: [
+      { id: 10, companyId: A, name: "Lavage", visible: true, sortOrder: 0 },
+      { id: 11, companyId: A, name: "Polish", visible: false, sortOrder: 1 },
+      { id: 20, companyId: B, name: "Vitres", visible: true, sortOrder: 0 },
+    ],
     // La base en mémoire ignore les projections : `start` / `end` servent à la lecture d'occupation.
     bookings: [
       [100, A, "10:00", "11:00"],
@@ -185,5 +191,15 @@ describe("L94 — lier un compte à un agenda existant", () => {
     expect(h.data.staff[0].userId).toBe("uc")
     expect((await linkStaffAccount(A, 1, "")).ok).toBe(true)
     expect(h.data.staff[0].userId).toBeNull()
+  })
+})
+
+describe("L94 — compétences et prestations masquées", () => {
+  it("la prestation masquée reste listée et enregistrable, celle d'un autre tenant refusée", async () => {
+    expect(await listCompanyServices(A)).toEqual([{ id: 10, name: "Lavage" }, { id: 11, name: "Polish (masquée)" }])
+    expect((await saveStaffServices(A, 1, [10, 11])).ok).toBe(true)
+    expect(h.data.services.map((r) => r.serviceId)).toEqual([10, 11])
+    expect((await saveStaffServices(A, 1, [20])).ok).toBe(false)
+    expect(h.data.services.map((r) => r.serviceId)).toEqual([10, 11])
   })
 })

@@ -44,16 +44,48 @@ export function absenceLabel(o: StaffView["timeOff"][number]): string {
   return days + (o.startTime && o.endTime ? ` · ${o.startTime}–${o.endTime}` : " · journée entière")
 }
 
+/** « 24–31 déc. » : mois écrit une fois, année seulement si ce n'est pas l'année en cours. */
+function shortPeriod({ startDate, endDate, startTime, endTime }: StaffView["timeOff"][number]): string {
+  const current = String(new Date().getFullYear())
+  const crossYear = startDate.slice(0, 4) !== endDate.slice(0, 4)
+  const day = (iso: string) =>
+    new Date(`${iso}T12:00:00Z`).toLocaleDateString("fr-FR", {
+      day: "numeric",
+      month: "short",
+      year: crossYear || iso.slice(0, 4) !== current ? "numeric" : undefined,
+      timeZone: "UTC",
+    })
+  const days =
+    startDate === endDate
+      ? day(startDate)
+      : startDate.slice(0, 7) === endDate.slice(0, 7)
+        ? `${Number(startDate.slice(8))}–${day(endDate)}`
+        : `${day(startDate)} – ${day(endDate)}`
+  return days + (startTime && endTime ? ` ${startTime}–${endTime}` : "")
+}
+
+/** « lun–ven 09:00–17:00 » : jours consécutifs identiques regroupés. */
+function groupedHours(hours: StaffView["hours"]): string {
+  const groups: { first: number; last: number; value: string }[] = []
+  ORDER.forEach((d, i) => {
+    const h = hours.find((x) => x.dayOfWeek === d)
+    if (!h) return
+    const value = h.isOpen ? `${h.openTime}–${h.closeTime}` : "repos"
+    const prev = groups.at(-1)
+    if (prev && prev.last === i - 1 && prev.value === value) prev.last = i
+    else groups.push({ first: i, last: i, value })
+  })
+  const day = (i: number) => DAYS[ORDER[i]].slice(0, 3).toLowerCase()
+  return groups.map((g) => `${g.first === g.last ? day(g.first) : `${day(g.first)}–${day(g.last)}`} ${g.value}`).join(", ")
+}
+
 /** Résumé affiché quand le bloc d'un collaborateur est replié. */
 export function staffSummary(s: StaffView, services: Props["services"]): string {
-  const hours = ORDER.flatMap((d) => {
-    const h = s.hours.find((x) => x.dayOfWeek === d)
-    return h ? [`${DAYS[d].slice(0, 3).toLowerCase()}. ${h.isOpen ? `${h.openTime}–${h.closeTime}` : "repos"}`] : []
-  })
+  const hours = groupedHours(s.hours)
   const names = services.filter((sv) => s.serviceIds.includes(sv.id)).map((sv) => sv.name)
   return [
-    hours.length ? `horaires : ${hours.join(", ")}` : "horaires de l'entreprise",
-    ...(s.timeOff.length ? [`absences : ${s.timeOff.map(absenceLabel).join(" ; ")}`] : []),
+    hours ? `horaires ${hours}` : "horaires de l'entreprise",
+    ...(s.timeOff.length ? [`absences : ${s.timeOff.map(shortPeriod).join(" ; ")}`] : []),
     `prestations : ${names.length ? names.join(", ") : "toutes"}`,
   ].join(" · ")
 }
@@ -144,8 +176,8 @@ export function TeamStaffPanel({ staff, services, accounts }: Props) {
                     <label className="flex items-center gap-1">
                       <input type="checkbox" name={"open" + d} value="1" defaultChecked={h ? h.isOpen : true} /> travaille
                     </label>
-                    <Input type="time" name={"from" + d} defaultValue={h?.isOpen ? h.openTime : "09:00"} className="w-28" />
-                    <Input type="time" name={"to" + d} defaultValue={h?.isOpen ? h.closeTime : "18:00"} className="w-28" />
+                    <Input type="time" name={"from" + d} aria-label={`${DAYS[d]} : début`} defaultValue={h?.isOpen ? h.openTime : "09:00"} className="h-11 w-28" />
+                    <Input type="time" name={"to" + d} aria-label={`${DAYS[d]} : fin`} defaultValue={h?.isOpen ? h.closeTime : "18:00"} className="h-11 w-28" />
                   </div>
                 )
               })}
@@ -168,11 +200,11 @@ export function TeamStaffPanel({ staff, services, accounts }: Props) {
               ))}
               <Form action={addStaffTimeOffAction} className="flex flex-wrap items-center gap-2">
                 <input type="hidden" name="staffId" value={s.id} />
-                <Input type="date" name="startDate" required className="w-40" />
-                <Input type="date" name="endDate" className="w-40" />
-                <Input type="time" name="startTime" className="w-28" />
-                <Input type="time" name="endTime" className="w-28" />
-                <Button type="submit" size="sm">
+                <label className="flex items-center gap-1 text-sm">Du<Input type="date" name="startDate" required className="h-11 w-40" /></label>
+                <label className="flex items-center gap-1 text-sm">Au<Input type="date" name="endDate" className="h-11 w-40" /></label>
+                <label className="flex items-center gap-1 text-sm">De<Input type="time" name="startTime" className="h-11 w-28" /></label>
+                <label className="flex items-center gap-1 text-sm">À<Input type="time" name="endTime" className="h-11 w-28" /></label>
+                <Button type="submit" size="sm" className="h-11">
                   Ajouter l&apos;absence
                 </Button>
               </Form>

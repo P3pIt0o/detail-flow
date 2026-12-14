@@ -8,8 +8,8 @@ import "server-only"
 import { and, eq } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { companyMembers } from "@/lib/db/schema"
-import { getServices } from "@/lib/booking/queries"
 import { canCreateWithinLimit } from "@/lib/licensing/enforce"
+import { listCompanyServices } from "./staff"
 import { teamStaff, teamStaffHours, teamStaffServices, teamStaffTimeOff } from "./staff-schema"
 import { timeToMinutes } from "@/lib/booking/slot-times"
 
@@ -125,7 +125,7 @@ export async function removeStaffTimeOff(companyId: number, id: number): Promise
 /** Compétences : liste vide = toutes les prestations. Les prestations doivent appartenir à CETTE entreprise. */
 export async function saveStaffServices(companyId: number, staffId: number, serviceIds: number[]): Promise<StaffResult> {
   if (!(await ownsStaff(companyId, staffId))) return fail("Collaborateur introuvable.")
-  const mine = new Set((await getServices(companyId)).map((s) => s.id))
+  const mine = new Set((await listCompanyServices(companyId)).map((s) => s.id))
   const ids = [...new Set(serviceIds)]
   if (ids.some((id) => !Number.isInteger(id) || !mine.has(id))) return fail("Prestation introuvable.")
   await db.transaction(async (tx) => {

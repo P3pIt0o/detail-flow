@@ -6,8 +6,7 @@ import { listTeam } from "@/lib/team/invitations"
 import { TeamPanel } from "@/components/admin/team-panel"
 import { TeamStaffPanel, type StaffView } from "@/components/admin/team-staff-panel"
 import { db } from "@/lib/db"
-import { getServices } from "@/lib/booking/queries"
-import { listStaff, loadStaffProfiles } from "@/lib/team/staff"
+import { listCompanyServices, listStaff, loadStaffProfiles } from "@/lib/team/staff"
 
 export const metadata: Metadata = { title: "Équipe" }
 export const dynamic = "force-dynamic"
@@ -28,7 +27,7 @@ export default async function TeamPage() {
   const [staffRows, profiles, services] = await Promise.all([
     listStaff(ctx.tenant.id),
     loadStaffProfiles(db, ctx.tenant.id, false).catch(() => []),
-    getServices(ctx.tenant.id),
+    listCompanyServices(ctx.tenant.id),
   ])
   const staffView: StaffView[] = staffRows.map((r) => {
     const p = profiles.find((x) => x.id === r.id)
@@ -40,7 +39,7 @@ export default async function TeamPage() {
       <div>
         <h1 className="text-2xl font-semibold text-foreground">Équipe</h1>
         <p className="text-sm text-muted-foreground">
-          Invitez des collaborateurs : ils voient l&apos;agenda, les rendez-vous et les fiches clients. Ils peuvent terminer et
+          Invitez des collaborateurs : ils voient leur agenda, leurs rendez-vous et les fiches clients. Ils peuvent terminer et
           encaisser leurs rendez-vous, sans accéder aux réglages ni aux autres factures. Sans agenda créé, cela vaut pour tous les
           rendez-vous.
         </p>
@@ -56,7 +55,7 @@ export default async function TeamPage() {
       )}
       <TeamStaffPanel
         staff={staffView}
-        services={services.map((s) => ({ id: s.id, name: s.name }))}
+        services={services}
         accounts={(team?.members ?? []).map((m) => ({ userId: m.userId, name: m.name || m.email }))}
       />
 

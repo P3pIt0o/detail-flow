@@ -55,6 +55,14 @@ export async function loadStaffProfiles(run: Run, companyId: number, activeOnly 
   }))
 }
 
+/** Prestations de CETTE entreprise pour les compétences, masquées comprises (le moteur en tient compte). */
+export async function listCompanyServices(companyId: number): Promise<{ id: number; name: string }[]> {
+  const rows = await db.select().from(services).where(eq(services.companyId, companyId))
+  return rows
+    .sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id)
+    .map((s) => ({ id: s.id, name: s.visible ? s.name : `${s.name} (masquée)` }))
+}
+
 /**
  * Le « test unique » du mode équipe : profils actifs si le mode est actif, sinon `null`
  * (aucun collaborateur actif, droit absent ou tables absentes). Un seul SELECT pour une entreprise sans équipe.
