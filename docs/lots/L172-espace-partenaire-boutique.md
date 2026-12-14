@@ -35,13 +35,3 @@ Produire d'abord l'aperçu (`.lot-state/L172.apercu.html`) : écran vitrine et �
 
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
-
-## Décisions prises par délégation
-- Accès : table `shop_partner_access` (un compte = un partenaire) ; le retrait supprime la ligne, vérifiée à chaque requête.
-- « Donner un accès » refuse une adresse déjà membre d'une entreprise, super-admin ou liée à un autre partenaire.
-- Lien de connexion à usage unique, valable 24 h, envoyé seulement à un compte partenaire.
-- Résultats sur 7 jours, 30 jours et depuis le début ; « moins de 3 » sous 3 entreprises distinctes, zéro compris (même règle pour le nombre de detailers).
-- Couleurs du thème de la boutique (`lib/brand.ts` n'en définit aucune).
-- Le bouton de la fiche ouvre directement le site du partenaire, sans compter de clic.
-- Limite acceptée : un total moins les lignes visibles peut révéler le nombre de clics d'une ligne masquée, jamais qui a cliqué ; de même entre les périodes (30 jours moins 7 jours).
-- Attribuer un accès à une adresse jamais confirmée retire son mot de passe et ses sessions : seul le lien de connexion ouvre l'espace.
