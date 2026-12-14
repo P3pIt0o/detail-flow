@@ -27,7 +27,8 @@ vi.mock("@/lib/db", () => ({
   },
 }))
 
-import { getAllInOfferDisplay, resumeSaasAdminSubscription, startSaasAdminCheckout } from "@/lib/billing/saas-admin"
+import { buildLaunchOfferFromDisplay } from "@/lib/billing/launch-offer"
+import { getAllInOfferDisplay,resumeSaasAdminSubscription, startSaasAdminCheckout } from "@/lib/billing/saas-admin"
 import { loadPausedSubscriptionPrice, type SubscriptionResumeDeps } from "@/lib/billing/subscription-portal"
 import type { SubscriptionCheckoutStripeClient } from "@/lib/billing/subscription-checkout"
 import type { CompanyBillingState, SubscriptionStatePatch, SubscriptionStore } from "@/lib/billing/subscription-core"
@@ -119,6 +120,15 @@ describe("L89 — offre « Bientôt disponible » sans Price mensuel", () => {
     expect(getAllInOfferDisplay({ ...ENV, [variable]: "prod_1" }, c, now).monthlyAvailable).toBe(false)
     // Annuel absent : sans effet sur le mensuel.
     expect(getAllInOfferDisplay(ENV, c, now)).toMatchObject({ monthlyAvailable: true, yearlyAvailable: false })
+  })
+})
+
+describe("L89 — fenêtre « offre de lancement » sans Price mensuel", () => {
+  it("absent : aucune fenêtre ; présent : fenêtre affichée", () => {
+    const c = company(11, { createdAt: LAUNCH, subscriptionStartedAt: null })
+    const sans = getAllInOfferDisplay({ ...ENV, STRIPE_PRICE_ALL_IN_MONTHLY: "" }, c, LAUNCH)
+    expect(buildLaunchOfferFromDisplay(sans)).toBeNull()
+    expect(buildLaunchOfferFromDisplay(getAllInOfferDisplay(ENV, c, LAUNCH))).not.toBeNull()
   })
 })
 
