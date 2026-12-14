@@ -41,9 +41,15 @@ Aperçu validé à fournir : `docs/lots/apercus/L185-acompte.html` (copie de apo
 L'acompte se règle désormais en un choix : par carte au moment de réserver, ou par virement/Wero avec des instructions
 écrites pour vous et une référence de réservation. Un toucher pour noter l'acompte reçu.
 
-## Délégation de Clément (26/11)
-Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
+## Revue UI/UX (13/12, outil studio/ux/verifier_ux.py sur l'aperçu)
+L'aperçu validé a des défauts à ne pas reproduire : textes gris clair à 1,8 à 3,9:1 de contraste (« recommandé », descriptions des choix, « 30 % ») → contraste ≥ 4,5:1 ; textes de 12-13 px → 14 px minimum ; bouton « Enregistrer » hors du premier écran du téléphone → barre d'action fixée en bas. Note visée ≥ 9.
+
+## Revue UI/UX (avant inscription, 13/12 12 h 30)
+Aperçu corrigé et re-mesuré : 9,6/10 (`verifier_ux.py --planche`). Corrigé : onglet coupé (4 onglets en grille égale, « Codes promo » → « Promos », cibles 44 px), bleu #1A5FE6 au lieu de #2f7bff (blanc dessus 3,9 → 5,6:1), textes 13 → 14 px. À l'implémentation : bouton « Enregistrer » dans une barre fixée en bas de l'écran du téléphone.
 
 ## Décision de Clément (14/12 20:40) — tranchée par Apollon par délégation
 **Décision : ajouter au plan `components/marketing/v4/faq-data.ts` (remplacer la promesse de « vos propres modalités de règlement » par « par carte au moment de réserver, ou par virement/Wero avec des instructions écrites ») et `lib/booking-link/view.ts` (ligne dérivée de `depositMode` et `depositWero`, avec les anciennes cases seulement si aucun choix n'est enregistré), puis corriger ces deux points sans rien élargir d'autre.**
 **Clément, ou le développeur, réapprouve le plan élargi par la procédure normale et fait le commit hors de l'environnement fermé de l'agent, sans contourner la garde ; cette décision ne vaut pas réapprobation.**
+
+## Délégation de Clément (26/11)
+Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
