@@ -805,7 +805,8 @@ export async function createBookingAction(input: CreateBookingInput): Promise<Cr
       // L185 — acompte par virement/Wero : attente et date limite, AVANT l'e-mail qui les affiche.
       if (finalDepositCents > 0) {
         await startTransferDeposit(db, companyId, result.id, new Date(), appointmentStart(date, startTime, tenant.timezone))
-          .catch(() => {})
+          // Jamais le détail de l'erreur : la requête en échec peut contenir des coordonnées.
+          .catch(() => console.error("[acompte] suivi du virement non enregistré", { bookingId: result.id }))
       }
       await sendBookingCreatedEmails(result.id)
       // L123 : notification au pro. Avec paiement en ligne, elle part du webhook

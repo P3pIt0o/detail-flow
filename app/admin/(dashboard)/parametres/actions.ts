@@ -388,6 +388,8 @@ export async function saveDepositChoice(input: {
   holder: string
   wero: string
   delayHours: number
+  /** Accord explicite pour abandonner le paiement intégral actif. */
+  confirmLeaveFull?: boolean
 }): Promise<ActionResult> {
   const { tenant, role } = await requireCompanyMember()
   if (!canEditDeposit(role)) return { ok: false, error: DEPOSIT_ROLE_ERROR }
@@ -418,6 +420,16 @@ export async function saveDepositChoice(input: {
   const payments = await getCompanyPaymentConfig(tenant.id)
   if (choice === "card" && !(payments?.stripeChargesEnabled && payments.stripeAccountId)) {
     return { ok: false, error: "Reliez d'abord votre compte de paiement pour encaisser par carte." }
+  }
+  const collectsFull = Boolean(
+    payments?.paymentsEnabled &&
+      payments.paymentMode === "full" &&
+      payments.stripeChargesEnabled &&
+      payments.stripeAccountId,
+  )
+  // « Pas d'acompte » laisse le paiement intégral en place : rien à confirmer.
+  if (choice !== "none" && collectsFull && !input.confirmLeaveFull && (await canUseFeature(tenant.id, "online_payments"))) {
+    return { ok: false, error: "Confirmez l'arrêt du paiement intégral avant d'enregistrer." }
   }
   const online =
     choice === "card"

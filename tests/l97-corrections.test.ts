@@ -80,7 +80,8 @@ describe("L97 — la ligne d'état suit le mode de paiement", () => {
   })
   it("la page transmet le mode et le droit du tenant connecté", () => {
     const page = read("app/admin/(dashboard)/parametres/page.tsx")
-    expect(page).toContain("paymentMode: paymentConfig.paymentMode")
+    // L185 : le mode transmis tient compte du choix d'acompte, comme à la réservation.
+    expect(page).toContain("paymentMode: await bookingPaymentMode(db, tenant.id, paymentConfig.paymentMode)")
     expect(page).toContain('canUseFeature(tenant.id, "online_payments")')
   })
 })

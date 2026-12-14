@@ -165,7 +165,18 @@ export async function bookingPaymentMode(db: SqlExecutor, companyId: number, mod
   return choice === "transfer" || (choice === "none" && mode !== "full") ? "none" : mode
 }
 
-export type BookingDeposit = { status: string | null; dueAt: Date | null; receivedAt: Date | null }
+/** Onglet Paiements : ce que le choix d'acompte écarte à la réservation. */
+export function depositModeNotice(choice: DepositChoice | null): string | null {
+  if (choice === "transfer") {
+    return "Acompte réglé par virement ou Wero : à la réservation, rien n’est encaissé en ligne, quel que soit le mode choisi ici."
+  }
+  if (choice === "none") {
+    return "« Pas d’acompte » : les modes « Acompte » et « Au choix » n’encaissent rien à la réservation. Seul le paiement intégral reste actif."
+  }
+  return null
+}
+
+export type BookingDeposit = {status: string | null; dueAt: Date | null; receivedAt: Date | null }
 
 export async function readBookingDeposit(db: SqlExecutor, companyId: number, bookingId: number): Promise<BookingDeposit> {
   const [row] = await rows<Record<string, unknown>>(

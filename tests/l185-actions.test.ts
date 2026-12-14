@@ -122,11 +122,24 @@ describe("L185 — enregistrer le choix d'acompte", () => {
   it("virement : IBAN normalisé ; cartes cadeaux et abonnements restent actifs", async () => {
     h.paymentsEnabled = true
     h.paymentMode = "full"
-    expect(await saveDepositChoice(base)).toEqual({ ok: true })
+    expect(await saveDepositChoice({ ...base, confirmLeaveFull: true })).toEqual({ ok: true })
     expect(columnWrites()[0].params).toContain("FR7630006000011234567890189")
     // `paymentsEnabled` commande aussi les cartes cadeaux et les abonnements : jamais touché.
     expect(companies()).toHaveLength(0)
   })
+  it.each(["card", "transfer"] as const)(
+    "paiement intégral actif : « %s » refusé sans confirmation, sans aucune écriture",
+    async (choice) => {
+      h.paymentsEnabled = true
+      h.paymentMode = "full"
+      const r = await saveDepositChoice({ ...base, choice })
+      expect(r.ok).toBe(false)
+      expect(r.error).toContain("Confirmez")
+      expect(h.writes).toHaveLength(0)
+      expect(columnWrites()).toHaveLength(0)
+      expect(await saveDepositChoice({ ...base, choice, confirmLeaveFull: true })).toEqual({ ok: true })
+    },
+  )
   it.each([
     [{ iban: "FR76 0000" }, "IBAN"],
     [{ holder: " " }, "titulaire"],

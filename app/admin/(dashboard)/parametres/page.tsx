@@ -43,7 +43,7 @@ function storedLocationLabels(raw: unknown) {
 }
 import { PlanningSettings } from "@/components/admin/settings/planning-settings"
 import { DepositSettings } from "@/components/admin/settings/deposit-settings"
-import { readDepositSettings, resolveDepositChoice } from "@/lib/booking/deposit"
+import { bookingPaymentMode, depositModeNotice, readDepositSettings, resolveDepositChoice } from "@/lib/booking/deposit"
 import { HoursSettings } from "@/components/admin/settings/hours-settings"
 import { TimeOffSettings } from "@/components/admin/settings/timeoff-settings"
 import { InvoicingSettings } from "@/components/admin/settings/invoicing-settings"
@@ -315,7 +315,8 @@ export default async function ParametresPage({
     depositValue: settings.depositValue,
     paymentsEnabled: paymentConfig.paymentsEnabled,
     paymentsReady: paymentConfig.chargesEnabled,
-    paymentMode: paymentConfig.paymentMode,
+    // L185 — même règle qu'à la réservation : le choix d'acompte peut écarter l'encaissement.
+    paymentMode: await bookingPaymentMode(db, tenant.id, paymentConfig.paymentMode),
     onlinePaymentsAllowed: canOnlinePayments,
     billingComplete: billingSetup.allMandatoryDone,
     smsAllowed: smsFeatureEnabled,
@@ -334,6 +335,7 @@ export default async function ParametresPage({
           .catch(() => null)
       : null
   const canEditDeposit = isSuperAdmin || role === "OWNER" || role === "ADMIN"
+  const depositNotice = depositModeNotice(depositSettings?.mode ?? null)
 
   // L160 — null : migration non appliquée, réglage masqué.
   const visitPhotosDefault =
@@ -718,6 +720,12 @@ export default async function ParametresPage({
                             paymentConfig.paymentsEnabled &&
                             (paymentConfig.paymentMode === "deposit" || paymentConfig.paymentMode === "choice")
                           }
+                          fullPayment={
+                            canOnlinePayments &&
+                            paymentConfig.paymentsEnabled &&
+                            paymentConfig.chargesEnabled &&
+                            paymentConfig.paymentMode === "full"
+                          }
                           cardAllowed={canOnlinePayments}
                           paymentsHref={withTenant("/admin/parametres?tab=payments", tenantParam ?? null)}
                         />
@@ -729,6 +737,17 @@ export default async function ParametresPage({
                 )}
                 <TabsContent value="payments" className="mt-6">
                   <div id="reglage-payments">
+                  {depositNotice && (
+                    <div className="mb-4 max-w-2xl rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-foreground">
+                      <p>{depositNotice}</p>
+                      <Link
+                        href={withTenant("/admin/parametres?tab=deposit", tenantParam ?? null)}
+                        className="inline-flex min-h-11 items-center font-semibold text-primary"
+                      >
+                        Modifier mon choix d&apos;acompte
+                      </Link>
+                    </div>
+                  )}
                   <PaymentsSettings
                     connected={paymentConfig.connected}
                     chargesEnabled={paymentConfig.chargesEnabled}

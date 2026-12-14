@@ -36,6 +36,8 @@ type Props = {
   connected: boolean
   /** L'acompte est réellement demandé par carte à la réservation. */
   collecting: boolean
+  /** La totalité est aujourd'hui encaissée en ligne à la réservation. */
+  fullPayment?: boolean
   cardAllowed: boolean
   paymentsHref: string
 }
@@ -61,7 +63,10 @@ export function DepositSettings(props: Props) {
   const badIban = choice === "transfer" && iban.trim() !== "" && !isValidIban(iban)
   const cardBlocked = choice === "card" && (!props.cardAllowed || !props.connected)
   // Choix « carte » déjà enregistré ou repris, mais paiement en ligne coupé ailleurs.
-  const cardInactive = choice === "card" && props.initialChoice === "card" && !cardBlocked && !props.collecting
+  const cardInactive =
+    choice === "card" && props.initialChoice === "card" && !cardBlocked && !props.collecting && !props.fullPayment
+  const [confirmFull, setConfirmFull] = useState(false)
+  const leavesFull = Boolean(props.fullPayment) && choice !== "none" && !cardBlocked
 
   function save() {
     setMsg(null)
@@ -74,6 +79,7 @@ export function DepositSettings(props: Props) {
         holder,
         wero,
         delayHours: delay,
+        confirmLeaveFull: leavesFull && confirmFull,
       })
       setMsg(r.ok ? { ok: true, text: "Paramètres enregistrés." } : { ok: false, text: r.error ?? "Erreur" })
     })
@@ -98,7 +104,10 @@ export function DepositSettings(props: Props) {
                   name="depositChoice"
                   value={c.value}
                   checked={choice === c.value}
-                  onChange={() => setChoice(c.value)}
+                  onChange={() => {
+                    setChoice(c.value)
+                    setConfirmFull(false)
+                  }}
                   className="mt-0.5 size-4 shrink-0 accent-primary"
                 />
                 <span className="text-sm">
@@ -134,6 +143,33 @@ export function DepositSettings(props: Props) {
             </div>
           ))}
         </fieldset>
+
+        {props.fullPayment && !cardBlocked && (
+          <div className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-foreground">
+            {choice === "none" ? (
+              <p>Vos clients continuent de payer la totalité en ligne.</p>
+            ) : (
+              <>
+                <p>
+                  Vos clients paient aujourd&rsquo;hui la totalité en ligne. En enregistrant,{" "}
+                  {choice === "card"
+                    ? "ils ne paieront plus que l’acompte."
+                    : "le paiement en ligne à la réservation s’arrête : ils paieront l’acompte par virement ou Wero."}
+                </p>
+                <label className="flex min-h-11 cursor-pointer items-center gap-3 font-medium">
+                  <input
+                    type="checkbox"
+                    name="confirmLeaveFull"
+                    checked={confirmFull}
+                    onChange={(e) => setConfirmFull(e.target.checked)}
+                    className="size-5 shrink-0 accent-primary"
+                  />
+                  Je confirme ce changement
+                </label>
+              </>
+            )}
+          </div>
+        )}
 
         {choice === "transfer" && (
           <div className="space-y-4">
