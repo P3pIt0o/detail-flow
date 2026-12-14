@@ -10,7 +10,7 @@ import { getPublicContact } from "@/lib/public-contact"
 import { withTenant } from "@/lib/tenant-link"
 import { resolveRequestTenant } from "@/lib/tenant"
 import { db } from "@/lib/db"
-import { loadTransferInstructions } from "@/lib/booking/deposit"
+import { legacyDepositInfo, loadTransferInstructions } from "@/lib/booking/deposit"
 import { DepositInstructions } from "@/components/booking/deposit-instructions"
 import { giftCardOnlyBookingId } from "@/lib/booking/page-data"
 
@@ -54,8 +54,12 @@ export default async function ConfirmationPage({
 
   // Instructions d'acompte propres au TENANT de la réservation (jamais statiques).
   const settings = awaitingDeposit && !transfer ? await getFullSettings(booking.companyId) : null
-  const depositMethods = parseDepositMethods(settings?.depositMethods)
-  const depositInstructions = settings?.depositInstructions?.trim() || ""
+  const old = await legacyDepositInfo(db, booking.companyId, {
+    methods: settings?.depositMethods ?? null,
+    instructions: settings?.depositInstructions ?? null,
+  })
+  const depositMethods = parseDepositMethods(old.methods)
+  const depositInstructions = old.instructions?.trim() || ""
 
   return (
     <section className="min-h-[70vh] bg-background pb-16 pt-24 md:pt-28">

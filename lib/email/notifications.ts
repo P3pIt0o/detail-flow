@@ -5,7 +5,7 @@ import { bookings, bookingItems, companies, payments, settings as settingsTable 
 import { getBookingGiftSummary } from "@/lib/gift-cards/queries"
 import { computeRemainingCents } from "@/lib/gift-cards/logic"
 import { sendEmail } from "./send"
-import { loadTransferInstructions } from "@/lib/booking/deposit"
+import { legacyDepositInfo, loadTransferInstructions } from "@/lib/booking/deposit"
 import { tenantPublicPathUrl } from "@/lib/tenant-shared"
 import { clientEmailLayout, companyLogoEmailUrl } from "./client-layout"
 import {
@@ -162,6 +162,14 @@ async function loadBookingEmailData(
       reference: booking.reference,
       timeZone: companyRows[0]?.timezone,
     }).catch(() => null)
+  }
+  if (booking.depositCents > 0) {
+    const old = await legacyDepositInfo(db, booking.companyId, {
+      methods: data.depositMethods ?? null,
+      instructions: data.depositInstructions ?? null,
+    })
+    data.depositMethods = old.methods
+    data.depositInstructions = old.instructions
   }
 
   return { data, customerEmail: booking.customerEmail, proEmail: s?.businessEmail ?? null, companyId: booking.companyId, slug }

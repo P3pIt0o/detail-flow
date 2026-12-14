@@ -154,6 +154,23 @@ export async function readDepositSettings(db: SqlExecutor, companyId: number): P
 }
 
 /**
+ * Anciennes cases et texte libre : plus envoyés au client dès que « Par carte » est enregistré,
+ * même si le compte ne peut plus encaisser (ils peuvent contenir un vieil IBAN).
+ */
+export async function legacyDepositInfo(
+  db: SqlExecutor,
+  companyId: number,
+  old: { methods: string | null; instructions: string | null },
+): Promise<{ methods: string | null; instructions: string | null }> {
+  if (!old.methods && !old.instructions) return old
+  const mode = await readDepositSettings(db, companyId).then(
+    (s) => s.mode,
+    () => null,
+  )
+  return mode === "card" ? { methods: null, instructions: null } : old
+}
+
+/**
  * Mode de paiement en ligne À LA RÉSERVATION, seule règle pour le tunnel. « Virement » :
  * aucun paiement en ligne ; « pas d'acompte » : pareil, sauf paiement intégral. L'interrupteur
  * `paymentsEnabled` n'est pas touché : il sert aussi aux cartes cadeaux et aux abonnements.

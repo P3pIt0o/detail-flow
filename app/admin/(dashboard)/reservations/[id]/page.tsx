@@ -176,14 +176,16 @@ export default async function ReservationDetailPage({
       )}
 
       {deposit?.receivedAt && (
-        <p className="text-sm text-muted-foreground">
-          Acompte reçu le{" "}
-          {new Intl.DateTimeFormat("fr-FR", {
-            day: "numeric",
-            month: "long",
-            timeZone: currentTenant.timezone || "Europe/Paris",
-          }).format(deposit.receivedAt)}
-        </p>
+        <section className="rounded-xl border border-primary/40 bg-primary/10 p-4 text-sm">
+          <p className="font-semibold text-foreground">
+            Acompte reçu le{" "}
+            {new Intl.DateTimeFormat("fr-FR", {
+              day: "numeric",
+              month: "long",
+              timeZone: currentTenant.timezone || "Europe/Paris",
+            }).format(deposit.receivedAt)}
+          </p>
+        </section>
       )}
 
       <div className="grid gap-6 lg:grid-cols-3">

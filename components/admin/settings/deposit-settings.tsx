@@ -115,7 +115,7 @@ export function DepositSettings(props: Props) {
                 <span className="text-sm">
                   <span className="font-semibold text-foreground">{c.title}</span>
                   {c.value === "card" && (
-                    <span className="ml-2 rounded-full bg-primary px-2 py-0.5 text-xs text-primary-foreground">
+                    <span className="ml-2 rounded-full bg-primary px-2 py-0.5 text-sm text-primary-foreground">
                       Recommandé
                     </span>
                   )}
@@ -251,7 +251,7 @@ export function DepositSettings(props: Props) {
       </section>
 
       <StickySaveBar>
-        <Button onClick={save} disabled={pending} className="w-full sm:w-auto">
+        <Button onClick={save} disabled={pending} className="min-h-11 w-full sm:w-auto">
           {pending ? "Enregistrement…" : "Enregistrer"}
         </Button>
         {msg && (

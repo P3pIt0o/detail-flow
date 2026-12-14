@@ -441,10 +441,13 @@ export default async function ParametresPage({
             {/* Navigation secondaire légère, uniquement si plusieurs sous-sections.
                 Une seule ligne : on glisse au doigt, l'onglet actif est ramené en vue (L113). */}
             {visibleSubTabs.length > 1 && (
-              <AdminTabsList>
+              // L185 : « Paiements et factures » tient sur un téléphone, onglets en parts égales.
+              <AdminTabsList
+                className={activeCategory.id === "billing" ? "grid w-full grid-flow-col auto-cols-fr" : undefined}
+              >
                 {visibleSubTabs.map((t) => (
-                  <AdminTabsTrigger key={t.value} value={t.value}>
-                    {t.label}
+                  <AdminTabsTrigger key={t.value} value={t.value} className={activeCategory.id === "billing" ? "px-1" : undefined}>
+                    {t.value === "promo" ? "Promos" : t.label}
                   </AdminTabsTrigger>
                 ))}
               </AdminTabsList>
