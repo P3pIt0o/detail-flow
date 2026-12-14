@@ -26,6 +26,7 @@ import { RozanFinalCta } from "./rozan-final-cta"
 import { ROZAN_SECTIONS, type RozanNavItem } from "./tokens"
 import { ROZAN_BRAND } from "./content"
 import type { CustomSitePublicData } from "@/lib/custom-sites/types"
+import { getPublicSitePrices } from "@/lib/custom-sites/prices.server"
 
 const NAV_ITEMS: RozanNavItem[] = [
   { id: ROZAN_SECTIONS.prestations, label: "Prestations" },
@@ -41,8 +42,9 @@ const NAV_ITEMS: RozanNavItem[] = [
 // public (registry) fournit toujours `data`. Phase 2 : le contenu reste
 // éditorial (content.ts) ; `data` sera consommé en Phase 4 (prestations/avis/
 // galerie par tenant) sans changer ce câblage ni impacter les autres tenants.
-export function RozanHome({ data }: { data?: CustomSitePublicData }) {
-  void data
+export async function RozanHome({ data }: { data?: CustomSitePublicData }) {
+  // L184 : prix saisis par le detailer ; aperçu sans tenant → valeurs du code.
+  const prices = data ? await getPublicSitePrices("rozan") : undefined
   return (
     <RozanSiteShell
       brandName={ROZAN_BRAND.name}
@@ -63,7 +65,7 @@ export function RozanHome({ data }: { data?: CustomSitePublicData }) {
       <RozanProcess />
       <RozanAvis />
       <RozanZones />
-      <RozanDevis />
+      <RozanDevis prices={prices} />
       <RozanFaq />
       <RozanFinalCta />
     </RozanSiteShell>

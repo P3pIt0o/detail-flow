@@ -195,6 +195,16 @@ export async function setProductActive(id: number, active: boolean): Promise<boo
   return rows.length > 0
 }
 
+/** L171 — n'écrit que si l'article n'a toujours pas de photo. */
+export async function setProductImageIfMissing(id: number, imagePathname: string): Promise<boolean> {
+  const rows = await db
+    .update(shopProducts)
+    .set({ imagePathname, updatedAt: new Date() })
+    .where(and(eq(shopProducts.id, id), isNull(shopProducts.imagePathname)))
+    .returning({ id: shopProducts.id })
+  return rows.length > 0
+}
+
 export type ClickStatRow = {
   id: number
   name: string
