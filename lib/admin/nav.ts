@@ -382,7 +382,7 @@ const PLUS_HINTS: Readonly<Record<string, string>> = {
   "/admin/boutique": "Les offres de nos partenaires",
   "/admin/referencement": "Être trouvé sur Google",
   "/admin/blog": "Écrire et publier des articles",
-  "/admin/formation": "Parcours, calculateurs et checklists, gratuits",
+  "/admin/formation": "Parcours de 90 jours, calculateurs, checklists",
   "/admin/campagnes": "Faire connaître vos prestations avec une publicité",
   "/admin/parametres?tab=reviews": "Demander et afficher des avis",
   "/admin/site-personnalise": "Un site à votre image, fait pour vous",

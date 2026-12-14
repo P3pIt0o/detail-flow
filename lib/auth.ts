@@ -111,19 +111,26 @@ export async function allowMagicLink(email: string, ip: string | null, query: Qu
   }
 }
 
+/** Adresse IP de la requête (première de `x-forwarded-for`), pour la limite d'envoi. */
+function clientIp(headers?: Headers): string | null {
+  return headers?.get("x-forwarded-for")?.split(",")[0]?.trim() || null
+}
+
 /**
  * Inscription par mot de passe avec une adresse qui existe déjà SANS mot de passe (compte créé par le lien de la
  * formation) : Better Auth répond un faux succès sans rien envoyer. On envoie alors le lien pour créer le mot de
  * passe. Un compte qui a déjà un mot de passe garde le comportement actuel (aucun e-mail).
+ * Même limite que les liens de connexion : « Renvoyer l'email » ne permet pas d'envois illimités.
  */
 export async function sendPasswordSetupIfNoPassword(
   existing: { id: string; email: string },
   sendLink: (email: string) => Promise<unknown>,
   query: Query = poolQuery,
+  ip: string | null = null,
 ): Promise<void> {
   try {
     const res = await query(`SELECT 1 FROM account WHERE "userId" = $1 AND "providerId" = 'credential' LIMIT 1`, [existing.id])
-    if (res.rows.length === 0) await sendLink(existing.email)
+    if (res.rows.length === 0 && (await allowMagicLink(existing.email, ip, query))) await sendLink(existing.email)
   } catch (e) {
     console.error("[auth] Lien de création de mot de passe non envoyé :", e instanceof Error ? e.message : e)
   }
@@ -167,8 +174,11 @@ export const authOptions = {
     revokeSessionsOnPasswordReset: true,
     // L175 — compte créé par le lien de la formation (sans mot de passe) qui s'inscrit sur DetailFlow.
     onExistingUserSignUp: async ({ user: u }, request): Promise<void> => {
-      await sendPasswordSetupIfNoPassword(u, (email) =>
-        auth.api.requestPasswordReset({ body: { email, redirectTo: "/admin/reinitialiser" }, headers: request?.headers }),
+      await sendPasswordSetupIfNoPassword(
+        u,
+        (email) => auth.api.requestPasswordReset({ body: { email, redirectTo: "/admin/reinitialiser" }, headers: request?.headers }),
+        poolQuery,
+        clientIp(request?.headers),
       )
     },
     // Le lien de réinitialisation reçu par e-mail prouve que l'adresse appartient bien à la personne.
@@ -236,7 +246,7 @@ export const authOptions = {
       storeToken: "hashed",
       sendMagicLink: async ({ email, url }, ctx) => {
         const h = ctx?.headers ?? ctx?.request?.headers
-        const ip = h?.get("x-forwarded-for")?.split(",")[0]?.trim() || null
+        const ip = clientIp(h)
         if (!(await allowMagicLink(email, ip))) return
         await sendMagicLinkEmail({ email, url: pinMagicLinkOrigin(url) })
       },
