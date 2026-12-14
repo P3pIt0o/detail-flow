@@ -31,6 +31,13 @@ export type NewsItem = {
 /** Ordre : la plus récente en premier ; à date égale, l'ordre de la liste fait foi. */
 export const NEWS: readonly NewsItem[] = [
   {
+    id: "L172",
+    date: "2026-12-14",
+    title: "Un espace pour les marques partenaires",
+    body: "Les marques partenaires de la boutique ont maintenant leur propre espace pour suivre leurs articles.",
+    kind: "new",
+  },
+  {
     id: "L184",
     date: "2026-12-13",
     title: "Les prix de votre site sur mesure, à votre main",
