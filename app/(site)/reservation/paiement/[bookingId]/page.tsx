@@ -9,7 +9,7 @@ import { ChoiceSummary, DueSummary, PaymentCheckout } from "@/components/booking
 import { PaymentModeChoice } from "@/components/booking/payment-mode-choice"
 import { STRIPE_MIN_CENTS } from "@/lib/payments/mode"
 import { db } from "@/lib/db"
-import { bookingPaymentMode, isGiftCardOnly, readBookingDeposit } from "@/lib/booking/deposit"
+import { bookingPaymentMode, isDepositSettled, isGiftCardOnly, readBookingDeposit } from "@/lib/booking/deposit"
 
 export const metadata: Metadata = {
   title: "Paiement de votre réservation",
@@ -154,8 +154,10 @@ export default async function PaiementPage({
         {/* Checkout embarqué Stripe — sauf si le montant est sous le minimum Stripe */}
         <div className="mt-8">
           {giftOnly ? (
-            deposit.status === "received" ? (
-              <p className="text-center text-sm text-muted-foreground">Votre acompte a bien été reçu.</p>
+            isDepositSettled(deposit.status, booking.status) ? (
+              <p className="text-center text-sm text-muted-foreground">
+                {deposit.status === "received" ? "Votre acompte a bien été reçu." : "Votre réservation est confirmée."}
+              </p>
             ) : (
               <div className="space-y-3">
                 <p className="text-center text-sm text-muted-foreground">
@@ -163,6 +165,9 @@ export default async function PaiementPage({
                   {booking.depositCents > 0
                     ? ` La carte cadeau doit couvrir au moins l’acompte de ${formatPrice(depositCents)}.`
                     : " Le reste se règle sur place."}
+                  {deposit.status === "pending"
+                    ? " Si vous avez déjà viré l’acompte, n’utilisez pas votre carte ici : indiquez son code au professionnel."
+                    : ""}
                 </p>
                 <PaymentCheckout bookingId={id} onSiteOnly />
               </div>

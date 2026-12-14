@@ -17,7 +17,7 @@ import {
 } from "@/lib/booking/queries"
 import { resolveRequestTenant } from "@/lib/tenant"
 import { db } from "@/lib/db"
-import { bookingPaymentMode, isGiftCardOnly, readBookingDeposit } from "@/lib/booking/deposit"
+import { bookingPaymentMode, isDepositSettled, isGiftCardOnly, readBookingDeposit } from "@/lib/booking/deposit"
 import { canOperateGiftCards } from "@/lib/gift-cards/checkout"
 import { bookingSettledByGiftCard, getGiftCardSettings, hasAnyGiftCard } from "@/lib/gift-cards/queries"
 import { getCompanyPaymentConfig } from "@/lib/payments/queries"
@@ -58,7 +58,7 @@ export async function giftCardOnlyBookingId(
     const config = await getCompanyPaymentConfig(companyId)
     if (!config?.paymentsEnabled || !config.canCollect) return null
     const deposit = await readBookingDeposit(db, companyId, booking.id)
-    if (deposit.status === "received") return null
+    if (isDepositSettled(deposit.status, booking.status)) return null
     const mode = await bookingPaymentMode(db, companyId, config.paymentMode)
     if (!isGiftCardOnly({ mode, depositStatus: deposit.status, depositCents: booking.depositCents })) return null
     if (!(await canOperateGiftCards(companyId))) return null

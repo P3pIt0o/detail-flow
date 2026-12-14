@@ -40,6 +40,8 @@ type Props = {
   fullPayment?: boolean
   cardAllowed: boolean
   paymentsHref: string
+  /** Ancien texte libre, encore envoyé aux clients tant qu'aucun IBAN n'est enregistré. */
+  currentInstructions?: string
 }
 
 export function DepositSettings(props: Props) {
@@ -173,6 +175,15 @@ export function DepositSettings(props: Props) {
 
         {choice === "transfer" && (
           <div className="space-y-4">
+            {!props.iban && props.currentInstructions?.trim() && (
+              <div className="space-y-1 rounded-lg border border-border bg-muted/50 p-3 text-sm">
+                <p className="font-medium text-foreground">Vos instructions actuelles</p>
+                <p className="whitespace-pre-line text-foreground">{props.currentInstructions.trim()}</p>
+                <p className="text-muted-foreground">
+                  Vos clients les reçoivent encore, tant que votre IBAN n&rsquo;est pas enregistré.
+                </p>
+              </div>
+            )}
             <div className="space-y-2">
               <Label htmlFor="depositIban">IBAN</Label>
               <Input

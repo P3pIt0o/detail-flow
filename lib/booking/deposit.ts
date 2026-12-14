@@ -11,6 +11,7 @@
  */
 
 import { sql, type SQL } from "drizzle-orm"
+import { formatPrice } from "@/lib/format"
 import type { PaymentMode } from "@/lib/payments/mode"
 
 export type DepositChoice = "card" | "transfer" | "none"
@@ -85,10 +86,11 @@ export function depositDueAt(now: Date, hours: number, appointmentAt?: Date | nu
   return appointmentAt && appointmentAt < due ? appointmentAt : due
 }
 
-/** « mardi 15 décembre à 14 h 30 », dans le fuseau de l'entreprise. */
-export function formatDueAt(date: Date, timeZone: string | null | undefined): string {
+/** « mardi 15 décembre à 14 h 30 » (sans le jour si `weekday: false`), dans le fuseau de l'entreprise. */
+export function formatDueAt(date: Date, timeZone: string | null | undefined, opts?: { weekday?: boolean }): string {
+  const weekday = opts?.weekday === false ? undefined : ("long" as const)
   const format = (zone: string) => {
-    const day = new Intl.DateTimeFormat("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: zone })
+    const day = new Intl.DateTimeFormat("fr-FR", { weekday, day: "numeric", month: "long", timeZone: zone })
     const time = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit", timeZone: zone })
     return `${day.format(date).replace(/(^| )1 /, "$11er ")} à ${time.format(date).replace(":", " h ")}`
   }
@@ -174,9 +176,19 @@ export function isGiftCardOnly(p: { mode: PaymentMode; depositStatus: string | n
   return p.depositStatus === "pending" || p.depositStatus === "received" || (p.mode === "none" && p.depositCents <= 0)
 }
 
+/**
+ * Plus rien à demander pour l'acompte : reçu, ou réservation confirmée par le bouton de statut
+ * alors qu'on l'attendait. Sinon la carte cadeau s'appliquerait sur le total, en plus du
+ * virement. Aucune date de réception n'est inventée.
+ */
+export function isDepositSettled(depositStatus: string | null, bookingStatus: string): boolean {
+  if (depositStatus === "received") return true
+  return depositStatus === "pending" && (bookingStatus === "confirmed" || bookingStatus === "completed")
+}
+
 export const GIFT_ONLY_CODE_REQUIRED = "Saisissez le code de votre carte cadeau."
-export const GIFT_ONLY_INSUFFICIENT =
-  "Le solde de cette carte ne couvre pas l’acompte demandé. Indiquez votre code au professionnel."
+export const giftOnlyInsufficient = (depositCents: number): string =>
+  `Cette carte ne couvre pas l’acompte de ${formatPrice(depositCents)}. Indiquez votre code au professionnel.`
 
 /** Onglet Paiements : ce que le choix d'acompte écarte à la réservation. */
 export function depositModeNotice(choice: DepositChoice | null): string | null {

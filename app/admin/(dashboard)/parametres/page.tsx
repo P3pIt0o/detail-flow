@@ -715,6 +715,7 @@ export default async function ParametresPage({
                           holder={depositSettings.holder}
                           wero={depositSettings.wero}
                           delayHours={depositSettings.delayHours}
+                          currentInstructions={fullSettings?.depositInstructions ?? ""}
                           connected={paymentConfig.chargesEnabled}
                           collecting={
                             paymentConfig.paymentsEnabled &&

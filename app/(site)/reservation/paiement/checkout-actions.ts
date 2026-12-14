@@ -35,7 +35,13 @@ import {
   normalizeGiftCode,
 } from "@/lib/gift-cards/logic"
 import { checkoutReturnPath } from "@/lib/booking-link/tunnel"
-import { GIFT_ONLY_INSUFFICIENT, bookingPaymentMode, isGiftCardOnly, readBookingDeposit } from "@/lib/booking/deposit"
+import {
+  bookingPaymentMode,
+  giftOnlyInsufficient,
+  isDepositSettled,
+  isGiftCardOnly,
+  readBookingDeposit,
+} from "@/lib/booking/deposit"
 
 async function absoluteUrl(path: string): Promise<string> {
   const h = await headers()
@@ -178,19 +184,20 @@ export async function previewGiftCard(
   const cfg = await getCompanyPaymentConfig(tenant.id)
   if (!cfg?.canCollect) return { ok: false, error: GIFT_CARD_GENERIC_ERROR }
   const [b] = await db
-    .select({ total: bookings.totalCents, deposit: bookings.depositCents })
+    .select({ total: bookings.totalCents, deposit: bookings.depositCents, status: bookings.status })
     .from(bookings)
     .where(and(eq(bookings.id, bookingId), eq(bookings.companyId, tenant.id)))
     .limit(1)
   if (!b) return { ok: false, error: GIFT_CARD_GENERIC_ERROR }
   // L185 — virement ou « Pas d'acompte » : même règle que `createBookingCheckout`.
   const deposit = await readBookingDeposit(db, tenant.id, bookingId)
-  if (deposit.status === "received") return { ok: false, error: GIFT_CARD_GENERIC_ERROR }
+  if (isDepositSettled(deposit.status, b.status)) return { ok: false, error: GIFT_CARD_GENERIC_ERROR }
   const mode = await bookingPaymentMode(db, tenant.id, cfg.paymentMode)
   if (isGiftCardOnly({ mode, depositStatus: deposit.status, depositCents: b.deposit })) {
     const only = computeOnSiteCoverage({ balanceCents: card.balanceCents, totalCents: b.total })
     if (!only.ok) return { ok: false, error: only.error }
-    if (only.coveredCents < Math.min(b.deposit, b.total)) return { ok: false, error: GIFT_ONLY_INSUFFICIENT }
+    const asked = Math.min(b.deposit, b.total)
+    if (only.coveredCents < asked) return { ok: false, error: giftOnlyInsufficient(asked) }
     return {
       ok: true,
       coveredCents: only.coveredCents,

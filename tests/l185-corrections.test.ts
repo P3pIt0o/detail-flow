@@ -96,4 +96,14 @@ describe("L185 — réglage « Par carte »", () => {
     expect(link).toBeLessThan(html.indexOf("Par virement ou Wero"))
     expect(html).not.toContain(INACTIVE)
   })
+
+  it("virement sans IBAN : les anciennes instructions encore envoyées restent visibles", () => {
+    const old = { initialChoice: "transfer" as const, currentInstructions: "Chèque à l’atelier" }
+    const shown = (patch: object) =>
+      renderToStaticMarkup(createElement(DepositSettings, { ...props, ...old, ...patch }))
+    expect(shown({})).toContain("Chèque à l’atelier")
+    // IBAN enregistré : le texte écrit automatiquement les remplace.
+    expect(shown({ iban: "FR7630006000011234567890189" })).not.toContain("Chèque à l’atelier")
+    expect(shown({ currentInstructions: "  " })).not.toContain("Vos instructions actuelles")
+  })
 })

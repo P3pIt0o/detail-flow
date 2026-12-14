@@ -49,7 +49,8 @@ import * as q from "@/lib/gift-cards/queries"
 import { createBookingCheckout } from "@/lib/payments/queries"
 import { previewGiftCard } from "@/app/(site)/reservation/paiement/checkout-actions"
 import { giftCardOnlyBookingId } from "@/lib/booking/page-data"
-import { GIFT_ONLY_CODE_REQUIRED, GIFT_ONLY_INSUFFICIENT, isGiftCardOnly } from "@/lib/booking/deposit"
+import { GIFT_ONLY_CODE_REQUIRED, giftOnlyInsufficient, isGiftCardOnly } from "@/lib/booking/deposit"
+import { formatPrice } from "@/lib/format"
 
 const A = 1
 const B = 2
@@ -142,7 +143,11 @@ describe("L185 — paiement d'une réservation en attente de virement", () => {
   it("carte sous l'acompte : refusée, solde intact, réservation inchangée", async () => {
     const b = await newBooking({ waiting: true })
     const card = await newCard(2999)
-    expect(await pay(b.id, card.code)).toEqual({ ok: false, error: GIFT_ONLY_INSUFFICIENT })
+    expect(await pay(b.id, card.code)).toEqual({ ok: false, error: giftOnlyInsufficient(3000) })
+    // Texte de la maquette : le montant de l'acompte est donné.
+    expect(giftOnlyInsufficient(3000)).toBe(
+      `Cette carte ne couvre pas l’acompte de ${formatPrice(3000)}. Indiquez votre code au professionnel.`,
+    )
     expect(await balance(card.id)).toBe(2999)
     expect(await booking(b.id)).toMatchObject({ status: "pending_deposit", depositStatus: "pending" })
     expect(mocks.createPayment).not.toHaveBeenCalled()
@@ -179,10 +184,25 @@ describe("L185 — paiement d'une réservation en attente de virement", () => {
     expect(await giftCardOnlyBookingId(B, ofA)).toBeNull()
   })
 
+  it("confirmée par le bouton de statut : la carte cadeau n'est plus débitée (pas de double paiement)", async () => {
+    const b = await newBooking({ waiting: true })
+    const card = await newCard(5000)
+    // Ce qu'écrit `updateBookingStatus` : le statut seul, l'acompte reste « en attente ».
+    await pg.query(`UPDATE bookings SET status = 'confirmed' WHERE id = $1`, [b.id])
+    expect(await pay(b.id, card.code)).toEqual({ ok: true, alreadyPaid: true })
+    expect(await pay(b.id)).toEqual({ ok: true, alreadyPaid: true })
+    expect((await previewGiftCard(b.id, card.code)).ok).toBe(false)
+    expect(await giftCardOnlyBookingId(A, { ...b, status: "confirmed" })).toBeNull()
+    expect(await balance(card.id)).toBe(5000)
+    expect(mocks.createPayment).not.toHaveBeenCalled()
+    // Aucune réception inventée.
+    expect((await booking(b.id)).depositReceivedAt).toBeNull()
+  })
+
   it("aperçu du code : même règle que le paiement", async () => {
     const b = await newBooking({ waiting: true })
     expect(await previewGiftCard(b.id, (await newCard(5000)).code)).toEqual({ ok: true, coveredCents: 5000, stripeCents: 0, remainingCents: 5000 })
-    expect(await previewGiftCard(b.id, (await newCard(2000)).code)).toEqual({ ok: false, error: GIFT_ONLY_INSUFFICIENT })
+    expect(await previewGiftCard(b.id, (await newCard(2000)).code)).toEqual({ ok: false, error: giftOnlyInsufficient(3000) })
   })
 })
 

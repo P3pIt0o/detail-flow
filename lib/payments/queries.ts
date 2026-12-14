@@ -19,8 +19,9 @@ import { canUseFeature } from "@/lib/licensing/enforce"
 import { safeSyncLeadFromBooking } from "@/lib/leads/server"
 import {
   GIFT_ONLY_CODE_REQUIRED,
-  GIFT_ONLY_INSUFFICIENT,
   bookingPaymentMode,
+  giftOnlyInsufficient,
+  isDepositSettled,
   isGiftCardOnly,
   readBookingDeposit,
   writeDepositReceived,
@@ -312,7 +313,7 @@ export async function createBookingCheckout(input: {
 
   // L185 — virement ou « Pas d'acompte » : seule la carte cadeau, jamais de paiement par carte.
   const deposit = await readBookingDeposit(db, companyId, bookingId)
-  if (deposit.status === "received") return { ok: true, alreadyPaid: true }
+  if (isDepositSettled(deposit.status, booking.status)) return { ok: true, alreadyPaid: true }
   const giftOnly = isGiftCardOnly({
     mode: await bookingPaymentMode(db, companyId, cfg.paymentMode),
     depositStatus: deposit.status,
@@ -376,7 +377,7 @@ export async function createBookingCheckout(input: {
     // L185 — la carte doit couvrir au moins l'acompte demandé ; sinon rien n'est débité.
     if (giftOnly && hold.coveredCents < Math.min(booking.depositCents, booking.totalCents)) {
       await releaseRedemption(companyId, hold.redemptionId)
-      return { ok: false, error: GIFT_ONLY_INSUFFICIENT }
+      return { ok: false, error: giftOnlyInsufficient(Math.min(booking.depositCents, booking.totalCents)) }
     }
     if (hold.fullyCovered) {
       const confirmed = await confirmBookingWithGiftCard({ companyId, bookingId, redemptionId: hold.redemptionId })

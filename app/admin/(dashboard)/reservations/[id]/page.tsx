@@ -167,7 +167,7 @@ export default async function ReservationDetailPage({
               {depositLate
                 ? "La réservation reste en place. À vous de relancer ou d'annuler."
                 : deposit?.dueAt
-                  ? `À recevoir avant le ${formatDueAt(deposit.dueAt, currentTenant.timezone)}`
+                  ? `À recevoir avant le ${formatDueAt(deposit.dueAt, currentTenant.timezone, { weekday: false })}`
                   : "Confirmez la réservation dès réception."}
             </p>
           </div>

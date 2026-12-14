@@ -100,6 +100,10 @@ describe("L185 — date limite et retard", () => {
   it("date écrite dans le fuseau de l'entreprise", () => {
     expect(formatDueAt(new Date("2026-12-15T13:30:00Z"), "Europe/Paris")).toBe("mardi 15 décembre à 14 h 30")
   })
+  it("fiche admin : sans le jour de la semaine, comme sur la maquette", () => {
+    const due = new Date("2026-12-15T13:30:00Z")
+    expect(formatDueAt(due, "Europe/Paris", { weekday: false })).toBe("15 décembre à 14 h 30")
+  })
   it("retard : seulement en attente, date passée, non reçu", () => {
     const dueAt = new Date("2026-12-12T00:00:00Z")
     expect(isDepositLate({ status: "pending_deposit", depositStatus: "pending", dueAt }, now)).toBe(true)
