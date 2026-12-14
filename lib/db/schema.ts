@@ -3938,3 +3938,20 @@ export const customSitePrices = pgTable(
     pk: primaryKey({ name: "custom_site_prices_pkey", columns: [t.companyId, t.cle] }),
   }),
 )
+
+/** L172 — accès à l'espace partenaire (scripts/l172-acces-partenaires-migration.sql). Un compte = une marque. */
+export const shopPartnerAccess = pgTable(
+  "shop_partner_access",
+  {
+    userId: text("user_id")
+      .primaryKey()
+      .references(() => user.id, { onDelete: "cascade" }),
+    partnerId: integer("partner_id")
+      .notNull()
+      .references(() => shopPartners.id),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byPartner: index("shop_partner_access_partner_idx").on(t.partnerId),
+  }),
+)

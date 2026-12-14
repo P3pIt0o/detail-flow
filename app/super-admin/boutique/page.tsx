@@ -11,6 +11,8 @@ import {
 } from "@/lib/shop/store"
 import { shopToday } from "@/lib/shop/types"
 import { PartnersSection, ProductsSection } from "@/components/super-admin/shop-forms"
+import { PartnerAccessSection } from "@/components/super-admin/partner-access"
+import { listPartnerAccesses, type PartnerAccessRow } from "@/lib/shop/partner"
 
 export const metadata: Metadata = { title: "Boutique partenaires — Super-admin" }
 export const dynamic = "force-dynamic"
@@ -31,6 +33,16 @@ export default async function SuperAdminShopPage() {
   } catch (e) {
     if (!isMissingShopTable(e)) throw e
     missing = true
+  }
+
+  // L172 : migration distincte, le reste de la page fonctionne sans elle.
+  let accesses: PartnerAccessRow[] | null = null
+  if (!missing) {
+    try {
+      accesses = await listPartnerAccesses()
+    } catch (e) {
+      if (!isMissingShopTable(e)) throw e
+    }
   }
 
   return (
@@ -55,6 +67,21 @@ export default async function SuperAdminShopPage() {
             </h2>
             <PartnersSection partners={partners} />
           </section>
+
+          {partners.length > 0 ? (
+            <section className="flex flex-col gap-2" aria-labelledby="sa-shop-access">
+              <h2 id="sa-shop-access" className="text-base font-semibold text-foreground">
+                Accès à l&apos;espace partenaire
+              </h2>
+              {accesses ? (
+                <PartnerAccessSection partners={partners} accesses={accesses} />
+              ) : (
+                <p role="alert" className="text-sm text-muted-foreground">
+                  Appliquez la migration <code>scripts/l172-acces-partenaires-migration.sql</code> pour donner des accès.
+                </p>
+              )}
+            </section>
+          ) : null}
 
           <section className="flex flex-col gap-2" aria-labelledby="sa-shop-products">
             <h2 id="sa-shop-products" className="text-xs font-bold uppercase tracking-wider text-muted-foreground">

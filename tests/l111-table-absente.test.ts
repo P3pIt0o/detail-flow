@@ -61,7 +61,8 @@ describe("L111 — tables boutique absentes", () => {
     expect(sa).toContain("await requireSuperAdmin()")
     const actions = readFileSync("app/super-admin/boutique/actions.ts", "utf8")
     const exported = actions.match(/export async function \w+\([^)]*\)[^{]*\{\n\s+await requireSuperAdmin\(\)/g) ?? []
-    expect(exported.length).toBe(4)
-    expect(actions.match(/export async function/g)?.length).toBe(4)
+    // L172 : + « Donner un accès » et « Retirer l'accès ».
+    expect(exported.length).toBe(6)
+    expect(actions.match(/export async function/g)?.length).toBe(6)
   })
 })

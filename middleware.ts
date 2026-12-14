@@ -50,6 +50,13 @@ export function middleware(req: NextRequest) {
   // `?tenant=` est ignoré ; admin, inscription, marketing, /book et /p
   // renvoient vers detailflow.fr.
   const customHost = customDomainsEnabled() ? customDomainHost(host, rootDomain) : null
+
+  // L172 : l'espace partenaire est une page DetailFlow, jamais servie sous le domaine d'un pro.
+  const isPartnerSpace = path === "/partenaire" || path.startsWith("/partenaire/")
+  if (isPartnerSpace && (customHost || res.kind === "tenant")) {
+    return NextResponse.redirect(`${marketingOrigin(rootDomain)}${path}${req.nextUrl.search}`, 307)
+  }
+
   if (customHost) {
     const target = customDomainRedirect(path, req.nextUrl.searchParams, rootDomain)
     if (target) return NextResponse.redirect(target, 307)
@@ -203,6 +210,8 @@ export function middleware(req: NextRequest) {
     !path.startsWith("/api") &&
     !path.startsWith("/admin") &&
     !path.startsWith("/super-admin") &&
+    // L172 : /partenaire (mais pas la vitrine /partenaires).
+    !isPartnerSpace &&
     // Tunnel d'inscription self-service : route ISOLÉE servie telle quelle
     // (app/demarrer), sans réécriture vers la vitrine ni contexte tenant.
     !path.startsWith("/demarrer") &&

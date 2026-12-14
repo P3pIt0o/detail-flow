@@ -1,8 +1,10 @@
 import { betterAuth, type BetterAuthOptions } from "better-auth"
+import { magicLink } from "better-auth/plugins/magic-link"
 import { pool } from "@/lib/db"
 import { getSettings } from "@/lib/booking/queries"
 import { sendEmail } from "@/lib/email/send"
-import { resetPasswordEmail, verificationEmail } from "@/lib/email/templates"
+import { partnerLinkEmail, resetPasswordEmail, verificationEmail } from "@/lib/email/templates"
+import { findPartnerByEmail, markLinkFailed } from "@/lib/shop/partner"
 import { siteConfig } from "@/config/site"
 
 /**
@@ -29,6 +31,27 @@ export async function sendResetPasswordEmail({
 }
 
 /**
+ * L172 — lien de connexion de l'espace partenaire. Envoyé seulement à un compte
+ * partenaire ; ne lève jamais (la réponse ne doit rien révéler).
+ */
+export async function sendPartnerLink({ email, url }: { email: string; url: string }) {
+  try {
+    const found = await findPartnerByEmail(email)
+    if (!found) return
+    const brand = siteConfig.brand.name
+    const { subject, html } = partnerLinkEmail({ url, name: found.name, partnerName: found.partnerName, businessName: brand })
+    const res = await sendEmail({ to: email.toLowerCase(), subject, html, fromName: brand })
+    if (!res.ok) {
+      markLinkFailed(email.toLowerCase())
+      if (!res.skipped) console.error("[auth] Lien partenaire non envoyé")
+    }
+  } catch (e) {
+    markLinkFailed(email.toLowerCase())
+    console.error("[auth] Lien partenaire non envoyé :", e instanceof Error ? e.message : e)
+  }
+}
+
+/**
  * Configuration Better Auth (authentification email + mot de passe).
  *
  * Utilisée pour :
@@ -44,6 +67,10 @@ export const authOptions = {
   // d'aperçu v0 (domaines *.vercel.run / *.vusercontent.net) et sur le futur
   // domaine personnalisé du professionnel, sans configuration.
   ...(process.env.BETTER_AUTH_URL ? { baseURL: process.env.BETTER_AUTH_URL } : {}),
+  // L172 : connexion par lien, jamais d'inscription ; jeton haché, à usage unique, 24 h.
+  plugins: [
+    magicLink({ disableSignUp: true, storeToken: "hashed", expiresIn: 60 * 60 * 24, sendMagicLink: sendPartnerLink }),
+  ],
   emailAndPassword: {
     enabled: true,
     // Inscription publique ouverte : n'importe qui peut créer un compte, mais
