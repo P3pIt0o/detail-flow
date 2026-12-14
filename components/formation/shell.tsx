@@ -14,7 +14,7 @@ export type FormationTab = (typeof TABS)[number]["id"]
 export function FormationShell({ active, signedIn, children }: { active: FormationTab | null; signedIn: boolean; children: ReactNode }) {
   return (
     <div className="fm min-h-[70vh] pb-28 lg:pb-12">
-      <div className="mx-auto max-w-5xl px-4 pt-6 sm:px-6 lg:pt-10">
+      <div className="mx-auto max-w-5xl px-4 pt-24 sm:px-6 sm:pt-28 lg:pt-32">
         {signedIn ? (
           <nav aria-label="Formation" className="fm-bottombar lg:mb-6">
             <ul className="mx-auto flex max-w-5xl lg:gap-2">
