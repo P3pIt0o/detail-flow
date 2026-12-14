@@ -24,6 +24,9 @@ Risque : MOYEN (menu et réglages d'un client en production ; aucune migration, 
 - [ ] C5 Le plan liste chaque élément examiné, avec « masqué » ou « gardé » et la raison.
 - [ ] C6 Pas plus de tests en échec ni d'erreurs TypeScript qu'avant.
 
+## Pour les clients
+Rien à annoncer.
+
 ## Après fusion (Clément)
 Ouvrir l'admin Spirit sur téléphone, puis demander à Corentin s'il reste un réglage qui ne lui sert pas.
 
