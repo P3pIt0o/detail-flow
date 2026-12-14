@@ -12,6 +12,7 @@ const s = vi.hoisted(() => ({
   counts: [] as number[],
   pushRemoved: [] as [number, string][],
   txInserted: [] as Record<string, unknown>[],
+  txSelects: [] as unknown[][],
 }))
 
 vi.mock("server-only", () => ({}))
@@ -43,6 +44,13 @@ vi.mock("@/lib/db", () => {
   }
   const tx = {
     update: upd,
+    select: () => {
+      const c: Record<string, unknown> = {}
+      for (const m of ["from", "where", "for"]) c[m] = () => c
+      c.then = (res: (v: unknown) => unknown, rej: (e: unknown) => unknown) =>
+        Promise.resolve(s.txSelects.shift() ?? []).then(res, rej)
+      return c
+    },
     insert: () => ({ values: (v: Record<string, unknown>) => (s.txInserted.push(v), { onConflictDoNothing: async () => {} }) }),
   }
   return {
@@ -68,6 +76,7 @@ beforeEach(() => {
     counts: [],
     pushRemoved: [],
     txInserted: [],
+    txSelects: [],
   })
 })
 
@@ -150,6 +159,33 @@ describe("L93 — accepter une invitation", () => {
     expect([a.ok, b.ok].filter(Boolean)).toHaveLength(1)
     expect(s.txInserted).toHaveLength(1)
     Object.defineProperty(s, "updateRows", { value: [], writable: true, configurable: true })
+  })
+
+  /** File de la transaction : verrou entreprise, appartenances du compte, nombre de membres. */
+  const tx = (memberships: unknown[] = [], members = 1) => {
+    s.updateRows = [{ companyId: 7 }]
+    s.txSelects = [[{ id: 7 }], memberships, [{ n: members }]]
+  }
+
+  it("compte déjà membre d'une autre entreprise : refus clair, aucun membre créé", async () => {
+    tx([{ companyId: 9 }])
+    expect(await acceptInvitation("tok", acct)).toMatchObject({ ok: false, code: "autre" })
+    expect(s.txInserted).toHaveLength(0)
+  })
+
+  it("droit perdu entre l'invitation et l'acceptation : refus", async () => {
+    tx()
+    s.feature = false
+    expect(await acceptInvitation("tok", acct)).toMatchObject({ ok: false, code: "droit" })
+    expect(s.txInserted).toHaveLength(0)
+  })
+
+  it("limite revérifiée à l'acceptation (membres actuels)", async () => {
+    tx([], 3)
+    s.allowed = false
+    expect(await acceptInvitation("tok", acct)).toMatchObject({ ok: false, code: "limite" })
+    expect(s.counts).toEqual([3])
+    expect(s.txInserted).toHaveLength(0)
   })
 
   it("e-mail du compte non vérifié : refus sans toucher au jeton", async () => {

@@ -70,6 +70,7 @@ export const EMPLOYEE_OPEN_FILES: readonly string[] = [
   "app/admin/(dashboard)/reservations/",
   "app/admin/(dashboard)/clients/page.tsx",
   "app/admin/(dashboard)/clients/[id]/page.tsx",
+  "app/admin/(dashboard)/clients/reservation/[bookingId]/page.tsx",
   "app/admin/(dashboard)/blog/",
   "app/admin/invitation/[token]/",
   "app/api/admin/visit-photo/",

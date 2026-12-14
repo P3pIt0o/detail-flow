@@ -2,7 +2,7 @@ import "server-only"
 import { createHash, randomBytes } from "node:crypto"
 import { and, eq, gt, isNull, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
-import { companyMembers, teamInvitations, user } from "@/lib/db/schema"
+import { companies, companyMembers, teamInvitations, user } from "@/lib/db/schema"
 import { canCreateWithinLimit, canUseFeature } from "@/lib/licensing/enforce"
 import { removeUserSubscriptions } from "@/lib/push/store"
 import { INVITABLE_ROLE } from "@/lib/team/permissions"
@@ -21,6 +21,21 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 export const hashToken = (token: string) => createHash("sha256").update(token).digest("hex")
 export const newToken = () => randomBytes(32).toString("base64url")
 const normEmail = (e: string) => e.trim().toLowerCase()
+
+export const ACCEPT_ERRORS = {
+  invalide: "Cette invitation est invalide, expirée, déjà utilisée, ou elle a été envoyée à une autre adresse e-mail.",
+  verif: "Vérifiez d'abord votre adresse e-mail, puis rouvrez ce lien.",
+  autre: "Ce compte fait déjà partie d'une autre entreprise. Demandez une invitation sur une autre adresse e-mail.",
+  droit: "Les comptes collaborateurs ne sont plus inclus dans la formule de cette entreprise. Contactez la personne qui vous a invité.",
+  limite: "L'équipe est complète. Contactez la personne qui vous a invité.",
+} as const
+export type AcceptRefusal = keyof typeof ACCEPT_ERRORS
+
+class Refusal extends Error {
+  constructor(readonly code: AcceptRefusal) {
+    super(code)
+  }
+}
 
 export async function createInvitation(input: {
   companyId: number
@@ -119,11 +134,14 @@ export async function removeMember(companyId: number, userId: string): Promise<T
 export async function acceptInvitation(
   token: string,
   account: { id: string; email: string; emailVerified: boolean },
-): Promise<TeamResult<{ companyId: number }>> {
-  const refus = { ok: false as const, error: "Invitation invalide, expirée ou déjà utilisée." }
+): Promise<{ ok: true; companyId: number } | { ok: false; error: string; code: AcceptRefusal }> {
+  const refus = { ok: false as const, error: "Invitation invalide, expirée ou déjà utilisée.", code: "invalide" as const }
   if (!token || token.length > 200) return refus
-  if (!account.emailVerified) return { ok: false, error: "Vérifiez d'abord votre adresse e-mail, puis rouvrez le lien." }
+  if (!account.emailVerified) {
+    return { ok: false, error: "Vérifiez d'abord votre adresse e-mail, puis rouvrez le lien.", code: "verif" }
+  }
 
+  // Une erreur levée dans la transaction l'annule : le jeton n'est pas consommé.
   return db.transaction(async (tx) => {
     const [used] = await tx
       .update(teamInvitations)
@@ -138,12 +156,63 @@ export async function acceptInvitation(
       )
       .returning({ companyId: teamInvitations.companyId })
     if (!used) return refus
+    // Verrou sur l'entreprise : deux acceptations ne dépassent pas la limite ensemble.
+    await tx.select({ id: companies.id }).from(companies).where(eq(companies.id, used.companyId)).for("update")
+    const memberships = await tx
+      .select({ companyId: companyMembers.companyId })
+      .from(companyMembers)
+      .where(eq(companyMembers.userId, account.id))
+    // Un compte = une entreprise : sinon l'admin du domaine racine aiguille vers la plus ancienne.
+    if (memberships.some((m) => m.companyId !== used.companyId)) throw new Refusal("autre")
+    if (memberships.length === 0) {
+      if (!(await canUseFeature(used.companyId, "team_members"))) throw new Refusal("droit")
+      const [members] = await tx
+        .select({ n: sql<number>`count(*)::int` })
+        .from(companyMembers)
+        .where(eq(companyMembers.companyId, used.companyId))
+      if (!(await canCreateWithinLimit(used.companyId, "maxTeamMembers", members?.n ?? 0))) throw new Refusal("limite")
+    }
     await tx
       .insert(companyMembers)
       .values({ companyId: used.companyId, userId: account.id, role: INVITABLE_ROLE })
       .onConflictDoNothing()
     return { ok: true as const, companyId: used.companyId }
+  }).catch((e: unknown) => {
+    if (e instanceof Refusal) return { ok: false as const, error: ACCEPT_ERRORS[e.code], code: e.code }
+    throw e
   })
+}
+
+/** Ce que montre la page d'invitation : seulement pour un jeton valide (il n'a été envoyé qu'à cette adresse). */
+export async function previewInvitation(token: string): Promise<{ companyName: string; email: string } | null> {
+  if (!token || token.length > 200) return null
+  const [row] = await db
+    .select({ companyName: companies.name, email: teamInvitations.email })
+    .from(teamInvitations)
+    .innerJoin(companies, eq(companies.id, teamInvitations.companyId))
+    .where(
+      and(
+        eq(teamInvitations.tokenHash, hashToken(token)),
+        isNull(teamInvitations.usedAt),
+        gt(teamInvitations.expiresAt, new Date()),
+      ),
+    )
+    .limit(1)
+  return row ?? null
+}
+
+/** Vrai s'il reste un Collaborateur : le menu « Équipe » reste alors visible, même sans le droit. */
+export async function hasEmployees(companyId: number): Promise<boolean> {
+  try {
+    const [row] = await db
+      .select({ id: companyMembers.id })
+      .from(companyMembers)
+      .where(and(eq(companyMembers.companyId, companyId), eq(companyMembers.role, "EMPLOYEE")))
+      .limit(1)
+    return Boolean(row)
+  } catch {
+    return false
+  }
 }
 
 export type TeamOverview = {

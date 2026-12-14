@@ -20,7 +20,9 @@ export default async function ClientsPage({
 }: {
   searchParams: Promise<{ tenant?: string; relance?: string }>
 }) {
-  const { tenant: company } = await requireCompanyMember(ALL_ROLES)
+  const { tenant: company, role, isSuperAdmin } = await requireCompanyMember(ALL_ROLES)
+  // L93 — fiches clients en lecture seule pour le Collaborateur.
+  const canManage = isSuperAdmin || role !== "EMPLOYEE"
   const { tenant, relance } = await searchParams
   const lapsedOnly = relance === "1"
   // L93 — la liste « à relancer » vient de l'Accueil, fermé au Collaborateur : gérant seulement.
@@ -48,7 +50,7 @@ export default async function ClientsPage({
         </div>
         {/* Téléphone : fixé en bas, au-dessus de la barre d'onglets ; ordinateur : en haut.
             Liste vide (hors relance) : le bouton est déjà dans la carte, pas de doublon. */}
-        {emptyWithButton ? null : (
+        {emptyWithButton || !canManage ? null : (
           <div className="fixed inset-x-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-30 border-t border-border bg-background/95 px-4 pt-3 pb-6 backdrop-blur lg:static lg:z-auto lg:border-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
             <Link href={newHref} className={cn(buttonVariants(), "h-11 w-full lg:w-auto")}>
               <UserPlus className="size-4" aria-hidden="true" />
@@ -72,7 +74,7 @@ export default async function ClientsPage({
       ) : null}
       <ClientsTable
         clients={clients}
-        newHref={lapsedOnly ? undefined : newHref}
+        newHref={lapsedOnly || !canManage ? undefined : newHref}
         emptyText={lapsedOnly ? "Aucun client à relancer pour le moment." : "Aucun client pour le moment."}
       />
     </div>

@@ -14,30 +14,61 @@ type Props = {
   members: { userId: string; name: string; email: string; role: string }[]
   invitations: { id: number; email: string; expiresAt: string }[]
   currentUserId: string
+  canInvite: boolean
+  /** Places de l'équipe, propriétaire compris ; null = sans limite. */
+  limit: number | null
 }
 
 const ROLE_LABEL: Record<string, string> = { OWNER: "Propriétaire", ADMIN: "Gérant", EMPLOYEE: "Collaborateur" }
 
-export function TeamPanel({ members, invitations, currentUserId }: Props) {
+export function TeamPanel({ members, invitations, currentUserId, canInvite, limit }: Props) {
   const [state, action, pending] = useActionState<TeamActionState, FormData>(inviteMemberAction, null)
+  // Même compte que le serveur : membres + invitations en attente.
+  const used = members.length + invitations.length
+  const full = limit !== null && used >= limit
 
   return (
     <div className="space-y-8">
       <section className="space-y-3">
-        <h2 className="text-lg font-semibold">Inviter un collaborateur</h2>
-        <form action={action} className="flex flex-wrap gap-2">
-          <Input
-            type="email"
-            name="email"
-            required
-            aria-label="Adresse e-mail du collaborateur"
-            placeholder="prenom@exemple.fr"
-            className="max-w-sm"
-          />
-          <Button type="submit" disabled={pending}>
-            Envoyer l&apos;invitation
-          </Button>
-        </form>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold">Inviter un collaborateur</h2>
+          {limit !== null ? (
+            <span className="rounded-full bg-muted px-2.5 py-0.5 text-sm font-medium text-foreground">
+              {used} / {limit} places
+            </span>
+          ) : null}
+        </div>
+        {canInvite ? (
+          <>
+            <p className="text-sm text-muted-foreground">
+              Rôle Collaborateur : agenda, rendez-vous, fiches clients en lecture, fin de visite et encaissement. Aucun
+              accès aux réglages, à l&apos;abonnement, aux factures globales ni aux statistiques.
+            </p>
+            <form action={action} className="flex flex-col gap-2 sm:flex-row">
+              <Input
+                type="email"
+                name="email"
+                required
+                disabled={full}
+                aria-label="Adresse e-mail du collaborateur"
+                placeholder="prenom@exemple.fr"
+                className="min-h-11 sm:max-w-sm"
+              />
+              <Button type="submit" disabled={pending || full} className="min-h-11">
+                Envoyer l&apos;invitation
+              </Button>
+            </form>
+            <p className="text-sm text-muted-foreground">
+              {full
+                ? "Toutes les places sont prises : retirez un membre ou annulez une invitation pour inviter."
+                : "Le lien envoyé est valable 7 jours et ne sert qu'une fois."}
+            </p>
+          </>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            Les comptes collaborateurs ne sont pas inclus dans votre formule. Vous pouvez toujours retirer un membre.
+          </p>
+        )}
         {state ? (
           <p className={state.ok ? "text-sm text-foreground" : "text-sm text-destructive"} role="status">
             {state.message}

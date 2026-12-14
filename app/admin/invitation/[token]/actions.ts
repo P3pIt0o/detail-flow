@@ -16,6 +16,6 @@ export async function acceptInvitationAction(token: string): Promise<void> {
     email: session.user.email,
     emailVerified: Boolean(session.user.emailVerified),
   })
-  if (!res.ok) redirect(`/admin/invitation/${encodeURIComponent(token)}?erreur=${session.user.emailVerified ? "1" : "verif"}`)
+  if (!res.ok) redirect(`/admin/invitation/${encodeURIComponent(token)}?erreur=${res.code}`)
   redirect("/admin")
 }

@@ -4,6 +4,7 @@ import { ALL_ROLES } from "@/lib/team/permissions"
 import { AdminShell } from "@/components/admin/admin-shell"
 import { buildEmployeeMainNav, buildMainNav, buildPlusGroups, canExportData, showFlow } from "@/lib/admin/nav"
 import { canUseFeature } from "@/lib/licensing/enforce"
+import { hasEmployees } from "@/lib/team/invitations"
 import { getFlowProfile } from "@/lib/flow/server"
 import { resolvePublicLink } from "@/lib/admin/public-link"
 import { getCustomSiteAdminProfile } from "@/lib/admin/custom-site-admin-profile"
@@ -75,8 +76,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
     flow: canFlow,
     // L111 : « Boutique » seulement s'il existe une offre visible (ne lève jamais : table absente → false).
     shop: await hasVisibleOffers(shopToday()),
-    // L93 : « Équipe » seulement avec le droit (lu côté serveur).
-    team: await canUseFeature(ctx.tenant.id, "team_members"),
+    // L93 : « Équipe » avec le droit, ou tant qu'il reste un collaborateur à pouvoir retirer.
+    team: (await canUseFeature(ctx.tenant.id, "team_members")) || (await hasEmployees(ctx.tenant.id)),
   }
   const mainNav = isEmployee ? buildEmployeeMainNav() : buildMainNav()
   const groups = isEmployee ? [] : buildPlusGroups(navOpts)
@@ -146,9 +147,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
       groups={groups}
       hideShareActions={hideShareActions}
       pushPublicKey={getVapidPublicKey()}
-      canSubscribePush={canSubscribePush}
+      canSubscribePush={canSubscribePush && !isEmployee}
       flowHelp={
-        canFlow
+        canFlow && !isEmployee
           ? {
               spontaneous: flowProfile?.helpEnabled ?? true,
               companyName: ctx.tenant.name || "",

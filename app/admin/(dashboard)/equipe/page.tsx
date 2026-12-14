@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
-import { notFound } from "next/navigation"
 import { requireCompanyMember } from "@/lib/admin"
 import { canUseFeature } from "@/lib/licensing/enforce"
+import { getLimit } from "@/lib/licensing/server"
 import { listTeam } from "@/lib/team/invitations"
 import { TeamPanel } from "@/components/admin/team-panel"
 
@@ -9,9 +9,11 @@ export const metadata: Metadata = { title: "Équipe" }
 export const dynamic = "force-dynamic"
 
 export default async function TeamPage() {
-  // Gérants seulement (refus par défaut du Collaborateur) ; le droit est revérifié côté serveur.
+  // Gérants seulement (refus par défaut du Collaborateur). Sans le droit (formule changée), la liste et le
+  // retrait restent accessibles : seule l'invitation est fermée (revérifiée côté serveur dans l'action).
   const ctx = await requireCompanyMember()
-  if (!(await canUseFeature(ctx.tenant.id, "team_members"))) notFound()
+  const canInvite = await canUseFeature(ctx.tenant.id, "team_members")
+  const limit = canInvite ? await getLimit(ctx.tenant.id, "maxTeamMembers") : null
 
   let team: Awaited<ReturnType<typeof listTeam>> | null = null
   try {
@@ -34,6 +36,8 @@ export default async function TeamPage() {
           members={team.members}
           invitations={team.invitations.map((i) => ({ ...i, expiresAt: i.expiresAt.toISOString() }))}
           currentUserId={ctx.user.id}
+          canInvite={canInvite}
+          limit={limit}
         />
       ) : (
         <p className="text-sm text-muted-foreground">Cette fonction n&apos;est pas encore disponible.</p>

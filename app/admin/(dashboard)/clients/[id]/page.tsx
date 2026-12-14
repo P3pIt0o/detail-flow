@@ -17,7 +17,7 @@ export default async function ClientDetailPage({
   searchParams: Promise<{ tenant?: string }>
 }) {
   // Tenant résolu côté serveur (jamais depuis le navigateur).
-  const { tenant } = await requireCompanyMember(ALL_ROLES)
+  const { tenant, role, isSuperAdmin } = await requireCompanyMember(ALL_ROLES)
   const { id } = await params
   const { tenant: tenantParam } = await searchParams
   const clientId = Number(id)
@@ -30,7 +30,12 @@ export default async function ClientDetailPage({
 
   return (
     <>
-      <ClientProfileView profile={profile} tenantParam={tenantParam ?? null} tenantSlug={tenant.slug} />
+      <ClientProfileView
+        profile={profile}
+        tenantParam={tenantParam ?? null}
+        tenantSlug={tenant.slug}
+        canManage={isSuperAdmin || role !== "EMPLOYEE"}
+      />
       <ClientAutomationJournal companyId={tenant.id} timeZone={tenant.timezone || "Europe/Paris"} email={profile.email} phone={profile.phone} />
     </>
   )
