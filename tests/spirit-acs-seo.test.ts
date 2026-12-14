@@ -641,7 +641,7 @@ describe("L85 — pages zone et ville : textes", async () => {
   })
 
   it("pages ville : FAQ affichée sans JSON-LD FAQPage ; bouton « Réserver une prestation » vers /#demande-devis", async () => {
-    expect(read(`${SPIRIT}/city-page.tsx`)).toMatch(/<SpiritFaq entries=\{SPIRIT_FAQ\} withJsonLd=\{false\}/)
+    expect(read(`${SPIRIT}/city-page.tsx`)).toMatch(/<SpiritFaq entries=\{buildSpiritFaq\(prices\)\} withJsonLd=\{false\}/)
     const z = await import("@/components/custom-sites/spirit-acs/zone-page")
     expect(z.SPIRIT_BOOK_LABEL).toBe("Réserver une prestation")
     expect(z.SPIRIT_BOOK_PATH).toBe("/#demande-devis")

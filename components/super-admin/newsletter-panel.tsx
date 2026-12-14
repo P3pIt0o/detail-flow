@@ -1,8 +1,12 @@
 "use client"
 
-import { useActionState } from "react"
+import { startTransition, useActionState, useState } from "react"
 import { Loader2 } from "lucide-react"
+import { campaignToItem } from "@/lib/newsletter/conseils"
+import { renderTicket } from "@/lib/newsletter/template"
 import {
+  cancelCampaignAction,
+  createCampaignAction,
   importNewsletterContactsAction,
   setNewsletterPausedAction,
   type NewsletterActionState,
@@ -32,13 +36,31 @@ export type NewsletterPanelData = {
     id: number
     sendDate: string
     newsIds: string[]
+    kind?: string
+    subject?: string
     status: string
     sent: number
     failed: number
+    bounced?: number
     opened: number
     unsubscribed: number
     pending: number | null
+    adviceId?: string | null
   }[]
+  /** L169 : conseil de la semaine (ticket du mardi). `stock` = conseils relus et pas encore envoyés. */
+  advice?: {
+    stock: number
+    next: { id: string; titre: string } | null
+    nextSend: string
+    /** HTML du prochain ticket (un par partie). */
+    preview?: string[]
+    /** Conseils pas encore validés, à relire avant de les passer à « valide: true ». */
+    toReview?: { id: string; titre: string; texte: string; flowTitre?: string; flowTexte?: string; where?: string; cta?: string }[]
+  }
+  /** Jour à Paris (AAAA-MM-JJ) : campagnes « en retard ». */
+  today?: string
+  /** L169 : campagnes saisies (les plus récentes d'abord). */
+  scheduled?: { id: number; subject: string; body: string; ctaLabel: string; ctaHref: string; sendOn: string; status: string }[]
 }
 
 const card = "rounded-xl border border-border bg-card p-5"
@@ -91,7 +113,86 @@ function ImportForm() {
   )
 }
 
-export function NewsletterPanel({ data }: { data: NewsletterPanelData }) {
+const field = "w-full rounded-lg border border-border bg-background px-3 py-2 text-sm"
+
+function CampaignForm() {
+  const [state, action, pending] = useActionState(createCampaignAction, null)
+  const [draft, setDraft] = useState<{ subject: string; body: string; ctaLabel: string; ctaHref: string } | null>(null)
+  // Aperçu avant enregistrement : même ticket que l'e-mail réel, désinscription factice.
+  const preview = draft
+    ? renderTicket({ type: "campagne", item: campaignToItem(draft), subject: draft.subject, unsubscribeUrl: "#", companyName: "Votre entreprise" }).html
+    : null
+  return (
+    <form
+      action={action}
+      // Envoi manuel : React ne vide pas le formulaire, la saisie reste après un refus.
+      onSubmit={(e) => {
+        e.preventDefault()
+        const data = new FormData(e.currentTarget)
+        startTransition(() => action(data))
+      }}
+      className="flex flex-col gap-3"
+    >
+      <input name="subject" required maxLength={150} placeholder="Objet de l'e-mail" className={field} aria-label="Objet" />
+      <textarea name="body" required maxLength={2000} rows={5} placeholder="Texte" className={field} aria-label="Texte" />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <input name="ctaLabel" required maxLength={60} placeholder="Texte du bouton" className={field} aria-label="Texte du bouton" />
+        <input name="ctaHref" required placeholder="/admin ou https://…" className={field} aria-label="Lien du bouton" />
+      </div>
+      <label className="flex flex-col gap-1 text-sm">
+        Date d&apos;envoi (pas un mardi)
+        <input name="sendOn" type="date" required className={field} />
+      </label>
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={(e) => {
+            const f = new FormData(e.currentTarget.form!)
+            setDraft({
+              subject: String(f.get("subject") ?? ""),
+              body: String(f.get("body") ?? ""),
+              ctaLabel: String(f.get("ctaLabel") ?? ""),
+              ctaHref: String(f.get("ctaHref") ?? ""),
+            })
+          }}
+          className="inline-flex min-h-11 items-center rounded-full border border-border px-5 text-sm font-medium"
+        >
+          Voir l&apos;aperçu
+        </button>
+        <button
+          type="submit"
+          disabled={pending}
+          className="inline-flex min-h-11 items-center gap-2 rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground disabled:opacity-50"
+        >
+          {pending ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
+          Planifier
+        </button>
+      </div>
+      {preview ? <iframe title="Aperçu de la campagne" srcDoc={preview} sandbox="" className="h-[520px] w-full rounded-lg border border-border bg-white" /> : null}
+      <Feedback state={state} />
+    </form>
+  )
+}
+
+function CancelForm({ id }: { id: number }) {
+  const [state, action, pending] = useActionState(cancelCampaignAction, null)
+  return (
+    <form action={action} className="inline">
+      <input type="hidden" name="id" value={id} />
+      <button type="submit" disabled={pending} className="text-sm text-destructive underline disabled:opacity-50">
+        Annuler
+      </button>
+      <Feedback state={state} />
+    </form>
+  )
+}
+
+export function NewsletterPanel({ data: input }: { data: NewsletterPanelData }) {
+  const data = {
+    ...input,
+    advice: input.advice ?? { stock: 0, next: null, nextSend: "mardi, 10 h" },
+    scheduled: input.scheduled ?? [],
+  }
   const s = data.stats
   // [libellé téléphone, libellé court ordinateur, valeur]
   const statRows: [string, string, number][] = s
@@ -159,6 +260,74 @@ export function NewsletterPanel({ data }: { data: NewsletterPanelData }) {
         </div>
       </div>
 
+      <div className={`${card} ${data.advice.next ? "" : "border-amber-500"}`}>
+        <p className="font-semibold">Conseil de la semaine : {data.advice.nextSend}</p>
+        {data.advice.next ? (
+          <p className="mt-1 text-sm text-muted-foreground">
+            Prochain : « {data.advice.next.titre} » ({data.advice.next.id}) ·{" "}
+            {data.advice.stock} conseil(s) relu(s) en stock
+          </p>
+        ) : (
+          <p className="mt-1 text-sm text-muted-foreground">
+            {data.advice.stock === 0 ? "Aucun conseil relu en stock" : "Les conseils en stock sont de la même catégorie que le dernier envoyé"} : le ticket du mardi part sans conseil. Passez des entrées à « valide: true » dans lib/newsletter/packs/conseils-semaine.json.
+          </p>
+        )}
+        {data.advice.preview?.map((html, i) => (
+          <iframe key={i} title={`Aperçu du prochain ticket ${i + 1}`} srcDoc={html} sandbox="" className="mt-3 h-[520px] w-full rounded-lg border border-border bg-white" />
+        ))}
+        {data.advice.toReview?.length ? (
+          <details className="mt-3 text-sm">
+            <summary className="min-h-11 cursor-pointer content-center font-medium">{data.advice.toReview.length} conseil(s) à relire</summary>
+            <ul className="flex flex-col">
+              {data.advice.toReview.map((a) => (
+                <li key={a.id} className="border-t border-border/60 py-2">
+                  <p className="font-medium">
+                    {a.id} · {a.titre}
+                  </p>
+                  <p className="text-muted-foreground">{a.texte}</p>
+                  {a.flowTitre ? (
+                    <p className="mt-1 text-muted-foreground">
+                      Flow s&apos;occupe de ça : {a.flowTitre}. {a.flowTexte} Où : {a.where} · bouton « {a.cta} »
+                    </p>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </details>
+        ) : null}
+      </div>
+
+      {data.migrationApplied ? (
+        <div className={card}>
+          <p className="mb-2 font-semibold">Campagne</p>
+          <CampaignForm />
+          {data.scheduled.length ? (
+            <ul className="mt-4 flex flex-col text-sm">
+              {data.scheduled.map((c) => (
+                <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 border-t border-border/60 py-2 first:border-0">
+                  <span>
+                    {c.sendOn.split("-").reverse().join("/")} · {c.subject} ·{" "}
+                    {c.status === "scheduled" ? (data.today && c.sendOn < data.today ? "en retard" : "planifiée") : c.status === "sent" ? "envoyée" : "annulée"}
+                  </span>
+                  {c.status === "scheduled" ? <CancelForm id={c.id} /> : null}
+                  {c.status === "scheduled" ? (
+                    <details className="w-full">
+                      <summary className="min-h-11 cursor-pointer content-center text-muted-foreground">Voir l&apos;e-mail</summary>
+                      <iframe
+                        title={`Aperçu de la campagne « ${c.subject} »`}
+                        srcDoc={renderTicket({ type: "campagne", item: campaignToItem(c), subject: c.subject, unsubscribeUrl: "#", companyName: "Votre entreprise" }).html}
+                        sandbox=""
+                        className="h-[520px] w-full rounded-lg border border-border bg-white"
+                      />
+                    </details>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </div>
+      ) : null}
+
       {s ? (
         <div className={`${card} overflow-x-auto`}>
           <p className="mb-2 font-semibold">Destinataires</p>
@@ -202,10 +371,15 @@ export function NewsletterPanel({ data }: { data: NewsletterPanelData }) {
             {data.journal.map((j) => (
               <li key={j.id} className="border-t border-border/60 py-2 text-muted-foreground first:border-0">
                 <p>
-                  {weekday(j.sendDate)} {shortDate(j.sendDate)} · {j.newsIds.length} nouveauté{j.newsIds.length > 1 ? "s" : ""}
+                  {weekday(j.sendDate)} {shortDate(j.sendDate)} ·{" "}
+                  {j.kind === "campagne"
+                    ? `Campagne : ${j.subject ?? ""}`
+                    : !j.newsIds.length && j.adviceId
+                      ? `Conseil ${j.adviceId}`
+                      : `${j.newsIds.length} nouveauté${j.newsIds.length > 1 ? "s" : ""}${j.adviceId ? ` · Conseil ${j.adviceId}` : ""}`}
                 </p>
                 <p className="tabular-nums">
-                  {`${j.sent} envoyés${j.failed ? ` (+${j.failed} en échec)` : ""} · ouverts ${j.opened || "—"} · ${j.unsubscribed} désinscription${j.unsubscribed > 1 ? "s" : ""}`}
+                  {`${j.sent} envoyés${j.failed ? ` (+${j.failed} en échec)` : ""}${j.bounced ? ` · ${j.bounced} rebond${j.bounced > 1 ? "s" : ""}` : ""} · ouverts ${j.opened || "—"} · ${j.unsubscribed} désinscription${j.unsubscribed > 1 ? "s" : ""}`}
                 </p>
               </li>
             ))}
@@ -219,6 +393,7 @@ export function NewsletterPanel({ data }: { data: NewsletterPanelData }) {
                 <th className="py-2 pr-3 font-medium">Nouveautés</th>
                 <th className="py-2 pr-3 font-medium">Envoyés</th>
                 <th className="py-2 pr-3 font-medium">En attente</th>
+                <th className="py-2 pr-3 font-medium">Rebonds</th>
                 <th className="py-2 pr-3 font-medium">Ouverts</th>
                 <th className="py-2 font-medium">Désinscriptions</th>
               </tr>
@@ -227,12 +402,15 @@ export function NewsletterPanel({ data }: { data: NewsletterPanelData }) {
               {data.journal.map((j) => (
                 <tr key={j.id} className="border-t border-border/60">
                   <td className="py-2 pr-3">{j.sendDate.split("-").reverse().slice(0, 2).join("/")}</td>
-                  <td className="py-2 pr-3">{j.newsIds.join(", ")}</td>
+                  <td className="py-2 pr-3">
+                    {j.kind === "campagne" ? (j.subject ?? "Campagne") : [j.newsIds.join(", "), j.adviceId ? `Conseil ${j.adviceId}` : ""].filter(Boolean).join(" · ")}
+                  </td>
                   <td className="py-2 pr-3 tabular-nums">
                     {j.sent}
                     {j.failed ? ` (+${j.failed} en échec)` : ""}
                   </td>
                   <td className="py-2 pr-3 tabular-nums">{j.pending ?? "—"}</td>
+                  <td className="py-2 pr-3 tabular-nums">{j.bounced || "—"}</td>
                   <td className="py-2 pr-3 tabular-nums">{j.opened ? j.opened : "—"}</td>
                   <td className="py-2 tabular-nums">{j.unsubscribed}</td>
                 </tr>

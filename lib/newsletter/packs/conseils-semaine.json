@@ -1,0 +1,80 @@
+[
+  {
+    "id": "C01", "categorie": "technique", "theme": "dilution",
+    "titre": "Diluer juste, c'est de la trésorerie",
+    "texte": "Un nettoyant trop concentré laisse des traces et coûte cher. Respectez les dilutions indiquées par le fabricant et adaptez-les au niveau de saleté.",
+    "flowTitre": "Flow surveille votre consommation",
+    "flowTexte": "Une fois vos achats de produits et la dose conseillée notés, Flow compare ce que vous consommez réellement à cette dose et vous alerte quand l'écart est net.",
+    "where": "Plus › Produits", "href": "/admin/produits", "cta": "Suivre mes produits", "feature": "expense_management", "valide": false
+  },
+  {
+    "id": "C02", "categorie": "business", "theme": "panier",
+    "titre": "Proposez la suite au bon moment",
+    "texte": "Faire peu de véhicules mais bien, puis proposer le polissage, la protection céramique ou un entretien régulier quand le client est satisfait : c'est ce qui le fait revenir.",
+    "flowTitre": "Flow prépare les relances d'entretien",
+    "flowTexte": "Quand un client arrive à l'échéance d'entretien, Flow prépare le message. Vous le validez, ou il part seul si vous l'avez choisi.",
+    "where": "Plus › Flow", "href": "/admin/flow", "cta": "Ouvrir Flow", "feature": "flow", "valide": false
+  },
+  {
+    "id": "C03", "categorie": "organisation", "theme": "organisation",
+    "titre": "Demandez des photos avant",
+    "texte": "Pour un véhicule très sale, avec des poils ou du sable, demandez des photos avant de confirmer. Vous évitez les mauvaises surprises de temps et vous annoncez le supplément dès le départ.",
+    "valide": false
+  },
+  {
+    "id": "C04", "categorie": "technique", "theme": "ceramique",
+    "titre": "Ce qu'il faut dire de la céramique",
+    "texte": "Une céramique protège, facilite le lavage et rend la carrosserie hydrophobe, mais elle n'empêche pas les micro-rayures d'un mauvais lavage. Dites-le au client et donnez-lui les consignes d'entretien.",
+    "flowTitre": "Flow prépare le rappel après la céramique",
+    "flowTexte": "Après une protection céramique, Flow prépare la relance d'entretien à l'échéance. Vous la validez, ou elle part seule si vous l'avez choisi.",
+    "where": "Plus › Flow", "href": "/admin/flow", "cta": "Ouvrir Flow", "feature": "flow", "valide": false
+  },
+  {
+    "id": "C05", "categorie": "business", "theme": "tarif",
+    "titre": "Poils et sable : en supplément",
+    "texte": "Beaucoup de detailers facturent les poils, le sable ou la saleté excessive en option ou sur devis plutôt que dans le prix de base : un intérieur très chargé prend bien plus de temps.",
+    "valide": false
+  },
+  {
+    "id": "C06", "categorie": "organisation", "theme": "interieur",
+    "titre": "Un ordre fixe pour l'intérieur",
+    "texte": "Soufflez tout l'habitacle, aspirez à sec, traitez sièges et moquettes, puis plastiques, vitres et aspiration de finition. Toujours du haut vers le bas.",
+    "valide": false
+  },
+  {
+    "id": "C07", "categorie": "technique", "theme": "textiles",
+    "titre": "Taches sur sièges en tissu",
+    "texte": "Décollez à la vapeur, brossez, puis extrayez à la shampouineuse. Pour les taches tenaces, utilisez un détachant textile dédié.",
+    "valide": false
+  },
+  {
+    "id": "C08", "categorie": "business", "theme": "assurance",
+    "titre": "Vérifiez votre assurance",
+    "texte": "Demandez à votre assureur si votre responsabilité civile professionnelle couvre les dommages sur les véhicules de vos clients. Les règles varient selon le pays et l'activité.",
+    "valide": false
+  },
+  {
+    "id": "C09", "categorie": "organisation", "theme": "microfibres",
+    "titre": "Une microfibre par usage",
+    "texte": "Séchage carrosserie, vitres, intérieur, polissage et céramique : chacun sa microfibre, jamais mélangées. Celles de la carrosserie ne servent jamais sur les jantes.",
+    "valide": false
+  },
+  {
+    "id": "C10", "categorie": "technique", "theme": "phares",
+    "titre": "Phares rénovés : protégez-les",
+    "texte": "Poncez avec des grains de plus en plus fins, polissez, dégraissez, puis posez une protection. Sans elle, le résultat ne tient pas longtemps.",
+    "valide": false
+  },
+  {
+    "id": "C11", "categorie": "business", "theme": "materiel",
+    "titre": "Vapeur : quand investir",
+    "texte": "La vapeur aide sur les taches et les textiles, mais beaucoup démarrent sans et la proposent en option une fois équipés. Un modèle pour particulier manque souvent de débit.",
+    "valide": false
+  },
+  {
+    "id": "C12", "categorie": "organisation", "theme": "entretien-microfibres",
+    "titre": "Faites durer vos microfibres",
+    "texte": "Lavez-les à température modérée, sans adoucissant, et secouez-les bien avant de les étendre. Une serviette qui laisse des traces d'eau est souvent abîmée par un lavage trop chaud.",
+    "valide": false
+  }
+]

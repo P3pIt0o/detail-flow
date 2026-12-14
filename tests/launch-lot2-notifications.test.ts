@@ -250,6 +250,7 @@ describe("Route /api/cron/notifications", () => {
       { path: "/api/cron/calendar-sync", schedule: "*/30 * * * *" },
       { path: "/api/cron/flow-social", schedule: "*/30 * * * *" },
       { path: "/api/cron/flow-agent", schedule: "*/30 * * * *" },
+      { path: "/api/cron/platform-social", schedule: "*/30 * * * *" },
     ])
   })
 })

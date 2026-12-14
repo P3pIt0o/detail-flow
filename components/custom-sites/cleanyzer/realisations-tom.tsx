@@ -8,16 +8,14 @@
 import Image from "next/image"
 import { ClzLink as Link } from "./clz-link"
 import { ArrowRight } from "lucide-react"
-import { EXTERIEUR_OPTIONS } from "./content"
+import { CLZ_DEFAULT_PRICES } from "./prices"
+import { priceText, type SitePrice } from "@/lib/custom-sites/prices"
 import { ClzCompareSlider } from "./compare-slider"
 import { CLZ_OPTIQUES_SLUG } from "./seo-content"
 import { clzPath } from "./tokens"
 import "./prestations-film.css"
 
 const BASE = "/custom-sites/cleanyzer/realisations"
-
-/** Prix de l'option « Rénovation optiques de phares » (barème, content.ts). */
-const OPTIQUES = EXTERIEUR_OPTIONS.find((o) => o.key === "renovation-optiques")?.price
 
 const OPTIQUES_LINK = { label: "Découvrir la rénovation des phares", href: clzPath(`/prestations/${CLZ_OPTIQUES_SLUG}`) }
 
@@ -34,14 +32,17 @@ export type ClzPair = {
   link?: { label: string; href: string }
 }
 
-export const PAIRS: ClzPair[] = [
+/** Paires des pages prestations ; `optiques` = prix de l'option (barème ou saisie, L184). */
+export function buildClzPairs(optiques: SitePrice = CLZ_DEFAULT_PRICES["cleanyzer:option-renovation-optiques"]): ClzPair[] {
+const optiquesDetail = `Option extérieure · ${optiques.priceCents == null ? "sur devis" : priceText(optiques)}`
+return [
   {
     before: "phare-avant-1",
     after: "phare-apres-1",
     altBefore: "Phare avant jauni et opaque, avant rénovation",
     altAfter: "Même phare redevenu transparent après rénovation",
     title: "Rénovation des optiques de phares",
-    detail: `Option extérieure · ${OPTIQUES} €`,
+    detail: optiquesDetail,
     kind: "exterieur",
     service: "optiques",
     link: OPTIQUES_LINK,
@@ -52,7 +53,7 @@ export const PAIRS: ClzPair[] = [
     altBefore: "Phare LED voilé sur une citadine noire, avant rénovation",
     altAfter: "Même phare LED transparent après rénovation, carrosserie noire brillante",
     title: "Rénovation des optiques de phares",
-    detail: `Option extérieure · ${OPTIQUES} €`,
+    detail: optiquesDetail,
     kind: "exterieur",
     service: "optiques",
     link: OPTIQUES_LINK,
@@ -67,6 +68,9 @@ export const PAIRS: ClzPair[] = [
     kind: "interieur",
   },
 ]
+}
+
+export const PAIRS: ClzPair[] = buildClzPairs()
 
 /** Paire ISUZU (vraie intervention) : accueil uniquement, hors PAIRS (pages prestations inchangées).
     Textes repris de l'ancienne section « Le soin en images ». */

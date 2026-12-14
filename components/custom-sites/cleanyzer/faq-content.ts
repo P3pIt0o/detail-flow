@@ -5,54 +5,59 @@
  * une seule source, donc balisage = contenu visible.
  *
  * Aucun tarif, horaire ni règle de déplacement n'est écrit en dur : tout est
- * lu dans `content.ts` (barème de Tom), source unique.
+ * lu dans `content.ts` (barème de Tom) ou dans les prix saisis par le detailer (L184).
  */
 
-import { INTERIEUR_FORMULAS, TEXTILE_ITEMS, TRAVEL, travelFee, type Formula } from "./content"
+import { TRAVEL } from "./content"
+import { amount, at, buildClzContent } from "./prices"
+import { priceText, type SitePrices } from "@/lib/custom-sites/prices"
 
 export type FaqEntry = { q: string; a: string }
 
-function formula(key: string): Formula {
-  const f = INTERIEUR_FORMULAS.find((x) => x.key === key)
-  if (!f) throw new Error(`[cleanyzer] formule intérieure inconnue : ${key}`)
-  return f
-}
-
-function textile(key: string): string {
-  const t = TEXTILE_ITEMS.find((x) => x.key === key)
-  if (!t) throw new Error(`[cleanyzer] article textile inconnu : ${key}`)
-  return t.priceLabel
-}
-
-const ECO = formula("eco")
-const PREMIUM = formula("premium")
-const EXCELLENCE = formula("excellence")
 const EXAMPLE_EXTRA_KM = 5
 
-// Réponses directes (utile SEO/GEO, cahier §19) — chaque chiffre vient de content.ts.
-export const CLZ_FAQ: FaqEntry[] = [
-  {
-    q: "Combien coûte un nettoyage intérieur de voiture à Annecy ?",
-    a: `La formule Éco démarre à ${ECO.prices.citadine} € pour une citadine (${ECO.prices.berline} € berline, ${ECO.prices.suv} € SUV). La formule Premium débute à ${PREMIUM.prices.citadine} € et l'Excellence à ${EXCELLENCE.prices.citadine} €. La formule Diamond est entièrement sur mesure.`,
-  },
-  {
-    q: "Intervenez-vous vraiment à domicile ?",
-    a: `Oui. CLEANYZER se déplace chez vous à Annecy et alentours, du ${TRAVEL.daysLabel.toLowerCase()}, de ${TRAVEL.hoursLabel}.`,
-  },
-  {
-    q: "Quelle zone est couverte et y a-t-il des frais de déplacement ?",
-    a: `${TRAVEL.includedKmOneWay} km à l'aller depuis Choisy, près d'Annecy, sont inclus (soit ${TRAVEL.includedKmRoundTrip} km aller-retour). Au-delà, le déplacement est facturé ${TRAVEL.pricePerExtraKm} € par kilomètre supplémentaire parcouru. Par exemple, ${EXAMPLE_EXTRA_KM} km de plus à l'aller représentent ${travelFee(TRAVEL.includedKmOneWay + EXAMPLE_EXTRA_KM)} € aller-retour.`,
-  },
-  {
-    q: "Proposez-vous le nettoyage de canapé et de textile ?",
-    a: `Oui. Le nettoyage textile comprend aspiration complète, shampoing, désinfection et traitement des odeurs. Un canapé 2/3 places est à ${textile("canape-2-3")}, un canapé 3/4 places à ${textile("canape-3-4")}, et un canapé 5 places et plus ${textile("canape-5")}. Le textile passe par une demande personnalisée.`,
-  },
-  {
-    q: "Comment se passe la réservation d'un nettoyage auto ?",
-    a: "Un parcours guidé en quelques étapes : intérieur ou extérieur, type de véhicule, formule, options, adresse, puis date et créneau. Le total se met à jour en direct et le récapitulatif reprend tout avant validation.",
-  },
-  {
-    q: "Qu'est-ce que la formule Diamond ?",
-    a: "C'est une prestation entièrement personnalisée selon le véhicule, son état et vos besoins. Son tarif est établi sur mesure : aucune estimation automatique, une demande adaptée est créée.",
-  },
-]
+export function buildClzFaq(sitePrices?: SitePrices): FaqEntry[] {
+  const content = buildClzContent(sitePrices)
+  const eco = content.get("cleanyzer:int-eco-citadine")
+  const premium = content.get("cleanyzer:int-premium-citadine")
+  const excellence = content.get("cleanyzer:int-excellence-citadine")
+  const ecoLabels = content.interieur.find((f) => f.key === "eco")!.labels!
+  const canapes = ["canape-2-3", "canape-3-4", "canape-5"].map((k) => content.textile.find((t) => t.key === k)!.priceLabel)
+  const km = content.km
+  const sofa = (key: string) => at(content.get(`cleanyzer:textile-${key}`))
+  const starts = (p: typeof eco, verb: string) => (p.priceCents == null ? "est sur devis" : `${verb} ${at(p)}`)
+
+  // Réponses directes (utile SEO/GEO, cahier §19).
+  return [
+    {
+      q: "Combien coûte un nettoyage intérieur de voiture à Annecy ?",
+      a: `La formule Éco ${starts(eco, "démarre")} pour une citadine (${ecoLabels.berline} berline, ${ecoLabels.suv} SUV). La formule Premium ${starts(premium, "débute")} et l'Excellence ${at(excellence, "est sur devis")}. La formule Diamond est entièrement sur mesure.`,
+    },
+    {
+      q: "Intervenez-vous vraiment à domicile ?",
+      a: `Oui. CLEANYZER se déplace chez vous à Annecy et alentours, du ${TRAVEL.daysLabel.toLowerCase()}, de ${TRAVEL.hoursLabel}.`,
+    },
+    {
+      q: "Quelle zone est couverte et y a-t-il des frais de déplacement ?",
+      a: `${TRAVEL.includedKmOneWay} km à l'aller depuis Choisy, près d'Annecy, sont inclus (soit ${TRAVEL.includedKmRoundTrip} km aller-retour). Au-delà, le déplacement est facturé ${priceText(km)} par kilomètre supplémentaire parcouru. Par exemple, ${EXAMPLE_EXTRA_KM} km de plus à l'aller représentent ${amount((km.priceCents! * EXAMPLE_EXTRA_KM * 2) / 100)} aller-retour.${km.note ? ` ${km.note}` : ""}`,
+    },
+    {
+      q: "Proposez-vous le nettoyage de canapé et de textile ?",
+      a: `Oui. Le nettoyage textile comprend aspiration complète, shampoing, désinfection et traitement des odeurs. ${
+        canapes.includes("Sur devis")
+          ? `Canapé 2/3 places : ${canapes[0]}. Canapé 3/4 places : ${canapes[1]}. Canapé 5 places et plus : ${canapes[2]}.`
+          : `Un canapé 2/3 places est ${sofa("canape-2-3")}, un canapé 3/4 places ${sofa("canape-3-4")}, et un canapé 5 places et plus ${sofa("canape-5")}.`
+      } Le textile passe par une demande personnalisée.`,
+    },
+    {
+      q: "Comment se passe la réservation d'un nettoyage auto ?",
+      a: "Un parcours guidé en quelques étapes : intérieur ou extérieur, type de véhicule, formule, options, adresse, puis date et créneau. Le total se met à jour en direct et le récapitulatif reprend tout avant validation.",
+    },
+    {
+      q: "Qu'est-ce que la formule Diamond ?",
+      a: "C'est une prestation entièrement personnalisée selon le véhicule, son état et vos besoins. Son tarif est établi sur mesure : aucune estimation automatique, une demande adaptée est créée.",
+    },
+  ]
+}
+
+export const CLZ_FAQ: FaqEntry[] = buildClzFaq()
