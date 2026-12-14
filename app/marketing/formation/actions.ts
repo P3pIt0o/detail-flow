@@ -40,7 +40,8 @@ export async function requestFormationLink(formData: FormData): Promise<void> {
       : null
     try {
       await requestMagicLink(
-        { email: parsed.email, name: parsed.firstName, callbackURL: choix ? `/formation/ticket?t=${choix}` : "/formation" },
+        // Lien mort : retour sur /formation (qui l'explique), jamais sur la page du Ticket qui ignore `error`.
+        { email: parsed.email, name: parsed.firstName, callbackURL: choix ? `/formation/ticket?t=${choix}` : "/formation", errorCallbackURL: "/formation" },
         await headers(),
       )
     } catch (e) {

@@ -92,6 +92,9 @@ describe("L179 — accueil", () => {
     expect(src).toMatch(/expiré ou a déjà servi/)
     expect(src).toMatch(/<Public ticket=\{ticket\} linkFailed=\{!!sp\?\.error\} \/>/)
   })
+  it("case Ticket cochée : un lien mort revient aussi sur /formation", () => {
+    expect(read("app/marketing/formation/actions.ts")).toMatch(/errorCallbackURL: "\/formation" \}/)
+  })
 })
 
 describe("L179 — lien Prospects : droit contrôlé côté serveur", () => {
