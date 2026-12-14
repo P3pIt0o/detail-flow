@@ -1,5 +1,5 @@
 ## Semaine 1 : ton entourage et ta fiche
-- [ ] Préviens tes proches et vos connaissances communes que tu démarres
+- [ ] Préviens tes proches et tes connaissances que tu démarres
 - [ ] Crée ta fiche Google et publie tes premières photos
 - [ ] Réalise deux prestations et photographie-les avant et après
 

@@ -64,7 +64,7 @@ const clean = (text: string) => text.replace(/ /g, " ")
 
 function Rich({ text }: { text: string }) {
   // Adresse sur sa propre ligne, en petit : la plus longue tient sans être coupée.
-  return text.split(/(https:\/\/\S+)/).map((part, i) => (i % 2 ? <Link key={i} src={part} style={s.url}>{`\n${part}`}</Link> : part))
+  return text.split(/(https:\/\/[^\s)]*[^\s).,;])/).map((part, i) => (i % 2 ? <Link key={i} src={part} style={s.url}>{`\n${part}`}</Link> : part))
 }
 
 function Table({ head, rows }: { head: string[]; rows: string[][] }) {
@@ -128,7 +128,8 @@ function BlockView({ block, profile, qr }: { block: Block; profile: KitProfile |
 export async function renderKitPdf(kit: Kit, profile: KitProfile | null): Promise<Buffer> {
   registerFonts()
   const link = profile?.fields.avis
-  const qr = link ? await QRCode.toDataURL(link, { margin: 0, width: 360 }) : null
+  // Lien trop long pour un QR code : la carte garde son emplacement à remplir.
+  const qr = link ? await QRCode.toDataURL(link, { margin: 0, width: 360 }).catch(() => null) : null
   const forYou = kit.blocks.findIndex((b) => b.type === "h2" && b.text === FOR_YOU)
   return renderToBuffer(
     <Document title={kit.document ?? kit.titre} author={profile?.fields.entreprise ?? (kit.document ? undefined : "DetailFlow")} language="fr">
