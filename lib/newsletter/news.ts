@@ -38,6 +38,13 @@ export const NEWS: readonly NewsItem[] = [
     kind: "new",
   },
   {
+    id: "L171",
+    date: "2026-12-13",
+    title: "Des photos dans la boutique",
+    body: "Les articles des marques partenaires de la boutique ont maintenant leur photo.",
+    kind: "improved",
+  },
+  {
     id: "L170",
     date: "2026-12-12",
     title: "Une page Partenaires",
