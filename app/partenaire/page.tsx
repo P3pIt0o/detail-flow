@@ -32,7 +32,7 @@ export default async function PartnerPage({
     `Modification de ma vitrine — ${partner.partnerName}`,
   )}`
   const tab = (active: boolean) =>
-    `inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-medium ${
+    `inline-flex min-h-11 items-center rounded-full border px-4 text-sm font-medium focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring ${
       active ? "border-primary bg-primary text-primary-foreground" : "border-border text-foreground hover:bg-muted"
     }`
 
@@ -61,7 +61,7 @@ export default async function PartnerPage({
 
       <a
         href={mailto}
-        className="inline-flex min-h-12 items-center justify-center rounded-xl bg-primary px-4 text-base font-semibold text-primary-foreground hover:bg-primary/90 sm:self-start"
+        className="inline-flex min-h-12 items-center justify-center rounded-xl bg-primary px-4 text-base font-semibold text-primary-foreground hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:self-start"
       >
         Demander une modification
       </a>
