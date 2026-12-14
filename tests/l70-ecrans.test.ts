@@ -49,13 +49,19 @@ describe("L70 C1 — écran d'erreur de la réservation", () => {
     let page: ReactElement<Parameters<typeof ErrorScreen>[0]> | undefined
     renderToStaticMarkup(
       createElement(() => {
-        page = ErrorPage({ error: erreur, reset }) as typeof page
+        page = (ErrorPage({ error: erreur, reset }) as ReactElement<{ children: NonNullable<typeof page> }>).props.children
         return null
       }),
     )
     const [bouton] = boutons(ErrorScreen(page!.props))
     bouton.props.onClick!()
     expect(reset).toHaveBeenCalledOnce()
+  })
+})
+
+describe("L70 — l'en-tête fixe du site ne recouvre pas le titre", () => {
+  it("marge haute de la hauteur de l'en-tête, nulle dans le widget", async () => {
+    expect(await ecran("a")).toContain('<div class="pt-16 [.df-embed_&amp;]:pt-0">')
   })
 })
 
