@@ -111,6 +111,28 @@ export async function isSearchRateLimited(
   }
 }
 
+/**
+ * L69 — limite du téléchargement « Ajouter à mon agenda » (route publique .ics).
+ * Règle Vercel Firewall à créer à la main : `AGENDA_RATE_LIMIT_ID` (aucun seuil dans le code).
+ * Clé = pro résolu côté serveur + IP. Limite indisponible : on laisse passer.
+ */
+export const AGENDA_RATE_LIMIT_ID = "booking-agenda"
+
+export async function isAgendaRateLimited(
+  headers: Headers,
+  tenantId: number | string,
+  deps: { check?: KeyedFirewallCheck } = {},
+): Promise<boolean> {
+  const check = deps.check ?? (checkRateLimit as unknown as KeyedFirewallCheck)
+  const ip = headers.get("x-real-ip")?.trim() || "inconnue"
+  try {
+    const { rateLimited, error } = await check(AGENDA_RATE_LIMIT_ID, { headers, rateLimitKey: `${tenantId}|${ip}` })
+    return rateLimited === true || error === "blocked"
+  } catch {
+    return false
+  }
+}
+
 export async function isPromoRateLimited(headers: Headers, deps: { check?: FirewallCheck } = {}): Promise<boolean> {
   const check = deps.check ?? (checkRateLimit as unknown as FirewallCheck)
   try {
