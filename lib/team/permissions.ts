@@ -73,5 +73,6 @@ export const EMPLOYEE_OPEN_FILES: readonly string[] = [
   "app/admin/(dashboard)/blog/",
   "app/admin/invitation/[token]/",
   "app/api/admin/visit-photo/",
-  "lib/invoice/actions.ts", // addInvoicePayment (encaissement) seulement
+  "app/admin/(dashboard)/actions.ts", // updateBookingStatus : « terminé » seulement
+  "lib/invoice/actions.ts", // facture et encaissement d'une visite terminée seulement
 ]
