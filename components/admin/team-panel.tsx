@@ -26,7 +26,14 @@ export function TeamPanel({ members, invitations, currentUserId }: Props) {
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">Inviter un collaborateur</h2>
         <form action={action} className="flex flex-wrap gap-2">
-          <Input type="email" name="email" required placeholder="prenom@exemple.fr" className="max-w-sm" />
+          <Input
+            type="email"
+            name="email"
+            required
+            aria-label="Adresse e-mail du collaborateur"
+            placeholder="prenom@exemple.fr"
+            className="max-w-sm"
+          />
           <Button type="submit" disabled={pending}>
             Envoyer l&apos;invitation
           </Button>
@@ -50,7 +57,12 @@ export function TeamPanel({ members, invitations, currentUserId }: Props) {
                 </p>
               </div>
               {m.role === "EMPLOYEE" && m.userId !== currentUserId ? (
-                <form action={removeMemberAction}>
+                <form
+                  action={removeMemberAction}
+                  onSubmit={(e) => {
+                    if (!window.confirm(`Retirer ${m.name || m.email} ? Son accès sera coupé immédiatement.`)) e.preventDefault()
+                  }}
+                >
                   <input type="hidden" name="userId" value={m.userId} />
                   <Button type="submit" variant="outline" size="sm">
                     Retirer
