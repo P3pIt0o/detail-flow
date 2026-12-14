@@ -95,12 +95,9 @@ describe("L94 — tests de source (garde-fous)", () => {
     expect(p).toContain("if (!(await canSeeBooking(currentTenant.id, { role, isSuperAdmin, user }, booking.id))) notFound()")
   })
 
-  it("gérant : conversion et saisie manuelle placent comme lui, l'alerte de chevauchement suit les agendas", () => {
-    for (const f of ["app/admin/(dashboard)/demandes/actions.ts", "app/admin/(dashboard)/reservations/nouveau/actions.ts"]) {
-      expect(src(f)).toContain("pickStaffForManager(")
-      expect(src(f)).not.toMatch(/\bpickStaff\(/)
-    }
+  it("saisie manuelle : créneau transmis au contrôle d'agenda ; la demande affiche l'avertissement", () => {
     expect(src("lib/booking/admin-booking.ts")).toContain("deps.schedule(companyId, input.date, {")
+    expect(src("components/admin/custom-request-detail.tsx")).toContain("res.warning")
   })
 
   it("Collaborateur : liens de facture et « Relier à mon téléphone » masqués", () => {

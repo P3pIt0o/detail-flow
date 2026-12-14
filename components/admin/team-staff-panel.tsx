@@ -87,8 +87,8 @@ export function TeamStaffPanel({ staff, services, accounts }: Props) {
       </div>
 
       <Form action={addStaffAction} className="flex flex-wrap items-center gap-2">
-        <Input name="displayName" required maxLength={60} placeholder="Nom affiché" className="max-w-xs" />
-        <select name="userId" className="h-9 rounded-md border border-input bg-background px-2 text-sm" defaultValue="">
+        <Input name="displayName" required maxLength={60} placeholder="Nom affiché" aria-label="Nom affiché" className="h-11 max-w-xs" />
+        <select name="userId" aria-label="Compte à lier" className="h-11 rounded-md border border-input bg-background px-2 text-sm" defaultValue="">
           <option value="">Sans compte</option>
           {accounts.map((a) => (
             <option key={a.userId} value={a.userId}>
@@ -96,7 +96,7 @@ export function TeamStaffPanel({ staff, services, accounts }: Props) {
             </option>
           ))}
         </select>
-        <Button type="submit">Ajouter un collaborateur</Button>
+        <Button type="submit" className="h-11">Ajouter un collaborateur au planning</Button>
       </Form>
 
       {staff.map((s) => (
@@ -210,9 +210,9 @@ export function BookingStaffForm({ bookingId, staff, currentId }: { bookingId: n
     <Form action={changeBookingStaffAction} className="flex flex-wrap items-center gap-2 text-sm">
       <input type="hidden" name="bookingId" value={bookingId} />
       <label htmlFor="booking-staff" className="text-muted-foreground">
-        Collaborateur
+        Changer de collaborateur
       </label>
-      <select id="booking-staff" name="staffId" defaultValue={assigned ?? ""} className="h-9 rounded-md border border-input bg-background px-2 text-sm" required>
+      <select id="booking-staff" name="staffId" defaultValue={assigned ?? ""} className="h-11 rounded-md border border-input bg-background px-2 text-sm" required>
         {assigned == null && <option value="">Sans attribution</option>}
         {staff.map((m) => (
           <option key={m.id} value={m.id}>
@@ -220,7 +220,7 @@ export function BookingStaffForm({ bookingId, staff, currentId }: { bookingId: n
           </option>
         ))}
       </select>
-      <Button type="submit" size="sm" variant="outline">
+      <Button type="submit" size="sm" variant="outline" className="h-11">
         Changer
       </Button>
     </Form>

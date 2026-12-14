@@ -32,7 +32,7 @@ import {
 import { loadPromotionData, setBookingPromotionSnapshot } from "@/lib/booking/promotions-store"
 import { getExternalBusyForDate } from "@/lib/calendar-sync/store"
 import { getTeamContext } from "@/lib/team/staff"
-import { attachStaff, pickStaffForManager } from "@/lib/team/staff-assignment"
+import { attachStaff, pickStaff, pickStaffForManager } from "@/lib/team/staff-assignment"
 import { sendBookingCreatedEmails } from "@/lib/email/notifications"
 import { getBookingsBetween } from "@/lib/admin/queries"
 import { zonedNow } from "@/lib/admin/agenda"
@@ -117,9 +117,10 @@ function buildDeps(tenant: Tenant): AdminBookingDeps {
     quote: async (_cid, selections, travel) => buildQuote(selections, await loadSettings(), travel, null, tenant),
     promotions: () => loadPromotionData(tenant),
     async schedule(cid, date, slot) {
-      // L94 : en mode équipe, « chevauche » n'est signalé que si aucun collaborateur compétent n'est libre.
+      // L94 : en mode équipe, « chevauche » n'est signalé que si aucun collaborateur compétent n'est libre
+      // (contrôle strict : un absent ou un hors horaires ne compte pas).
       const team = await getTeamContext(cid)
-      const someoneFree = team != null && (await pickStaffForManager(db, { companyId: cid, staff: team, date, ...slot })) != null
+      const someoneFree = team != null && (await pickStaff(db, { companyId: cid, staff: team, date, ...slot })) != null
       const [s, hours, timeOff, active, external, bookedCount] = await Promise.all([
         loadSettings(),
         getBusinessHours(cid),

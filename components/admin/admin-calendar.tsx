@@ -228,9 +228,10 @@ export function AdminCalendar({
           onOpenDay={setAnchor}
           onSelect={setSelected}
           columns={activeStaffId == null && staff && staff.length > 1 ? staff : undefined}
+          hideTotals={employee}
         />
       ) : (
-        <WeekView days={period} today={today} byDate={byDate} agenda={agenda} onSelect={setSelected} />
+        <WeekView days={period} today={today} byDate={byDate} agenda={agenda} onSelect={setSelected} hideTotals={employee} />
       )}
 
       <BookingDetailDialog booking={selected} open={selected !== null} onOpenChange={(v) => !v && setSelected(null)} employee={employee} staff={staff} />
@@ -269,7 +270,10 @@ function DayView({
   onOpenDay,
   onSelect,
   columns,
+  hideTotals,
 }: {
+  /** L94 : Collaborateur → aucun chiffre d'affaires. */
+  hideTotals?: boolean
   columns?: { id: number; name: string }[]
   date: string
   today: string
@@ -281,7 +285,7 @@ function DayView({
 }) {
   const week = Array.from({ length: 7 }, (_, i) => addDaysIso(mondayOf(date), i))
   const timeline = dayTimeline(bookings, day?.slots ?? [])
-  const revenue = dayRevenueCents(bookings)
+  const revenue = hideTotals ? 0 : dayRevenueCents(bookings)
   const empty = day?.reason ? NO_SLOT[day.reason] : null
 
   return (
@@ -417,7 +421,9 @@ function WeekView({
   byDate,
   agenda,
   onSelect,
+  hideTotals,
 }: {
+  hideTotals?: boolean
   days: string[]
   today: string
   byDate: Map<string, CalendarBooking[]>
@@ -430,7 +436,7 @@ function WeekView({
       <div className="space-y-3 lg:hidden">
         {days.map((iso) => {
           const dayBookings = byDate.get(iso) ?? []
-          const revenue = dayRevenueCents(dayBookings)
+          const revenue = hideTotals ? 0 : dayRevenueCents(dayBookings)
           return (
             <div key={iso} className={cn("rounded-xl border border-border p-4", iso === today && "border-primary/40 bg-primary/5")}>
               <div className="mb-3 flex items-center justify-between">
@@ -461,7 +467,7 @@ function WeekView({
         {days.map((iso, i) => {
           const dayBookings = byDate.get(iso) ?? []
           const day = agenda?.days[iso]
-          const revenue = dayRevenueCents(dayBookings)
+          const revenue = hideTotals ? 0 : dayRevenueCents(dayBookings)
           const empty = day?.reason ? NO_SLOT[day.reason] : null
           return (
             <div key={iso} className={cn("flex min-h-48 flex-col gap-1.5 rounded-xl border border-border p-2", iso === today && "border-primary/40 bg-primary/5")}>

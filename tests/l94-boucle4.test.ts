@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { createElement, type ReactNode } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
@@ -57,7 +58,7 @@ import CalendrierPage from "@/app/admin/(dashboard)/calendrier/page"
 import ClientsPage from "@/app/admin/(dashboard)/clients/page"
 import { AdminCalendar, AgendaProvider } from "@/components/admin/admin-calendar"
 import { BookingDetailDialog } from "@/components/admin/booking-detail-dialog"
-import { absenceLabel, staffSummary, TeamStaffPanel } from "@/components/admin/team-staff-panel"
+import { absenceLabel, BookingStaffForm, staffSummary, TeamStaffPanel } from "@/components/admin/team-staff-panel"
 
 const render = (el: Parameters<typeof renderToStaticMarkup>[0]) => renderToStaticMarkup(el).replace(/[  ]/g, " ")
 
@@ -94,6 +95,12 @@ describe("L94 — liste Clients", () => {
     for (const t of ["€", "Montant réservé", "Ajouter un client", "Modifier", "Campagnes", "/admin/clients/reservation/"]) expect(html).not.toContain(t)
   })
 
+  it("Collaborateur : aucun montant n'est envoyé au navigateur", async () => {
+    const tree = JSON.stringify(await ClientsPage({ searchParams: Promise.resolve({}) }))
+    expect(tree).toContain("Camille")
+    expect(tree).not.toMatch(/reservedCents|33300|44400/)
+  })
+
   it("gérant : inchangée", async () => {
     s.role = "OWNER"
     const html = await page()
@@ -106,13 +113,13 @@ const booking = (over: Record<string, unknown> = {}) => ({
   startTime: "10:00", endTime: "11:00", totalDurationMin: 60, vehicles: 1, totalCents: 12000, staffId: 1, ...over,
 })
 const team = [{ id: 1, name: "Ana" }, { id: 2, name: "Bob" }]
-const calendar = (bookings: unknown[]) =>
+const calendar = (bookings: unknown[], props: Record<string, unknown> = {}) =>
   render(
     createElement(
       AgendaProvider,
       {
         value: { today: "2030-01-07", from: "2029-10-01", to: "2030-04-30", days: {}, myAvailability: null },
-        children: createElement(AdminCalendar, { bookings, staff: team, initialDate: "2030-01-07" } as never),
+        children: createElement(AdminCalendar, { bookings, staff: team, initialDate: "2030-01-07", ...props } as never),
       },
     ),
   )
@@ -134,6 +141,16 @@ describe("L94 — agenda en colonnes", () => {
 
   it("rendez-vous sans colonne : « Sans attribution »", () => {
     expect(calendar([booking({ staffId: null })])).toContain("Sans attribution")
+  })
+
+  it("totaux en euros : gérant seulement, en vue jour comme en vue 7 jours", () => {
+    for (const initialDate of ["2030-01-07", null]) {
+      expect(calendar([booking()], { initialDate })).toContain("120")
+      expect(calendar([booking()], { initialDate, employee: true })).not.toContain("Total du jour")
+    }
+    // Vue 7 jours, ordinateur : le total sans libellé disparaît aussi (seuls les prix des rendez-vous restent).
+    const count = (html: string) => html.match(/120(,00)?\s€/g)?.length ?? 0
+    expect(count(calendar([booking()], { initialDate: null, employee: true }))).toBe(count(calendar([booking()], { initialDate: null })) - 2)
   })
 
   it("rendez-vous annulé : listé à part, jamais dans les colonnes", () => {
@@ -164,6 +181,13 @@ describe("L94 — page Équipe", () => {
   it("résumé replié : horaires, absences en français, prestations", () => {
     expect(absenceLabel(ana.timeOff[0])).toBe("du 7 janv. 2030 au 8 janv. 2030 · journée entière")
     expect(staffSummary(ana, [{ id: 5, name: "Lavage" }])).toBe("horaires : lun. 09:00–17:00 · absences : du 7 janv. 2030 au 8 janv. 2030 · journée entière · prestations : Lavage")
+  })
+
+  it("libellés de l'aperçu validé et droits du Collaborateur", () => {
+    expect(render(createElement(TeamStaffPanel, { staff: [], services: [], accounts: [] }))).toContain("Ajouter un collaborateur au planning")
+    expect(render(createElement(BookingStaffForm, { bookingId: 1, staff: team, currentId: 1 }))).toContain("Changer de collaborateur")
+    const page = readFileSync("app/admin/(dashboard)/equipe/page.tsx", "utf8").replace(/\s+/g, " ")
+    expect(page).toContain("Ils peuvent terminer et encaisser leurs rendez-vous, sans accéder aux réglages ni aux autres factures. Sans agenda créé, cela vaut pour tous les rendez-vous.")
   })
 
   it("« Lier un compte » visible sans déplier", () => {

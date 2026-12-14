@@ -40,8 +40,9 @@ export default async function TeamPage() {
       <div>
         <h1 className="text-2xl font-semibold text-foreground">Équipe</h1>
         <p className="text-sm text-muted-foreground">
-          Invitez des collaborateurs : ils voient l&apos;agenda, les rendez-vous et les fiches clients, sans accéder aux
-          réglages ni à la facturation.
+          Invitez des collaborateurs : ils voient l&apos;agenda, les rendez-vous et les fiches clients. Ils peuvent terminer et
+          encaisser leurs rendez-vous, sans accéder aux réglages ni aux autres factures. Sans agenda créé, cela vaut pour tous les
+          rendez-vous.
         </p>
       </div>
       {team ? (

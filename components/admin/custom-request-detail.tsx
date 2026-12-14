@@ -40,6 +40,7 @@ export function CustomRequestDetail({
   const router = useRouter()
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
+  const [warning, setWarning] = useState<string | null>(null)
 
   // Saisie de la durée en heures/minutes (UX), stockée en minutes (DB inchangée).
   // La valeur envoyée au serveur reste le champ `proposalDuration` = total minutes.
@@ -87,7 +88,10 @@ export function CustomRequestDetail({
     startTransition(async () => {
       const res = await convertToBookingAction(formData)
       if (!res.ok) setError(res.error ?? "Une erreur est survenue.")
-      else router.refresh()
+      else {
+        setWarning(res.warning ?? null)
+        router.refresh()
+      }
     })
   }
 
@@ -100,6 +104,12 @@ export function CustomRequestDetail({
         >
           <AlertCircle className="mt-0.5 size-5 shrink-0 text-destructive" aria-hidden="true" />
           <p>{error}</p>
+        </div>
+      )}
+      {warning && (
+        <div role="status" className="flex items-start gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 text-sm text-foreground">
+          <AlertCircle className="mt-0.5 size-5 shrink-0 text-amber-600 dark:text-amber-400" aria-hidden="true" />
+          <p>{warning}</p>
         </div>
       )}
 

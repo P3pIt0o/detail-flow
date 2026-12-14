@@ -6,11 +6,11 @@ import { db } from "@/lib/db"
 import { bookings, bookingItems, customRequests } from "@/lib/db/schema"
 import { requireCompanyMember } from "@/lib/admin"
 import { getTeamContext } from "@/lib/team/staff"
-import { attachStaff, pickStaffForManager } from "@/lib/team/staff-assignment"
+import { attachStaff, pickStaff, pickStaffForManager } from "@/lib/team/staff-assignment"
 import { sendCustomRequestProposal } from "@/lib/email/custom-requests"
 import { canCreateWithinLimit, LIMIT_REACHED_MESSAGE } from "@/lib/licensing/enforce"
 
-export type ActionResult = { ok: boolean; error?: string; bookingId?: number }
+export type ActionResult = { ok: boolean; error?: string; bookingId?: number; warning?: string }
 
 /** Référence lisible "DF-20260115-4821" (même format que les réservations). */
 function generateReference(dateStr: string): string {
@@ -195,11 +195,17 @@ export async function convertToBookingAction(formData: FormData): Promise<Action
       // L94 : premier collaborateur libre, choisi sous le verrou entreprise + date AVANT toute écriture.
       // Une demande sur mesure n'a pas de prestation du catalogue : aucune restriction de compétence.
       let staffId: number | null = null
+      let warning: string | undefined
       if (team) {
         await tx.execute(sql`SELECT pg_advisory_xact_lock(${tenant.id}, ${Number.parseInt(date.replace(/-/g, "").slice(2), 10)})`)
-        // Comme au déplacement : le gérant peut placer hors horaires ou sur une absence.
-        staffId = await pickStaffForManager(tx, { companyId: tenant.id, staff: team, date, startMin, durationMin, serviceIds: [] })
-        if (staffId == null) return { error: "Aucun collaborateur n'est disponible sur ce créneau. Choisissez une autre date ou heure." as const }
+        const pick = { companyId: tenant.id, staff: team, date, startMin, durationMin, serviceIds: [] }
+        staffId = await pickStaff(tx, pick)
+        if (staffId == null) {
+          // Comme au déplacement : le gérant peut placer hors horaires ou sur une absence, mais il en est averti.
+          staffId = await pickStaffForManager(tx, pick)
+          if (staffId == null) return { error: "Aucun collaborateur n'est disponible sur ce créneau. Choisissez une autre date ou heure." as const }
+          warning = "Rendez-vous ajouté, mais le collaborateur attribué est hors de ses horaires ou absent sur ce créneau : vérifiez-le sur la fiche du rendez-vous."
+        }
       }
 
       let reference = generateReference(date)
@@ -253,7 +259,7 @@ export async function convertToBookingAction(formData: FormData): Promise<Action
         .set({ status: "converted", bookingId: inserted.id, updatedAt: new Date() })
         .where(and(eq(customRequests.id, id), eq(customRequests.companyId, tenant.id)))
 
-      return { bookingId: inserted.id }
+      return { bookingId: inserted.id, warning }
     })
 
     if ("error" in result) return { ok: false, error: result.error }
@@ -262,7 +268,7 @@ export async function convertToBookingAction(formData: FormData): Promise<Action
     revalidatePath("/admin/demandes")
     revalidatePath("/admin/reservations")
     revalidatePath("/admin/calendrier")
-    return { ok: true, bookingId: result.bookingId }
+    return { ok: true, bookingId: result.bookingId, ...("warning" in result && result.warning ? { warning: result.warning } : {}) }
   } catch (e) {
     console.log("[v0] convertToBooking error:", e instanceof Error ? e.message : e)
     return { ok: false, error: "Une erreur est survenue lors de la conversion." }

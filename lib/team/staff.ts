@@ -7,7 +7,7 @@ import "server-only"
  */
 import { and, eq, inArray } from "drizzle-orm"
 import { db } from "@/lib/db"
-import { bookings } from "@/lib/db/schema"
+import { bookings, services } from "@/lib/db/schema"
 import { canUseFeature } from "@/lib/licensing/enforce"
 // Liste pure : `lib/booking/queries` chargerait tenant → auth dans tout module qui lit ce fichier (factures, etc.).
 import { AGENDA_BLOCKING_STATUSES } from "@/lib/admin/agenda-slots"
@@ -42,12 +42,16 @@ export async function loadStaffProfiles(run: Run, companyId: number, activeOnly 
     run.select().from(teamStaffTimeOff).where(and(eq(teamStaffTimeOff.companyId, companyId), inArray(teamStaffTimeOff.staffId, ids))),
     run.select().from(teamStaffServices).where(and(eq(teamStaffServices.companyId, companyId), inArray(teamStaffServices.staffId, ids))),
   ])
+  // Une prestation supprimée ne doit pas rendre un collaborateur incompétent pour tout.
+  const existing = svc.length
+    ? new Set((await run.select({ id: services.id }).from(services).where(and(eq(services.companyId, companyId), inArray(services.id, svc.map((s) => s.serviceId))))).map((s) => s.id))
+    : new Set<number>()
   return rows.map((r) => ({
     id: r.id,
     sortOrder: r.sortOrder,
     hours: hours.filter((h) => h.staffId === r.id),
     timeOff: off.filter((o) => o.staffId === r.id),
-    serviceIds: svc.filter((s) => s.staffId === r.id).map((s) => s.serviceId),
+    serviceIds: svc.filter((s) => s.staffId === r.id && existing.has(s.serviceId)).map((s) => s.serviceId),
   }))
 }
 
