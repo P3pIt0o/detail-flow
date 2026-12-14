@@ -23,6 +23,7 @@ import { RozanShot } from "./rozan-shot"
 import { RozanGoogleProof } from "./rozan-google-proof"
 import { ROZAN_SECTIONS, type RozanNavItem } from "./tokens"
 import { ROZAN_BRAND, ROZAN_GOOGLE, ROZAN_SERVICES, type RozanServiceSlug } from "./content"
+import type { SitePrices } from "@/lib/custom-sites/prices"
 
 const SUBPAGE_NAV: RozanNavItem[] = [
   { id: "p", label: "Prestations", route: `/#${ROZAN_SECTIONS.prestations}` },
@@ -81,7 +82,7 @@ function copyFor(slug: RozanServiceSlug) {
 
 const BENEFIT_ICONS = [Sparkles, Home, Droplets, Check] as const
 
-export function RozanServicePage({ slug }: { slug: RozanServiceSlug }) {
+export function RozanServicePage({ slug, prices }: { slug: RozanServiceSlug; prices?: SitePrices }) {
   const service = ROZAN_SERVICES.find((s) => s.slug === slug) ?? ROZAN_SERVICES[1]
   const copy = copyFor(service.slug)
 
@@ -192,7 +193,7 @@ export function RozanServicePage({ slug }: { slug: RozanServiceSlug }) {
         </div>
       </section>
 
-      <RozanDevis />
+      <RozanDevis prices={prices} />
 
       {/* Réalisations : la vraie galerie Rozan (`RozanAvantApres`, ancre
           « #realisations ») est déjà rendue plus haut. On ne duplique donc pas

@@ -16,6 +16,13 @@ function cleanText(v: unknown, max = MAX_TEXT): string | null {
   return t.length <= max ? t : null
 }
 
+/** Saisie sur plusieurs lignes (listes) : les retours à la ligne sont gardés, le reste des espaces est réduit. */
+function cleanLines(v: unknown, max = MAX_TEXT): string | null {
+  if (typeof v !== "string") return null
+  const t = v.replace(/\r\n?/g, "\n").replace(/[^\S\n]+/g, " ").replace(/ ?\n ?/g, "\n").replace(/\n{3,}/g, "\n\n").trim()
+  return t.length <= max ? t : null
+}
+
 function cents(v: unknown): number | null {
   return typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= MAX_CENTS ? v : null
 }
@@ -47,7 +54,7 @@ export function parseAnswer(key: unknown, value: unknown): { key: AnswerKey; val
     }
     case "materiel":
     case "objectifs": {
-      const t = cleanText(value)
+      const t = cleanLines(value)
       return t === null ? null : { key, value: t }
     }
     case "taux-horaire": {
@@ -86,7 +93,7 @@ export function parseAnswer(key: unknown, value: unknown): { key: AnswerKey; val
         const f = raw as Record<string, unknown> | null
         if (!f || typeof f !== "object") return null
         const nom = cleanText(f.nom, 60)
-        const contenu = cleanText(f.contenu, 300)
+        const contenu = cleanLines(f.contenu, 300)
         const prix = cents(f.prixCents)
         const duree = typeof f.dureeMin === "number" && Number.isInteger(f.dureeMin) && f.dureeMin > 0 && f.dureeMin <= 1440 ? f.dureeMin : null
         // Le prix finit dans `services.basePriceCents` (entier SQL).

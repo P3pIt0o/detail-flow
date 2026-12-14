@@ -76,6 +76,8 @@ describe("L175 — reprise par Flow : seulement vers l'entreprise du même utili
     expect(home).toMatch(/href="\/formation\/reprise"/)
     expect(home).toMatch(/await getCompanyMemberContext\(\)/)
     expect(home).toMatch(/loadFlowProposal\(user\.id, ctx\.tenant\.id\)/)
+    // Une entreprise archivée ne doit pas mettre la page en 404.
+    expect(home).not.toMatch(/requireCompanyMember/)
     expect(home).not.toMatch(/confirmFlowImport/)
   })
   it("aucune écriture sans confirmation : la page ne fait que lire, l'écriture est une action explicite", () => {

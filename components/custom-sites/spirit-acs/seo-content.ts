@@ -24,6 +24,21 @@
  * ============================================================================
  */
 
+import { euros, type SitePrices } from "@/lib/custom-sites/prices"
+import {
+  SPIRIT_DEFAULT_PRICES,
+  SPIRIT_VEHICLES,
+  spiritAmount,
+  spiritAt,
+  spiritCents,
+  spiritGridIds,
+  spiritKm,
+  spiritMin,
+  spiritNote,
+  spiritOriginalNote,
+  spiritPrice,
+} from "./prices"
+
 /** Slug du tenant concerné — ce contenu ne doit servir QUE pour lui. */
 export const SPIRIT_TENANT_SLUG = "spirit-acs"
 
@@ -122,8 +137,9 @@ export const SPIRIT_ZONE_TEXT =
   "Spirit ACS est basé à Lagny-sur-Marne et se déplace à domicile pour les prestations compatibles, à Lagny-sur-Marne et dans les communes voisines du secteur de Marne-la-Vallée."
 
 /** Précision déplacement pour le nettoyage textile (règle confirmée par Spirit ACS). */
-export const SPIRIT_ZONE_TEXTILE_NOTE =
-  "Pour le nettoyage textile, le déplacement est offert à moins de 10 km, puis facturé 0,70 €/km au-delà."
+export const spiritZoneTextileNote = (prices: SitePrices) =>
+  `Pour le nettoyage textile, le déplacement est offert à moins de 10 km, puis facturé ${spiritKm(prices)} au-delà.`
+export const SPIRIT_ZONE_TEXTILE_NOTE = spiritZoneTextileNote(SPIRIT_DEFAULT_PRICES)
 
 /* -------------------------------------------------------------------------- */
 /*  RÉSEAUX SOCIAUX OFFICIELS                                                  */
@@ -291,7 +307,7 @@ export function spiritCityPageFor(city: string): SpiritCityPage | undefined {
 
 export type FaqItem = { question: string; answer: string }
 
-export const SPIRIT_FAQ: FaqItem[] = [
+export const buildSpiritFaq = (prices: SitePrices): FaqItem[] => [
   {
     question: "Quelle différence entre le detailing et un lavage automobile classique ?",
     answer:
@@ -345,7 +361,7 @@ export const SPIRIT_FAQ: FaqItem[] = [
   {
     question: "Spirit ACS nettoie-t-il aussi les canapés et textiles ?",
     answer:
-      "Oui. Spirit ACS propose un nettoyage textile d'ameublement en profondeur : canapés, fauteuils, chaises et assises, ainsi que le soin du cuir. Le déplacement est offert à moins de 10 km de Lagny-sur-Marne, puis 0,70 €/km au-delà.",
+      `Oui. Spirit ACS propose un nettoyage textile d'ameublement en profondeur : canapés, fauteuils, chaises et assises, ainsi que le soin du cuir. Le déplacement est offert à moins de 10 km de Lagny-sur-Marne, puis ${spiritKm(prices)} au-delà.`,
   },
   {
     question: "Proposez-vous un entretien régulier du véhicule ?",
@@ -353,6 +369,7 @@ export const SPIRIT_FAQ: FaqItem[] = [
       "Oui, avec des formules d'entretien mensuel ou bimestriel à tarif préférentiel pour garder votre véhicule propre toute l'année. Le tarif dépend du type de véhicule et de la fréquence choisie.",
   },
 ]
+export const SPIRIT_FAQ: FaqItem[] = buildSpiritFaq(SPIRIT_DEFAULT_PRICES)
 
 /* -------------------------------------------------------------------------- */
 /*  PRESTATIONS — cartes accueil + pages dédiées                              */
@@ -466,12 +483,76 @@ export type ServiceContent = {
   related?: string[]
 }
 
+/** Formule affichée à partir d'une ligne de prix (« sur devis » → `quote`, sans montant). */
+function serviceFormula(
+  prices: SitePrices,
+  id: string,
+  label: string,
+  extra: Pick<ServiceFormula, "note" | "priceUnit" | "startingCondition"> = {},
+): ServiceFormula {
+  const p = spiritPrice(prices, id)
+  const note = spiritNote(prices, id, extra.note)
+  return {
+    label,
+    priceKind: p.priceKind === "sur_devis" ? "quote" : p.priceKind === "a_partir_de" ? "from" : "exact",
+    ...(p.priceCents == null ? {} : { priceCents: p.priceCents }),
+    ...(note ? { note } : {}),
+    ...(extra.priceUnit ? { priceUnit: extra.priceUnit } : {}),
+    ...(extra.startingCondition ? { startingCondition: extra.startingCondition } : {}),
+  }
+}
+
+/** Niveau de polissage : « dès » le plus petit gabarit, détail par gabarit en note. */
+function polishFormula(prices: SitePrices, level: 1 | 2 | 3, label: string, suffix = ""): ServiceFormula {
+  const ids = [`polissage-${level}-citadine`, `polissage-${level}-berline`, `polissage-${level}-suv`]
+  const min = spiritMin(prices, ids)
+  const [citadine, berline, suv] = ids.map((id) => spiritAmount(prices, id))
+  const custom = ids.map((id) => spiritPrice(prices, id).note).filter(Boolean)
+  return {
+    label,
+    priceKind: min == null ? "quote" : "from",
+    ...(min == null ? {} : { priceCents: min }),
+    note: [`Citadine ${citadine} · Berline ${berline} · SUV ${suv}.${suffix}`, ...custom].join(" "),
+  }
+}
+
 /**
  * Les 6 prestations demandées. Les 4 premières correspondent aux cartes
  * visuelles de l'accueil ; « renovation-phares » complète l'ensemble des pages
  * SEO dédiées demandées.
  */
-export const SPIRIT_SERVICES: ServiceContent[] = [
+export function buildSpiritServices(prices: SitePrices): ServiceContent[] {
+  const sf = (id: string, label: string, extra?: Parameters<typeof serviceFormula>[3]) => serviceFormula(prices, id, label, extra)
+  const comboIds = spiritGridIds("combo")
+  const comboMin = spiritMin(prices, comboIds)
+  const comboEnds = [comboIds[0], comboIds[comboIds.length - 1]]
+  /** Un montant seul, qui peut suivre « de » ou « à ». */
+  const plain = (id: string) => /^\d/.test(spiritAmount(prices, id))
+  const firm = comboIds.every((id) => spiritCents(prices, id) != null && spiritPrice(prices, id).priceKind === "exact")
+  const comboRange = comboEnds.every(plain)
+    ?`de ${spiritAmount(prices, comboEnds[0])} pour une citadine à ${spiritAmount(prices, comboEnds[1])} pour une familiale 7 places ou un pick-up`
+    : comboMin == null
+      ? "sur devis"
+      : `à partir de ${euros(comboMin)}`
+  const monthly = spiritCents(prices, "mensuel-citadine")
+  const citadineMonthly =
+    monthly == null ? "sur devis pour une citadine" : `à partir de ${euros(monthly)} par mois pour une citadine`
+
+  const extrasOnQuote = ["moteur", "echappement"].every((id) => spiritCents(prices, id) == null)
+  const extras = `Le nettoyage moteur est ${spiritAt(prices, "moteur")} et la rénovation d'échappement ${spiritAt(prices, "echappement")}.`
+  const customIds = ["ppf", "passages-roues", "depose-covering", "destickage"]
+  const customQuoted = customIds.filter((id) => spiritCents(prices, id) == null).length
+  const otherCustom =
+    customQuoted === 0
+      ? ""
+      : ` ${customQuoted === customIds.length ? "Les" : "Certaines"} autres prestations de personnalisation sont établies sur devis.`
+  const [sofa2, sofa5] = [spiritAmount(prices, "canape-2"), spiritAmount(prices, "canape-5")]
+  const sofas =
+    plain("canape-2") && plain("canape-5")
+      ? `va de ${sofa2} (2 places) à ${sofa5} (5 places ou canapé d'angle)`
+      : `dépend de sa taille : ${sofa2} (2 places), ${sofa5} (5 places ou canapé d'angle)`
+
+  return [
   {
     slug: "nettoyage-automobile",
     cardTitle: "Nettoyage intérieur & extérieur",
@@ -511,22 +592,34 @@ export const SPIRIT_SERVICES: ServiceContent[] = [
     // mensuel/bimestriel pour ne jamais mélanger les prix (§7 du cahier des charges).
     formules: [
       // 01/12/2026 — demande de Spirit ACS : formule complète « Intérieur comme neuf + Extérieur indispensable » (intérieur complet et
-      // extérieur dans le détail), tarifs fermes par type de véhicule, affichés en tête des formules et tarifs.
-      { label: "Formule Intérieur comme neuf + Extérieur indispensable — Citadine", priceCents: 16000, priceKind: "exact", note: "Intérieur complet et extérieur dans le détail." },
-      { label: "Formule Intérieur comme neuf + Extérieur indispensable — Berline / Sportive", priceCents: 18000, priceKind: "exact", note: "Intérieur complet et extérieur dans le détail." },
-      { label: "Formule Intérieur comme neuf + Extérieur indispensable — SUV", priceCents: 20000, priceKind: "exact", note: "Intérieur complet et extérieur dans le détail." },
-      { label: "Formule Intérieur comme neuf + Extérieur indispensable — Monospace", priceCents: 22000, priceKind: "exact", note: "Intérieur complet et extérieur dans le détail." },
-      { label: "Formule Intérieur comme neuf + Extérieur indispensable — Familiale 7 places et pick-up", priceCents: 24000, priceKind: "exact", note: "Intérieur complet et extérieur dans le détail." },
-      { label: "Entretien régulier — Citadine", priceCents: 9000, priceKind: "exact", note: "Mensuel 90 € · Bimestriel 110 €.", priceUnit: "par mois", startingCondition: ", mensuel ; formule complète dès 160 €" },
-      { label: "Entretien régulier — Berline / Sportive", priceCents: 10000, priceKind: "exact", note: "Mensuel 100 € · Bimestriel 120 €.", priceUnit: "par mois" },
-      { label: "Entretien régulier — SUV", priceCents: 11000, priceKind: "exact", note: "Mensuel 110 € · Bimestriel 130 €.", priceUnit: "par mois" },
-      { label: "Entretien régulier — Monospace", priceCents: 12000, priceKind: "exact", note: "Mensuel 120 € · Bimestriel 140 €.", priceUnit: "par mois" },
-      { label: "Entretien régulier — 7 places / Pick-up", priceCents: 13000, priceKind: "exact", note: "Mensuel 130 € · Bimestriel 150 €.", priceUnit: "par mois" },
-      { label: "Nettoyage moteur", priceKind: "quote", note: "Sur devis, après analyse du compartiment moteur." },
-      { label: "Rénovation d'échappement", priceKind: "quote", note: "Sur devis, selon l'état et le type de véhicule." },
+      // extérieur dans le détail), tarifs par type de véhicule, affichés en tête des formules et tarifs.
+      ...SPIRIT_VEHICLES.map((v) =>
+        sf(
+          `combo-${v.id}`,
+          `Formule Intérieur comme neuf + Extérieur indispensable — ${v.id === "monospace7" ? "Familiale 7 places et pick-up" : v.label}`,
+          { note: "Intérieur complet et extérieur dans le détail." },
+        ),
+      ),
+      ...SPIRIT_VEHICLES.map((v) =>
+        ({
+          ...sf(`mensuel-${v.id}`, `Entretien régulier — ${v.label}`, {
+            priceUnit: "par mois",
+            startingCondition: comboMin == null ? ", mensuel" : `, mensuel ; formule complète dès ${euros(comboMin)}`,
+          }),
+          // La note du detailer s'ajoute après les montants : le bimestriel reste affiché.
+          note: [
+            `Mensuel ${spiritAmount(prices, `mensuel-${v.id}`)} · Bimestriel ${spiritAmount(prices, `bimestriel-${v.id}`)}.`,
+            spiritPrice(prices, `mensuel-${v.id}`).note,
+          ]
+            .filter(Boolean)
+            .join(" "),
+        }),
+      ),
+      sf("moteur", "Nettoyage moteur", { note: "Sur devis, après analyse du compartiment moteur." }),
+      sf("echappement", "Rénovation d'échappement", { note: "Sur devis, selon l'état et le type de véhicule." }),
     ],
     priceCaveat:
-      "La formule complète Intérieur comme neuf + Extérieur indispensable a un tarif ferme selon le type de véhicule (de 160 € pour une citadine à 240 € pour une familiale 7 places ou un pick-up). Les tarifs d'entretien mensuels et bimestriels sont distincts et dépendent du type de véhicule. Le nettoyage moteur et la rénovation d'échappement sont réalisés sur devis après analyse.",
+      `La formule complète Intérieur comme neuf + Extérieur indispensable a un tarif ${firm ? "ferme " : ""}selon le type de véhicule (${comboRange}). Les tarifs d'entretien mensuels et bimestriels sont distincts et dépendent du type de véhicule. ${extrasOnQuote ? "Le nettoyage moteur et la rénovation d'échappement sont réalisés sur devis après analyse." : extras}`,
     ctaLabel: "Réserver cette prestation",
     related: ["polissage-automobile", "protection-ceramique", "renovation-phares"],
     faq: [
@@ -543,17 +636,17 @@ export const SPIRIT_SERVICES: ServiceContent[] = [
       {
         question: "Comment fonctionne l'entretien régulier ?",
         answer:
-          "Spirit ACS entretient votre véhicule à fréquence mensuelle ou bimestrielle, à un tarif préférentiel (à partir de 90 € par mois pour une citadine). Les tarifs mensuels et bimestriels sont distincts et dépendent du type de véhicule.",
+          `Spirit ACS entretient votre véhicule à fréquence mensuelle ou bimestrielle, à un tarif préférentiel (${citadineMonthly}). Les tarifs mensuels et bimestriels sont distincts et dépendent du type de véhicule.`,
       },
       {
         question: "Quelle différence entre entretien mensuel et bimestriel ?",
         answer:
-          "L'entretien mensuel intervient chaque mois, l'entretien bimestriel tous les deux mois. Les tarifs sont distincts : par exemple 90 € (mensuel) ou 110 € (bimestriel) pour une citadine.",
+          `L'entretien mensuel intervient chaque mois, l'entretien bimestriel tous les deux mois. Les tarifs sont distincts : par exemple ${spiritAmount(prices, "mensuel-citadine")} (mensuel) ou ${spiritAmount(prices, "bimestriel-citadine")} (bimestriel) pour une citadine.`,
       },
       {
         question: "Proposez-vous le nettoyage moteur et la rénovation d'échappement ?",
         answer:
-          "Oui. Le nettoyage du compartiment moteur est réalisé avec précaution, en protégeant les éléments sensibles, et les sorties d'échappement peuvent être rénovées. Ces prestations complémentaires sont établies sur devis après analyse du véhicule.",
+          `Oui. Le nettoyage du compartiment moteur est réalisé avec précaution, en protégeant les éléments sensibles, et les sorties d'échappement peuvent être rénovées. ${extrasOnQuote ? "Ces prestations complémentaires sont établies sur devis après analyse du véhicule." : extras}`,
       },
     ],
   },
@@ -588,24 +681,9 @@ export const SPIRIT_SERVICES: ServiceContent[] = [
     vehicles: ["Véhicules du quotidien", "Véhicules de collection ou soignés", "Véhicules avant revente"],
     priceKind: "from",
     formules: [
-      {
-        label: "Polissage niveau 1 — éclat",
-        priceCents: 29900,
-        priceKind: "from",
-        note: "Citadine 299 € · Berline 349 € · SUV 399 €. Inclut notamment un sealant (~2 mois) offert.",
-      },
-      {
-        label: "Polissage niveau 2 — correction en deux étapes",
-        priceCents: 39900,
-        priceKind: "from",
-        note: "Citadine 399 € · Berline 449 € · SUV 499 €.",
-      },
-      {
-        label: "Polissage niveau 3 — correction en trois étapes",
-        priceCents: 49900,
-        priceKind: "from",
-        note: "Citadine 499 € · Berline 549 € · SUV 599 €.",
-      },
+      polishFormula(prices, 1, "Polissage niveau 1 — éclat", " Inclut notamment un sealant (~2 mois) offert."),
+      polishFormula(prices, 2, "Polissage niveau 2 — correction en deux étapes"),
+      polishFormula(prices, 3, "Polissage niveau 3 — correction en trois étapes"),
     ],
     priceCaveat:
       "Le niveau de polissage adapté à votre véhicule est déterminé par Spirit ACS après examen de la carrosserie.",
@@ -655,35 +733,12 @@ export const SPIRIT_SERVICES: ServiceContent[] = [
     vehicles: ["Véhicules récents", "Véhicules soignés", "Véhicules après polissage"],
     priceKind: "from",
     formules: [
-      {
-        label: "Cire 1 an",
-        priceCents: 12000,
-        priceKind: "exact",
-      },
-      {
-        label: "Céramique CarPro 2 ans",
-        priceCents: 20000,
-        priceKind: "exact",
-      },
-      {
-        label: "Céramique Gyeon 36 mois",
-        priceCents: 30000,
-        priceKind: "exact",
-      },
-      {
-        label: "Céramique bicouche Gtechniq 5 ans",
-        priceCents: 35000,
-        priceKind: "exact",
-      },
-      {
-        label: "Céramique surfaces vitrées",
-        priceCents: 9000,
-        priceKind: "exact",
-      },
-      {
-        label: "Céramique jantes 1 an",
-        priceKind: "quote",
-      },
+      sf("cire-1-an", "Cire 1 an"),
+      sf("ceramique-carpro", "Céramique CarPro 2 ans"),
+      sf("ceramique-gyeon", "Céramique Gyeon 36 mois"),
+      sf("ceramique-gtechniq", "Céramique bicouche Gtechniq 5 ans"),
+      sf("ceramique-vitres", "Céramique surfaces vitrées"),
+      sf("ceramique-jantes", "Céramique jantes 1 an"),
     ],
     priceCaveat:
       "La protection la mieux adaptée dépend de l'état de la carrosserie et de l'usage du véhicule ; elle est confirmée après analyse.",
@@ -728,15 +783,19 @@ export const SPIRIT_SERVICES: ServiceContent[] = [
     vehicles: ["Véhicules neufs ou récents", "Zones exposées (avant, arêtes, seuils)", "Véhicules soignés"],
     priceKind: "from",
     formules: [
-      { label: "Peinture d'étriers", priceCents: 20000, priceKind: "exact", note: "220 € avec sticker/logo." },
-      { label: "PPF (phares, montants de portes, vitres, bas de coffre, pare-pierre latéraux)", priceKind: "quote" },
-      { label: "Traitement des passages de roues", priceKind: "quote" },
-      { label: "Dépose de covering", priceKind: "quote" },
-      { label: "Destickage / dépose d'autocollants", priceKind: "quote" },
-      { label: "Céramique jantes 1 an", priceKind: "quote" },
+      sf("etriers", "Peinture d'étriers", {
+        note: spiritOriginalNote(prices, "etriers") || undefined,
+      }),
+      sf("ppf", "PPF (phares, montants de portes, vitres, bas de coffre, pare-pierre latéraux)"),
+      sf("passages-roues", "Traitement des passages de roues"),
+      sf("depose-covering", "Dépose de covering"),
+      sf("destickage", "Destickage / dépose d'autocollants"),
+      sf("ceramique-jantes", "Céramique jantes 1 an"),
     ],
     priceCaveat:
-      "Le PPF et la plupart des prestations de personnalisation sont établis sur devis, selon les zones à traiter et l'état du véhicule.",
+      spiritCents(prices, "ppf") == null
+        ? "Le PPF et la plupart des prestations de personnalisation sont établis sur devis, selon les zones à traiter et l'état du véhicule."
+        : "Le tarif des prestations de protection et de personnalisation dépend des zones à traiter et de l'état du véhicule.",
     ctaLabel: "Réserver cette prestation",
     related: ["protection-ceramique", "polissage-automobile", "nettoyage-automobile"],
     faq: [
@@ -748,12 +807,16 @@ export const SPIRIT_SERVICES: ServiceContent[] = [
       {
         question: "Peut-on enlever un covering sans endommager la peinture ?",
         answer:
-          "La dépose de covering est réalisée avec méthode pour préserver la peinture d'origine. L'intervention est établie sur devis après analyse de l'état du covering et du support.",
+          `La dépose de covering est réalisée avec méthode pour préserver la peinture d'origine. ${
+            spiritCents(prices, "depose-covering") == null
+              ? "L'intervention est établie sur devis après analyse de l'état du covering et du support."
+              : `L'intervention est proposée ${spiritAt(prices, "depose-covering")}, après vérification de l'état du covering et du support.`
+          }`,
       },
       {
         question: "Combien coûte la peinture des étriers ?",
         answer:
-          "La peinture d'étriers est proposée à 200 €, ou 220 € avec un sticker/logo. Les autres prestations de personnalisation sont établies sur devis.",
+          `La peinture d'étriers est proposée ${spiritAt(prices, "etriers")}, ou ${spiritAmount(prices, "etriers-sticker")} avec un sticker/logo.${otherCustom}`,
       },
     ],
   },
@@ -787,13 +850,7 @@ export const SPIRIT_SERVICES: ServiceContent[] = [
     ],
     vehicles: ["Véhicules aux optiques ternies", "Véhicules avant revente", "Véhicules du quotidien"],
     priceKind: "from",
-    formules: [
-      {
-        label: "Rénovation de phares",
-        priceCents: 8000,
-        priceKind: "from",
-      },
-    ],
+    formules: [sf("renovation-phares", "Rénovation de phares")],
     priceCaveat:
       "Le tarif final dépend de l'état initial des optiques, évalué avant l'intervention.",
     ctaLabel: "Réserver cette prestation",
@@ -837,38 +894,14 @@ export const SPIRIT_SERVICES: ServiceContent[] = [
     vehicles: ["Motos routières", "Motos soignées ou de collection", "Deux-roues avant revente"],
     priceKind: "from",
     formules: [
-      {
-        label: "Nettoyage moto",
-        priceCents: 5000,
-        priceKind: "from",
-        note: "Options : cire carrosserie (~3 mois) 30 € · cire (~1 an) 45 € · rénovation plastique / céramique (~2 ans) 20 € · céramique visière casque (~1 an) 20 €.",
-      },
-      {
-        label: "Polissage moto",
-        priceCents: 15000,
-        priceKind: "from",
-        note: "Sur devis selon l'état de la carrosserie.",
-      },
-      {
-        label: "Cire / céramique carrosserie (1 à 5 ans)",
-        priceCents: 7000,
-        priceKind: "from",
-        note: "Sur devis selon la protection retenue.",
-      },
-      {
-        label: "Céramique plastique",
-        priceCents: 3000,
-        priceKind: "from",
-      },
-      {
-        label: "Protection sellerie",
-        priceCents: 4000,
-        priceKind: "from",
-      },
-      {
-        label: "PPF moto",
-        priceKind: "quote",
-      },
+      sf("moto-nettoyage", "Nettoyage moto", {
+        note: spiritOriginalNote(prices, "moto-nettoyage"),
+      }),
+      sf("moto-polissage", "Polissage moto", { note: "Sur devis selon l'état de la carrosserie." }),
+      sf("moto-ceramique", "Cire / céramique carrosserie (1 à 5 ans)", { note: "Sur devis selon la protection retenue." }),
+      sf("moto-ceramique-plastique", "Céramique plastique"),
+      sf("moto-sellerie", "Protection sellerie"),
+      sf("moto-ppf", "PPF moto"),
     ],
     priceCaveat:
       "Les prestations moto sont ajustées à la moto et au résultat recherché ; le tarif final est confirmé après analyse.",
@@ -897,7 +930,7 @@ export const SPIRIT_SERVICES: ServiceContent[] = [
     breadcrumbLabel: "Nettoyage textile",
     intro: [
       "Spirit ACS nettoie en profondeur vos textiles d'ameublement : canapés, fauteuils, chaises et assises. Chaque élément est aspiré puis nettoyé selon sa matière et son état.",
-      "La prestation peut être réalisée à domicile : le déplacement est offert à moins de 10 km de Lagny-sur-Marne, puis facturé 0,70 €/km au-delà.",
+      `La prestation peut être réalisée à domicile : le déplacement est offert à moins de 10 km de Lagny-sur-Marne, puis facturé ${spiritKm(prices)} au-delà.`,
     ],
     benefits: [
       "Textiles assainis et rafraîchis en profondeur.",
@@ -913,17 +946,20 @@ export const SPIRIT_SERVICES: ServiceContent[] = [
     vehicles: ["Canapés et fauteuils", "Chaises et assises", "Textiles en tissu et cuir"],
     priceKind: "from",
     formules: [
-      { label: "Canapé 2 places", priceCents: 8000, priceKind: "exact" },
-      { label: "Canapé 3 places", priceCents: 9000, priceKind: "exact" },
-      { label: "Canapé 4 places ou canapé d'angle", priceCents: 11000, priceKind: "exact" },
-      { label: "Canapé 5 places ou canapé d'angle", priceCents: 12000, priceKind: "exact" },
-      { label: "Fauteuil", priceCents: 5000, priceKind: "exact" },
-      { label: "Chaise", priceCents: 2000, priceKind: "exact" },
-      { label: "À partir de 5 chaises", priceCents: 1500, priceKind: "from", note: "15 € par chaise.", priceUnit: "par chaise" },
-      { label: "Nettoyage cuir", priceCents: 5000, priceKind: "exact", note: "Hydratation du cuir en complément : sur devis." },
+      sf("canape-2", "Canapé 2 places"),
+      sf("canape-3", "Canapé 3 places"),
+      sf("canape-4", "Canapé 4 places ou canapé d'angle"),
+      sf("canape-5", "Canapé 5 places ou canapé d'angle"),
+      sf("fauteuil", "Fauteuil"),
+      sf("chaise", "Chaise"),
+      sf("chaises-5", "À partir de 5 chaises", {
+        note: spiritOriginalNote(prices, "chaises-5") || undefined,
+        priceUnit: "par chaise",
+      }),
+      sf("cuir", "Nettoyage cuir", { note: spiritOriginalNote(prices, "cuir") }),
     ],
     priceCaveat:
-      "Déplacement offert à moins de 10 km de Lagny-sur-Marne, puis 0,70 €/km au-delà. Le tarif final est confirmé après étude de votre demande.",
+      `Déplacement offert à moins de 10 km de Lagny-sur-Marne, puis ${spiritKm(prices)} au-delà. Le tarif final est confirmé après étude de votre demande.`,
     ctaLabel: "Réserver cette prestation",
     ctaHeading: "Un projet pour votre textile ?",
     ctaText: "Décrivez votre textile et la prestation souhaitée.",
@@ -932,7 +968,7 @@ export const SPIRIT_SERVICES: ServiceContent[] = [
       {
         question: "Combien coûte un nettoyage de canapé ?",
         answer:
-          "Le nettoyage d'un canapé va de 80 € (2 places) à 120 € (5 places ou canapé d'angle). Un fauteuil est à 50 €, une chaise à 20 €, et à partir de 5 chaises le tarif est de 15 € par chaise.",
+          `Le nettoyage d'un canapé ${sofas}. Un fauteuil est ${spiritAt(prices, "fauteuil")}, une chaise ${spiritAt(prices, "chaise")}, et à partir de 5 chaises le tarif est ${spiritCents(prices, "chaises-5") == null ? "sur devis" : `de ${spiritAmount(prices, "chaises-5")} par chaise`}.`,
       },
       {
         question: "Quels textiles peuvent être nettoyés ?",
@@ -942,7 +978,7 @@ export const SPIRIT_SERVICES: ServiceContent[] = [
       {
         question: "Spirit ACS se déplace-t-il à domicile pour le nettoyage textile ?",
         answer:
-          "Oui. Le déplacement est offert à moins de 10 km de Lagny-sur-Marne, puis facturé 0,70 €/km au-delà.",
+          `Oui. Le déplacement est offert à moins de 10 km de Lagny-sur-Marne, puis facturé ${spiritKm(prices)} au-delà.`,
       },
       {
         question: "Quel est le délai de séchage ?",
@@ -951,11 +987,14 @@ export const SPIRIT_SERVICES: ServiceContent[] = [
       },
     ],
   },
-]
+  ]
+}
+
+export const SPIRIT_SERVICES: ServiceContent[] = buildSpiritServices(SPIRIT_DEFAULT_PRICES)
 
 /** Retrouve une prestation par son slug d'URL. */
-export function getSpiritService(slug: string): ServiceContent | undefined {
-  return SPIRIT_SERVICES.find((s) => s.slug === slug)
+export function getSpiritService(slug: string, prices?: SitePrices): ServiceContent | undefined {
+  return (prices ? buildSpiritServices(prices) : SPIRIT_SERVICES).find((s) => s.slug === slug)
 }
 
 /** Slugs de toutes les prestations (pour generateStaticParams / sitemap). */

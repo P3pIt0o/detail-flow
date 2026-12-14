@@ -54,7 +54,7 @@ describe("L175 — contenu", () => {
     }
   })
   it("« Le faire dans DetailFlow » seulement vers des fonctions existantes", () => {
-    const known = new Set(["/admin/prestations", "/admin/mon-lien", "/admin/parametres?tab=reviews", "/admin/abonnements-clients", "/admin/cartes-cadeaux", "/admin/analyse", "/admin/factures"])
+    const known = new Set(["/admin/prestations", "/admin/mon-lien", "/admin/parametres?tab=reviews", "/admin/abonnements-clients", "/admin/cartes-cadeaux", "/admin/analyse", "/admin/factures", "/admin/flow/reglages"])
     for (const s of STEPS) if (s.daf) expect(known.has(s.daf.href), `${s.key} ${s.daf.href}`).toBe(true)
   })
   it("4 parcours ; 3 et 4 nommés sans étape rédigée", () => {

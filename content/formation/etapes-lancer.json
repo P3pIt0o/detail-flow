@@ -79,7 +79,7 @@
       { "key": "envoi", "label": "J'ai envoyé mes premiers messages" }
     ],
     "daf": {
-      "text": "Prépare un devis pour chaque professionnel intéressé : Plus › Devis & factures.",
+      "text": "Prépare un devis pour chaque professionnel intéressé : Plus › Devis & factures. L'offre gratuite permet 10 devis par mois.",
       "label": "Ouvrir Devis & factures",
       "href": "/admin/factures"
     },
@@ -111,7 +111,7 @@
       { "key": "proposee", "label": "Je l'ai proposée à cinq clients" }
     ],
     "daf": {
-      "text": "Retrouve les formules d'entretien de tes clients dans Plus › Abonnements clients.",
+      "text": "Retrouve les formules d'entretien de tes clients dans Plus › Abonnements clients. L'offre gratuite permet 2 abonnements actifs.",
       "label": "Ouvrir Abonnements clients",
       "href": "/admin/abonnements-clients"
     }
@@ -161,9 +161,9 @@
       { "key": "relances", "label": "J'ai relancé dix anciens clients" }
     ],
     "daf": {
-      "text": "Vends et suis tes cartes cadeaux : Plus › Cartes cadeaux.",
-      "label": "Ouvrir Cartes cadeaux",
-      "href": "/admin/cartes-cadeaux"
+      "text": "Flow prépare tes rappels d'entretien et tes messages aux clients absents : Plus › Flow › Réglages. Tes cartes cadeaux sont dans Plus › Cartes cadeaux.",
+      "label": "Ouvrir les réglages de Flow",
+      "href": "/admin/flow/reglages"
     }
   },
   {

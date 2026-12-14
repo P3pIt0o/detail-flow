@@ -4,7 +4,7 @@ import { magicLink } from "better-auth/plugins/magic-link"
 import { pool } from "@/lib/db"
 import { getSettings } from "@/lib/booking/queries"
 import { sendEmail } from "@/lib/email/send"
-import { magicLinkEmail, resetPasswordEmail, verificationEmail } from "@/lib/email/templates"
+import { accountExistsEmail, magicLinkEmail, resetPasswordEmail, verificationEmail } from "@/lib/email/templates"
 import { siteConfig } from "@/config/site"
 import { fallbackOrigin } from "@/lib/formation/seo"
 
@@ -63,6 +63,26 @@ export async function sendMagicLinkEmail({ email, url }: { email: string; url: s
 }
 
 /**
+ * L178 — inscription avec une adresse déjà connue : Better Auth répond comme un succès sans rien envoyer.
+ * Un compte créé par lien de connexion n'a pas de mot de passe : sans cet e-mail, la personne reste bloquée.
+ */
+export async function sendAccountExistsEmail(
+  { user }: { user: { email: string; name?: string | null } },
+  request?: Request,
+) {
+  try {
+    const brand = siteConfig.brand.name
+    const base = process.env.BETTER_AUTH_URL || new URL(request!.url).origin
+    const url = new URL("/admin/mot-de-passe-oublie", base).toString()
+    const { subject, html } = accountExistsEmail({ url, name: user.name, businessName: brand })
+    const res = await sendEmail({ to: user.email, subject, html, fromName: brand })
+    if (!res.ok && !res.skipped) console.error("[auth] E-mail « compte existant » non envoyé")
+  } catch (e) {
+    console.error("[auth] E-mail « compte existant » non envoyé :", e instanceof Error ? e.message : e)
+  }
+}
+
+/**
  * Le lien envoyé ne suit jamais l'hôte de la requête (un domaine d'entreprise pourrait capter le jeton) :
  * origine de `BETTER_AUTH_URL`, sinon adresse de repli fixe. Chemin et paramètres inchangés.
  */
@@ -117,19 +137,26 @@ export async function allowMagicLink(email: string, ip: string | null, query: Qu
   }
 }
 
+/** Adresse IP de la requête (première de `x-forwarded-for`), pour la limite d'envoi. */
+function clientIp(headers?: Headers): string | null {
+  return headers?.get("x-forwarded-for")?.split(",")[0]?.trim() || null
+}
+
 /**
  * Inscription par mot de passe avec une adresse qui existe déjà SANS mot de passe (compte créé par le lien de la
  * formation) : Better Auth répond un faux succès sans rien envoyer. On envoie alors le lien pour créer le mot de
  * passe. Un compte qui a déjà un mot de passe garde le comportement actuel (aucun e-mail).
+ * Même limite que les liens de connexion : « Renvoyer l'email » ne permet pas d'envois illimités.
  */
 export async function sendPasswordSetupIfNoPassword(
   existing: { id: string; email: string },
   sendLink: (email: string) => Promise<unknown>,
   query: Query = poolQuery,
+  ip: string | null = null,
 ): Promise<void> {
   try {
     const res = await query(`SELECT 1 FROM account WHERE "userId" = $1 AND "providerId" = 'credential' LIMIT 1`, [existing.id])
-    if (res.rows.length === 0) await sendLink(existing.email)
+    if (res.rows.length === 0 && (await allowMagicLink(existing.email, ip, query))) await sendLink(existing.email)
   } catch (e) {
     console.error("[auth] Lien de création de mot de passe non envoyé :", e instanceof Error ? e.message : e)
   }
@@ -173,8 +200,11 @@ export const authOptions = {
     revokeSessionsOnPasswordReset: true,
     // L175 — compte créé par le lien de la formation (sans mot de passe) qui s'inscrit sur DetailFlow.
     onExistingUserSignUp: async ({ user: u }, request): Promise<void> => {
-      await sendPasswordSetupIfNoPassword(u, (email) =>
-        auth.api.requestPasswordReset({ body: { email, redirectTo: "/admin/reinitialiser" }, headers: request?.headers }),
+      await sendPasswordSetupIfNoPassword(
+        u,
+        (email) => auth.api.requestPasswordReset({ body: { email, redirectTo: "/admin/reinitialiser" }, headers: request?.headers }),
+        poolQuery,
+        clientIp(request?.headers),
       )
     },
     // Le lien de réinitialisation reçu par e-mail prouve que l'adresse appartient bien à la personne.
@@ -242,7 +272,7 @@ export const authOptions = {
       storeToken: "hashed",
       sendMagicLink: async ({ email, url }, ctx) => {
         const h = ctx?.headers ?? ctx?.request?.headers
-        const ip = h?.get("x-forwarded-for")?.split(",")[0]?.trim() || null
+        const ip = clientIp(h)
         if (!(await allowMagicLink(email, ip))) return
         await sendMagicLinkEmail({ email, url: pinMagicLinkOrigin(url) })
       },

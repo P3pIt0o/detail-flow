@@ -56,6 +56,9 @@ export default async function Connexion({ searchParams }: { searchParams: Promis
               Recevoir le Ticket DetailFlow chaque semaine, avec les nouveautés. Désinscription en un clic. Envoyé en France, Belgique, Suisse et Luxembourg.
             </label>
             <button type="submit" className="fm-btn">Recevoir mon lien de connexion</button>
+            <p className="fm-muted text-sm">
+              Ton prénom, ton e-mail et ton pays servent à gérer ton accès. <a href="/confidentialite" className="underline">Confidentialité</a>
+            </p>
             <p className="fm-muted text-sm">Déjà un accès ou un compte DetailFlow ? Utilise la même adresse : le lien te reconnecte.</p>
             <p className="fm-muted text-sm">
               Si tu n&apos;avais jamais confirmé ton e-mail, ton ancien mot de passe est effacé : recrée-le avec{" "}

@@ -124,10 +124,13 @@ function HourlyRate({ signedIn, answers }: { signedIn: boolean; answers: Answers
       <div className="fm-result mt-5 rounded-xl p-4" style={{ background: "color-mix(in srgb, var(--fm-blue) 10%, transparent)" }} aria-live="polite">
         {result ? (
           <>
-            <p className="fm-muted text-sm">Ton taux horaire minimal</p>
+            <p className="fm-muted text-sm">Ton taux horaire repère</p>
             <p className="text-3xl font-extrabold"><CountUp cents={result.rateCents} /> <span className="text-base font-semibold">de l&apos;heure</span></p>
             <p className="fm-muted mt-2 text-sm">
               Sans les cotisations : {formatEuroCents(result.rateWithoutContributionCents)}, soit {formatEuroCents(result.gapCents)} de moins à chaque heure.
+            </p>
+            <p className="fm-muted mt-2 text-[15px]">
+              Les cotisations sont comptées sur ton revenu, pas sur la part qui paie tes charges : garde une marge.
             </p>
           </>
         ) : (
