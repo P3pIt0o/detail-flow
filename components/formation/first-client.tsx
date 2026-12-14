@@ -4,7 +4,7 @@ import Link from "next/link"
 import { useState, useTransition } from "react"
 import { firstClientAction, saveAnswerAction } from "@/app/marketing/formation/actions"
 import { formatEuroCents } from "@/lib/formation/calculators"
-import { FIRST_CLIENT, MAX_COMPANIES, MAX_COMPANY_NAME, bestSubject, companiesOfSubject, companyLines } from "@/lib/formation/first-client"
+import { FIRST_CLIENT, MAX_COMPANIES, MAX_COMPANY_NAME, bestSubject, capReplies, companiesOfSubject, companyLines } from "@/lib/formation/first-client"
 import type { Answers, Outreach } from "@/lib/formation/types"
 import { Celebration } from "./celebration"
 import { useSaveOnLeave } from "./save-on-leave"
@@ -19,7 +19,7 @@ function Status({ ok, children }: { ok: boolean; children: string }) {
   )
 }
 
-function Campaign({ answers, member }: { answers: Answers; member: boolean }) {
+function Campaign({ answers, prospects }: { answers: Answers; prospects: boolean }) {
   const saved = answers.campagne
   const [text, setText] = useState(saved?.entreprises.join("\n") ?? "")
   const [replies, setReplies] = useState<number[]>(saved?.reponses ?? [0, 0, 0])
@@ -36,9 +36,10 @@ function Campaign({ answers, member }: { answers: Answers; member: boolean }) {
         : companies.some((c) => c.length > MAX_COMPANY_NAME)
           ? `${MAX_COMPANY_NAME} caractères au plus par nom.`
           : null
-  const payload = problem ? null : { entreprises: companies, reponses: replies }
+  const counted = capReplies(companies.length, replies)
+  const payload = problem ? null : { entreprises: companies, reponses: counted }
   const leave = useSaveOnLeave("campagne", touched ? payload : null)
-  const best = bestSubject(replies)
+  const best = bestSubject(counted)
   const { email } = FIRST_CLIENT
   return (
     <div className="fm-card flex flex-col gap-4 p-4" onBlur={leave.onBlur} onChange={() => { setTouched(true); setState("idle") }}>
@@ -47,9 +48,10 @@ function Campaign({ answers, member }: { answers: Answers; member: boolean }) {
         Tes {MAX_COMPANIES} entreprises autour de toi, une par ligne
         <textarea className="fm-field py-3 font-normal" rows={6} value={text} placeholder={"Garage …\nLoueur …"} onChange={(e) => setText(e.target.value)} />
         <span className="fm-muted text-sm font-normal">{companies.length} sur {MAX_COMPANIES}. Noms seulement, jamais d&apos;adresse e-mail.</span>
+        <span className="fm-muted text-sm font-normal">Après ton premier envoi, ne change plus l&apos;ordre de la liste : chaque objet suit la place de l&apos;entreprise. Ajoute les nouvelles à la fin.</span>
       </label>
       {problem ? <p role="alert" className="text-sm" style={{ color: "var(--fm-danger)" }}>{problem}</p> : null}
-      {member ? (
+      {prospects ? (
         <Link href="/admin/flow/prospects" className="fm-link inline-flex min-h-12 items-center text-[15px] font-semibold underline" style={{ color: "var(--fm-blue)" }}>
           Trouver des prospects autour de toi
         </Link>
@@ -66,10 +68,10 @@ function Campaign({ answers, member }: { answers: Answers; member: boolean }) {
                 <select
                   className="fm-field !w-24"
                   aria-label={`Réponses reçues pour l'objet ${i + 1}`}
-                  value={replies[i]}
+                  value={counted[i]}
                   onChange={(e) => setReplies((r) => r.map((n, j) => (j === i ? Number(e.target.value) : n)))}
                 >
-                  {Array.from({ length: MAX_COMPANIES + 1 }, (_, n) => (
+                  {Array.from({ length: companiesOfSubject(companies.slice(0, MAX_COMPANIES), i).length + 1 }, (_, n) => (
                     <option key={n} value={n}>{n}</option>
                   ))}
                 </select>
@@ -187,7 +189,7 @@ function Recap({ answers }: { answers: Answers }) {
 }
 
 /** L179 — « Trouver ton premier client » : s'adapte à la façon de démarcher choisie. */
-export function FirstClient({ answers, member }: { answers: Answers; member: boolean }) {
+export function FirstClient({ answers, prospects }: { answers: Answers; prospects: boolean }) {
   const [way, setWay] = useState<Outreach | null>(answers.demarchage ?? null)
   const [won, setWon] = useState(answers["premier-client"] === "oui")
   const [fete, setFete] = useState(false)
@@ -222,7 +224,7 @@ export function FirstClient({ answers, member }: { answers: Answers; member: boo
           ))}
         </div>
       </fieldset>
-      {way === "email" ? <Campaign answers={answers} member={member} /> : null}
+      {way === "email" ? <Campaign answers={answers} prospects={prospects} /> : null}
       {way === "personne" ? <InPerson /> : null}
       {way === "telephone" ? <Phone /> : null}
       {won ? (
@@ -231,7 +233,7 @@ export function FirstClient({ answers, member }: { answers: Answers; member: boo
           <button type="button" className="fm-link fm-muted min-h-12 text-sm underline" disabled={pending} onClick={() => answer(false)}>Annuler</button>
         </div>
       ) : (
-        <button type="button" className="fm-btn fm-btn-sec disabled:opacity-50" disabled={pending} onClick={() => answer(true)}>
+        <button type="button" className="fm-btn disabled:opacity-50" disabled={pending} onClick={() => answer(true)}>
           J&apos;ai mon premier client
         </button>
       )}

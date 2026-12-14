@@ -31,10 +31,12 @@ function TicketNotice({ etat }: { etat?: string }) {
   return text ? <p role="status" className="fm-card mb-4 p-4 text-[16px] font-semibold">{text}</p> : null
 }
 
-export default async function FormationHome({ searchParams }: { searchParams?: Promise<{ ticket?: string }> } = {}) {
+export default async function FormationHome({ searchParams }: { searchParams?: Promise<{ ticket?: string; error?: string }> } = {}) {
   const user = await getFormationUser()
-  const ticket = (await searchParams)?.ticket
-  if (!user) return <Public ticket={ticket} />
+  const sp = await searchParams
+  const ticket = sp?.ticket
+  // `?error=` : retour de Better Auth quand le lien de connexion est expiré ou déjà utilisé.
+  if (!user) return <Public ticket={ticket} linkFailed={!!sp?.error} />
   const [done, answers] = await Promise.all([listDoneSteps(user.id), getAnswers(user.id)])
   const next = nextStep(done)
   const num = next ? stepNumber(next.key) : null
@@ -42,6 +44,7 @@ export default async function FormationHome({ searchParams }: { searchParams?: P
   const badges = completedPaths(done)
   const first = user.name.split(" ")[0]
   const demarrer = pathProgress("demarrer", done)
+  const won = answers["premier-client"] === "oui"
   // Proposition de Flow : seulement pour un membre d'entreprise, entreprise lue dans la session.
   // `getCompanyMemberContext` renvoie null (ni 404 ni redirection) sans espace ou si l'entreprise est archivée.
   const ctx = await getCompanyMemberContext()
@@ -50,7 +53,7 @@ export default async function FormationHome({ searchParams }: { searchParams?: P
     <FormationShell active="accueil" signedIn>
       <TicketNotice etat={ticket} />
       <p className="fm-muted text-sm">Bonjour {first}</p>
-      <h1 className="mt-1 text-[28px] font-extrabold leading-tight tracking-tight lg:text-4xl">{homeHeadline(done)}</h1>
+      <h1 className="mt-1 text-[28px] font-extrabold leading-tight tracking-tight lg:text-4xl"><span className="fm-reflet">{homeHeadline(done, won)}</span></h1>
       {badges.length ? (
         <ul className="mt-3 flex flex-wrap gap-2">
           {badges.map((title) => (
@@ -159,11 +162,17 @@ export default async function FormationHome({ searchParams }: { searchParams?: P
   )
 }
 
-function Public({ ticket }: { ticket?: string }) {
+function Public({ ticket, linkFailed }: { ticket?: string; linkFailed: boolean }) {
   const ready = TOOLS.filter((t) => t.ready)
   return (
     <FormationShell active={null} signedIn={false}>
       <TicketNotice etat={ticket} />
+      {linkFailed ? (
+        <p role="alert" className="fm-card mb-4 p-4 text-[16px] font-semibold">
+          Ce lien de connexion est expiré ou a déjà servi.{" "}
+          <Link href="/formation/connexion" className="fm-link inline-flex min-h-12 items-center underline">Demander un nouveau lien</Link>
+        </p>
+      ) : null}
       <p className="fm-muted text-sm">Formation DetailFlow · gratuite</p>
       <h1 className="mt-1 text-[30px] font-extrabold leading-tight tracking-tight lg:text-5xl">Lance et développe ton activité de detailing, étape par étape.</h1>
       <p className="fm-muted mt-3 max-w-2xl text-[17px] leading-relaxed">

@@ -4,7 +4,7 @@
 import { parseTicketSignup } from "@/lib/newsletter/signup"
 import { STEPS, PATHS, stepsOfPath, getStep, isKnownCheck } from "./content"
 import { clampContributionBp, MAX_SERVICE_PRICE_CENTS } from "./calculators"
-import { MAX_COMPANIES, MAX_COMPANY_NAME } from "./first-client"
+import { MAX_COMPANIES, MAX_COMPANY_NAME, capReplies } from "./first-client"
 import { isAnswerKey, type AnswerKey, type Answers, type Formula, type PathId, type Step } from "./types"
 
 const MAX_TEXT = 400
@@ -43,7 +43,7 @@ export function parseAnswer(key: unknown, value: unknown): { key: AnswerKey; val
       const names = entreprises.map((e) => cleanText(e, MAX_COMPANY_NAME))
       // « @ » refusé : aucune adresse e-mail n'est enregistrée.
       if (!names.every((n): n is string => !!n && !n.includes("@"))) return null
-      return { key, value: { entreprises: names, reponses: [...reponses] } }
+      return { key, value: { entreprises: names, reponses: capReplies(names.length, reponses) } }
     }
     case "materiel":
     case "objectifs": {
@@ -164,8 +164,9 @@ export function stepNumber(stepKey: string): { n: number; total: number } | null
 }
 
 /** Titre de l'accueil : « Encore N étapes et tu peux prendre ton premier client ». */
-export function homeHeadline(doneKeys: ReadonlySet<string>): string {
+export function homeHeadline(doneKeys: ReadonlySet<string>, won = false): string {
   const left = stepsOfPath("demarrer").filter((s) => !doneKeys.has(s.key)).length
+  if (won) return left === 0 ? "Tu as réservé ton premier client" : `Premier client réservé. Encore ${left} étape${left > 1 ? "s" : ""} au parcours Démarrer`
   if (left === 0) return "Tu as tout ce qu'il faut pour prendre ton premier client"
   return `Encore ${left} étape${left > 1 ? "s" : ""} et tu peux prendre ton premier client`
 }

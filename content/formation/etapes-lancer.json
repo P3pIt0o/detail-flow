@@ -20,9 +20,7 @@
     "checks": [
       { "key": "entourage", "label": "J'ai contacté mon entourage" },
       { "key": "google", "label": "J'ai créé ma fiche Google" },
-      { "key": "groupes", "label": "J'ai rejoint des groupes locaux" },
-      { "key": "premier", "label": "J'ai eu mon premier client" }
-    ],
+      { "key": "groupes", "label": "J'ai rejoint des groupes locaux" }    ],
     "daf": {
       "text": "Envoie ton lien de réservation à chaque contact, tes clients réservent seuls. Il est dans Plus › Mon lien de réservation.",
       "label": "Ouvrir Mon lien de réservation",

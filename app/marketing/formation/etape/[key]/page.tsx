@@ -6,6 +6,8 @@ import { AnswerForm } from "@/components/formation/answer-form"
 import { Checks } from "@/components/formation/checks"
 import { FormationShell } from "@/components/formation/shell"
 import { getCompanyMemberContext } from "@/lib/admin"
+import { showFlow } from "@/lib/admin/nav"
+import { canUseFeature } from "@/lib/licensing/enforce"
 import { loadFlowProposal } from "@/lib/formation/flow-import"
 import { STEPS, getChecklist, getStep } from "@/lib/formation/content"
 import { isPathUnlocked, stepNumber } from "@/lib/formation/progress"
@@ -60,6 +62,9 @@ export default async function EtapePage({ params }: { params: Promise<{ key: str
   // Flow : une seule ligne discrète, pour un membre d'entreprise (entreprise lue dans la session).
   const ctx = await getCompanyMemberContext()
   const proposal = ctx ? await loadFlowProposal(user.id, ctx.tenant.id) : null
+  // Lien « Trouver des prospects » : mêmes conditions que la page Prospects (qui les contrôle aussi).
+  const prospects =
+    !!ctx && step.key === "premiers-clients" && showFlow({ customSiteKey: ctx.tenant.customSiteKey ?? null }) && (await canUseFeature(ctx.tenant.id, "flow"))
   const num = stepNumber(step.key)!
   const idx = STEPS.findIndex((s) => s.key === step.key)
   const following = STEPS[idx + 1]
@@ -123,7 +128,7 @@ export default async function EtapePage({ params }: { params: Promise<{ key: str
                 <Checks stepKey={`outil:${checklist.id}`} items={checklist.items} initial={[...checks].filter((c) => c.startsWith(`outil:${checklist.id}/`)).map((c) => c.slice(`outil:${checklist.id}/`.length))} signedIn />
               </div>
             ) : null}
-            <div className="mt-3"><AnswerForm stepKey={step.key} answers={answers} member={!!ctx} /></div>
+            <div className="mt-3"><AnswerForm stepKey={step.key} answers={answers} prospects={prospects} /></div>
           </section>
 
           <section aria-labelledby="s-preuve">

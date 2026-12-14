@@ -39,7 +39,9 @@ export function buildFlowProposal(answers: Answers, doneKeys: ReadonlySet<string
     ? `Flow · je peux reprendre ${formules.length > 1 ? `tes ${formules.length} formules` : "ta formule"} de la formation. Rien ne change sans ton accord.`
     : hourly !== null || travel !== null
       ? "Flow · retrouve tes repères de la formation."
-      : "Flow · tu peux reprendre ta formation là où tu t'es arrêté."
+      : !resume && demarchage
+        ? "Flow · retrouve la façon de démarcher choisie dans la formation."
+        : "Flow · tu peux reprendre ta formation là où tu t'es arrêté."
   return { services: formules, hourlyRateCents: hourly, travelFeeCents: travel, resume, demarchage, line }
 }
 
@@ -89,32 +91,36 @@ export async function confirmFlowImport(userId: string, companyId: number): Prom
   if (await hasImported(userId, companyId)) return { ok: false, created: 0 }
   const answers = await getAnswers(userId)
   const formules = answers.formules ?? []
-  let created = 0
-  // Slugs déjà pris dans CETTE entreprise : une prestation existante ne doit pas faire perdre une formule.
-  const existing = await db.select({ slug: services.slug }).from(services).where(eq(services.companyId, companyId))
-  const used = new Set<string>(existing.map((s) => s.slug))
-  for (const [i, f] of formules.entries()) {
-    // Deux noms proches (« Premium » et « Premium + ») donnent le même slug : on suffixe pour n'en perdre aucune.
-    const base = slugOf(f.nom)
-    let slug = base
-    for (let n = 2; used.has(slug); n++) slug = `${base}-${n}`
-    used.add(slug)
-    const inserted = await db
-      .insert(services)
-      .values({
-        companyId,
-        name: f.nom,
-        slug,
-        description: f.contenu || null,
-        basePriceCents: f.prixCents,
-        durationMin: f.dureeMin,
-        sortOrder: 100 + i,
-        visible: false,
-      })
-      .onConflictDoNothing()
-      .returning({ id: services.id })
-    created += inserted.length
-  }
-  await db.insert(formationImports).values({ userId, companyId }).onConflictDoNothing()
-  return { ok: true, created }
+  // Tout ou rien. Le marqueur d'abord : un double envoi ne crée pas les prestations deux fois.
+  return db.transaction(async (tx) => {
+    const marker = await tx.insert(formationImports).values({ userId, companyId }).onConflictDoNothing().returning({ id: formationImports.id })
+    if (marker.length === 0) return { ok: false, created: 0 }
+    let created = 0
+    // Slugs déjà pris dans CETTE entreprise : une prestation existante ne doit pas faire perdre une formule.
+    const existing = await tx.select({ slug: services.slug }).from(services).where(eq(services.companyId, companyId))
+    const used = new Set<string>(existing.map((s) => s.slug))
+    for (const [i, f] of formules.entries()) {
+      // Deux noms proches (« Premium » et « Premium + ») donnent le même slug : on suffixe pour n'en perdre aucune.
+      const base = slugOf(f.nom)
+      let slug = base
+      for (let n = 2; used.has(slug); n++) slug = `${base}-${n}`
+      used.add(slug)
+      const inserted = await tx
+        .insert(services)
+        .values({
+          companyId,
+          name: f.nom,
+          slug,
+          description: f.contenu || null,
+          basePriceCents: f.prixCents,
+          durationMin: f.dureeMin,
+          sortOrder: 100 + i,
+          visible: false,
+        })
+        .onConflictDoNothing()
+        .returning({ id: services.id })
+      created += inserted.length
+    }
+    return { ok: true, created }
+  })
 }

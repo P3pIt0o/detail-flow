@@ -78,8 +78,8 @@ describe("L179 — demarchage et campagne : liste blanche et bornes", () => {
     for (const v of ["sms", "", 1, null]) expect(parseAnswer("demarchage", v)).toBeNull()
   })
   it("20 noms au plus, aucune adresse e-mail, 3 compteurs entiers bornés", () => {
-    const ok = { entreprises: ["Garage Martin", "  Loueur  Sud "], reponses: [2, 0, 1] }
-    expect(parseAnswer("campagne", ok)?.value).toEqual({ entreprises: ["Garage Martin", "Loueur Sud"], reponses: [2, 0, 1] })
+    const ok = { entreprises: ["Garage Martin", "  Loueur  Sud "], reponses: [1, 0, 0] }
+    expect(parseAnswer("campagne", ok)?.value).toEqual({ entreprises: ["Garage Martin", "Loueur Sud"], reponses: [1, 0, 0] })
     const bad = [
       { ...ok, entreprises: Array.from({ length: 21 }, (_, i) => `E${i}`) },
       { ...ok, entreprises: ["contact@garage.fr"] },

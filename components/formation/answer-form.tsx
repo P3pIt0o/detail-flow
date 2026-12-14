@@ -141,8 +141,8 @@ function Formules({ answers }: { answers: Answers }) {
 }
 
 /** Réponse à enregistrer pour une étape (statut, assurance, matériel, formules, page de réservation, premier client). */
-export function AnswerForm({ stepKey, answers, member = false }: { stepKey: string; answers: Answers; member?: boolean }) {
-  if (stepKey === "premiers-clients") return <FirstClient answers={answers} member={member} />
+export function AnswerForm({ stepKey, answers, prospects = false }: { stepKey: string; answers: Answers; prospects?: boolean }) {
+  if (stepKey === "premiers-clients") return <FirstClient answers={answers} prospects={prospects} />
   if (stepKey === "materiel") return <TextAnswer answers={answers} answerKey="materiel" />
   if (stepKey === "chiffres") return <TextAnswer answers={answers} answerKey="objectifs" />
   if (stepKey === "formules") return <Formules answers={answers} />
