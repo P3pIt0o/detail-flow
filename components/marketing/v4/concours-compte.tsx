@@ -13,7 +13,7 @@ function reste(now: number) {
   ] as const
 }
 
-/** Compte à rebours jusqu'à la fin des participations (24 décembre, 23 h 59). */
+/** Compte à rebours jusqu'à la fin des participations (24 décembre, 18 h). */
 export function ConcoursCompte({ initialNow }: { initialNow: number }) {
   const [now, setNow] = useState(initialNow)
   useEffect(() => {
@@ -22,7 +22,7 @@ export function ConcoursCompte({ initialNow }: { initialNow: number }) {
     return () => clearInterval(t)
   }, [])
   if (now > CONCOURS_FIN)
-    return <p className="text-lg font-semibold">Les participations sont closes. Gagnant révélé le 25 décembre.</p>
+    return <p className="text-lg font-semibold">Les participations sont closes. Gagnant révélé le 24 décembre à 19 h.</p>
   const r = reste(now)
   return (
     <div className="flex gap-2 sm:gap-3" role="timer" aria-label={`Fin du concours dans ${r[0][0]} jours et ${r[1][0]} heures`}>

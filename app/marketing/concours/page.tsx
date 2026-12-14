@@ -10,7 +10,7 @@ import { ConcoursAgent } from "@/components/marketing/v4/concours-agent"
 import { concoursPublie } from "@/lib/marketing/concours-noel"
 
 /**
- * Concours de Noël 2026 : page publiée automatiquement le 14 décembre à 0 h (heure de Paris).
+ * Concours de Noël 2026 : page publiée automatiquement le 14 décembre à 17 h 30 (heure de Paris), avec le reel de lancement.
  * Avant cette date, la page répond 404 pour tout le monde. Rendu à chaque visite pour que
  * l'ouverture ne dépende d'aucun redéploiement.
  */
@@ -19,7 +19,7 @@ export const dynamic = "force-dynamic"
 const INSTA = "https://www.instagram.com/detailfl0w/"
 const TITLE = "Concours de Noël : gagnez votre agent IA pour 2027 | DetailFlow"
 const DESCRIPTION =
-  "Concours de Noël réservé aux detailers : gagnez un agent IA qui gère votre entreprise pendant un an, d'une valeur de plus de 2 500 €, et un pack découverte Algopure. Participation jusqu'au 24 décembre."
+  "Concours de Noël réservé aux detailers : gagnez un agent IA qui gère votre entreprise pendant un an, d'une valeur de plus de 2 500 €, et un pack découverte Algopure. Participation jusqu'au 24 décembre à 18 h."
 
 /** Aperçu avant l'ouverture (validation par Clément), jamais indexé. */
 const APERCU = "noel2026"
@@ -40,12 +40,12 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
 
 const ETAPES = [
   { t: "Abonnez-vous à @detailfl0w", d: "Sur Instagram, c’est là que le gagnant sera annoncé." },
-  { t: "Likez le post du concours", d: "Le post épinglé en haut du profil, publié le 14 décembre." },
+  { t: "Likez le reel du concours", d: "Le reel du Père Noël, épinglé en haut du profil, publié le 14 décembre au soir." },
   {
-    t: "Taguez 3 detailers en commentaire",
+    t: "Taguez 3 detailers en commentaire du reel",
     d: "Trois vrais professionnels du detailing. Jusqu’à 5 commentaires par personne, chacun avec 3 detailers différents.",
   },
-  { t: "Partagez le post en story", d: "En mentionnant @detailfl0w, pour que nous voyions votre participation." },
+  { t: "Partagez le reel en story", d: "En mentionnant @detailfl0w, pour que nous voyions votre participation." },
 ]
 
 const LOT = [
@@ -57,23 +57,23 @@ const LOT = [
 ]
 
 const CALENDRIER = [
-  { d: "14 décembre", t: "Ouverture du concours sur Instagram" },
-  { d: "24 décembre, 23 h 59", t: "Fin des participations" },
-  { d: "25 décembre", t: "Tirage au sort et gagnant révélé en story" },
+  { d: "14 décembre, 17 h 30", t: "Ouverture du concours sur Instagram" },
+  { d: "24 décembre, 18 h", t: "Fin des participations" },
+  { d: "24 décembre, 19 h", t: "Tirage au sort et gagnant révélé en story" },
   { d: "Janvier 2027", t: "Étude de vos besoins, mise en place de votre agent, puis il travaille en autonomie" },
 ]
 
 const FAQ = [
   {
     q: "Qui peut participer ?",
-    a: "Les detailers professionnels majeurs, installés en France, en Belgique, en Suisse ou au Luxembourg. La participation est gratuite et sans obligation d’achat.",
+    a: "Les detailers professionnels majeurs, installés en Europe. La participation est gratuite et sans obligation d’achat.",
   },
   {
     q: "Comment est choisi le gagnant ?",
-    a: "Par tirage au sort parmi les participations valides, le 25 décembre. Seule la participation tirée au sort est vérifiée : abonnement, like, 3 vrais detailers tagués, story partagée et numéro d’entreprise (SIRET ou équivalent).",
+    a: "Par tirage au sort parmi les participations valides, le 24 décembre à 19 h. Seule la participation tirée au sort est vérifiée : abonnement, like, 3 vrais detailers tagués et story partagée.",
   },
   {
-    q: "L’agent est-il prêt le jour de Noël ?",
+    q: "L’agent est-il prêt dès le tirage ?",
     a: "Non : nous commençons par étudier votre activité, votre organisation et vos clients, puis nous le programmons pour vous. Une fois en place, il travaille en autonomie et vous gardez les commandes.",
   },
   {
@@ -82,7 +82,7 @@ const FAQ = [
   },
   {
     q: "Que contient le pack découverte Algopure ?",
-    a: "Un rénovateur plastique intérieur RP-I et un nettoyant multi-surfaces intérieur MS-I, en 500 ml, parfum coton, offerts par notre partenaire Algopure.",
+    a: "Un rénovateur plastique intérieur RP-I et un nettoyant multi-surfaces intérieur MS-I, en 500 ml, parfum coton, de notre partenaire Algopure.",
   },
   { q: "Ce concours est-il lié à Instagram ?", a: "Non. Il n’est ni organisé, ni parrainé, ni géré par Instagram ou Meta." },
 ]
@@ -162,7 +162,7 @@ export default async function ConcoursPage({ searchParams }: Props) {
               rel="noopener noreferrer"
               className="inline-flex h-12 items-center rounded-full border border-border px-6 text-[15px] font-semibold transition-colors hover:bg-secondary"
             >
-              Voir le post sur Instagram
+              Voir le reel sur Instagram
             </a>
           </div>
         </Container>
@@ -206,7 +206,7 @@ export default async function ConcoursPage({ searchParams }: Props) {
             </ul>
           </div>
           <Reveal className="rounded-3xl border border-border bg-card p-6 md:p-8">
-            <p className="text-sm font-medium text-muted-foreground">En bonus, offert par notre partenaire</p>
+            <p className="text-sm font-medium text-muted-foreground">En bonus, de notre partenaire</p>
             <h3 className="mt-1 text-2xl font-semibold">
               <a href="https://algopure.fr/" target="_blank" rel="noopener" className="underline-offset-4 hover:underline">Le pack découverte Algopure</a>
             </h3>
@@ -268,7 +268,7 @@ export default async function ConcoursPage({ searchParams }: Props) {
         <Container className="max-w-3xl">
           <div className="rounded-3xl border border-primary/40 bg-card p-8 text-center md:p-12">
             <h2 className="text-balance text-3xl font-semibold tracking-tight">À vous de jouer</h2>
-            <p className="mt-3 text-muted-foreground">Participations jusqu’au 24 décembre à 23 h 59. Gagnant révélé le jour de Noël.</p>
+            <p className="mt-3 text-muted-foreground">Participations jusqu’au 24 décembre à 18 h. Gagnant révélé le soir même, à 19 h.</p>
             <a
               href={INSTA}
               target="_blank"
