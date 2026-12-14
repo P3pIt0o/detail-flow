@@ -15,10 +15,12 @@ type Props = {
   retourLabel: string
   /** Destination citée dans le texte (« l'accueil » par défaut). */
   cible?: string
+  /** L70 : lien d'appel du detailer (réservation). */
+  telephone?: { label: string; href: string }
 }
 
 /** Écran d'erreur partagé : jamais le texte brut de l'erreur, seulement sa référence (digest). */
-export function ErrorScreen({ digest, reset, retourHref, retourLabel, cible }: Props) {
+export function ErrorScreen({ digest, reset, retourHref, retourLabel, cible, telephone }: Props) {
   return (
     <div className="flex min-h-[70svh] flex-col px-4 pb-6 pt-10">
       <div className="flex-1">
@@ -34,6 +36,14 @@ export function ErrorScreen({ digest, reset, retourHref, retourLabel, cible }: P
         >
           Réessayer
         </button>
+        {telephone ? (
+          <a
+            href={telephone.href}
+            className="inline-flex h-12 items-center justify-center rounded-xl border border-border px-8 text-base font-medium text-foreground"
+          >
+            Appeler le {telephone.label}
+          </a>
+        ) : null}
         <Link
           href={retourHref}
           className="inline-flex h-12 items-center justify-center rounded-xl border border-border px-8 text-base font-medium text-foreground"
