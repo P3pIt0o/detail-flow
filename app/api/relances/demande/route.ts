@@ -44,13 +44,19 @@ export async function POST(request: Request) {
   try {
     const company = await recordFillRequest(companyId)
     const to = superAdminCopyList()
-    if (company && to.length) {
-      await sendEmail({
-        to,
-        subject: `Demande : remplir les prestations de ${company.name}`,
-        html: text(`${company.name} demande qu'on remplisse ses prestations. Sa fiche est dans le super-admin, onglet « À relancer ».`),
-        ...(company.email ? { replyTo: company.email } : {}),
-      })
+    if (company) {
+      const notified =
+        to.length > 0 &&
+        (
+          await sendEmail({
+            to,
+            subject: `Demande : remplir les prestations de ${company.name}`,
+            html: text(`${company.name} demande qu'on remplisse ses prestations. Sa fiche est dans le super-admin, onglet « À relancer ».`),
+            ...(company.email ? { replyTo: company.email } : {}),
+          })
+        ).ok
+      // La demande reste visible dans le super-admin : on note seulement que l'alerte n'est pas partie.
+      if (!notified) console.error("[relances] demande sans e-mail au super-admin", { companyId })
     }
   } catch {
     console.error("[relances] demande non enregistrée", { companyId })

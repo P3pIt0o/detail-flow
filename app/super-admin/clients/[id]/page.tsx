@@ -3,7 +3,7 @@ import { notFound } from "next/navigation"
 import { Check, ChevronLeft, Circle, ExternalLink, Mail } from "lucide-react"
 import { requireSuperAdmin } from "@/lib/admin"
 import { listCompanies, getCompanyDetail } from "@/lib/super-admin/queries"
-import { loadRelanceData, loadSnapshots } from "@/lib/relances/store"
+import { loadRelanceData, loadSnapshots, relanceStore } from "@/lib/relances/store"
 import { BLOCKER_LABELS, firstNameOf, nextRelance, pillBlocker, shortDay } from "@/lib/relances/rules"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { contactHref, isLifetimeCompany, isPaidCompany, publicPageUrl } from "@/lib/super-admin/company-filters"
@@ -28,10 +28,11 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
   const company = (await listCompanies()).find((c) => c.id === id)
   if (!company) notFound()
   const relanceData = await loadRelanceData(id)
-  const [[snapshot], detail, canPayOnline] = await Promise.all([
+  const [[snapshot], detail, canPayOnline, sendingEnabled] = await Promise.all([
     loadSnapshots(id, relanceData),
     getCompanyDetail(id),
     canUseFeature(id, "online_payments").catch(() => false),
+    relanceStore.isSendingEnabled(),
   ])
   if (!snapshot || !detail) notFound()
 
@@ -66,6 +67,11 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
         <p className="text-base text-muted-foreground">
           {[firstName, `créée le ${date(company.createdAt)}`, offer].filter(Boolean).join(" · ")}
         </p>
+        <div className="flex flex-wrap gap-x-4 text-sm">
+          {email && <a href={`mailto:${email}`} className={`${link} break-all`}>{email}</a>}
+          {company.phone && <a href={`tel:${company.phone.replace(/[^\d+]/g, "")}`} className={link}>{company.phone}</a>}
+          <a href={page} target="_blank" rel="noopener noreferrer" className={`${link} break-all`}>{page.replace(/^https:\/\//, "")}</a>
+        </div>
         {blocker && (
           <p>
             <span className="rounded-full bg-amber-500/10 px-3 py-1 text-sm font-medium text-amber-400">{BLOCKER_LABELS[blocker]}</span>
@@ -73,28 +79,21 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
         )}
       </header>
 
-      {account?.fillRequestedAt && (
+      {account?.fillRequestedAt && snapshot.serviceCount === 0 && (
         <p className="rounded-lg bg-primary/10 px-4 py-3 text-base font-semibold text-foreground" role="status">
           Demande : remplir ses prestations ({date(account.fillRequestedAt)})
         </p>
       )}
 
-      <div className="flex flex-col gap-2">
-        <div className="grid grid-cols-2 gap-2 sm:flex">
-          <a href={tenantAdminUrl(company.slug, ROOT_DOMAIN ?? undefined)} target="_blank" rel="noopener noreferrer" className={buttonVariants({ className: "min-h-11" })}>
-            <ExternalLink className="size-4" aria-hidden="true" /> Ouvrir son admin
+      <div className="grid grid-cols-2 gap-2 sm:flex">
+        <a href={tenantAdminUrl(company.slug, ROOT_DOMAIN ?? undefined)} target="_blank" rel="noopener noreferrer" className={buttonVariants({ className: "min-h-11" })}>
+          <ExternalLink className="size-4" aria-hidden="true" /> Ouvrir son admin
+        </a>
+        {message && (
+          <a href={message} className={buttonVariants({ variant: "outline", className: "min-h-11" })}>
+            <Mail className="size-4" aria-hidden="true" /> Lui écrire
           </a>
-          {message && (
-            <a href={message} className={buttonVariants({ variant: "outline", className: "min-h-11" })}>
-              <Mail className="size-4" aria-hidden="true" /> Lui écrire
-            </a>
-          )}
-        </div>
-        <div className="flex flex-col text-sm">
-          {email && <a href={`mailto:${email}`} className={`${link} break-all`}>{email}</a>}
-          {company.phone && <a href={`tel:${company.phone.replace(/[^\d+]/g, "")}`} className={link}>{company.phone}</a>}
-          <a href={page} target="_blank" rel="noopener noreferrer" className={`${link} break-all`}>{page.replace(/^https:\/\//, "")}</a>
-        </div>
+        )}
       </div>
 
       <div className="grid items-start gap-8 lg:grid-cols-2">
@@ -109,7 +108,7 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
               </li>
             ))}
             <li className="flex min-h-11 items-center text-base text-muted-foreground">
-              Dernière visite : {snapshot.activated || account?.lastVisitAt ? date(snapshot.lastSeenAt) : "jamais"}
+              Dernière visite : {snapshot.visitKnown ? date(snapshot.lastSeenAt) : snapshot.activated ? "inconnue" : "jamais"}
             </li>
           </ul>
         </section>
@@ -122,7 +121,13 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
             <>
               <RelanceSwitch companyId={id} paused={snapshot.paused} />
               <p className="mt-2 text-base text-foreground">
-                {next ? `Prochaine relance : ${next.dayKey === parisClock(now).dayKey ? "aujourd'hui" : shortDay(next.dayKey)}` : "Aucune relance prévue."}
+                {snapshot.unsubscribed
+                  ? "Adresse désinscrite : aucune relance ne partira."
+                  : !sendingEnabled
+                    ? "Envoi suspendu : aucune relance ne partira."
+                    : next
+                      ? `Prochaine relance : ${next.dayKey === parisClock(now).dayKey ? "aujourd'hui" : shortDay(next.dayKey)}`
+                      : "Aucune relance prévue."}
               </p>
               {relanceData.sends.length > 0 && (
                 <ul className="mt-2 divide-y divide-border border-y border-border">
@@ -130,7 +135,7 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
                     <li key={s.id} className="py-3">
                       <p className="text-base text-foreground">{s.subject}</p>
                       <p className="text-sm text-muted-foreground">
-                        {shortDay(s.dayKey)} · {s.status === "failed" ? "non envoyée" : s.status === "complained" ? "signalée comme indésirable" : s.openedAt ? "envoyée, ouverte" : "envoyée"}
+                        {shortDay(s.dayKey)} · {s.status === "failed" ? "non envoyée" : s.status === "sending" ? "envoi non confirmé" : s.status === "complained" ? "signalée comme indésirable" : s.openedAt ? "envoyée, ouverte" : "envoyée"}
                       </p>
                     </li>
                   ))}

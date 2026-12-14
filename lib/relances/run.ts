@@ -2,6 +2,7 @@
  * L168 — Passage des relances, dans le cron horaire existant. Accès base et envoi
  * injectés (testable) ; les modules base ne sont chargés que dans le créneau.
  */
+import { legalConfig } from "@/config/legal"
 import { listNews } from "@/lib/newsletter/news"
 import { parisClock, unsubscribeUrlFor } from "@/lib/newsletter/campaign"
 import { siteBaseUrl } from "@/lib/newsletter/template"
@@ -114,7 +115,8 @@ export async function runRelances(deps: RelanceDeps): Promise<RelanceResult> {
         to: email,
         ...message,
         from: `Clément de DetailFlow <${addressOf(from)}>`,
-        replyTo: deps.replyTo?.trim() || config.from || from,
+        // Jamais nouveautes@ : la réponse (grille de prix) doit arriver quelque part.
+        replyTo: deps.replyTo?.trim() || config.from || legalConfig.email,
         unsubscribeUrl: links.unsubscribeUrl,
         idempotencyKey: `relance-${s.companyId}-${due.blocker}-${due.rank}`,
       })
@@ -135,15 +137,23 @@ export async function runRelances(deps: RelanceDeps): Promise<RelanceResult> {
   return { status: "done", sent, failed }
 }
 
-/** Une relance est partie ou doit partir aujourd'hui : le conseil du jour ne passe pas par e-mail. */
-export async function relanceExpectedToday(companyId: number, now: Date, store?: RelanceStore): Promise<boolean> {
+/**
+ * Une relance est partie ou doit partir aujourd'hui au gérant : son conseil du jour ne passe pas par e-mail.
+ * Mêmes conditions que `runRelances`, sinon le conseil serait perdu sans rien à la place.
+ * shortcut: au-delà de 20 relances dues le même matin, le conseil des suivantes saute aussi ; les classer si ça arrive.
+ */
+export async function relanceExpectedToday(companyId: number, now: Date, store?: RelanceStore, ready?: boolean): Promise<boolean> {
   if (!isRelanceDay(now)) return false
   const s = store ?? (await import("./store")).relanceStore
   const clock = parisClock(now)
   if (await s.hasSendForCompany(companyId, clock.dayKey)) return true
-  if (clock.hour > RELANCE_HOUR || !(await s.isSendingEnabled())) return false
+  if (clock.hour > RELANCE_HOUR) return false
+  if (!(ready ?? (await import("@/lib/newsletter/send")).newsletterConfig().ready)) return false
+  if (!(await s.isSendingEnabled()) || (await s.hasPlannedCampaign(clock.dayKey))) return false
+  if ((await s.countSendsOnDay(clock.dayKey)) >= DAILY_CAP) return false
   const [snapshot] = await s.loadSnapshots(companyId)
-  return Boolean(snapshot && dueRelance(snapshot, now))
+  if (!snapshot?.ownerEmail || !dueRelance(snapshot, now)) return false
+  return !(await s.isBlocked(snapshot.ownerEmail.trim().toLowerCase()))
 }
 
 /** Point d'entrée du cron : ne lève jamais. */

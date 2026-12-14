@@ -34,7 +34,7 @@ const BODIES: Record<Blocker, [string, string, string]> = {
     "Ajoute ton lien à ton message d'absence et à tes publications. Tes clients choisissent leur créneau pendant que tu travailles.",
   ],
   absent: [
-    "Ça fait un moment que tu n'es pas passé sur ton compte DetailFlow. Voici ce qui a changé pour toi.",
+    "Ça fait un moment que tu n'es pas passé sur ton compte DetailFlow.",
     "Ton espace t'attend, avec ta page et tes rendez-vous. Un coup d'œil depuis ton téléphone suffit pour faire le point.",
     "Quelque chose te bloque ou ne te convient pas ? Réponds à ce mail, je lis tout.",
   ],
@@ -73,8 +73,10 @@ export function buildRelanceEmail(input: {
   if (blocker === "booking") lines.push(links.pageUrl)
   if (blocker === "absent" && i === 0) {
     const n = input.newBookingCount ?? 0
-    if (n > 0) lines.push(n === 1 ? "1 réservation reçue depuis ta dernière visite." : `${n} réservations reçues depuis ta dernière visite.`)
-    if (input.news?.length) lines.push(`Du nouveau : ${input.news.join(", ")}.`)
+    const changes: string[] = []
+    if (n > 0) changes.push(n === 1 ? "1 réservation reçue depuis ta dernière visite." : `${n} réservations reçues depuis ta dernière visite.`)
+    if (input.news?.length) changes.push(`Du nouveau : ${input.news.join(", ")}.`)
+    if (changes.length) lines.push("Voici ce qui a changé pour toi.", ...changes)
   }
   const [main, second] = buttons(blocker, links)
   const signature = "Clément, fondateur de DetailFlow"

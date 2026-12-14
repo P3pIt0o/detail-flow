@@ -1,5 +1,5 @@
 import "server-only"
-import { and, asc, desc, eq, gt, gte, isNull, lt, ne, or, sql } from "drizzle-orm"
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, ne, or, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
 import {
   bookings,
@@ -117,6 +117,18 @@ export async function loadSnapshots(
   for (const o of owners) if (!ownerBy.has(o.companyId)) ownerBy.set(o.companyId, o)
   const seenBy = new Map(activity.map((a) => [a.companyId, a.last]))
   const accountBy = new Map(relance.accounts.map((a) => [a.companyId, a]))
+  const emails = [...ownerBy.values()].map((o) => normalizeEmail(o.email))
+  const blocked = new Set(
+    emails.length
+      ? await orElse(
+          async () =>
+            (await db.select({ email: newsletterBlocklist.email }).from(newsletterBlocklist).where(inArray(newsletterBlocklist.email, emails))).map(
+              (b) => b.email,
+            ),
+          [] as string[],
+        )
+      : [],
+  )
 
   return rows.map((r) => {
     const owner = ownerBy.get(r.companyId)
@@ -140,7 +152,11 @@ export async function loadSnapshots(
       ownerName: owner?.name ?? null,
       ownerVerified: owner?.emailVerified ?? false,
       ownerSuperAdmin: owner?.superAdmin ?? false,
-      activated: Boolean(lastSession),
+      // La déconnexion supprime la session : une visite ou des données saisies prouvent aussi l'activation.
+      activated: Boolean(lastSession || account?.lastVisitAt) || Number(r.serviceCount) > 0 || Number(r.bookingCount) > 0,
+      visitKnown: Boolean(lastSession || account?.lastVisitAt),
+      unsubscribed: owner ? blocked.has(normalizeEmail(owner.email)) : false,
+      fillRequested: Boolean(account?.fillRequestedAt),
       serviceCount: Number(r.serviceCount),
       firstServiceAt: r.firstServiceAt ? utc(r.firstServiceAt) : null,
       hoursDone: Number(r.openDays) > 0 && (Boolean(r.customHours) || Boolean(account?.hoursSavedAt)),
@@ -149,7 +165,7 @@ export async function loadSnapshots(
       paused: account?.paused ?? false,
       sends: relance.sends
         .filter((s) => s.companyId === r.companyId)
-        .map((s) => ({ blocker: s.blocker as Blocker, rank: s.rank, dayKey: s.dayKey })),
+        .map((s) => ({ blocker: s.blocker as Blocker, rank: s.rank, dayKey: s.dayKey, status: s.status })),
     }
   })
 }

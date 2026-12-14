@@ -1,7 +1,7 @@
 import Link from "next/link"
 import { requireSuperAdmin } from "@/lib/admin"
 import { listCompanies, listBetaLeads, listPendingSmsRecharges } from "@/lib/super-admin/queries"
-import { loadRelanceData, loadSnapshots } from "@/lib/relances/store"
+import { loadRelanceData, loadSnapshots, relanceStore } from "@/lib/relances/store"
 import { BLOCKER_LABELS, firstNameOf, pillBlocker, relanceState } from "@/lib/relances/rules"
 import { buttonVariants } from "@/components/ui/button"
 import { Plus } from "lucide-react"
@@ -16,11 +16,12 @@ const ROOT_DOMAIN = process.env.NEXT_PUBLIC_ROOT_DOMAIN ?? null
 export default async function SuperAdminDashboard() {
   // Garde dans la page aussi : le layout seul peut ne pas être réexécuté (rendu partiel).
   await requireSuperAdmin()
-  const [companies, leads, smsRecharges, relanceData] = await Promise.all([
+  const [companies, leads, smsRecharges, relanceData, sendingEnabled] = await Promise.all([
     listCompanies(),
     listBetaLeads(),
     listPendingSmsRecharges(),
     loadRelanceData(),
+    relanceStore.isSendingEnabled(),
   ])
   const snapshots = new Map((await loadSnapshots(undefined, relanceData)).map((s) => [s.companyId, s]))
   const requested = new Set(relanceData.accounts.filter((a) => a.fillRequestedAt).map((a) => a.companyId))
@@ -41,7 +42,7 @@ export default async function SuperAdminDashboard() {
       subscriptionStatus: c.subscriptionStatus,
       status: c.status,
       blockerLabel: blocker ? BLOCKER_LABELS[blocker] : null,
-      state: snapshot && relanceData.available ? relanceState(snapshot, now) : null,
+      state: snapshot && relanceData.available ? relanceState(snapshot, now, sendingEnabled) : null,
       // La demande reste affichée tant que les prestations ne sont pas là.
       fillRequested: requested.has(c.id) && snapshot?.serviceCount === 0,
     }
@@ -51,7 +52,7 @@ export default async function SuperAdminDashboard() {
     <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-2xl font-semibold tracking-tight text-foreground">Clients</h1>
-        <Link href="/super-admin/companies/new" className={buttonVariants({ variant: "outline", className: "min-h-11" })}>
+        <Link href="/super-admin/companies/new" className={buttonVariants({ className: "min-h-11" })}>
           <Plus className="size-4" aria-hidden="true" />
           Créer une entreprise
         </Link>

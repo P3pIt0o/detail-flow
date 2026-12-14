@@ -7,7 +7,8 @@ const reads = vi.hoisted(() => ({
   loadRelanceData: vi.fn(async () => ({ available: true, sends: [], accounts: [] })),
   loadSnapshots: vi.fn(async () => []),
   setRelancePaused: vi.fn(async () => {}),
-  listCompanies: vi.fn(async () => []),
+  listCompanies: vi.fn(async () => [] as unknown[]),
+  relanceStore: { isSendingEnabled: vi.fn(async () => true) },
 }))
 
 vi.mock("server-only", () => ({}))
@@ -23,7 +24,11 @@ vi.mock("@/lib/admin", () => ({
   },
 }))
 vi.mock("@/lib/relances/store", () => reads)
-vi.mock("@/lib/super-admin/queries", () => ({ listCompanies: reads.listCompanies, getCompanyDetail: vi.fn() }))
+vi.mock("@/lib/super-admin/queries", () => ({
+  listCompanies: reads.listCompanies,
+  getCompanyDetail: async () => ({ company: { paymentsEnabled: false, stripeChargesEnabled: false } }),
+}))
+vi.mock("@/components/super-admin/relance-switch", () => ({ RelanceSwitch: () => null }))
 vi.mock("@/lib/licensing/enforce", () => ({ canUseFeature: async () => false }))
 vi.mock("@/components/super-admin/company-card", () => ({ CompanyCard: () => null }))
 
@@ -58,13 +63,40 @@ describe("L168 accès super-admin seul", () => {
     auth.allowed = false
     await expect(FicheClient({ params: Promise.resolve({ id: "1" }) })).rejects.toThrow("refusé")
     await expect(setRelancePausedAction(1, true)).rejects.toThrow("refusé")
-    for (const fn of Object.values(reads)) expect(fn).not.toHaveBeenCalled()
+    for (const fn of [reads.loadRelanceData, reads.loadSnapshots, reads.setRelancePaused, reads.listCompanies]) expect(fn).not.toHaveBeenCalled()
   })
   it("identifiant invalide ou inconnu : 404", async () => {
     await expect(FicheClient({ params: Promise.resolve({ id: "abc" }) })).rejects.toThrow("404")
     await expect(FicheClient({ params: Promise.resolve({ id: "99" }) })).rejects.toThrow("404")
     expect(await setRelancePausedAction(1.5, true)).toMatchObject({ ok: false })
     expect(reads.setRelancePaused).not.toHaveBeenCalled()
+  })
+})
+
+describe("L168 fiche", () => {
+  const fiche = async (snapshot: Record<string, unknown>) => {
+    reads.listCompanies.mockResolvedValue([
+      { id: 1, name: "WaxLab", slug: "waxlab", ownerEmail: "pro@garage.fr", phone: null, createdAt: new Date("2026-12-02"), billingMode: "free", subscriptionStatus: null, status: "BETA" },
+    ])
+    reads.loadRelanceData.mockResolvedValue({ available: true, sends: [], accounts: [{ companyId: 1, fillRequestedAt: new Date("2026-12-10") }] } as never)
+    reads.loadSnapshots.mockResolvedValue([
+      { companyId: 1, status: "BETA", ownerEmail: "pro@garage.fr", ownerName: "Julien", ownerVerified: true, activated: true, visitKnown: true, serviceCount: 0, createdAt: new Date("2026-12-02"), lastSeenAt: new Date("2026-12-03"), sends: [], ...snapshot },
+    ] as never)
+    return renderToStaticMarkup(await FicheClient({ params: Promise.resolve({ id: "1" }) }))
+  }
+
+  it("contact au-dessus des boutons ; bandeau de demande tant que les prestations manquent", async () => {
+    const out = await fiche({})
+    expect(out.indexOf("mailto:pro@garage.fr")).toBeLessThan(out.indexOf("Ouvrir son admin"))
+    expect(out).toContain("remplir ses prestations")
+    expect(await fiche({ serviceCount: 2 })).not.toContain("remplir ses prestations")
+  })
+  it("désinscrit ou envoi suspendu : pas de « Prochaine relance »", async () => {
+    const off = await fiche({ unsubscribed: true })
+    expect(off).toContain("Adresse désinscrite")
+    expect(off).not.toContain("Prochaine relance")
+    reads.relanceStore.isSendingEnabled.mockResolvedValueOnce(false)
+    expect(await fiche({})).toContain("Envoi suspendu")
   })
 })
 

@@ -36,6 +36,9 @@ const company = (id: number, over: Partial<Snapshot> = {}): Snapshot => ({
   bookingCount: 0,
   lastSeenAt: MON,
   paused: false,
+  unsubscribed: false,
+  fillRequested: false,
+  visitKnown: true,
   sends: [],
   ...over,
 })
@@ -160,11 +163,32 @@ describe("L168 passage", () => {
 
   it("conseil du jour : pas d'e-mail le jour d'une relance", async () => {
     const { store } = fakeStore([company(1), company(2, { paused: true })])
-    expect(await relanceExpectedToday(1, new Date("2026-12-14T06:00:00Z"), store)).toBe(true)
-    expect(await relanceExpectedToday(2, new Date("2026-12-14T06:00:00Z"), store)).toBe(false)
+    expect(await relanceExpectedToday(1, new Date("2026-12-14T06:00:00Z"), store, true)).toBe(true)
+    expect(await relanceExpectedToday(2, new Date("2026-12-14T06:00:00Z"), store, true)).toBe(false)
     await run(store)
-    expect(await relanceExpectedToday(1, new Date("2026-12-14T15:00:00Z"), store)).toBe(true)
-    expect(await relanceExpectedToday(1, new Date("2026-12-15T06:00:00Z"), store)).toBe(false)
+    expect(await relanceExpectedToday(1, new Date("2026-12-14T15:00:00Z"), store, true)).toBe(true)
+    expect(await relanceExpectedToday(1, new Date("2026-12-15T06:00:00Z"), store, true)).toBe(false)
+  })
+})
+
+describe("L168 corrections de revue", () => {
+  const early = new Date("2026-12-14T06:00:00Z")
+
+  it("conseil du jour gardé si rien ne peut partir : bloqué, suspendu, campagne, plafond, non configuré", async () => {
+    for (const over of [
+      { isBlocked: async () => true },
+      { isSendingEnabled: async () => false },
+      { hasPlannedCampaign: async () => true },
+      { countSendsOnDay: async () => 20 },
+    ]) {
+      expect(await relanceExpectedToday(1, early, fakeStore([company(1)], over).store, true)).toBe(false)
+    }
+    expect(await relanceExpectedToday(1, early, fakeStore([company(1)]).store, false)).toBe(false)
+  })
+
+  it("sans adresse de réponse configurée : les réponses vont au contact DetailFlow", async () => {
+    await runRelances({ now: MON, store: fakeStore([company(1)]).store, sender, config: { ...CONFIG, from: null } })
+    expect(sent[0].replyTo).toBe("contact@detailflow.fr")
   })
 })
 

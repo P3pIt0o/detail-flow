@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { currentBlocker, dueRelance, isExcluded, nextRelance, pillBlocker, type Snapshot } from "@/lib/relances/rules"
+import { currentBlocker, dueRelance, isExcluded, nextRelance, pillBlocker, relanceState, type Snapshot } from "@/lib/relances/rules"
 import { buildRelanceEmail, FIRST_SERVICES_TEXT } from "@/lib/relances/emails"
 
 // Lundi 14 décembre 2026, 10 h à Paris.
@@ -24,6 +24,9 @@ export const snap = (over: Partial<Snapshot> = {}): Snapshot => ({
   bookingCount: 2,
   lastSeenAt: day(1),
   paused: false,
+  unsubscribed: false,
+  fillRequested: false,
+  visitKnown: true,
   sends: [],
   ...over,
 })
@@ -81,6 +84,34 @@ describe("L168 blocage", () => {
     expect(
       nextRelance(snap({ serviceCount: 0, sends: [{ blocker: "services", rank: 1, dayKey: "2026-12-11" }] }), MON)?.dayKey,
     ).toBe("2026-12-18")
+  })
+})
+
+describe("L168 corrections de revue", () => {
+  it("horaires par défaut mais réservations reçues : pas de relance « horaires »", () => {
+    expect(currentBlocker(snap({ hoursDone: false }), MON)).toBeNull()
+  })
+  it("demande « remplis-les pour moi » : plus aucune relance prestations", () => {
+    const s = snap({ serviceCount: 0, fillRequested: true })
+    expect(dueRelance(s, MON)).toBeNull()
+    expect(nextRelance(s, MON)).toBeNull()
+  })
+  it("aucune visite connue : jamais « pas revenu »", () => {
+    expect(currentBlocker(snap({ visitKnown: false, lastSeenAt: day(30) }), MON)).toBeNull()
+  })
+  it("affichage : désinscrit, envoi suspendu, envoi raté", () => {
+    const s = snap({ serviceCount: 0 })
+    expect(nextRelance({ ...s, unsubscribed: true }, MON)).toBeNull()
+    expect(relanceState({ ...s, unsubscribed: true }, MON)).toBe("désinscrit")
+    expect(relanceState(s, MON, false)).toBe("envoi suspendu")
+    const failed = [{ blocker: "services" as const, rank: 1, dayKey: "2026-12-11", status: "failed" }]
+    expect(relanceState({ ...s, sends: failed }, MON)).toBe("relance 1/3 non envoyée")
+  })
+  it("« Voici ce qui a changé » seulement s'il y a quelque chose à dire", () => {
+    const links = { fillUrl: "", prestationsUrl: "", hoursUrl: "", pageUrl: "", adminUrl: "", unsubscribeUrl: "" }
+    const mail = (newBookingCount: number) => buildRelanceEmail({ blocker: "absent", rank: 1, firstName: null, links, newBookingCount }).text
+    expect(mail(0)).not.toContain("Voici ce qui a changé")
+    expect(mail(1)).toContain("Voici ce qui a changé pour toi.")
   })
 })
 

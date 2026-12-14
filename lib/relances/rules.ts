@@ -7,7 +7,7 @@ import { parisClock } from "@/lib/newsletter/campaign"
 export type Blocker = "services" | "hours" | "booking" | "absent"
 export type PillBlocker = Blocker | "activation"
 
-export type RelanceSend = { blocker: Blocker; rank: number; dayKey: string }
+export type RelanceSend = { blocker: Blocker; rank: number; dayKey: string; status?: string }
 
 export type Snapshot = {
   companyId: number
@@ -27,6 +27,11 @@ export type Snapshot = {
   bookingCount: number
   lastSeenAt: Date
   paused: boolean
+  /** Adresse du gérant désinscrite, en rebond ou en plainte (L109). */
+  unsubscribed: boolean
+  fillRequested: boolean
+  /** Une session ou une visite a été vue : sinon `lastSeenAt` n'est que la création. */
+  visitKnown: boolean
   sends: RelanceSend[]
 }
 
@@ -53,9 +58,10 @@ const addDays = (dayKey: string, n: number) => new Date(Date.parse(`${dayKey}T12
 /** Premier blocage non levé (les quatre qui ont une relance). */
 export function currentBlocker(s: Snapshot, now: Date): Blocker | null {
   if (s.serviceCount === 0) return "services"
-  if (!s.hoursDone) return "hours"
+  // Des réservations prouvent que les créneaux conviennent, même restés ceux par défaut.
+  if (!s.hoursDone && s.bookingCount === 0) return "hours"
   if (s.bookingCount === 0) return "booking"
-  return age(s.lastSeenAt, now) >= ABSENT_DAYS ? "absent" : null
+  return s.visitKnown && age(s.lastSeenAt, now) >= ABSENT_DAYS ? "absent" : null
 }
 
 /** Pastille de la liste : le compte jamais activé passe avant le reste. */
@@ -86,11 +92,14 @@ function nextRank(s: Snapshot, blocker: Blocker): number | null {
   return rank > MAX_PER_BLOCKER ? null : rank
 }
 
+/** « Remplis-les pour moi » demandé : la balle est chez DetailFlow. */
+const awaitsFill = (s: Snapshot, blocker: Blocker) => blocker === "services" && s.fillRequested
+
 /** La relance à envoyer maintenant (hors créneau horaire), sinon null. */
 export function dueRelance(s: Snapshot, now: Date): { blocker: Blocker; rank: number } | null {
   if (isExcluded(s)) return null
   const blocker = currentBlocker(s, now)
-  if (!blocker || eligibleFrom(s, blocker) > now) return null
+  if (!blocker || awaitsFill(s, blocker) || eligibleFrom(s, blocker) > now) return null
   const last = lastSendDay(s)
   if (last && parisClock(now).dayKey < addDays(last, MIN_DAYS_BETWEEN)) return null
   const rank = nextRank(s, blocker)
@@ -99,9 +108,9 @@ export function dueRelance(s: Snapshot, now: Date): { blocker: Blocker; rank: nu
 
 /** Prochain jour d'envoi prévu (affichage super-admin), null si rien ne partira. */
 export function nextRelance(s: Snapshot, now: Date): { dayKey: string; rank: number } | null {
-  if (isExcluded(s)) return null
+  if (isExcluded(s) || s.unsubscribed) return null
   const blocker = currentBlocker(s, now)
-  const rank = blocker ? nextRank(s, blocker) : null
+  const rank = blocker && !awaitsFill(s, blocker) ? nextRank(s, blocker) : null
   if (!blocker || !rank) return null
   const today = parisClock(now)
   const last = lastSendDay(s)
@@ -116,16 +125,20 @@ export function nextRelance(s: Snapshot, now: Date): { dayKey: string; rank: num
 export const shortDay = (dayKey: string) => `${dayKey.slice(8, 10)}/${dayKey.slice(5, 7)}`
 
 /** État affiché dans la liste : relance récente, sinon la prochaine. */
-export function relanceState(s: Snapshot, now: Date): string | null {
+export function relanceState(s: Snapshot, now: Date, sendingEnabled = true): string | null {
   if (s.paused) return "relances en pause"
+  if (s.unsubscribed) return "désinscrit"
   const today = parisClock(now).dayKey
   const last = [...s.sends].sort((a, b) => b.dayKey.localeCompare(a.dayKey))[0]
   if (last && today < addDays(last.dayKey, MIN_DAYS_BETWEEN)) {
     const when = last.dayKey === today ? "aujourd'hui" : last.dayKey === addDays(today, -1) ? "hier" : `le ${shortDay(last.dayKey)}`
-    return `relance ${last.rank}/${MAX_PER_BLOCKER} ${when}`
+    const rank = `relance ${last.rank}/${MAX_PER_BLOCKER}`
+    if (last.status === "failed") return `${rank} non envoyée`
+    return last.status === "sending" ? `${rank} à confirmer` : `${rank} ${when}`
   }
   const next = nextRelance(s, now)
-  return next ? `prochaine ${shortDay(next.dayKey)}` : null
+  if (!next) return null
+  return sendingEnabled ? `prochaine ${shortDay(next.dayKey)}` : "envoi suspendu"
 }
 
 /** Prénom du contact, ou null s'il n'est pas connu. */

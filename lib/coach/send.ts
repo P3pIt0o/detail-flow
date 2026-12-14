@@ -225,7 +225,8 @@ export async function runCoachPass(
       if (!daily?.entry || daily.entry.sentAt || daily.entry.feedback) continue
       const entry = daily.entry
       // L168 : le jour d'une relance, le conseil passe en notification seule, jamais en e-mail.
-      const relanceDay = await relanceExpectedToday(r.companyId, now).catch(() => false)
+      // Seul le gérant reçoit les relances : les employés gardent leur conseil.
+      const relanceDay = r.role === "OWNER" && (await relanceExpectedToday(r.companyId, now).catch(() => false))
       if (relanceDay && r.channel === "email") continue
       if (attempts >= maxSends) {
         capped = true
