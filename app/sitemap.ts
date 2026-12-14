@@ -1,6 +1,8 @@
 import type { MetadataRoute } from "next"
 import { headers } from "next/headers"
-import { sitemapEntriesForHost } from "@/lib/seo/host-sitemap"
+import { sitemapEntriesForHost, tenantSlugForHost } from "@/lib/seo/host-sitemap"
+import { formationSitemapEntries } from "@/lib/formation/seo"
+import { siteConfig } from "@/config/site"
 import { tenantDbSitemapEntriesForHost } from "@/lib/seo/tenant-sitemap.server"
 import { customDomainHost, customDomainsEnabled } from "@/lib/custom-domains/shared"
 import { findActiveTenantByDomain } from "@/lib/custom-domains/store"
@@ -24,5 +26,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     return [{ url: `https://${domain}/`, lastModified: new Date(), changeFrequency: "weekly", priority: 1 }]
   }
   const dynamicEntries = await tenantDbSitemapEntriesForHost(host).catch(() => [])
-  return [...sitemapEntriesForHost(host), ...dynamicEntries]
+  // L175 : pages de la formation (résumés d'étape indexables), uniquement sur l'hôte de la plateforme.
+  const formationEntries = tenantSlugForHost(host) ? [] : formationSitemapEntries(siteConfig.seo.url)
+  return [...sitemapEntriesForHost(host), ...dynamicEntries, ...formationEntries]
 }

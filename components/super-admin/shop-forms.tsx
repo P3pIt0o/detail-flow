@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
+  importPartnerPhotosAction,
   saveProductAction,
   savePartnerAction,
   setPartnerActiveAction,
@@ -61,14 +62,18 @@ function useToggle() {
 export function PartnersSection({
   partners,
   accesses,
+  missingPhotoPartnerIds = [],
 }: {
   partners: AdminPartner[]
   /** L172 : null tant que la migration des accès n'est pas appliquée. */
   accesses: PartnerAccessRow[] | null
+  missingPhotoPartnerIds?: number[]
 }) {
   const [editing, setEditing] = useState<AdminPartner | null>(null)
   const [state, action, saving] = useActionState(savePartnerAction, null)
   const toggle = useToggle()
+  const photos = useToggle()
+  const [importingId, setImportingId] = useState<number | null>(null)
 
   return (
     <div className="flex flex-col gap-3">
@@ -103,7 +108,21 @@ export function PartnersSection({
                   <span className="text-base font-semibold text-foreground">{p.name}</span>
                   <span className="text-muted-foreground"> · {p.active ? "Actif" : "Désactivé"}</span>
                 </p>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
+                  {missingPhotoPartnerIds.includes(p.id) ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="min-h-11 border-primary"
+                      disabled={photos.pending}
+                      onClick={() => {
+                        setImportingId(p.id)
+                        photos.run(() => importPartnerPhotosAction(p.id))
+                      }}
+                    >
+                      {photos.pending && importingId === p.id ? "Récupération…" : "Récupérer les photos manquantes"}
+                    </Button>
+                  ) : null}
                   <Button type="button" variant="outline" className="min-h-11" onClick={() => setEditing(p)}>
                     Modifier
                   </Button>
@@ -125,6 +144,7 @@ export function PartnersSection({
       ) : (
         <p className="text-sm text-muted-foreground">Aucun partenaire pour l&apos;instant.</p>
       )}
+      <Feedback state={photos.pending ? null : photos.state} />
     </div>
   )
 }
@@ -223,7 +243,8 @@ export function ProductsSection({
   const [editing, setEditing] = useState<AdminProduct | null>(null)
   const [state, action, saving] = useActionState(saveProductAction, null)
   const toggle = useToggle()
-  const e = editing
+  // La ligne à jour : un import de photos lancé pendant l'édition ne doit pas être effacé à l'enregistrement.
+  const e = editing && (products.find((p) => p.id === editing.id) ?? editing)
 
   return (
     <div className="flex flex-col gap-3">
@@ -261,7 +282,7 @@ export function ProductsSection({
           <Label htmlFor="product-name">Nom du produit</Label>
           <Input id="product-name" name="name" required maxLength={120} defaultValue={e?.name ?? ""} />
         </div>
-        <PhotoField initial={e?.imagePathname ?? null} />
+        <PhotoField key={e?.imagePathname ?? ""} initial={e?.imagePathname ?? null} />
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="product-public">Prix public (€, facultatif)</Label>
           <Input id="product-public" name="publicPrice" inputMode="decimal" defaultValue={centsToInput(e?.publicPriceCents ?? null)} />

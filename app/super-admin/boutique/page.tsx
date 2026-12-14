@@ -15,6 +15,8 @@ import { listPartnerAccesses, type PartnerAccessRow } from "@/lib/shop/partner"
 
 export const metadata: Metadata = { title: "Boutique partenaires — Super-admin" }
 export const dynamic = "force-dynamic"
+/** L171 — la récupération des photos (action serveur de cette page) peut dépasser 40 s. */
+export const maxDuration = 60
 
 /**
  * L111 — catalogue de la boutique (partenaires, produits) et statistiques de
@@ -69,7 +71,11 @@ export default async function SuperAdminShopPage() {
                 Appliquez la migration <code>scripts/l172-acces-partenaires-migration.sql</code> pour donner des accès.
               </p>
             ) : null}
-            <PartnersSection partners={partners} accesses={accesses} />
+            <PartnersSection
+              partners={partners}
+              accesses={accesses}
+              missingPhotoPartnerIds={products.filter((p) => p.active && !p.imagePathname).map((p) => p.partnerId)}
+            />
           </section>
 
           <section className="flex flex-col gap-2" aria-labelledby="sa-shop-products">

@@ -1,11 +1,13 @@
+import { createHash } from "node:crypto"
 import { betterAuth, type BetterAuthOptions } from "better-auth"
 import { magicLink } from "better-auth/plugins/magic-link"
 import { pool } from "@/lib/db"
 import { getSettings } from "@/lib/booking/queries"
 import { sendEmail } from "@/lib/email/send"
-import { partnerLinkEmail, resetPasswordEmail, verificationEmail } from "@/lib/email/templates"
+import { magicLinkEmail, partnerLinkEmail, resetPasswordEmail, verificationEmail } from "@/lib/email/templates"
 import { findPartnerByEmail, markLinkFailed } from "@/lib/shop/partner"
 import { siteConfig } from "@/config/site"
+import { fallbackOrigin } from "@/lib/formation/seo"
 
 /**
  * Envoi du lien « mot de passe oublié ». Toute erreur est capturée et journalisée :
@@ -21,7 +23,9 @@ export async function sendResetPasswordEmail({
 }) {
   try {
     const brand = siteConfig.brand.name
-    const { subject, html } = resetPasswordEmail({ url, name: user.name, businessName: brand })
+    // Appel direct `auth.api` sans `BETTER_AUTH_URL` : Better Auth rend un chemin relatif, mort dans un e-mail.
+    const link = url.startsWith("/") ? `${fallbackOrigin()}/api/auth${url}` : url
+    const { subject, html } = resetPasswordEmail({ url: link, name: user.name, businessName: brand })
     const res = await sendEmail({ to: user.email, subject, html, fromName: brand })
     // Le détail (pouvant contenir l'adresse) est déjà tracé par sendEmail.
     if (!res.ok && !res.skipped) console.error("[auth] Email de réinitialisation non envoyé")
@@ -52,6 +56,132 @@ export async function sendPartnerLink({ email, url }: { email: string; url: stri
 }
 
 /**
+ * Case « Ticket » cochée : le retour demandé est `/formation/ticket`, qui inscrit. L'e-mail propose alors deux
+ * boutons : « Ouvrir » (connexion, n'inscrit pas) et « Confirmer » (inscrit). « Confirmer » vise directement la
+ * page signée, sans le jeton de connexion à usage unique : il marche même après « Ouvrir ».
+ */
+function magicLinkUrls(url: string): { url: string; ticketUrl?: string } {
+  const open = new URL(url)
+  const callback = open.searchParams.get("callbackURL")
+  if (!callback?.startsWith("/formation/ticket?")) return { url }
+  open.searchParams.set("callbackURL", "/formation")
+  return { url: open.toString(), ticketUrl: new URL(callback, open.origin).toString() }
+}
+
+/**
+ * L175 — lien de connexion par e-mail (centre de formation gratuit).
+ * Même règle que le mot de passe oublié : aucune erreur n'est renvoyée (elle n'apparaîtrait que pour
+ * certaines adresses). Un compte créé ainsi n'a AUCUNE entreprise : il ne voit aucune donnée de tenant.
+ */
+export async function sendMagicLinkEmail({ email, url }: { email: string; url: string }) {
+  try {
+    const brand = siteConfig.brand.name
+    const { subject, html } = magicLinkEmail({ ...magicLinkUrls(url), businessName: brand })
+    const res = await sendEmail({ to: email, subject, html, fromName: brand })
+    if (!res.ok && !res.skipped) console.error("[auth] Lien de connexion non envoyé")
+  } catch (e) {
+    console.error("[auth] Lien de connexion non envoyé :", e instanceof Error ? e.message : e)
+  }
+}
+
+/**
+ * Le lien envoyé ne suit jamais l'hôte de la requête (un domaine d'entreprise pourrait capter le jeton) :
+ * origine de `BETTER_AUTH_URL`, sinon adresse de repli fixe. Chemin et paramètres inchangés.
+ */
+export function pinMagicLinkOrigin(url: string): string {
+  const origin = new URL(process.env.BETTER_AUTH_URL || fallbackOrigin()).origin
+  const link = new URL(url, origin)
+  return new URL(`${link.pathname}${link.search}`, origin).toString()
+}
+
+/** Durée du lien de connexion par e-mail : 15 minutes, usage unique (Better Auth consomme le jeton). */
+export const MAGIC_LINK_TTL_SECONDS = 60 * 15
+
+/** Anti-abus des liens de connexion : seuils techniques, comptés en base (partagés entre instances). */
+export const MAGIC_LINK_LIMITS = {
+  email: { max: 3, minutes: 15 },
+  ip: { max: 10, minutes: 60 },
+} as const
+
+type Query = (text: string, values: unknown[]) => Promise<{ rows: Array<Record<string, unknown>> }>
+const poolQuery: Query = (text, values) => pool.query(text, values)
+
+/**
+ * Autorise (ou non) l'envoi d'un lien. Appliqué dans `sendMagicLink` : couvre à la fois la route publique
+ * `/api/auth/sign-in/magic-link` et l'action serveur. Seules des empreintes (SHA-256) sont stockées.
+ * En cas d'erreur (table absente…), aucun envoi : mieux vaut un lien manqué qu'un envoi illimité.
+ */
+export async function allowMagicLink(email: string, ip: string | null, query: Query = poolQuery): Promise<boolean> {
+  const keys: Array<{ key: string; max: number; minutes: number }> = []
+  if (ip) keys.push({ key: `ip:${ip}`, ...MAGIC_LINK_LIMITS.ip })
+  keys.push({ key: `email:${email.trim().toLowerCase()}`, ...MAGIC_LINK_LIMITS.email })
+  try {
+    await query(`DELETE FROM formation_link_requests WHERE "createdAt" < now() - interval '1 day'`, [])
+    for (const k of keys) {
+      const hash = createHash("sha256").update(k.key).digest("hex")
+      await query(`INSERT INTO formation_link_requests ("keyHash") VALUES ($1)`, [hash])
+      const res = await query(
+        `SELECT count(*)::int AS n FROM formation_link_requests WHERE "keyHash" = $1 AND "createdAt" > now() - make_interval(mins => $2)`,
+        [hash, k.minutes],
+      )
+      if (Number(res.rows[0]?.n ?? 0) > k.max) return false
+    }
+    return true
+  } catch (e) {
+    console.error("[auth] Limite des liens de connexion indisponible :", e instanceof Error ? e.message : e)
+    return false
+  }
+}
+
+/** Adresse IP de la requête (première de `x-forwarded-for`), pour la limite d'envoi. */
+function clientIp(headers?: Headers): string | null {
+  return headers?.get("x-forwarded-for")?.split(",")[0]?.trim() || null
+}
+
+/**
+ * Inscription par mot de passe avec une adresse qui existe déjà SANS mot de passe (compte créé par le lien de la
+ * formation) : Better Auth répond un faux succès sans rien envoyer. On envoie alors le lien pour créer le mot de
+ * passe. Un compte qui a déjà un mot de passe garde le comportement actuel (aucun e-mail).
+ * Même limite que les liens de connexion : « Renvoyer l'email » ne permet pas d'envois illimités.
+ */
+export async function sendPasswordSetupIfNoPassword(
+  existing: { id: string; email: string },
+  sendLink: (email: string) => Promise<unknown>,
+  query: Query = poolQuery,
+  ip: string | null = null,
+): Promise<void> {
+  try {
+    const res = await query(`SELECT 1 FROM account WHERE "userId" = $1 AND "providerId" = 'credential' LIMIT 1`, [existing.id])
+    if (res.rows.length === 0 && (await allowMagicLink(existing.email, ip, query))) await sendLink(existing.email)
+  } catch (e) {
+    console.error("[auth] Lien de création de mot de passe non envoyé :", e instanceof Error ? e.message : e)
+  }
+}
+
+/** Adresse prouvée par le lien de réinitialisation. Ne lève jamais : Better Auth révoque les sessions ensuite. */
+export async function markEmailVerified(userId: string, query: Query = poolQuery): Promise<void> {
+  try {
+    await query(`UPDATE "user" SET "emailVerified" = true WHERE id = $1`, [userId])
+  } catch (e) {
+    console.error("[auth] Adresse non marquée vérifiée :", e instanceof Error ? e.message : e)
+  }
+}
+
+/**
+ * L172 — le lien vise l'espace partenaire (`/partenaire`, pas la vitrine `/partenaires`).
+ * Un seul plugin de lien de connexion (L175 + L172) : même durée, même limite d'envoi ; l'e-mail dépend du retour demandé.
+ */
+export function isPartnerSpaceLink(url: string): boolean {
+  try {
+    const callback = new URL(url).searchParams.get("callbackURL") ?? ""
+    const path = callback.startsWith("/") ? callback : new URL(callback).pathname
+    return path === "/partenaire" || path.startsWith("/partenaire/") || path.startsWith("/partenaire?")
+  } catch {
+    return false
+  }
+}
+
+/**
  * Configuration Better Auth (authentification email + mot de passe).
  *
  * Utilisée pour :
@@ -67,10 +197,6 @@ export const authOptions = {
   // d'aperçu v0 (domaines *.vercel.run / *.vusercontent.net) et sur le futur
   // domaine personnalisé du professionnel, sans configuration.
   ...(process.env.BETTER_AUTH_URL ? { baseURL: process.env.BETTER_AUTH_URL } : {}),
-  // L172 : connexion par lien, jamais d'inscription ; jeton haché, à usage unique, 24 h.
-  plugins: [
-    magicLink({ disableSignUp: true, storeToken: "hashed", expiresIn: 60 * 60 * 24, sendMagicLink: sendPartnerLink }),
-  ],
   emailAndPassword: {
     enabled: true,
     // Inscription publique ouverte : n'importe qui peut créer un compte, mais
@@ -82,6 +208,19 @@ export const authOptions = {
     sendResetPassword: sendResetPasswordEmail,
     resetPasswordTokenExpiresIn: 60 * 60,
     revokeSessionsOnPasswordReset: true,
+    // L175 — compte créé par le lien de la formation (sans mot de passe) qui s'inscrit sur DetailFlow.
+    onExistingUserSignUp: async ({ user: u }, request): Promise<void> => {
+      await sendPasswordSetupIfNoPassword(
+        u,
+        (email) => auth.api.requestPasswordReset({ body: { email, redirectTo: "/admin/reinitialiser" }, headers: request?.headers }),
+        poolQuery,
+        clientIp(request?.headers),
+      )
+    },
+    // Le lien de réinitialisation reçu par e-mail prouve que l'adresse appartient bien à la personne.
+    onPasswordReset: async ({ user: u }): Promise<void> => {
+      await markEmailVerified(u.id)
+    },
   },
   emailVerification: {
     // Envoi automatique du lien de confirmation à l'inscription.
@@ -137,6 +276,21 @@ export const authOptions = {
     }
     return Array.from(origins)
   },
+  plugins: [
+    magicLink({
+      expiresIn: MAGIC_LINK_TTL_SECONDS,
+      storeToken: "hashed",
+      sendMagicLink: async ({ email, url }, ctx) => {
+        const h = ctx?.headers ?? ctx?.request?.headers
+        const ip = clientIp(h)
+        if (!(await allowMagicLink(email, ip))) return
+        const link = pinMagicLinkOrigin(url)
+        // L172 : lien demandé depuis l'espace partenaire → e-mail partenaire, envoyé aux seuls comptes partenaires.
+        if (isPartnerSpaceLink(link)) await sendPartnerLink({ email, url: link })
+        else await sendMagicLinkEmail({ email, url: link })
+      },
+    }),
+  ],
   session: {
     expiresIn: 60 * 60 * 24 * 7, // 7 jours
     updateAge: 60 * 60 * 24, // 1 jour

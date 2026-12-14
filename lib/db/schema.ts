@@ -3920,6 +3920,79 @@ export const giftCardIncidents = pgTable(
   }),
 )
 
+/* -------------------------------------------------------------------------- */
+/*  L175 — Centre de formation : données PAR UTILISATEUR (jamais par entreprise) */
+/*  Migration : scripts/l175-formation-migration.sql. Toute requête filtre     */
+/*  `userId` pris de la session serveur, jamais du navigateur.                  */
+/* -------------------------------------------------------------------------- */
+
+export const formationProgress = pgTable(
+  "formation_progress",
+  {
+    id: serial("id").primaryKey(),
+    userId: text("userId")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    stepKey: text("stepKey").notNull(),
+    doneAt: timestamp("doneAt").notNull().defaultNow(),
+  },
+  (t) => ({ userStep: uniqueIndex("formation_progress_user_step_key").on(t.userId, t.stepKey) }),
+)
+
+export const formationChecks = pgTable(
+  "formation_checks",
+  {
+    id: serial("id").primaryKey(),
+    userId: text("userId")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    stepKey: text("stepKey").notNull(),
+    itemKey: text("itemKey").notNull(),
+    checkedAt: timestamp("checkedAt").notNull().defaultNow(),
+  },
+  (t) => ({ userItem: uniqueIndex("formation_checks_user_step_item_key").on(t.userId, t.stepKey, t.itemKey) }),
+)
+
+export const formationAnswers = pgTable(
+  "formation_answers",
+  {
+    id: serial("id").primaryKey(),
+    userId: text("userId")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    value: jsonb("value").notNull(),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  },
+  (t) => ({ userKey: uniqueIndex("formation_answers_user_key_key").on(t.userId, t.key) }),
+)
+
+export const formationImports = pgTable(
+  "formation_imports",
+  {
+    id: serial("id").primaryKey(),
+    userId: text("userId")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    importedAt: timestamp("importedAt").notNull().defaultNow(),
+  },
+  (t) => ({ userCompany: uniqueIndex("formation_imports_user_company_key").on(t.userId, t.companyId) }),
+)
+
+/** L175 — anti-abus des liens de connexion : empreintes seulement, purgées après un jour. */
+export const formationLinkRequests = pgTable(
+  "formation_link_requests",
+  {
+    id: serial("id").primaryKey(),
+    keyHash: text("keyHash").notNull(),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+  },
+  (t) => ({ keyIdx: index("formation_link_requests_key_idx").on(t.keyHash, t.createdAt) }),
+)
+
 // L184 — prix modifiés par le detailer d'un site sur mesure (sans ligne : valeur du code).
 export const customSitePrices = pgTable(
   "custom_site_prices",
