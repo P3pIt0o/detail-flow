@@ -12,6 +12,7 @@ import { resolveRequestTenant } from "@/lib/tenant"
 import { db } from "@/lib/db"
 import { loadTransferInstructions } from "@/lib/booking/deposit"
 import { DepositInstructions } from "@/components/booking/deposit-instructions"
+import { giftCardOnlyBookingId } from "@/lib/booking/page-data"
 
 export const metadata: Metadata = {
   title: "Réservation confirmée",
@@ -46,6 +47,10 @@ export default async function ConfirmationPage({
         timeZone: tenant?.id === booking.companyId ? tenant.timezone : null,
       }).catch(() => null)
     : null
+
+  // L185 — carte cadeau utilisable sans paiement par carte : lien réservé au porteur du jeton.
+  const giftBookingId =
+    hasToken && tenant?.id === booking.companyId ? await giftCardOnlyBookingId(booking.companyId, booking) : null
 
   // Instructions d'acompte propres au TENANT de la réservation (jamais statiques).
   const settings = awaitingDeposit && !transfer ? await getFullSettings(booking.companyId) : null
@@ -105,6 +110,15 @@ export default async function ConfirmationPage({
               )}
             </div>
           </div>
+        )}
+
+        {giftBookingId && (
+          <Link
+            href={withTenant(`/reservation/paiement/${giftBookingId}?ref=${encodeURIComponent(booking.reference)}`, tenant?.slug ?? null)}
+            className="mt-4 flex min-h-11 items-center justify-center rounded-lg border border-border px-5 text-sm font-semibold text-foreground transition-colors hover:bg-muted"
+          >
+            J&apos;ai une carte cadeau
+          </Link>
         )}
 
         <div className="mt-8 rounded-xl border border-border bg-card p-6">

@@ -6,6 +6,7 @@ import { CalendarPlus, Calendar, Check, Clock, Info, Loader2, MapPin } from "luc
 import { formatDateLong, formatDuration } from "@/lib/format"
 import { buildBookingIcs, formatPriceCompact, formatSlotLabel } from "@/lib/booking/v2"
 import { withTenant } from "@/lib/tenant-link"
+import { tunnelPayPath } from "@/lib/booking-link/tunnel"
 import { getBookingSummaryAction } from "@/app/(site)/reservation/actions"
 import { DepositInstructions } from "@/components/booking/deposit-instructions"
 
@@ -13,7 +14,7 @@ type Props = {
   reference: string
   tenant: string | null
   /** L108 : tunnel fermé — aucun lien vers le site, texte de confirmation du detailer. */
-  tunnel?: { confirmationText: string }
+  tunnel?: { slug: string; confirmationText: string }
   /** L185 : jeton de la réservation qui vient d'être créée. */
   token?: string
 }
@@ -37,6 +38,11 @@ export function SuccessScreen({ reference, tenant, tunnel, token }: Props) {
   const confirmed = summary?.status === "confirmed"
   const awaitingDeposit = summary?.status === "pending_deposit" && summary.depositCents > 0
   const services = summary ? Array.from(new Set(summary.items.map((i) => i.serviceName))).join(", ") : ""
+  // L185 — en tunnel, la page de paiement reste sous /r/<slug>.
+  const giftPayUrl = summary?.giftCardBookingId ? `/reservation/paiement/${summary.giftCardBookingId}` : null
+  const giftPath = giftPayUrl
+    ? (tunnel && tunnelPayPath(tunnel.slug, giftPayUrl, reference)) || `${giftPayUrl}?ref=${encodeURIComponent(reference)}`
+    : null
 
   function addToCalendar() {
     if (!summary) return
@@ -131,6 +137,14 @@ export function SuccessScreen({ reference, tenant, tunnel, token }: Props) {
             <CalendarPlus className="size-4" aria-hidden="true" />
             Ajouter au calendrier
           </button>
+        )}
+        {giftPath && (
+          <Link
+            href={withTenant(giftPath, tenant)}
+            className="inline-flex min-h-12 items-center justify-center rounded-xl border border-border px-5 text-sm font-semibold text-foreground transition-colors hover:bg-muted"
+          >
+            J&apos;ai une carte cadeau
+          </Link>
         )}
         {!tunnel && (
           <Link

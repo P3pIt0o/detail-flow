@@ -17,7 +17,9 @@ import {
 } from "@/lib/booking/queries"
 import { resolveRequestTenant } from "@/lib/tenant"
 import { db } from "@/lib/db"
-import { bookingPaymentMode } from "@/lib/booking/deposit"
+import { bookingPaymentMode, isGiftCardOnly, readBookingDeposit } from "@/lib/booking/deposit"
+import { canOperateGiftCards } from "@/lib/gift-cards/checkout"
+import { bookingSettledByGiftCard, getGiftCardSettings, hasAnyGiftCard } from "@/lib/gift-cards/queries"
 import { getCompanyPaymentConfig } from "@/lib/payments/queries"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { resolvePaymentPlan, type PaymentPlan } from "@/lib/booking/v2"
@@ -40,6 +42,33 @@ export async function resolveTenantPaymentPlan(settings: { depositType: string; 
     depositType: settings.depositType,
     depositValue: settings.depositValue,
   })
+}
+
+/**
+ * L185 — réservation pour laquelle proposer « J'ai une carte cadeau » (page de paiement
+ * limitée à la carte), sinon null. `companyId` et `booking` viennent du serveur.
+ */
+export async function giftCardOnlyBookingId(
+  companyId: number,
+  booking: { id: number; status: string; totalCents: number; depositCents: number },
+): Promise<number | null> {
+  try {
+    if (booking.status !== "pending_deposit" && booking.status !== "confirmed") return null
+    if (booking.totalCents <= 0) return null
+    const config = await getCompanyPaymentConfig(companyId)
+    if (!config?.paymentsEnabled || !config.canCollect) return null
+    const deposit = await readBookingDeposit(db, companyId, booking.id)
+    if (deposit.status === "received") return null
+    const mode = await bookingPaymentMode(db, companyId, config.paymentMode)
+    if (!isGiftCardOnly({ mode, depositStatus: deposit.status, depositCents: booking.depositCents })) return null
+    if (!(await canOperateGiftCards(companyId))) return null
+    if (await bookingSettledByGiftCard(companyId, booking.id)) return null
+    const usable = (await getGiftCardSettings(companyId)).enabled || (await hasAnyGiftCard(companyId))
+    return usable ? booking.id : null
+  } catch {
+    // Lien facultatif : il ne doit jamais empêcher d'afficher la réservation.
+    return null
+  }
 }
 
 /** Données de référence (tenant de la requête) + table tarifaire de l'aperçu client. */

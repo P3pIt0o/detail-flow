@@ -65,6 +65,7 @@ import {
   type TransferInstructions,
 } from "@/lib/booking/deposit"
 import { zonedToUtcMs } from "@/lib/calendar-sync/ics-parse"
+import { giftCardOnlyBookingId } from "@/lib/booking/page-data"
 
 /* -------------------------------------------------------------------------- */
 /*  Devis en direct (appelé quand le client modifie ses choix)               */
@@ -326,6 +327,8 @@ export type BookingSummary = {
   items: { serviceName: string; vehicleTypeName: string; vehicle: string; options: string[] }[]
   /** L185 — coordonnées de virement : seulement avec le jeton secret de la réservation. */
   transfer: TransferInstructions | null
+  /** L185 — réservation pour laquelle proposer « J'ai une carte cadeau » (avec le jeton). */
+  giftCardBookingId: number | null
 }
 
 /**
@@ -351,6 +354,10 @@ export async function getBookingSummaryAction(reference: string, token?: string)
       : null
   return {
     transfer,
+    giftCardBookingId:
+      typeof token === "string" && token === booking.manageToken
+        ? await giftCardOnlyBookingId(tenant.id, booking)
+        : null,
     reference: booking.reference,
     status: booking.status,
     date: booking.date,

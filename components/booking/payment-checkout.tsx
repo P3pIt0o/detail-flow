@@ -219,7 +219,7 @@ export function PaymentCheckout({
           onClick={removeGift}
           className="mt-3 text-sm font-medium text-primary underline-offset-4 hover:underline"
         >
-          Revenir au paiement sans la carte
+          {onSiteOnly ? "Essayer un autre code" : "Revenir au paiement sans la carte"}
         </button>
       </div>
     )

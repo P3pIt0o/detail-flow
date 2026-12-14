@@ -10,6 +10,7 @@ import { ManageBookingActions } from "@/components/booking/manage-booking-action
 import { db } from "@/lib/db"
 import { loadTransferInstructions } from "@/lib/booking/deposit"
 import { DepositInstructions } from "@/components/booking/deposit-instructions"
+import { giftCardOnlyBookingId } from "@/lib/booking/page-data"
 
 export const dynamic = "force-dynamic"
 
@@ -74,6 +75,8 @@ export default async function ManageBookingPage({
         }).catch(() => null)
       : null
 
+  const giftBookingId = await giftCardOnlyBookingId(tenant.id, booking)
+
   return (
     <section className="min-h-[70vh] bg-background pb-16 pt-24 md:pt-28">
       <div className="mx-auto max-w-2xl px-4">
@@ -101,6 +104,15 @@ export default async function ManageBookingPage({
           <div className="mt-8">
             <DepositInstructions amount={formatPrice(booking.depositCents)} transfer={transfer} />
           </div>
+        )}
+
+        {giftBookingId && (
+          <Link
+            href={withTenant(`/reservation/paiement/${giftBookingId}?ref=${encodeURIComponent(booking.reference)}`, tenant.slug)}
+            className="mt-4 flex min-h-11 items-center justify-center rounded-lg border border-border px-5 text-sm font-semibold text-foreground transition-colors hover:bg-muted"
+          >
+            J&apos;ai une carte cadeau
+          </Link>
         )}
 
         <div className="mt-8 rounded-xl border border-border bg-card p-6">

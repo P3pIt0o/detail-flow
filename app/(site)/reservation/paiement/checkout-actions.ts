@@ -35,6 +35,7 @@ import {
   normalizeGiftCode,
 } from "@/lib/gift-cards/logic"
 import { checkoutReturnPath } from "@/lib/booking-link/tunnel"
+import { GIFT_ONLY_INSUFFICIENT, bookingPaymentMode, isGiftCardOnly, readBookingDeposit } from "@/lib/booking/deposit"
 
 async function absoluteUrl(path: string): Promise<string> {
   const h = await headers()
@@ -182,6 +183,21 @@ export async function previewGiftCard(
     .where(and(eq(bookings.id, bookingId), eq(bookings.companyId, tenant.id)))
     .limit(1)
   if (!b) return { ok: false, error: GIFT_CARD_GENERIC_ERROR }
+  // L185 — virement ou « Pas d'acompte » : même règle que `createBookingCheckout`.
+  const deposit = await readBookingDeposit(db, tenant.id, bookingId)
+  if (deposit.status === "received") return { ok: false, error: GIFT_CARD_GENERIC_ERROR }
+  const mode = await bookingPaymentMode(db, tenant.id, cfg.paymentMode)
+  if (isGiftCardOnly({ mode, depositStatus: deposit.status, depositCents: b.deposit })) {
+    const only = computeOnSiteCoverage({ balanceCents: card.balanceCents, totalCents: b.total })
+    if (!only.ok) return { ok: false, error: only.error }
+    if (only.coveredCents < Math.min(b.deposit, b.total)) return { ok: false, error: GIFT_ONLY_INSUFFICIENT }
+    return {
+      ok: true,
+      coveredCents: only.coveredCents,
+      stripeCents: 0,
+      remainingCents: computeRemainingCents({ totalCents: b.total, onlineCents: 0, giftCents: only.coveredCents }),
+    }
+  }
   const safeChosen = chosenType === "deposit" || chosenType === "full_payment" ? chosenType : undefined
   const type = resolveCheckoutType(cfg.paymentMode, safeChosen)
   if (!type) return { ok: false, error: GIFT_CARD_GENERIC_ERROR }

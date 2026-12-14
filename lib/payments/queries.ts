@@ -18,6 +18,14 @@ import { normalizePaymentMode, resolveCheckoutType, type PaymentMode } from "./m
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { safeSyncLeadFromBooking } from "@/lib/leads/server"
 import {
+  GIFT_ONLY_CODE_REQUIRED,
+  GIFT_ONLY_INSUFFICIENT,
+  bookingPaymentMode,
+  isGiftCardOnly,
+  readBookingDeposit,
+  writeDepositReceived,
+} from "@/lib/booking/deposit"
+import {
   attachRedemptionSession,
   bookingHasGiftRedemption,
   confirmBookingWithGiftCard,
@@ -302,18 +310,33 @@ export async function createBookingCheckout(input: {
   const giftState = await getBookingGiftState(companyId, bookingId)
   if (giftState.consumed) return { ok: true, alreadyPaid: true }
 
+  // L185 — virement ou « Pas d'acompte » : seule la carte cadeau, jamais de paiement par carte.
+  const deposit = await readBookingDeposit(db, companyId, bookingId)
+  if (deposit.status === "received") return { ok: true, alreadyPaid: true }
+  const giftOnly = isGiftCardOnly({
+    mode: await bookingPaymentMode(db, companyId, cfg.paymentMode),
+    depositStatus: deposit.status,
+    depositCents: booking.depositCents,
+  })
+  if (giftOnly && !input.giftCardCode) return { ok: false, error: GIFT_ONLY_CODE_REQUIRED }
+
   // Le TYPE encaissé fait autorité côté serveur (mode tenant) ; en mode "choice"
   // seul, le choix client est pris en compte après revalidation (jamais de
   // confiance aveugle). `null` = aucun paiement applicable.
-  const type = resolveCheckoutType(cfg.paymentMode, chosenType)
+  const type = giftOnly
+    ? booking.depositCents > 0
+      ? "deposit"
+      : "full_payment"
+    : resolveCheckoutType(cfg.paymentMode, chosenType)
   if (!type) return { ok: false, error: "Les paiements en ligne ne sont pas disponibles." }
   // L'acompte n'excède JAMAIS le total (garde-fou même si le réglage dépasse).
   const amountCents =
     type === "deposit" ? Math.min(booking.depositCents, booking.totalCents) : booking.totalCents
   // D4 — montant en ligne sous le minimum Stripe : la carte s'applique sur le total.
+  // L185 — carte cadeau seule : elle s'applique aussi sur le total.
   const onSiteOnly =
-    Boolean(input.giftCardCode) && amountCents < GIFT_STRIPE_MIN_CENTS && booking.totalCents > 0
-  if (!onSiteOnly && (!amountCents || amountCents <= 0)) {
+    Boolean(input.giftCardCode) && (giftOnly || amountCents < GIFT_STRIPE_MIN_CENTS) && booking.totalCents > 0
+  if (!onSiteOnly && (giftOnly || !amountCents || amountCents <= 0)) {
     return { ok: false, error: "Montant à payer invalide." }
   }
 
@@ -350,11 +373,21 @@ export async function createBookingCheckout(input: {
     if (!hold.ok) return { ok: false, error: hold.error }
     giftRedemptionId = hold.redemptionId
     stripeAmountCents = hold.stripeCents
+    // L185 — la carte doit couvrir au moins l'acompte demandé ; sinon rien n'est débité.
+    if (giftOnly && hold.coveredCents < Math.min(booking.depositCents, booking.totalCents)) {
+      await releaseRedemption(companyId, hold.redemptionId)
+      return { ok: false, error: GIFT_ONLY_INSUFFICIENT }
+    }
     if (hold.fullyCovered) {
       const confirmed = await confirmBookingWithGiftCard({ companyId, bookingId, redemptionId: hold.redemptionId })
       if (!confirmed) {
         await releaseRedemption(companyId, hold.redemptionId)
         return { ok: false, error: "Impossible d'appliquer la carte cadeau. Veuillez réessayer." }
+      }
+      if (giftOnly && booking.depositCents > 0) {
+        await writeDepositReceived(db, companyId, bookingId, new Date()).catch(() =>
+          console.error("[acompte] réception par carte cadeau non enregistrée", { bookingId }),
+        )
       }
       // Les sessions expirées n'ont plus de ligne « en attente » à conserver.
       await db

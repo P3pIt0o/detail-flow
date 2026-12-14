@@ -466,7 +466,7 @@ export function BookingV2(props: BookingV2Props) {
           reference={successRef}
           token={successToken}
           tenant={tenant}
-          tunnel={tunnel ? { confirmationText: tunnel.confirmationText } : undefined}
+          tunnel={tunnel ? { slug: tunnel.slug, confirmationText: tunnel.confirmationText } : undefined}
         />
       </div>
     )

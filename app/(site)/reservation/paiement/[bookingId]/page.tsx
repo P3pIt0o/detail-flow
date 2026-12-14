@@ -8,6 +8,8 @@ import { formatPrice, formatDateLong } from "@/lib/format"
 import { ChoiceSummary, DueSummary, PaymentCheckout } from "@/components/booking/payment-checkout"
 import { PaymentModeChoice } from "@/components/booking/payment-mode-choice"
 import { STRIPE_MIN_CENTS } from "@/lib/payments/mode"
+import { db } from "@/lib/db"
+import { bookingPaymentMode, isGiftCardOnly, readBookingDeposit } from "@/lib/booking/deposit"
 
 export const metadata: Metadata = {
   title: "Paiement de votre réservation",
@@ -43,8 +45,15 @@ export default async function PaiementPage({
   }
 
   const { booking, items } = data
-  const isChoice = cfg.paymentMode === "choice"
-  const isDeposit = cfg.paymentMode === "deposit"
+  // L185 — virement ou « Pas d'acompte » : la page ne propose que la carte cadeau.
+  const deposit = await readBookingDeposit(db, tenant.id, id)
+  const giftOnly = isGiftCardOnly({
+    mode: await bookingPaymentMode(db, tenant.id, cfg.paymentMode),
+    depositStatus: deposit.status,
+    depositCents: booking.depositCents,
+  })
+  const isChoice = !giftOnly && cfg.paymentMode === "choice"
+  const isDeposit = !giftOnly && cfg.paymentMode === "deposit"
   // Acompte plafonné au total (jamais > total), cohérent avec le serveur.
   const depositCents = Math.min(booking.depositCents, booking.totalCents)
   const amountCents = isDeposit ? depositCents : booking.totalCents
@@ -74,7 +83,7 @@ export default async function PaiementPage({
             <CreditCard className="h-7 w-7 text-primary" aria-hidden="true" />
           </div>
           <h1 className="mt-5 text-balance font-serif text-2xl font-bold text-foreground sm:text-3xl">
-            Finalisez votre réservation
+            {giftOnly ? "Utiliser une carte cadeau" : "Finalisez votre réservation"}
           </h1>
           <p className="mt-2 text-pretty text-sm text-muted-foreground">
             Référence <span className="font-semibold text-foreground">{booking.reference}</span> ·{" "}
@@ -125,10 +134,16 @@ export default async function PaiementPage({
                 <dd className="text-card-foreground">{formatPrice(remainingCents)}</dd>
               </div>
             ) : null}
+            {giftOnly && booking.depositCents > 0 ? (
+              <div className="flex justify-between">
+                <dt className="text-muted-foreground">Acompte demandé</dt>
+                <dd className="text-card-foreground">{formatPrice(depositCents)}</dd>
+              </div>
+            ) : null}
             {!isChoice ? (
               <DueSummary
-                label={isDeposit ? "Acompte à payer maintenant" : "À payer maintenant"}
-                amountCents={amountCents}
+                label={giftOnly ? "À payer en ligne" : isDeposit ? "Acompte à payer maintenant" : "À payer maintenant"}
+                amountCents={giftOnly ? 0 : amountCents}
               />
             ) : (
               <ChoiceSummary />
@@ -138,7 +153,21 @@ export default async function PaiementPage({
 
         {/* Checkout embarqué Stripe — sauf si le montant est sous le minimum Stripe */}
         <div className="mt-8">
-          {isChoice ? (
+          {giftOnly ? (
+            deposit.status === "received" ? (
+              <p className="text-center text-sm text-muted-foreground">Votre acompte a bien été reçu.</p>
+            ) : (
+              <div className="space-y-3">
+                <p className="text-center text-sm text-muted-foreground">
+                  Aucun paiement par carte bancaire n&apos;est demandé ici.
+                  {booking.depositCents > 0
+                    ? ` La carte cadeau doit couvrir au moins l’acompte de ${formatPrice(depositCents)}.`
+                    : " Le reste se règle sur place."}
+                </p>
+                <PaymentCheckout bookingId={id} onSiteOnly />
+              </div>
+            )
+          ) : isChoice ? (
             <PaymentModeChoice
               bookingId={id}
               depositLabel={formatPrice(depositCents)}

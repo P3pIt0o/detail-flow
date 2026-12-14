@@ -165,6 +165,19 @@ export async function bookingPaymentMode(db: SqlExecutor, companyId: number, mod
   return choice === "transfer" || (choice === "none" && mode !== "full") ? "none" : mode
 }
 
+/**
+ * Page de paiement limitée à la carte cadeau (aucun encaissement par carte bancaire) :
+ * acompte attendu par virement (ou déjà reçu), ou aucun paiement en ligne et aucun acompte.
+ * Une réservation carte déjà en attente reste payable par carte. `mode` = `bookingPaymentMode`.
+ */
+export function isGiftCardOnly(p: { mode: PaymentMode; depositStatus: string | null; depositCents: number }): boolean {
+  return p.depositStatus === "pending" || p.depositStatus === "received" || (p.mode === "none" && p.depositCents <= 0)
+}
+
+export const GIFT_ONLY_CODE_REQUIRED = "Saisissez le code de votre carte cadeau."
+export const GIFT_ONLY_INSUFFICIENT =
+  "Le solde de cette carte ne couvre pas l’acompte demandé. Indiquez votre code au professionnel."
+
 /** Onglet Paiements : ce que le choix d'acompte écarte à la réservation. */
 export function depositModeNotice(choice: DepositChoice | null): string | null {
   if (choice === "transfer") {
