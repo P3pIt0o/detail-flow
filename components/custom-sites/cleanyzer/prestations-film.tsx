@@ -17,10 +17,13 @@
  * étape reste lisible ; mouvement réduit / économie de données : image fixe.
  */
 
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { ClzLink as Link, useClzBase } from "./clz-link"
 import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react"
-import { EXTERIEUR_FORMULAS, EXTERIEUR_OPTIONS, INTERIEUR_FORMULAS, INTERIEUR_OPTIONS, VEHICLES, type Formula, type VehicleKey } from "./content"
+import { VEHICLES, formulaPriceLabel, type Formula, type VehicleKey } from "./content"
+import { buildClzContent } from "./prices"
+import { useClzPrices } from "./price-context"
+import type { SitePrices } from "@/lib/custom-sites/prices"
 import { CLZ_FILM_ANCHOR, FILM_SEQUENCES, JOURNEY_ZONES, filmIndex, type FilmStepId, type ZoneKey } from "./journey"
 import { goFilm, goVisit, noteStep, registerFilm, useJourney } from "./journey-nav"
 import { clzHref, clzPath } from "./tokens"
@@ -47,10 +50,15 @@ type Step = Seq & { tag: string; title: ReactNode; text: string; rows: Row[] }
 const seq = (id: FilmStepId): Seq => FILM_SEQUENCES[filmIndex(id)]
 
 const byKey = (list: Formula[], key: string) => list.find((f) => f.key === key)
-const EXT = (key: string) => byKey(EXTERIEUR_FORMULAS, key)
-const INT = (key: string) => byKey(INTERIEUR_FORMULAS, key)
 
-const STEPS: Step[] = [
+/** Étapes avec les prix saisis (sans argument : barème du code). */
+function buildSteps(prices?: SitePrices): Step[] {
+const content = buildClzContent(prices)
+const EXT = (key: string) => byKey(content.exterieur, key)
+const INT = (key: string) => byKey(content.interieur, key)
+const optionPrice = (key: string) => [...content.interieurOptions, ...content.exterieurOptions].find((o) => o.key === key)!.priceLabel
+
+return [
   {
     ...seq("exterieur"),
     tag: "Extérieur",
@@ -75,7 +83,7 @@ const STEPS: Step[] = [
     tag: "Option",
     title: <>Rénovation des <span className="clz-accent">optiques</span></>,
     text: JOURNEY_ZONES.optics.description ?? "",
-    rows: [{ label: "Rénovation optiques de phares", detail: "Option extérieure", fixed: `${EXTERIEUR_OPTIONS.find((o) => o.key === "renovation-optiques")?.price} €` }],
+    rows: [{ label: "Rénovation optiques de phares", detail: "Option extérieure", fixed: optionPrice("renovation-optiques") }],
   },
   {
     ...seq("habitacle"),
@@ -102,7 +110,7 @@ const STEPS: Step[] = [
     rows: [
       { label: "Premium", detail: "Tapis compris", formula: INT("premium") },
       { label: "Excellence", detail: "Shampoing et traitement des tapis", formula: INT("excellence") },
-      { label: "Shampoing des moquettes", detail: "Option", fixed: `${INTERIEUR_OPTIONS.find((o) => o.key === "shampoing-moquettes")?.price} €` },
+      { label: "Shampoing des moquettes", detail: "Option", fixed: optionPrice("shampoing-moquettes") },
     ],
   },
   {
@@ -120,15 +128,20 @@ const STEPS: Step[] = [
     rows: [{ label: "Diamond", detail: "Tarif établi après votre demande", formula: INT("diamond") }],
   },
 ]
+}
+
+/** Clips, ordre et textes (indépendants des prix) pour la boucle de lecture et la navigation. */
+const STEPS: Step[] = buildSteps()
 
 function priceOf(row: Row, veh: VehicleKey): string {
   if (row.fixed) return row.fixed
-  const p = row.formula?.prices[veh]
-  return p == null ? "Sur devis" : `${p} €`
+  return row.formula ? formulaPriceLabel(row.formula, veh, "Sur devis") : "Sur devis"
 }
 
 export function PrestationsFilm() {
   const [veh, setVeh] = useState<VehicleKey>("citadine")
+  const prices = useClzPrices()
+  const cards = useMemo(() => buildSteps(prices), [prices])
   const [active, setActive] = useState(0)
   const sectionRef = useRef<HTMLElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -395,7 +408,7 @@ export function PrestationsFilm() {
           {...stageHandlers}
         >
           <div className="clz-film-cards">
-            {STEPS.map((s, i) => (
+            {cards.map((s, i) => (
               <article key={s.clip} className={`clz-film-card${i === active ? " is-on" : ""}`} aria-hidden={i !== active} inert={i !== active}>
                 {/* Numéro et rubrique : empilés sur ordinateur, sur une ligne sur téléphone (CSS). */}
                 <div className="clz-film-head">

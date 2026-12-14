@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next"
 import { headers } from "next/headers"
+import { siteConfig } from "@/config/site"
 import { robotsSitemapUrlForHost } from "@/lib/seo/host-sitemap"
 import { customDomainHost, customDomainsEnabled } from "@/lib/custom-domains/shared"
 
@@ -13,12 +14,17 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
   const h = await headers()
   const host = h.get("x-forwarded-host") ?? h.get("host")
   const domain = customDomainsEnabled() ? customDomainHost(host, process.env.NEXT_PUBLIC_ROOT_DOMAIN) : null
+  const main = domain ? `https://${domain}/sitemap.xml` : robotsSitemapUrlForHost(host)
+  // L170 : sitemap de la vitrine, sur le domaine de la plateforme uniquement.
+  const platform = new URL(siteConfig.seo.url)
+  const clean = (host ?? "").trim().toLowerCase().replace(/:\d+$/, "")
+  const isPlatform = clean === platform.host || `www.${clean}` === platform.host
   return {
     rules: {
       userAgent: "*",
       allow: "/",
       disallow: ["/admin", "/compte", "/api"],
     },
-    sitemap: domain ? `https://${domain}/sitemap.xml` : robotsSitemapUrlForHost(host),
+    sitemap: isPlatform ? [main, `${platform.origin}/marketing/sitemap.xml`] : main,
   }
 }

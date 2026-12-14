@@ -23,6 +23,20 @@
  * ============================================================================
  */
 
+import { amountText, type SitePrices } from "@/lib/custom-sites/prices"
+import {
+  SPIRIT_DEFAULT_PRICES,
+  spiritAmount,
+  spiritAt,
+  spiritCents,
+  spiritFromLabel,
+  spiritGridIds,
+  spiritKm,
+  spiritMin,
+  spiritNote,
+  spiritPrice,
+} from "../prices"
+
 export const BASE = "/custom-sites/spirit-acs"
 
 export type PriceKind = "from" | "exact" | "quote"
@@ -95,49 +109,47 @@ export type CleaningZone = "interieur" | "exterieur" | "les-deux"
 /** Clés tarifaires de la grille nettoyage (gabarits officiels Spirit ACS). */
 export type CleaningVehicleKey = "citadine" | "berline" | "sportive" | "suv" | "monospace5" | "monospace7"
 
-// Grille officielle Spirit ACS (cahier de corrections). Les valeurs non
-// explicitement modifiées par le cahier sont conservées telles quelles
-// (ex. citadine « intérieur comme neuf », SUV « intérieur comme neuf »).
-const CLEANING_INTERIOR: Record<CleaningLevel, Record<CleaningVehicleKey, number>> = {
-  indispensable: { citadine: 9000, berline: 10000, sportive: 10000, suv: 11000, monospace5: 12000, monospace7: 13000 },
-  "comme-neuf": { citadine: 11000, berline: 12000, sportive: 12000, suv: 13000, monospace5: 15000, monospace7: 16000 },
+// Les montants vivent dans `../prices` (modifiables par Spirit ACS). Une
+// sportive suit la ligne « Berline / Sportive ».
+const gridLine = (grid: string, vk: CleaningVehicleKey) => `${grid}-${vk === "sportive" ? "berline" : vk}`
+
+/** Ligne de prix d'un nettoyage. La formule combinée (§8) est indépendante du niveau. */
+function cleaningLine(zone: CleaningZone, level: CleaningLevel, vk: CleaningVehicleKey): string {
+  if (zone === "les-deux") return gridLine("combo", vk)
+  return gridLine(`${zone === "interieur" ? "int" : "ext"}-${level}`, vk)
 }
 
-const CLEANING_EXTERIOR: Record<CleaningLevel, Record<CleaningVehicleKey, number>> = {
-  indispensable: { citadine: 6000, berline: 7000, sportive: 7000, suv: 8000, monospace5: 8000, monospace7: 8000 },
-  "comme-neuf": { citadine: 10000, berline: 11000, sportive: 11000, suv: 12000, monospace5: 12000, monospace7: 12000 },
+/** Prix de base nettoyage (centimes) pour un couple zone/niveau/gabarit ; `null` = sur devis. */
+export function cleaningBaseCents(
+  zone: CleaningZone,
+  level: CleaningLevel,
+  vk: CleaningVehicleKey,
+  prices: SitePrices = SPIRIT_DEFAULT_PRICES,
+): number | null {
+  return spiritCents(prices, cleaningLine(zone, level, vk))
 }
 
-/**
- * Formule COMBINÉE unique « Intérieur + Extérieur complet » (§8) = Intérieur
- * Comme neuf + Extérieur Indispensable. Tarifs FERMES fournis par Spirit ACS
- * (la remise éventuelle est déjà intégrée : aucun calcul dérivé, aucun niveau
- * à choisir).
- */
-const CLEANING_COMBO: Record<CleaningVehicleKey, number> = {
-  citadine: 16000, berline: 18000, sportive: 18000, suv: 20000, monospace5: 22000, monospace7: 24000, // 01/12 : familiale 7 places 240 € (Spirit ACS)
+/** Plus petit prix chiffré d'une grille (tous gabarits) ; `null` = tout sur devis. */
+export function cleaningFloorCents(
+  zone: CleaningZone,
+  level: CleaningLevel,
+  prices: SitePrices = SPIRIT_DEFAULT_PRICES,
+): number | null {
+  return spiritMin(prices, spiritGridIds(zone === "les-deux" ? "combo" : `${zone === "interieur" ? "int" : "ext"}-${level}`))
 }
 
-/** Plancher « dès » affiché à l'étape Formules (citadine, véhicule inconnu). */
+/** Plancher « dès » affiché à l'étape Formules (véhicule inconnu), tarifs d'origine. */
 export const CLEANING_FLOOR: Record<CleaningLevel, number> = {
-  indispensable: CLEANING_INTERIOR.indispensable.citadine,
-  "comme-neuf": CLEANING_INTERIOR["comme-neuf"].citadine,
+  indispensable: cleaningFloorCents("interieur", "indispensable")!,
+  "comme-neuf": cleaningFloorCents("interieur", "comme-neuf")!,
 }
 
-/** Plancher « dès » de la formule combinée Intérieur + Extérieur (citadine). */
-export const CLEANING_COMBO_FLOOR = CLEANING_COMBO.citadine
-
-/** Prix de base nettoyage (centimes) pour un couple zone/niveau/gabarit. */
-export function cleaningBaseCents(zone: CleaningZone, level: CleaningLevel, vk: CleaningVehicleKey): number {
-  // Formule combinée : tarif ferme unique, indépendant du niveau (§8).
-  if (zone === "les-deux") return CLEANING_COMBO[vk]
-  if (zone === "interieur") return CLEANING_INTERIOR[level][vk]
-  return CLEANING_EXTERIOR[level][vk]
-}
+/** Plancher « dès » de la formule combinée Intérieur + Extérieur, tarifs d'origine. */
+export const CLEANING_COMBO_FLOOR = cleaningFloorCents("les-deux", "indispensable")!
 
 /** Tarif de la formule combinée Intérieur + Extérieur complet pour un gabarit. */
-export function cleaningComboCents(vk: CleaningVehicleKey): number {
-  return CLEANING_COMBO[vk]
+export function cleaningComboCents(vk: CleaningVehicleKey, prices: SitePrices = SPIRIT_DEFAULT_PRICES): number | null {
+  return spiritCents(prices, gridLine("combo", vk))
 }
 
 /**
@@ -146,9 +158,9 @@ export function cleaningComboCents(vk: CleaningVehicleKey): number {
  * gabarit est hors grille (→ sur devis). Sert au libellé de l'option ET à
  * l'estimation.
  */
-export function interiorAddonCentsFor(vehType: string | null): number | null {
+export function interiorAddonCentsFor(vehType: string | null, prices: SitePrices = SPIRIT_DEFAULT_PRICES): number | null {
   const vk = cleaningVehicleKey(vehType)
-  return vk ? CLEANING_INTERIOR.indispensable[vk] : null
+  return vk ? cleaningBaseCents("interieur", "indispensable", vk, prices) : null
 }
 
 export const CLEANING_LEVEL_LABEL: Record<CleaningLevel, string> = {
@@ -262,15 +274,14 @@ export function cleaningVehicleKey(vehType: string | null): CleaningVehicleKey |
 
 export type EntretienFrequency = "mensuel" | "bimestriel"
 
-const ENTRETIEN: Record<EntretienFrequency, Record<CleaningVehicleKey, number>> = {
-  // 01/12/2026 — nouveaux tarifs de Spirit ACS : mensuel / bimestriel.
-  mensuel: { citadine: 9000, berline: 10000, sportive: 10000, suv: 11000, monospace5: 12000, monospace7: 13000 },
-  bimestriel: { citadine: 11000, berline: 12000, sportive: 12000, suv: 13000, monospace5: 14000, monospace7: 15000 },
+/** Plus petit prix d'une fréquence (tous gabarits) ; `null` = tout sur devis. */
+export function entretienFloorCents(freq: EntretienFrequency, prices: SitePrices = SPIRIT_DEFAULT_PRICES): number | null {
+  return spiritMin(prices, spiritGridIds(freq))
 }
 
 export const ENTRETIEN_FLOOR: Record<EntretienFrequency, number> = {
-  mensuel: ENTRETIEN.mensuel.citadine,
-  bimestriel: ENTRETIEN.bimestriel.citadine,
+  mensuel: entretienFloorCents("mensuel")!,
+  bimestriel: entretienFloorCents("bimestriel")!,
 }
 
 export const ENTRETIEN_FREQUENCY_LABEL: Record<EntretienFrequency, string> = {
@@ -278,23 +289,61 @@ export const ENTRETIEN_FREQUENCY_LABEL: Record<EntretienFrequency, string> = {
   bimestriel: "Entretien bimestriel",
 }
 
-/** Prix entretien (centimes) pour une fréquence + gabarit, ou `null` hors grille. */
-export function entretienBaseCents(freq: EntretienFrequency, vk: CleaningVehicleKey | null): number | null {
-  if (!vk) return null
-  return ENTRETIEN[freq][vk]
+/** Prix entretien (centimes) pour une fréquence + gabarit, ou `null` hors grille / sur devis. */
+export function entretienBaseCents(
+  freq: EntretienFrequency,
+  vk: CleaningVehicleKey | null,
+  prices: SitePrices = SPIRIT_DEFAULT_PRICES,
+): number | null {
+  return vk ? spiritCents(prices, gridLine(freq, vk)) : null
 }
 
 /* -------------------------------------------------------------------------- */
 /*  FAMILLES DE PRESTATIONS                                                    */
 /* -------------------------------------------------------------------------- */
 
-export const FAMILIES: Family[] = [
+const kindOf = (prices: SitePrices, id: string): PriceKind => {
+  const kind = spiritPrice(prices, id).priceKind
+  return kind === "sur_devis" ? "quote" : kind === "a_partir_de" ? "from" : "exact"
+}
+
+/** Profils de prestation (niveau 2) chiffrés avec les tarifs donnés. */
+export function buildFamilies(prices: SitePrices): Family[] {
+  /** Formule chiffrée par une ligne de prix. */
+  const f = (id: string, label: string, extra: Partial<Formula> = {}): Formula => {
+    const cents = spiritCents(prices, id)
+    const note = spiritNote(prices, id, extra.note)
+    return { ...extra, label, kind: kindOf(prices, id), ...(cents == null ? {} : { priceCents: cents }), note: note || undefined }
+  }
+  /** Niveau de polissage : « dès » le plus petit gabarit, détail en note. */
+  const polish = (level: 1 | 2 | 3, label: string): Formula => {
+    const ids = [`polissage-${level}-citadine`, `polissage-${level}-berline`, `polissage-${level}-suv`]
+    const min = spiritMin(prices, ids)
+    const [citadine, berline, suv] = ids.map((id) => (spiritCents(prices, id) == null ? "Sur devis" : spiritAmount(prices, id)))
+    const amounts = `Citadine ${citadine} · Berline ${berline} · SUV ${suv}`
+    return {
+      label,
+      kind: min == null ? "quote" : "from",
+      ...(min == null ? {} : { priceCents: min }),
+      note: [amounts, ...ids.map((id) => spiritPrice(prices, id).note).filter(Boolean)].join(" "),
+    }
+  }
+  /** Option chiffrée par une ligne de prix (`prefix` : « + » pour un supplément ferme). */
+  const o = (id: string, line: string, label: string, benefit: string, extra: Partial<Option> = {}, prefix = ""): Option => {
+    const cents = spiritCents(prices, line)
+    const kind = kindOf(prices, line)
+    const price = cents == null ? "Sur devis" : kind === "from" ? `dès ${euros(cents)}` : `${prefix}${euros(cents)}`
+    return { id, label, benefit, price, ...(cents == null ? {} : { priceCents: cents }), kind, ...extra }
+  }
+  const km = spiritKm(prices)
+
+  return [
   {
     key: "nettoyage",
     serviceSlug: "nettoyage-automobile",
     title: "Nettoyage intérieur et extérieur",
     tagline: "Habitacle et extérieur nettoyés avec soin",
-    priceLabel: "dès 90 €",
+    priceLabel: spiritFromLabel(prices, spiritGridIds("int-indispensable")),
     image: `${BASE}/nettoyage-interieur-cuir.jpg`,
     alt: "Habitacle cuir nettoyé et soigné par Spirit ACS",
     kind: "nettoyage",
@@ -310,15 +359,15 @@ export const FAMILIES: Family[] = [
     // proposées que pour un nettoyage intérieur ou la formule complète ; « très
     // sale » reste pertinent quel que soit le périmètre (aucun `scope`).
     options: [
-      { id: "tres-sale", label: "Véhicule très sale / sable / poils", benefit: "Nettoyage renforcé", price: "+30 €", priceCents: 3000, kind: "exact" },
-      { id: "hydratation-cuir", label: "Hydratation cuir", benefit: "Cuir nourri et protégé", price: "+30 €", priceCents: 3000, kind: "exact", scope: "interieur" },
-      { id: "nettoyage-5-sieges", label: "Nettoyage 5 sièges", benefit: "Sièges détachés en profondeur", price: "+50 €", priceCents: 5000, kind: "exact", scope: "interieur" },
-      { id: "desinfection-vapeur", label: "Désinfection vapeur", benefit: "Habitacle assaini", price: "+30 €", priceCents: 3000, kind: "exact", scope: "interieur" },
-      { id: "ceramique-cuir", label: "Céramique cuir", benefit: "Protection durable du cuir", price: "249 €", priceCents: 24900, kind: "exact", scope: "interieur" },
+      o("tres-sale", "tres-sale", "Véhicule très sale / sable / poils", "Nettoyage renforcé", {}, "+"),
+      o("hydratation-cuir", "hydratation-cuir", "Hydratation cuir", "Cuir nourri et protégé", { scope: "interieur" }, "+"),
+      o("nettoyage-5-sieges", "nettoyage-5-sieges", "Nettoyage 5 sièges", "Sièges détachés en profondeur", { scope: "interieur" }, "+"),
+      o("desinfection-vapeur", "desinfection-vapeur", "Désinfection vapeur", "Habitacle assaini", { scope: "interieur" }, "+"),
+      o("ceramique-cuir", "ceramique-cuir", "Céramique cuir", "Protection durable du cuir", { scope: "interieur" }),
       // « Moteur & échappement » n'est plus une prestation distincte : ce sont des
       // compléments proposés en option du nettoyage (tarifs réels Spirit ACS).
-      { id: "nettoyage-moteur", label: "Nettoyage moteur", benefit: "Compartiment moteur dégraissé et nettoyé", price: "Sur devis", kind: "quote" },
-      { id: "renovation-echappement", label: "Rénovation d'échappement", benefit: "Sorties d'échappement ravivées", price: "dès 20 €", priceCents: 2000, kind: "from", scope: "exterieur" },
+      o("nettoyage-moteur", "moteur", "Nettoyage moteur", "Compartiment moteur dégraissé et nettoyé"),
+      o("renovation-echappement", "option-echappement", "Rénovation d'échappement", "Sorties d'échappement ravivées", { scope: "exterieur" }),
     ],
   },
   {
@@ -326,7 +375,10 @@ export const FAMILIES: Family[] = [
     serviceSlug: "polissage-automobile",
     title: "Polissage & Céramique",
     tagline: "Correction de la carrosserie puis protection durable",
-    priceLabel: "dès 299 €",
+    priceLabel: spiritFromLabel(
+      prices,
+      [1, 2, 3].flatMap((n) => ["citadine", "berline", "suv"].map((v) => `polissage-${n}-${v}`)),
+    ),
     image: `${BASE}/polissage-porsche-911.jpg`,
     alt: "Porsche 911 noire à la carrosserie brillante après polissage par Spirit ACS",
     kind: "formulas",
@@ -342,9 +394,9 @@ export const FAMILIES: Family[] = [
         title: "Polissage",
         note: "Citadine · Berline · SUV — le niveau est déterminé après inspection.",
         formulas: [
-          { label: "Niveau 1 — éclat", priceCents: 29900, kind: "from", note: "Citadine 299 € · Berline 349 € · SUV 399 €" },
-          { label: "Niveau 2 — correction en deux étapes", priceCents: 39900, kind: "from", note: "Citadine 399 € · Berline 449 € · SUV 499 €" },
-          { label: "Niveau 3 — correction en trois étapes", priceCents: 49900, kind: "from", note: "Citadine 499 € · Berline 549 € · SUV 599 €" },
+          polish(1, "Niveau 1 — éclat"),
+          polish(2, "Niveau 2 — correction en deux étapes"),
+          polish(3, "Niveau 3 — correction en trois étapes"),
         ],
       },
       {
@@ -354,38 +406,26 @@ export const FAMILIES: Family[] = [
         title: "Protection céramique (carrosserie)",
         note: "Nécessite un polissage préalable — sélectionnez d'abord un niveau ci-dessus.",
         formulas: [
-          {
-            label: "Cire 1 an",
-            priceCents: 12000,
-            kind: "exact",
+          f("cire-1-an", "Cire 1 an", {
             requiresPolish: true,
             blurb:
               "Une cire de protection qui ravive la brillance et fait perler l'eau. Protection d'entrée idéale, d'une durée d'environ 1 an, à renouveler ensuite.",
-          },
-          {
-            label: "Céramique CarPro 2 ans",
-            priceCents: 20000,
-            kind: "exact",
+          }),
+          f("ceramique-carpro", "Céramique CarPro 2 ans", {
             requiresPolish: true,
             blurb:
               "Une protection céramique qui facilite l'entretien et préserve l'aspect du vernis, pour une tenue d'environ 2 ans. Bon compromis entre durée et budget.",
-          },
-          {
-            label: "Céramique Gyeon 36 mois",
-            priceCents: 30000,
-            kind: "exact",
+          }),
+          f("ceramique-gyeon", "Céramique Gyeon 36 mois", {
             requiresPolish: true,
             blurb:
               "Une protection céramique haut de gamme, d'une durée annoncée d'environ 36 mois. Pour ceux qui veulent une protection longue durée et un entretien simplifié.",
-          },
-          {
-            label: "Céramique bicouche Gtechniq 5 ans",
-            priceCents: 35000,
-            kind: "exact",
+          }),
+          f("ceramique-gtechniq", "Céramique bicouche Gtechniq 5 ans", {
             requiresPolish: true,
             blurb:
               "Notre protection céramique la plus durable : une pose bicouche Gtechniq garantie environ 5 ans, pour une tranquillité maximale sur la durée.",
-          },
+          }),
         ],
       },
     ],
@@ -395,12 +435,12 @@ export const FAMILIES: Family[] = [
     // « Céramique jantes 1 an » est sur devis ; le « Nettoyage intérieur » est
     // chiffré selon le gabarit sélectionné (cf. computeEstimate).
     options: [
-      { id: "ceramique-vitres", label: "Céramique surfaces vitrées (dont pare-brise)", benefit: "Vision et entretien facilités par tous temps", price: "90 €", priceCents: 9000, kind: "exact" },
-      { id: "ceramique-parebrise", label: "Céramique pare-brise", benefit: "Pare-brise protégé, meilleure vision sous la pluie", price: "50 €", priceCents: 5000, kind: "exact" },
-      { id: "renovation-echappements", label: "Rénovation des échappements", benefit: "Sorties d'échappement ravivées", price: "dès 20 €", priceCents: 2000, kind: "from" },
+      o("ceramique-vitres", "ceramique-vitres", "Céramique surfaces vitrées (dont pare-brise)", "Vision et entretien facilités par tous temps"),
+      o("ceramique-parebrise", "ceramique-parebrise", "Céramique pare-brise", "Pare-brise protégé, meilleure vision sous la pluie"),
+      o("renovation-echappements", "option-echappement", "Rénovation des échappements", "Sorties d'échappement ravivées"),
       { id: "nettoyage-interieur", label: "Nettoyage intérieur", benefit: "Habitacle nettoyé — tarif selon le véhicule", price: "Selon véhicule", kind: "from" },
-      { id: "renovation-optiques", label: "Rénovation des optiques de phare", benefit: "Optiques plus claires", price: "dès 80 €", priceCents: 8000, kind: "from" },
-      { id: "ceramique-jantes-1an", label: "Céramique jantes 1 an", benefit: "Jantes protégées un an, entretien facilité", price: "Sur devis", kind: "quote" },
+      o("renovation-optiques", "renovation-phares", "Rénovation des optiques de phare", "Optiques plus claires"),
+      o("ceramique-jantes-1an", "ceramique-jantes", "Céramique jantes 1 an", "Jantes protégées un an, entretien facilité"),
     ],
   },
   {
@@ -419,15 +459,15 @@ export const FAMILIES: Family[] = [
     ],
     formulaGroups: [],
     caveat:
-      "Le PPF est réalisé sur devis, après analyse des zones à traiter. Sélectionnez ci-dessous les zones PPF et/ou les prestations de personnalisation souhaitées.",
+      `Le PPF est ${spiritCents(prices, "ppf") == null ? "réalisé sur devis" : `proposé ${spiritAt(prices, "ppf")}`}, après analyse des zones à traiter. Sélectionnez ci-dessous les zones PPF et/ou les prestations de personnalisation souhaitées.`,
     options: [
-      { id: "peinture-etriers", label: "Peinture d'étriers", benefit: "Étriers repeints, aspect sportif", price: "200 €", priceCents: 20000, kind: "exact" },
-      { id: "peinture-etriers-sticker", label: "Peinture d'étriers avec sticker", benefit: "Étriers repeints + logo/sticker", price: "220 €", priceCents: 22000, kind: "exact" },
-      { id: "passages-roues", label: "Traitement des passages de roues", benefit: "Passages de roues protégés et nets", price: "Sur devis", kind: "quote" },
-      { id: "depose-covering", label: "Dépose de covering", benefit: "Retrait du covering sans abîmer la peinture", price: "Sur devis", kind: "quote" },
-      { id: "destickage", label: "Destickage / dépose d'autocollants", benefit: "Retrait des autocollants et adhésifs", price: "Sur devis", kind: "quote" },
-      { id: "ceramique-jantes", label: "Céramique jantes 1 an", benefit: "Jantes protégées, entretien facilité", price: "Sur devis", kind: "quote" },
-      { id: "ceramique", label: "Protection céramique", benefit: "Entretien facilité en complément", price: "Sur devis", kind: "quote" },
+      o("peinture-etriers", "etriers", "Peinture d'étriers", "Étriers repeints, aspect sportif"),
+      o("peinture-etriers-sticker", "etriers-sticker", "Peinture d'étriers avec sticker", "Étriers repeints + logo/sticker"),
+      o("passages-roues", "passages-roues", "Traitement des passages de roues", "Passages de roues protégés et nets"),
+      o("depose-covering", "depose-covering", "Dépose de covering", "Retrait du covering sans abîmer la peinture"),
+      o("destickage", "destickage", "Destickage / dépose d'autocollants", "Retrait des autocollants et adhésifs"),
+      o("ceramique-jantes", "ceramique-jantes", "Céramique jantes 1 an", "Jantes protégées, entretien facilité"),
+      o("ceramique", "option-ceramique", "Protection céramique", "Entretien facilité en complément"),
     ],
     contextual: {
       question: "Zones PPF souhaitées :",
@@ -440,12 +480,12 @@ export const FAMILIES: Family[] = [
     serviceSlug: "renovation-phares",
     title: "Rénovation de phares",
     tagline: "Optiques ternies rendues plus claires",
-    priceLabel: "dès 80 €",
+    priceLabel: spiritFromLabel(prices, ["renovation-phares"]),
     image: `${BASE}/renovation-phares-apres.jpg`,
     alt: "Optique de phare rénovée et de nouveau claire par Spirit ACS",
     kind: "formulas",
     included: ["Optiques plus claires", "Aspect de l'avant amélioré", "Intervention adaptée à l'état des phares"],
-    formulaGroups: [{ formulas: [{ label: "Rénovation de phares", priceCents: 8000, kind: "from" }] }],
+    formulaGroups: [{ formulas: [f("renovation-phares", "Rénovation de phares")] }],
     caveat: "Le tarif final dépend de l'état initial des optiques, évalué avant l'intervention.",
     // Parcours court (§10) : prix unique quel que soit le modèle → ni étape
     // véhicule ni options superflues. On ne demande que l'essentiel pour
@@ -458,7 +498,7 @@ export const FAMILIES: Family[] = [
     serviceSlug: "detailing-moto",
     title: "Moto",
     tagline: "Entretien esthétique et protection deux-roues",
-    priceLabel: "dès 50 €",
+    priceLabel: spiritFromLabel(prices, ["moto-nettoyage", "moto-polissage"]),
     image: `${BASE}/detailing-moto-kymco.jpg`,
     alt: "Scooter trois-roues Kymco entretenu par Spirit ACS",
     kind: "formulas",
@@ -466,21 +506,21 @@ export const FAMILIES: Family[] = [
     formulaGroups: [
       {
         formulas: [
-          { label: "Nettoyage moto", priceCents: 5000, kind: "from" },
-          { label: "Polissage moto", priceCents: 15000, kind: "from", note: "Sur devis selon l'état de la carrosserie" },
-          { label: "Cire / céramique carrosserie (1 à 5 ans)", priceCents: 7000, kind: "from", note: "Sur devis selon la protection retenue" },
-          { label: "Céramique plastique", priceCents: 3000, kind: "from", note: "Sur devis selon la moto" },
-          { label: "Protection sellerie", priceCents: 4000, kind: "from", note: "Sur devis selon la moto" },
-          { label: "PPF moto", kind: "quote" },
+          f("moto-nettoyage", "Nettoyage moto"),
+          f("moto-polissage", "Polissage moto", { note: "Sur devis selon l'état de la carrosserie" }),
+          f("moto-ceramique", "Cire / céramique carrosserie (1 à 5 ans)", { note: "Sur devis selon la protection retenue" }),
+          f("moto-ceramique-plastique", "Céramique plastique", { note: "Sur devis selon la moto" }),
+          f("moto-sellerie", "Protection sellerie", { note: "Sur devis selon la moto" }),
+          f("moto-ppf", "PPF moto"),
         ],
       },
     ],
     caveat: "Les prestations moto sont ajustées à la moto et au résultat recherché ; le tarif final est confirmé après analyse.",
     options: [
-      { id: "cire3", label: "Cire carrosserie (~3 mois)", benefit: "Brillance et protection courte", price: "30 €", priceCents: 3000, kind: "exact" },
-      { id: "cire12", label: "Cire (~1 an)", benefit: "Protection prolongée", price: "45 €", priceCents: 4500, kind: "exact" },
-      { id: "visiere", label: "Céramique visière de casque (~1 an)", benefit: "Vision facilitée par tous temps", price: "20 €", priceCents: 2000, kind: "exact" },
-      { id: "plastique", label: "Rénovation / céramique plastique (~2 ans)", benefit: "Plastiques ravivés et protégés", price: "20 €", priceCents: 2000, kind: "exact" },
+      o("cire3", "moto-cire-3-mois", "Cire carrosserie (~3 mois)", "Brillance et protection courte"),
+      o("cire12", "moto-cire-1-an", "Cire (~1 an)", "Protection prolongée"),
+      o("visiere", "moto-visiere", "Céramique visière de casque (~1 an)", "Vision facilitée par tous temps"),
+      o("plastique", "moto-plastique", "Rénovation / céramique plastique (~2 ans)", "Plastiques ravivés et protégés"),
     ],
   },
   {
@@ -488,7 +528,7 @@ export const FAMILIES: Family[] = [
     serviceSlug: "nettoyage-textile",
     title: "Nettoyage textile",
     tagline: "Canapés, fauteuils et chaises nettoyés en profondeur",
-    priceLabel: "dès 50 €",
+    priceLabel: spiritFromLabel(prices, ["canape-2", "canape-3", "canape-4", "canape-5", "fauteuil", "cuir"]),
     image: `${BASE}/nettoyage-textile.png`,
     alt: "Canapé et textiles d'ameublement nettoyés en profondeur par Spirit ACS",
     kind: "textile",
@@ -503,24 +543,24 @@ export const FAMILIES: Family[] = [
     formulaGroups: [
       {
         title: "Élément à nettoyer",
-        note: "Déplacement offert à moins de 10 km, puis 0,70 €/km au-delà.",
+        note: `Déplacement offert à moins de 10 km, puis ${km} au-delà.`,
         formulas: [
-          { label: "Canapé 2 places", priceCents: 8000, kind: "exact" },
-          { label: "Canapé 3 places", priceCents: 9000, kind: "exact" },
-          { label: "Canapé 4 places ou canapé d'angle", priceCents: 11000, kind: "exact" },
-          { label: "Canapé 5 places ou canapé d'angle", priceCents: 12000, kind: "exact" },
-          { label: "Fauteuil", priceCents: 5000, kind: "exact" },
-          { label: "Chaise", priceCents: 2000, kind: "exact" },
-          { label: "À partir de 5 chaises", priceCents: 1500, kind: "from", note: "15 € par chaise" },
-          { label: "Nettoyage cuir", priceCents: 5000, kind: "exact" },
+          f("canape-2", "Canapé 2 places"),
+          f("canape-3", "Canapé 3 places"),
+          f("canape-4", "Canapé 4 places ou canapé d'angle"),
+          f("canape-5", "Canapé 5 places ou canapé d'angle"),
+          f("fauteuil", "Fauteuil"),
+          f("chaise", "Chaise"),
+          f("chaises-5", "À partir de 5 chaises", {
+            note: spiritCents(prices, "chaises-5") == null ? undefined : `${euros(spiritCents(prices, "chaises-5")!)} par chaise`,
+          }),
+          f("cuir", "Nettoyage cuir"),
         ],
       },
     ],
     caveat:
-      "Le tarif dépend des éléments à traiter et de leur état ; il est confirmé par Spirit ACS après étude. Déplacement offert à moins de 10 km, puis 0,70 €/km.",
-    options: [
-      { id: "hydratation-cuir", label: "Hydratation du cuir", benefit: "Cuir nourri et protégé", price: "Sur devis", kind: "quote" },
-    ],
+      `Le tarif dépend des éléments à traiter et de leur état ; il est confirmé par Spirit ACS après étude. Déplacement offert à moins de 10 km, puis ${km}.`,
+    options: [o("hydratation-cuir", "textile-hydratation-cuir", "Hydratation du cuir", "Cuir nourri et protégé")],
     // Les éléments choisis identifient déjà ce qui est traité → pas d'étape
     // « type de véhicule » (le textile n'est pas rattaché à un gabarit).
     skipVehicle: true,
@@ -530,7 +570,7 @@ export const FAMILIES: Family[] = [
     serviceSlug: "entretien-regulier",
     title: "Entretien régulier",
     tagline: "Véhicule entretenu toute l'année à tarif préférentiel",
-    priceLabel: "dès 75 €",
+    priceLabel: spiritFromLabel(prices, spiritGridIds("mensuel")),
     image: `${BASE}/nettoyage-interieur-cuir.jpg`,
     alt: "Véhicule entretenu régulièrement par Spirit ACS",
     kind: "entretien",
@@ -567,7 +607,10 @@ export const FAMILIES: Family[] = [
       multi: true,
     },
   },
-]
+  ]
+}
+
+export const FAMILIES: Family[] = buildFamilies(SPIRIT_DEFAULT_PRICES)
 
 export function getFamily(key: string | null): Family | undefined {
   return FAMILIES.find((f) => f.key === key)
@@ -611,18 +654,19 @@ export type MainFamily = {
 }
 
 function buildMainFamily(
+  families: Family[],
   key: string,
   seoSlug: string,
   prestationKeys: string[],
-  overrides?: Partial<Pick<MainFamily, "title" | "tagline" | "priceLabel">>,
+  overrides?: Partial<Pick<MainFamily, "title" | "tagline">>,
 ): MainFamily {
-  const p = getFamily(key)
+  const p = families.find((f) => f.key === key)
   if (!p) throw new Error(`MainFamily: profil introuvable « ${key} »`)
   return {
     key,
     title: overrides?.title ?? p.title,
     tagline: overrides?.tagline ?? p.tagline,
-    priceLabel: overrides?.priceLabel ?? p.priceLabel,
+    priceLabel: p.priceLabel,
     image: p.image,
     alt: p.alt,
     seoSlug,
@@ -631,27 +675,31 @@ function buildMainFamily(
 }
 
 /** LES 6 FAMILLES — exactement, dans l'ordre affiché. Aucune autre. */
-export const MAIN_FAMILIES: MainFamily[] = [
-  // « Nettoyage intérieur & extérieur » va directement au parcours nettoyage :
-  // le type de véhicule d'abord, puis le choix de la formule. « Entretien
-  // régulier » a été retiré du parcours ; « Moteur & échappement » devient une
-  // option (cf. profil « nettoyage »). Une seule sous-prestation → aucun écran
-  // intermédiaire de choix de prestation.
-  buildMainFamily("nettoyage", "nettoyage-automobile", ["nettoyage"], {
-    title: "Nettoyage intérieur & extérieur",
-    tagline: "Intérieur et extérieur, deux niveaux au choix",
-    priceLabel: "dès 90 €",
-  }),
-  buildMainFamily("polissage-ceramique", "polissage-automobile", ["polissage-ceramique"], {
-    title: "Polissage & protection céramique",
-  }),
-  buildMainFamily("ppf-personnalisation", "protection-ppf", ["ppf-personnalisation"], {
-    title: "PPF & personnalisation",
-  }),
-  buildMainFamily("renovation-phares", "renovation-phares", ["renovation-phares"]),
-  buildMainFamily("moto", "detailing-moto", ["moto"]),
-  buildMainFamily("nettoyage-textile", "nettoyage-textile", ["nettoyage-textile"]),
-]
+export function buildMainFamilies(prices: SitePrices): MainFamily[] {
+  const families = buildFamilies(prices)
+  return [
+    // « Nettoyage intérieur & extérieur » va directement au parcours nettoyage :
+    // le type de véhicule d'abord, puis le choix de la formule. « Entretien
+    // régulier » a été retiré du parcours ; « Moteur & échappement » devient une
+    // option (cf. profil « nettoyage »). Une seule sous-prestation → aucun écran
+    // intermédiaire de choix de prestation.
+    buildMainFamily(families, "nettoyage", "nettoyage-automobile", ["nettoyage"], {
+      title: "Nettoyage intérieur & extérieur",
+      tagline: "Intérieur et extérieur, deux niveaux au choix",
+    }),
+    buildMainFamily(families, "polissage-ceramique", "polissage-automobile", ["polissage-ceramique"], {
+      title: "Polissage & protection céramique",
+    }),
+    buildMainFamily(families, "ppf-personnalisation", "protection-ppf", ["ppf-personnalisation"], {
+      title: "PPF & personnalisation",
+    }),
+    buildMainFamily(families, "renovation-phares", "renovation-phares", ["renovation-phares"]),
+    buildMainFamily(families, "moto", "detailing-moto", ["moto"]),
+    buildMainFamily(families, "nettoyage-textile", "nettoyage-textile", ["nettoyage-textile"]),
+  ]
+}
+
+export const MAIN_FAMILIES: MainFamily[] = buildMainFamilies(SPIRIT_DEFAULT_PRICES)
 
 export function getMainFamily(key: string | null): MainFamily | undefined {
   return MAIN_FAMILIES.find((f) => f.key === key)
@@ -701,15 +749,31 @@ export const AVAILABILITY_CHOICES = ["En semaine", "Week-end", "Matin", "Après-
 /*  FORMATAGE & ESTIMATION                                                    */
 /* -------------------------------------------------------------------------- */
 
-/** « 90 € » — arrondi à l'euro (les tarifs Spirit sont en euros pleins). */
+/** « 90 € » / « 12,50 € ». */
 export function euros(cents: number): string {
-  return `${Math.round(cents / 100)} €`
+  return `${amountText(cents)} €`
 }
 
 /** « dès 299 € » / « 350 € » / « Sur devis ». */
 export function priceText(f: Formula): string {
   if (f.kind === "quote" || f.priceCents == null) return "Sur devis"
   return f.kind === "from" ? `dès ${euros(f.priceCents)}` : euros(f.priceCents)
+}
+
+/** Prix affiché d'une formule nettoyage : celui du gabarit, sinon le plancher « dès ». */
+export function cleaningPriceLabel(
+  zone: CleaningZone,
+  level: CleaningLevel,
+  vehType: string | null,
+  prices: SitePrices = SPIRIT_DEFAULT_PRICES,
+): string {
+  const vk = cleaningVehicleKey(vehType)
+  if (vk) {
+    const id = cleaningLine(zone, level, vk)
+    return priceText({ label: "", kind: kindOf(prices, id), priceCents: spiritCents(prices, id) ?? undefined })
+  }
+  const floor = cleaningFloorCents(zone, level, prices)
+  return floor == null ? "Sur devis" : `dès ${euros(floor)}`
 }
 
 export type EstimateLine = { label: string; value: string }
@@ -744,6 +808,8 @@ export type FlowSelection = {
   textileItems: string[]
   /** Ids d'options sélectionnées. */
   options: string[]
+  /** Tarifs du site (absent → tarifs d'origine) ; `family` doit en être issue. */
+  prices?: SitePrices
 }
 
 /**
@@ -757,6 +823,21 @@ export function computeEstimate(sel: FlowSelection): Estimate {
   let discount = 0
   let partial = false
   let priced = false
+  const prices = sel.prices ?? SPIRIT_DEFAULT_PRICES
+  /** Ajoute une composante lue dans une grille (nettoyage, entretien). */
+  const addGrid = (label: string, id: string) => {
+    const cents = spiritCents(prices, id)
+    const from = spiritPrice(prices, id).priceKind === "a_partir_de"
+    if (cents == null) {
+      partial = true
+      lines.push({ label, value: "Sur devis" })
+      return
+    }
+    total += cents
+    priced = true
+    if (from) partial = true
+    lines.push({ label, value: from ? `dès ${euros(cents)}` : euros(cents) })
+  }
 
   if (family.kind === "nettoyage") {
     const level = sel.cleaningLevel
@@ -770,20 +851,10 @@ export function computeEstimate(sel: FlowSelection): Estimate {
         const lbl = zone === "les-deux" ? "Intérieur + Extérieur complet" : `${CLEANING_ZONE_LABEL[zone]} · ${CLEANING_LEVEL_LABEL[level!]}`
         lines.push({ label: lbl, value: "Sur devis" })
       } else if (zone === "les-deux") {
-        const combo = CLEANING_COMBO[vk]
-        total += combo
-        priced = true
-        lines.push({ label: "Formule Intérieur + Extérieur complet", value: euros(combo) })
-      } else if (zone === "interieur") {
-        const int = CLEANING_INTERIOR[level!][vk]
-        total += int
-        priced = true
-        lines.push({ label: `Nettoyage intérieur · ${CLEANING_LEVEL_LABEL[level!]}`, value: euros(int) })
+        addGrid("Formule Intérieur + Extérieur complet", gridLine("combo", vk))
       } else {
-        const ext = CLEANING_EXTERIOR[level!][vk]
-        total += ext
-        priced = true
-        lines.push({ label: `Nettoyage extérieur · ${CLEANING_LEVEL_LABEL[level!]}`, value: euros(ext) })
+        const side = zone === "interieur" ? "intérieur" : "extérieur"
+        addGrid(`Nettoyage ${side} · ${CLEANING_LEVEL_LABEL[level!]}`, cleaningLine(zone, level!, vk))
       }
     }
   } else if (family.kind === "textile") {
@@ -826,14 +897,11 @@ export function computeEstimate(sel: FlowSelection): Estimate {
     const freq = sel.entretienFrequency
     if (freq) {
       const vk = cleaningVehicleKey(sel.vehType)
-      const base = entretienBaseCents(freq, vk)
-      if (base == null) {
+      if (!vk) {
         partial = true
         lines.push({ label: ENTRETIEN_FREQUENCY_LABEL[freq], value: "Sur devis" })
       } else {
-        total += base
-        priced = true
-        lines.push({ label: ENTRETIEN_FREQUENCY_LABEL[freq], value: euros(base) })
+        addGrid(ENTRETIEN_FREQUENCY_LABEL[freq], gridLine(freq, vk))
       }
     }
   } else {
@@ -850,14 +918,11 @@ export function computeEstimate(sel: FlowSelection): Estimate {
     // générique). Hors grille → sur devis.
     if (opt.id === "nettoyage-interieur") {
       const vk = cleaningVehicleKey(sel.vehType)
-      const c = vk ? CLEANING_INTERIOR.indispensable[vk] : null
-      if (c == null) {
+      if (!vk) {
         partial = true
         lines.push({ label: opt.label, value: "Sur devis" })
       } else {
-        total += c
-        priced = true
-        lines.push({ label: opt.label, value: euros(c) })
+        addGrid(opt.label, gridLine("int-indispensable", vk))
       }
       continue
     }

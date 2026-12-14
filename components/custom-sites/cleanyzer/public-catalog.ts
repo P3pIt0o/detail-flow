@@ -22,7 +22,7 @@
 
 import type { PublicServicePage, PublicSiteCatalog } from "@/lib/public-site/types"
 import { CLEANYZER_TENANT_SLUG } from "./tokens"
-import { CLZ_SERVICE_PAGES, CLZ_ZONE_PAGE, type ClzServicePage } from "./seo-content"
+import {CLZ_SERVICE_PAGES, CLZ_ZONE_PAGE, type ClzServicePage } from "./seo-content"
 
 function toPublicServicePage(p: ClzServicePage): PublicServicePage {
   return {

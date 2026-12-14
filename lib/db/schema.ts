@@ -1734,6 +1734,22 @@ export const newsletterCampaigns = pgTable("newsletter_campaigns", {
   status: text("status").notNull().default("sending"),
   createdAt: timestamp("createdAt").notNull().defaultNow(),
   completedAt: timestamp("completedAt"),
+  // L169 (scripts/l169-conseils-campagnes-migration.sql) : nouveautes (mardi) | conseil (jeudi) | campagne.
+  kind: text("kind").notNull().default("nouveautes"),
+  // Conseil : identifiant du pack ; campagne : « S<id> » de newsletter_scheduled_campaigns.
+  adviceId: text("adviceId"),
+})
+
+/** L169 — Campagnes saisies par le super-admin, envoyées une seule fois à `sendOn`. status : scheduled | sent | cancelled. */
+export const newsletterScheduledCampaigns = pgTable("newsletter_scheduled_campaigns", {
+  id: serial("id").primaryKey(),
+  subject: text("subject").notNull(),
+  body: text("body").notNull(),
+  ctaLabel: text("ctaLabel").notNull(),
+  ctaHref: text("ctaHref").notNull(),
+  sendOn: date("sendOn", { mode: "string" }).notNull(),
+  status: text("status").notNull().default("scheduled"),
+  createdAt: timestamp("createdAt").notNull().defaultNow(),
 })
 
 /** Un envoi au maximum par campagne et par adresse. status : sending | sent | failed | complained. */
@@ -2874,6 +2890,57 @@ export const flowSocialPosts = pgTable(
   }),
 )
 
+/** L182 — comptes Instagram de la PLATEFORME (aucun tenant : super-admin seulement), un par emplacement. */
+export const platformSocialAccounts = pgTable(
+  "platform_social_accounts",
+  {
+    id: serial("id").primaryKey(),
+    slot: text("slot").notNull(),
+    providerUserId: text("providerUserId").notNull(),
+    username: text("username").notNull(),
+    tokenCiphertext: text("tokenCiphertext").notNull(),
+    expiresAt: timestamp("expiresAt", { withTimezone: true }),
+    lastRefreshAt: timestamp("lastRefreshAt", { withTimezone: true }),
+    connectedByUserId: text("connectedByUserId"),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    bySlot: uniqueIndex("platform_social_accounts_slot_idx").on(t.slot),
+  }),
+)
+
+/** L182 — file de publication de la plateforme. Mêmes statuts que `flow_social_posts`. */
+export const platformSocialPosts = pgTable(
+  "platform_social_posts",
+  {
+    id: serial("id").primaryKey(),
+    slot: text("slot").notNull(),
+    kind: text("kind").notNull(),
+    status: text("status").notNull().default("scheduled"),
+    caption: text("caption").notNull().default(""),
+    mediaPaths: jsonb("mediaPaths").$type<string[]>().notNull().default([]),
+    taggedUsername: text("taggedUsername"),
+    idempotencyKey: text("idempotencyKey").notNull(),
+    scheduledAt: timestamp("scheduledAt", { withTimezone: true }).notNull(),
+    attempts: integer("attempts").notNull().default(0),
+    nextAttemptAt: timestamp("nextAttemptAt", { withTimezone: true }),
+    lockedAt: timestamp("lockedAt", { withTimezone: true }),
+    containerId: text("containerId"),
+    publishedAt: timestamp("publishedAt", { withTimezone: true }),
+    providerMediaId: text("providerMediaId"),
+    permalink: text("permalink"),
+    lastErrorCode: text("lastErrorCode"),
+    createdByUserId: text("createdByUserId"),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    byKey: uniqueIndex("platform_social_posts_idempotencyKey_idx").on(t.idempotencyKey),
+    byDue: index("platform_social_posts_status_scheduledAt_idx").on(t.status, t.scheduledAt),
+  }),
+)
+
 /* -------------------------------------------------------------------------- */
 /*  L128 — Flow fait le point (scripts/flow-appels-migration.sql)             */
 /* -------------------------------------------------------------------------- */
@@ -3924,4 +3991,23 @@ export const formationLinkRequests = pgTable(
     createdAt: timestamp("createdAt").notNull().defaultNow(),
   },
   (t) => ({ keyIdx: index("formation_link_requests_key_idx").on(t.keyHash, t.createdAt) }),
+)
+
+// L184 — prix modifiés par le detailer d'un site sur mesure (sans ligne : valeur du code).
+export const customSitePrices = pgTable(
+  "custom_site_prices",
+  {
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    cle: text("cle").notNull(),
+    priceCents: integer("priceCents"),
+    // exact | a_partir_de | sur_devis
+    priceKind: text("priceKind").notNull().default("exact"),
+    note: text("note").notNull().default(""),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    pk: primaryKey({ name: "custom_site_prices_pkey", columns: [t.companyId, t.cle] }),
+  }),
 )
