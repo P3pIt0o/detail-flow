@@ -33,24 +33,9 @@ fait échouer le test, isolation entre utilisateurs, champs manquants rendus vid
 ## Pour les clients
 - Formation DetailFlow : des documents prêts à servir (état des lieux, conditions de vente, contrat pro, facture, checklists), à votre nom.
 
-## Délégation de Clément (26/11)
-Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
-
-## Décisions prises par délégation
-- PDF avec la bibliothèque et la police déjà dans le projet ; un seul format de contenu (markdown) et une seule mise en page.
-- Textes L176 copiés à l'identique pour les seuls fichiers utilisés ; les autres kits sont rédigés à partir du plan de formation.
-- Documents juridiques (9, 8, 4, 3, 2, 1, 17, 19) : mention « Modèle à adapter », vérifié le 11/12/2026, et un lien officiel.
-- Aucun prix inventé. Données d'entreprise lues seulement pour un OWNER ou ADMIN membre ; champ inconnu = ligne vide.
-- Documents remis au client : titre du document sans marque Formation ; les consignes au detailer et le résumé sont sur une page « Pour toi (à ne pas remettre au client) » à part.
-- Vendeur : nom et « EI » seulement pour une entreprise individuelle (nom du propriétaire) ; forme inconnue = ligne à remplir.
-- Lien de connexion : la route HTTP directe est fermée ; une inscription avec une adresse déjà connue reçoit un e-mail pour définir son mot de passe.
-- Prix : les prestations visibles priment sur les réponses de formation ; tarifs différents par véhicule = « à partir de » le plus bas.
-- Prénom seul connu : il s'imprime aux emplacements du nom, suivi d'une ligne à remplir. Un SIRET est ramené au SIREN.
-- Conditions de vente : la force majeure empêche aussi la perte de l'acompte du client, à l'article 4, à l'article 5 et sur la page d'annulation.
-- Pages remises au client : aucun champ entre crochets (sauf « [TON PRIX] »), une ligne ou une case vide à remplir ; les explications sont sur la page « Pour toi », qui signale aussi l'engagement d'indemnité.
-- Lien de connexion limité par la règle Vercel Firewall `formation-link` (à créer à la main avant déploiement).
-- « Aperçu (première page) » : vignette construite depuis le contenu du kit, pas une image du PDF.
-- Abonnement : même identité du prestataire que les CGV (nom, « EI », SIREN) et une ligne pour le client.
-- Conditions de vente : signature après l'article 9 ; la page d'annulation garde sa propre signature.
-- Contrat pro : le tableau mensuel est un « Relevé des interventions » sans TVA ni total à payer ; la facture se fait avec le kit « Facture ».
-- Conditions de vente : si le prestataire annule, il rembourse l'acompte et verse au client une indemnité d'un montant équivalent, sauf force majeure (réciprocité de la perte de l'acompte). La force majeure n'excuse que l'indemnité : le remboursement reste toujours dû. Aucun montant ajouté. **À valider par Clément avant fusion** : article cité de mémoire (R212-2 du Code de la consommation), non vérifié sur une source officielle.
+## Décisions (14/12/2026, 19 h 15)
+- L178 a été refusé à la fusion (conflit avec `main` après la fusion de L175). `main` est intégré dans la branche (commit `052245c8`). Le socle L175 de `main` fait foi pour la connexion : lien demandé par `requestMagicLink` (choix « Ticket » signé dans le lien, aucune inscription directe), limites `MAGIC_LINK_LIMITS` / `allowMagicLink`, `onExistingUserSignUp` de L175 (e-mail pour définir son mot de passe).
+- Ne pas refermer la route `/sign-in/magic-link` (`disabledPaths`) : `requestMagicLink` l'utilise quand `BETTER_AUTH_URL` est absent (test `l175-boucle2`).
+- `isFormationLinkRateLimited` (règle Vercel Firewall) n'est plus appelée par l'action : ne pas la rebrancher tant que la règle `formation-link` n'existe pas, sinon tout envoi serait refusé en production. La limite de débit en place est celle de `main`.
+- À faire dans ce lot : remettre typecheck et tests au vert après l'intégration, en alignant `tests/l178-action-lien.test.ts` et `tests/l178-connexion.test.ts` sur ce socle sans affaiblir la règle (au-delà de la limite : aucun envoi ; compte existant : e-mail de mot de passe). Retirer `sendAccountExistsEmail` / `accountExistsEmail` s'ils ne servent plus. Aucun autre changement.
+- Migration `scripts/l175-formation-migration.sql` déjà en production : rien à appliquer.
