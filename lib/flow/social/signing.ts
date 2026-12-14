@@ -1,6 +1,7 @@
 import { MEDIA_URL_TTL_MS, STATE_TTL_MS } from "./config"
 import { hmac, safeEqual } from "./crypto"
-import { mediaCompanyId } from "./media-path"
+import { isPlatformMediaPath, mediaCompanyId } from "./media-path"
+import { isSlot, type PlatformSlot } from "@/lib/platform-social/model"
 
 /**
  * L127 — `state` OAuth signé (entreprise, utilisateur, nonce du cookie, expiration)
@@ -10,7 +11,15 @@ import { mediaCompanyId } from "./media-path"
 type Env = Record<string, string | undefined>
 
 /** `tenant` : paramètre `?tenant=` du départ (assistance super-admin, plusieurs entreprises), rendu au retour. */
-export type OAuthState = { companyId: number; userId: string; nonce: string; exp: number; tenant: string | null }
+export type OAuthState = {
+  companyId: number
+  userId: string
+  nonce: string
+  exp: number
+  tenant: string | null
+  /** L182 — connexion d'un compte de la plateforme : alors `companyId` vaut 0 (aucune entreprise). */
+  platform?: PlatformSlot
+}
 
 const TENANT_RE = /^[a-z0-9][a-z0-9-]{0,62}$/i
 
@@ -20,7 +29,7 @@ export function cleanTenantParam(value: unknown): string | null {
 }
 
 export function createOAuthState(
-  input: { companyId: number; userId: string; nonce: string; now: Date; tenant?: string | null },
+  input: { companyId: number; userId: string; nonce: string; now: Date; tenant?: string | null; platform?: PlatformSlot },
   env: Env = process.env,
 ): string {
   const tenant = cleanTenantParam(input.tenant)
@@ -31,6 +40,7 @@ export function createOAuthState(
       n: input.nonce,
       exp: input.now.getTime() + STATE_TTL_MS,
       ...(tenant ? { t: tenant } : {}),
+      ...(input.platform ? { p: input.platform } : {}),
     }),
   ).toString("base64url")
   return `${payload}.${hmac("state", payload, env)}`
@@ -56,7 +66,10 @@ export function verifyOAuthState(token: string | null | undefined, now: Date, en
       return null
     }
     if (now.getTime() > d.exp) return null
-    return { companyId: d.c, userId: d.u, nonce: d.n, exp: d.exp, tenant: cleanTenantParam(d.t) }
+    // Emplacement plateforme ⇔ aucune entreprise : jamais les deux.
+    const platform = isSlot(d.p) ? d.p : null
+    if ((d.c === 0) !== (platform !== null) || (d.p !== undefined && !platform)) return null
+    return { companyId: d.c, userId: d.u, nonce: d.n, exp: d.exp, tenant: cleanTenantParam(d.t), ...(platform ? { platform } : {}) }
   } catch {
     return null
   }
@@ -82,7 +95,7 @@ export function verifyMediaRequest(
 ): boolean {
   const { p, e, s } = input
   if (!p || !e || !s || !/^\d{1,15}$/.test(e)) return false
-  if (mediaCompanyId(p) === null) return false
+  if (mediaCompanyId(p) === null && !isPlatformMediaPath(p)) return false
   const exp = Number(e)
   if (now.getTime() > exp) return false
   try {

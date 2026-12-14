@@ -29,7 +29,13 @@ export type Formula = {
   content: string
   prices: Record<VehicleKey, number | null>
   highlight?: "populaire" | "best-seller"
+  /** L184 : libellés et notes issus des prix saisis (`prices.ts`). */
+  labels?: Partial<Record<VehicleKey, string>>
+  notes?: Partial<Record<VehicleKey, string>>
 }
+
+export const formulaPriceLabel = (f: Formula, v: VehicleKey, quote: string) =>
+  f.labels?.[v] ?? (f.prices[v] == null ? quote : `${f.prices[v]} €`)
 
 // Cahier §5 — Tarifs automobile INTÉRIEUR
 export const INTERIEUR_FORMULAS: Formula[] = [

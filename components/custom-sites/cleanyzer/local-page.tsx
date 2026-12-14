@@ -15,6 +15,7 @@ import { CleanyzerFaq, type FaqEntry } from "./faq"
 import { CLZ_NAV_ITEMS } from "./nav"
 import { CLZ_BOOKING_HREF, CLZ_DEMANDE_HREF, CLZ_PREVIEW_BASE } from "./tokens"
 import { TRAVEL, INTERIEUR_FORMULAS, EXTERIEUR_FORMULAS, TEXTILE_ITEMS } from "./content"
+import { CLZ_PRICES } from "./seo-content"
 
 const LOCAL_FAQ: FaqEntry[] = [
   {
@@ -23,7 +24,7 @@ const LOCAL_FAQ: FaqEntry[] = [
   },
   {
     q: "À quel prix pour un nettoyage à Annecy ?",
-    a: "Le nettoyage intérieur démarre à 50 €, l'extérieur à 30 €, et le nettoyage de canapé à 80 €. Le total exact, options et déplacement compris, s'affiche dans le configurateur.",
+    a: `Le nettoyage intérieur démarre à ${CLZ_PRICES.interieurMin} €, l'extérieur à ${CLZ_PRICES.exterieurMin} €, et le nettoyage de canapé à ${CLZ_PRICES.textileMin} €. Le total exact, options et déplacement compris, s'affiche dans le configurateur.`,
   },
   {
     q: "Quels horaires à Annecy ?",

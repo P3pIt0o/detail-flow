@@ -13,12 +13,14 @@ import { Reveal } from "@/components/ui/reveal"
 import { SpiritSiteShell } from "./site-shell"
 import { SpiritFaq } from "./spirit-faq"
 import { buildSpiritShellPropsForSubpage } from "./shell-props"
-import { SPIRIT_CITY, SPIRIT_FAQ, SPIRIT_ZONE_PATH, spiritCityPath, type SpiritCityPage } from "./seo-content"
+import { getPublicSitePrices } from "@/lib/custom-sites/prices.server"
+import { buildSpiritFaq, SPIRIT_CITY, SPIRIT_ZONE_PATH, spiritCityPath, type SpiritCityPage } from "./seo-content"
 import { SpiritBookButton, SpiritBookCta, SpiritCityChip, SpiritCrumbs, SpiritPriceList } from "./zone-page"
 
 export async function SpiritCityPageView({ data, page }: { data: CustomSitePublicData; page: SpiritCityPage }) {
   const slug = data.tenant.slug
   const shell = await buildSpiritShellPropsForSubpage(data)
+  const prices = await getPublicSitePrices("spirit-acs")
 
   return (
     <SpiritSiteShell {...shell}>
@@ -50,7 +52,7 @@ export async function SpiritCityPageView({ data, page }: { data: CustomSitePubli
               <h2 id="tarifs-title" className="spirit-title text-xl font-semibold">
                 Prestations et tarifs
               </h2>
-              <SpiritPriceList tenantSlug={slug} />
+              <SpiritPriceList tenantSlug={slug} prices={prices} />
             </section>
           </Reveal>
 
@@ -89,7 +91,7 @@ export async function SpiritCityPageView({ data, page }: { data: CustomSitePubli
         </div>
       </article>
 
-      <SpiritFaq entries={SPIRIT_FAQ} withJsonLd={false} background="paper-2" headingId="city-faq-title" />
+      <SpiritFaq entries={buildSpiritFaq(prices)} withJsonLd={false} background="paper-2" headingId="city-faq-title" />
 
       <div className="bg-[var(--spirit-paper)]">
         <div className="mx-auto max-w-4xl px-4 pb-12 sm:px-6 lg:px-8 lg:pb-16">

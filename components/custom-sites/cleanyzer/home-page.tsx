@@ -29,7 +29,10 @@ import { VisitVideo } from "./visit-video"
 import { ClzPresentation } from "./presentation"
 import { ClzFournisseurs } from "./fournisseurs"
 import { AvantApresSection, RealisationsTom } from "./realisations-tom"
-import { CLZ_FAQ } from "./faq-content"
+import { buildClzFaq } from "./faq-content"
+import { ClzPriceProvider } from "./price-context"
+import { CLZ_DEFAULT_PRICES } from "./prices"
+import { getSitePrices } from "@/lib/custom-sites/prices.server"
 import { buildFaqJsonLd } from "@/lib/seo/structured-data"
 
 // Contrat public identique à SpiritAcsHome / RozanHome : le tenant est résolu
@@ -49,6 +52,10 @@ export async function CleanyzerHome({ data }: { data?: CustomSitePublicData }) {
   // FAQPage : EXACTEMENT les questions/réponses affichées dans la section FAQ.
   // L74 : bouton « Offrir » si la vente est ouverte pour ce tenant (aperçu sans tenant : rien).
   const giftCards = data ? await isGiftCardSaleAvailable(data.tenant.id).catch(() => false) : false
+  // L184 : prix saisis par le detailer (aperçu sans tenant : barème du code).
+  const prices = data ? await getSitePrices("cleanyzer", data.tenant.id) : CLZ_DEFAULT_PRICES
+  // Même nom que la constante du barème : cleanyzer-seo.test.ts vérifie cette expression.
+  const CLZ_FAQ = buildClzFaq(prices)
   const faqJsonLd = buildFaqJsonLd(CLZ_FAQ.map((e) => ({ question: e.q, answer: e.a })))
   return (
     <CleanyzerShell
@@ -70,19 +77,23 @@ export async function CleanyzerHome({ data }: { data?: CustomSitePublicData }) {
         <AvantApresSection />
       </div>
       <div className="clz-sec clz-sec-red">
-        <PrestationsPreview />
+        <PrestationsPreview prices={prices} />
       </div>
       <div className="clz-sec clz-sec-blue">
         <ClzFournisseurs />
       </div>
       <div className="clz-sec clz-sec-red">
-        <VisitVideo />
+        <ClzPriceProvider value={prices}>
+          <VisitVideo />
+        </ClzPriceProvider>
       </div>
       <div className="clz-sec clz-sec-blue">
         <UniversSection />
       </div>
       <div className="clz-sec clz-sec-red">
-        <PrestationsFilm />
+        <ClzPriceProvider value={prices}>
+          <PrestationsFilm />
+        </ClzPriceProvider>
       </div>
       <div className="clz-sec clz-sec-blue">
         <RealisationsTom />
@@ -100,7 +111,7 @@ export async function CleanyzerHome({ data }: { data?: CustomSitePublicData }) {
         <TemoignagesSection />
       </div>
       <div className="clz-sec clz-sec-red">
-        <FaqSection />
+        <FaqSection entries={CLZ_FAQ} />
       </div>
       <div className="clz-sec clz-sec-blue clz-tube">
         <FinalCta />

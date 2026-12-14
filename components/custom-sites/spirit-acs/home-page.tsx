@@ -34,7 +34,8 @@ import { tenantHasPublishedBlog } from "@/lib/blog/server"
 import { getSpiritPublicCatalog } from "./public-catalog"
 import { spiritPhotoOverrides } from "./service-photos"
 import { listNavigationServicePages } from "@/lib/public-site/provider"
-import { SPIRIT_CITIES, SPIRIT_FAQ, SPIRIT_HERO_H1, SPIRIT_HERO_KICKER } from "./seo-content"
+import { getPublicSitePrices } from "@/lib/custom-sites/prices.server"
+import { buildSpiritFaq, SPIRIT_CITIES, SPIRIT_HERO_H1, SPIRIT_HERO_KICKER } from "./seo-content"
 import {
   SPIRIT_SECTIONS,
   SPIRIT_LOGO_FALLBACK,
@@ -53,7 +54,7 @@ export async function SpiritAcsHome({ data }: { data: CustomSitePublicData }) {
   // Chargement en parallèle — uniquement les données réellement affichées.
   // (Spirit n'affiche PAS de section « prestations » : on ne charge donc pas
   // le catalogue de services ici.)
-  const [contact, contentRaw, gallery, photoGallery, reviews, customRequestsRaw, spiritTexts] = await Promise.all([
+  const [contact, contentRaw, gallery, photoGallery, reviews, customRequestsRaw, spiritTexts, prices] = await Promise.all([
     data.getContact(),
     data.getContent(),
     data.getGallery(),
@@ -61,6 +62,7 @@ export async function SpiritAcsHome({ data }: { data: CustomSitePublicData }) {
     data.getReviews(),
     data.getCustomRequestsConfig(),
     data.getSpiritTexts(),
+    getPublicSitePrices("spirit-acs"),
   ])
 
   const content = contentRaw as SpiritResolvedContent
@@ -249,6 +251,7 @@ export async function SpiritAcsHome({ data }: { data: CustomSitePublicData }) {
         city={contact.city}
         text={spiritTexts.zoneText}
         tenantSlug={data.tenant.slug}
+        prices={prices}
       />
 
       {/* Bandeau flotte / professionnels : conduit vers la MÊME demande de devis
@@ -268,6 +271,7 @@ export async function SpiritAcsHome({ data }: { data: CustomSitePublicData }) {
           intro={quoteTexts?.description ?? null}
           types={quoteTypes}
           familyPhotos={photos.families}
+          prices={prices}
         />
       )}
 
@@ -279,7 +283,7 @@ export async function SpiritAcsHome({ data }: { data: CustomSitePublicData }) {
       )}
 
       {/* FAQ (accueil) + FAQPage JSON-LD dont le contenu = FAQ visible. */}
-      <SpiritFaq entries={SPIRIT_FAQ} background="paper" />
+      <SpiritFaq entries={buildSpiritFaq(prices)} background="paper" />
     </SpiritSiteShell>
   )
 }

@@ -7,11 +7,14 @@ import { ClzLink as Link } from "./clz-link"
 import Image from "next/image"
 import { ArrowRight, ArrowUpRight, Car, Sofa, Clock, Home, Sparkles, ShieldCheck, Star, BadgeCheck } from "lucide-react"
 import { CleanyzerFaq } from "./faq"
-import { BRAND, CLZ_PARTNERS, CLZ_TESTIMONIALS, INTERIEUR_FORMULAS, EXTERIEUR_FORMULAS, TEXTILE_ITEMS, TRAVEL, partnerHref, verifiedTestimonials, type ClzPartner } from "./content"
+import { BRAND, CLZ_PARTNERS, CLZ_TESTIMONIALS, TRAVEL, partnerHref, verifiedTestimonials, type ClzPartner } from "./content"
+import type { FaqEntry } from "./faq-content"
+import { amount } from "./prices"
+import type { SitePrices } from "@/lib/custom-sites/prices"
 import { GoogleReviewsMarquee } from "./google-reviews-marquee"
 import type { ClzLiveReviews } from "./google-proof"
 import { CLZ_BOOKING_HREF, CLZ_DEMANDE_HREF, clzPath } from "./tokens"
-import { CLZ_SERVICE_PAGES } from "./seo-content"
+import { buildClzSeo, CLZ_SERVICE_PAGES } from "./seo-content"
 
 function SectionHead({
   eyebrow,
@@ -110,10 +113,8 @@ function servicePath(kind: "interieur" | "exterieur" | "textile"): string {
 }
 
 /* Aperçu tarifs / prestations (chiffres exacts du cahier). */
-export function PrestationsPreview() {
-  const intMin = Math.min(...INTERIEUR_FORMULAS.flatMap((f) => Object.values(f.prices).filter((p): p is number => p != null)))
-  const extMin = Math.min(...EXTERIEUR_FORMULAS.flatMap((f) => Object.values(f.prices).filter((p): p is number => p != null)))
-  const txtMin = Math.min(...TEXTILE_ITEMS.map((t) => t.price).filter((p): p is number => p != null))
+export function PrestationsPreview({ prices }: { prices?: SitePrices }) {
+  const { interieurMin: intMin, exterieurMin: extMin, textileMin: txtMin } = buildClzSeo(prices).prices
   const items = [
     {
       label: "Nettoyage intérieur",
@@ -154,7 +155,7 @@ export function PrestationsPreview() {
               <div className="flex items-center justify-between p-5">
                 <div>
                   <h3 className="font-semibold text-[var(--clz-fg)]">{it.label}</h3>
-                  <p className="text-sm text-[var(--clz-muted)]">à partir de {it.from} €</p>
+                  <p className="text-sm text-[var(--clz-muted)]">{it.from == null ? "Sur devis" : `à partir de ${amount(it.from)}`}</p>
                 </div>
                 <ArrowRight className="h-5 w-5 text-[var(--clz-blue)] transition-transform group-hover:translate-x-1" />
               </div>
@@ -401,13 +402,13 @@ function GoogleGlyph({ className }: { className?: string }) {
   )
 }
 
-export function FaqSection() {
+export function FaqSection({ entries }: { entries?: FaqEntry[] }) {
   return (
     <section id="faq">
       <div className="mx-auto max-w-6xl px-4 py-20 md:px-6 md:py-28">
         <SectionHead eyebrow="Questions fréquentes" title="Tout savoir avant de réserver" center />
         <div className="mt-12">
-          <CleanyzerFaq />
+          <CleanyzerFaq entries={entries} />
         </div>
       </div>
     </section>
