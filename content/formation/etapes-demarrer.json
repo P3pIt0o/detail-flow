@@ -86,18 +86,18 @@
     "path": "demarrer",
     "title": "Calculer ton taux horaire réel",
     "minutes": 5,
-    "intro": "Ce que ton heure doit rapporter pour que tu te paies vraiment, cotisations et charges comprises.",
-    "sauras": "Calculer le taux horaire minimal qui couvre tes charges, tes cotisations et le revenu que tu veux.",
+    "intro": "Ce que ton heure doit rapporter pour que tu te paies vraiment, avec tes charges et les cotisations sur ton revenu.",
+    "sauras": "Calculer un taux horaire repère à partir de tes charges, du revenu que tu veux et de tes cotisations.",
     "probleme": "Fixer ses prix en regardant ce que font les autres mène souvent à travailler pour presque rien. Oublier les cotisations ou compter 35 heures facturées au lieu de ses vraies heures coûte cher.",
     "methode": [
       "Additionne tes charges du mois : assurance, produits, carburant, téléphone, outils, logiciel.",
       "Choisis le revenu net que tu veux te verser chaque mois.",
       "Compte les heures que tu factures vraiment, pas les heures travaillées : le trajet, les devis et le rangement ne sont pas facturés.",
       "Le calculateur ajoute les cotisations à ton revenu. Par défaut, il utilise le taux de la micro-entreprise pour les prestations de services (21,2 %), modifiable.",
-      "Ce taux est un plancher : c'est le prix en dessous duquel tu perds de l'argent."
+      "C'est un repère à ne pas descendre. Il compte les cotisations sur ton revenu, pas sur la part qui paie tes charges : en micro-entreprise elles portent aussi sur cette part, garde donc une marge au-dessus."
     ],
     "outil": { "kind": "calculateur", "id": "taux-horaire" },
-    "preuve": "Tu connais ton taux horaire plancher, avec et sans cotisations, et l'écart à chaque heure.",
+    "preuve": "Tu connais ton taux horaire repère, avec et sans cotisations, et l'écart à chaque heure.",
     "checks": [
       { "key": "charges", "label": "J'ai listé mes charges du mois" },
       { "key": "calcule", "label": "J'ai calculé mon taux horaire" }
@@ -117,15 +117,15 @@
     "methode": [
       "Une formule d'entrée : l'essentiel, rapide à faire. Une formule intermédiaire : celle que tu veux vendre le plus. Une formule complète : tout ce que tu sais faire sur un véhicule.",
       "Pour chaque formule, écris ce qui est inclus en quelques lignes et la durée estimée.",
-      "Prix = durée × ton taux horaire, plus les produits utilisés. Vérifie que la formule d'entrée couvre ton taux plancher.",
+      "Prix = durée × ton taux horaire, plus les produits utilisés. Vérifie que la formule d'entrée couvre ton taux repère.",
       "Prévois des suppléments pour ce qui prend plus de temps : poils d'animaux, sable, saleté excessive, véhicule non vidé.",
       "Écris les prix avec ce que tu as calculé, pas avec ce que les autres affichent."
     ],
     "outil": { "kind": "texte", "text": "Saisis tes formules (nom, contenu, durée, prix) : elles seront reprises dans « Ton dossier d'entreprise »." },
-    "preuve": "Tu as trois formules écrites, avec contenu, durée et prix, et la plus petite couvre ton taux horaire plancher.",
+    "preuve": "Tu as trois formules écrites, avec contenu, durée et prix, et la plus petite couvre ton taux horaire repère.",
     "checks": [
       { "key": "trois", "label": "J'ai écrit mes trois formules" },
-      { "key": "prix", "label": "Mes prix couvrent mon taux horaire plancher" },
+      { "key": "prix", "label": "Mes prix couvrent mon taux horaire repère" },
       { "key": "supplements", "label": "J'ai prévu mes suppléments" }
     ],
     "daf": {

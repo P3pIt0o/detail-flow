@@ -29,7 +29,7 @@
   ],
   "bientot": ["Kit commercial", "Manuel technique", "Ce qui marche ailleurs"],
   "outils": [
-    { "id": "taux-horaire", "title": "Taux horaire réel", "kind": "calculateur", "summary": "Ce que ton heure doit rapporter, cotisations comprises.", "ready": true },
+    { "id": "taux-horaire", "title": "Taux horaire réel", "kind": "calculateur", "summary": "Ce que ton heure doit rapporter pour te verser le revenu voulu.", "ready": true },
     { "id": "ceramique", "title": "Prix d'une céramique", "kind": "calculateur", "summary": "Produit et main-d'œuvre, au centime.", "ready": true },
     { "id": "deplacement", "title": "Frais de déplacement", "kind": "calculateur", "summary": "Kilomètres et temps de trajet à facturer.", "ready": true },
     { "id": "etat-des-lieux", "title": "État des lieux du véhicule", "kind": "checklist", "summary": "À remplir avec le client avant de toucher la voiture.", "ready": true },
