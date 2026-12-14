@@ -39,3 +39,8 @@ fait échouer le test, isolation entre utilisateurs, champs manquants rendus vid
 - `isFormationLinkRateLimited` (règle Vercel Firewall) n'est plus appelée par l'action : ne pas la rebrancher tant que la règle `formation-link` n'existe pas, sinon tout envoi serait refusé en production. La limite de débit en place est celle de `main`.
 - À faire dans ce lot : remettre typecheck et tests au vert après l'intégration, en alignant `tests/l178-action-lien.test.ts` et `tests/l178-connexion.test.ts` sur ce socle sans affaiblir la règle (au-delà de la limite : aucun envoi ; compte existant : e-mail de mot de passe). Retirer `sendAccountExistsEmail` / `accountExistsEmail` s'ils ne servent plus. Aucun autre changement.
 - Migration `scripts/l175-formation-migration.sql` déjà en production : rien à appliquer.
+
+Prises par délégation à l'implémentation :
+- `sendAccountExistsEmail` / `accountExistsEmail` n'étaient plus appelés : retirés.
+- `lib/auth-client.ts` reprend la version de `main` (`magicLinkClient`).
+- `lib/formation/rate-limit.ts` et ses tests restent en place, non branchés.
