@@ -43,4 +43,5 @@ Si une décision métier manque, ne t arrête pas : prends l option la plus logi
 - Résultats sur 7 jours, 30 jours et depuis le début ; « moins de 3 » sous 3 entreprises distinctes, zéro compris (même règle pour le nombre de detailers).
 - Couleurs du thème de la boutique (`lib/brand.ts` n'en définit aucune).
 - Le bouton de la fiche ouvre directement le site du partenaire, sans compter de clic.
-- Limite acceptée : un total moins les lignes visibles peut révéler le nombre de clics d'une ligne masquée, jamais qui a cliqué.
+- Limite acceptée : un total moins les lignes visibles peut révéler le nombre de clics d'une ligne masquée, jamais qui a cliqué ; de même entre les périodes (30 jours moins 7 jours).
+- Attribuer un accès à une adresse jamais confirmée retire son mot de passe et ses sessions : seul le lien de connexion ouvre l'espace.

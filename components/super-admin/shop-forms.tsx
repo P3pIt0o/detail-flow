@@ -13,6 +13,8 @@ import {
   type ShopActionState,
 } from "@/app/super-admin/boutique/actions"
 import type { AdminPartner, AdminProduct } from "@/lib/shop/store"
+import type { PartnerAccessRow } from "@/lib/shop/partner"
+import { PartnerAccessItem } from "@/components/super-admin/partner-access"
 import {
   SHOP_CATEGORIES,
   SHOP_IMAGE_MAX_BYTES,
@@ -56,7 +58,14 @@ function useToggle() {
 
 /* ------------------------------ Partenaires ------------------------------- */
 
-export function PartnersSection({ partners }: { partners: AdminPartner[] }) {
+export function PartnersSection({
+  partners,
+  accesses,
+}: {
+  partners: AdminPartner[]
+  /** L172 : null tant que la migration des accès n'est pas appliquée. */
+  accesses: PartnerAccessRow[] | null
+}) {
   const [editing, setEditing] = useState<AdminPartner | null>(null)
   const [state, action, saving] = useActionState(savePartnerAction, null)
   const toggle = useToggle()
@@ -86,34 +95,33 @@ export function PartnersSection({ partners }: { partners: AdminPartner[] }) {
       </form>
       <Feedback state={toggle.state ?? state} />
       {partners.length > 0 ? (
-        <div className="overflow-x-auto rounded-xl border border-border bg-card">
-          <table className="w-full min-w-[480px] text-sm">
-            <tbody>
-              {partners.map((p) => (
-                <tr key={p.id} className="border-t border-border first:border-t-0">
-                  <td className="px-3 py-2 font-medium text-foreground">{p.name}</td>
-                  <td className="px-3 py-2 text-muted-foreground">{p.active ? "Actif" : "Désactivé"}</td>
-                  <td className="px-3 py-2 text-right">
-                    <div className="flex justify-end gap-2">
-                      <Button type="button" size="sm" variant="outline" onClick={() => setEditing(p)}>
-                        Modifier
-                      </Button>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        disabled={toggle.pending}
-                        onClick={() => toggle.run(() => setPartnerActiveAction(p.id, !p.active))}
-                      >
-                        {p.active ? "Désactiver" : "Réactiver"}
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ul className="flex flex-col gap-3">
+          {partners.map((p) => (
+            <li key={p.id} data-partner-card className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm">
+                  <span className="text-base font-semibold text-foreground">{p.name}</span>
+                  <span className="text-muted-foreground"> · {p.active ? "Actif" : "Désactivé"}</span>
+                </p>
+                <div className="flex gap-2">
+                  <Button type="button" variant="outline" className="min-h-11" onClick={() => setEditing(p)}>
+                    Modifier
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="min-h-11"
+                    disabled={toggle.pending}
+                    onClick={() => toggle.run(() => setPartnerActiveAction(p.id, !p.active))}
+                  >
+                    {p.active ? "Désactiver" : "Réactiver"}
+                  </Button>
+                </div>
+              </div>
+              {accesses ? <PartnerAccessItem partner={p} accesses={accesses.filter((a) => a.partnerId === p.id)} /> : null}
+            </li>
+          ))}
+        </ul>
       ) : (
         <p className="text-sm text-muted-foreground">Aucun partenaire pour l&apos;instant.</p>
       )}

@@ -12,17 +12,6 @@ import {
 import type { PartnerAccessRow } from "@/lib/shop/partner"
 import type { AdminPartner } from "@/lib/shop/store"
 
-/** L172 — accès à detailflow.fr/partenaire, partenaire par partenaire. */
-export function PartnerAccessSection({ partners, accesses }: { partners: AdminPartner[]; accesses: PartnerAccessRow[] }) {
-  return (
-    <ul className="flex flex-col divide-y divide-border rounded-xl border border-border bg-card">
-      {partners.map((p) => (
-        <PartnerAccessItem key={p.id} partner={p} accesses={accesses.filter((a) => a.partnerId === p.id)} />
-      ))}
-    </ul>
-  )
-}
-
 function Feedback({ state }: { state: ShopActionState | null }) {
   if (!state) return null
   return state.ok ? (
@@ -36,14 +25,15 @@ function Feedback({ state }: { state: ShopActionState | null }) {
   )
 }
 
-function PartnerAccessItem({ partner, accesses }: { partner: AdminPartner; accesses: PartnerAccessRow[] }) {
+/** L172 — accès à detailflow.fr/partenaire, dans la carte de chaque partenaire. */
+export function PartnerAccessItem({ partner, accesses }: { partner: AdminPartner; accesses: PartnerAccessRow[] }) {
   const [state, action, sending] = useActionState(grantPartnerAccessAction, null)
   const [revoked, setRevoked] = useState<ShopActionState | null>(null)
   const [pending, start] = useTransition()
 
   return (
-    <li className="flex flex-col gap-3 p-4">
-      <h3 className="text-base font-semibold text-foreground">{partner.name}</h3>
+    <div className="flex flex-col gap-3 border-t border-border pt-3">
+      <h3 className="text-sm font-medium text-muted-foreground">Accès à l&apos;espace partenaire</h3>
       {accesses.length === 0 ? (
         <p className="text-sm text-muted-foreground">Aucun accès pour l&apos;instant.</p>
       ) : (
@@ -85,6 +75,6 @@ function PartnerAccessItem({ partner, accesses }: { partner: AdminPartner; acces
       </form>
       <Feedback state={state} />
       <Feedback state={revoked} />
-    </li>
+    </div>
   )
 }

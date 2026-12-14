@@ -44,9 +44,9 @@ export default async function PartnerPage({
       </header>
       <div>
         <h1 className="text-2xl font-semibold text-foreground">{results ? "Mes résultats" : "Ma vitrine"}</h1>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {results ? "Les clics des detailers vers votre site." : "Vos articles, tels que les detailers les voient."}
-        </p>
+        {results ? null : (
+          <p className="mt-1 text-sm text-muted-foreground">Vos articles, tels que les detailers les voient.</p>
+        )}
       </div>
       <nav aria-label="Sections" className="flex gap-2">
         <Link href="/partenaire" aria-current={results ? undefined : "page"} className={tab(!results)}>
@@ -74,26 +74,20 @@ async function Showcase({ partnerId }: { partnerId: number }) {
   if (offers.length === 0) {
     return <p className="text-base text-muted-foreground">Aucun article pour l&apos;instant. Demandez leur ajout ci-dessous.</p>
   }
-  const visible = offers.filter((o) => o.status === "Visible").length
   return (
-    <>
-      <p className="text-sm text-foreground">
-        {visible} {visible > 1 ? "articles visibles" : "article visible"} sur {offers.length}
-      </p>
-      <ShopGrid
-        categories={SHOP_CATEGORIES.filter((c) => offers.some((o) => o.offer.category === c.key)).map((c) => ({
-          key: c.key,
-          label: c.label,
-        }))}
-        items={offers.map(({ offer, status }) => ({
-          offer,
-          status,
-          // Lien direct : une visite du partenaire ne compte aucun clic.
-          orderHref: offer.url,
-          imageSrc: offer.imagePathname ? `/api/partenaire/image?p=${encodeURIComponent(offer.imagePathname)}` : null,
-        }))}
-      />
-    </>
+    <ShopGrid
+      categories={SHOP_CATEGORIES.filter((c) => offers.some((o) => o.offer.category === c.key)).map((c) => ({
+        key: c.key,
+        label: c.label,
+      }))}
+      items={offers.map(({ offer, status }) => ({
+        offer,
+        status,
+        // Lien direct : une visite du partenaire ne compte aucun clic.
+        orderHref: offer.url,
+        imageSrc: offer.imagePathname ? `/api/partenaire/image?p=${encodeURIComponent(offer.imagePathname)}` : null,
+      }))}
+    />
   )
 }
 
@@ -118,17 +112,18 @@ async function Results({ partnerId }: { partnerId: number }) {
         <thead>
           <tr className="text-muted-foreground">
             <th scope="col" className="py-2 pr-2 text-left font-medium">
-              Clics par article
+              Clics vers votre site
             </th>
-            <th scope="col" className="px-2 py-2 text-right font-medium">
-              7 jours
-            </th>
-            <th scope="col" className="px-2 py-2 text-right font-medium">
-              30 jours
-            </th>
-            <th scope="col" className="px-2 py-2 text-right font-medium">
-              En tout
-            </th>
+            {[
+              ["7 j", "7 jours"],
+              ["30 j", "30 jours"],
+              ["Total", "Depuis le début"],
+            ].map(([short, long]) => (
+              <th key={long} scope="col" className="px-2 py-2 text-right font-medium">
+                <span className="sm:hidden">{short}</span>
+                <span className="hidden sm:inline">{long}</span>
+              </th>
+            ))}
           </tr>
         </thead>
         <tbody>
@@ -149,7 +144,7 @@ async function Results({ partnerId }: { partnerId: number }) {
         </tbody>
       </table>
       <p className="text-sm text-muted-foreground">
-        « moins de 3 » : moins de 3 entreprises différentes ont cliqué. Vos propres visites ne sont pas comptées.
+        « moins de 3 » : moins de 3 entreprises différentes ont cliqué.
       </p>
     </>
   )

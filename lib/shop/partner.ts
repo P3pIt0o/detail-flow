@@ -3,8 +3,10 @@ import { randomUUID } from "crypto"
 import { and, asc, desc, eq, ne, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
 import {
+  account,
   companies,
   companyMembers,
+  session,
   shopClicks,
   shopPartnerAccess,
   shopPartners,
@@ -201,7 +203,7 @@ export async function grantPartnerAccess(partnerId: number, email: string, first
     if (!partner) return "Partenaire introuvable."
 
     const [existing] = await tx
-      .select({ id: user.id, superAdmin: user.superAdmin })
+      .select({ id: user.id, superAdmin: user.superAdmin, emailVerified: user.emailVerified })
       .from(user)
       .where(eq(user.email, email))
     if (existing) {
@@ -217,6 +219,11 @@ export async function grantPartnerAccess(partnerId: number, email: string, first
         .from(shopPartnerAccess)
         .where(eq(shopPartnerAccess.userId, existing.id))
       if (access) return access.partnerId === partnerId ? null : "Cette adresse a déjà accès à un autre partenaire."
+      // Adresse jamais prouvée : un tiers a pu poser ce mot de passe, seul le lien doit ouvrir l'espace.
+      if (!existing.emailVerified) {
+        await tx.delete(account).where(and(eq(account.userId, existing.id), eq(account.providerId, "credential")))
+        await tx.delete(session).where(eq(session.userId, existing.id))
+      }
       await tx.insert(shopPartnerAccess).values({ userId: existing.id, partnerId })
       return null
     }

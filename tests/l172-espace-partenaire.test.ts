@@ -87,6 +87,8 @@ beforeAll(async () => {
     CREATE TABLE "user" (id text PRIMARY KEY, name text NOT NULL, email text NOT NULL UNIQUE,
       "emailVerified" boolean NOT NULL DEFAULT false, image text, "superAdmin" boolean NOT NULL DEFAULT false,
       "createdAt" timestamp NOT NULL DEFAULT now(), "updatedAt" timestamp NOT NULL DEFAULT now());
+    CREATE TABLE account (id text PRIMARY KEY, "accountId" text, "providerId" text, "userId" text, password text);
+    CREATE TABLE session (id text PRIMARY KEY, "userId" text, token text, "expiresAt" timestamp);
     CREATE TABLE companies (id serial PRIMARY KEY, name text, slug text, status text NOT NULL DEFAULT 'ACTIVE', "createdAt" timestamp DEFAULT now());
     CREATE TABLE company_members (id serial PRIMARY KEY, "companyId" int NOT NULL, "userId" text NOT NULL, role text, "createdAt" timestamp DEFAULT now());
     INSERT INTO companies (id, name, slug, status) VALUES
@@ -186,6 +188,18 @@ describe("L172 — donner et retirer un accès", () => {
     })
     expect((await grant(1, "a@marque.fr")).ok).toBe(false)
     expect((await grant(1, "a@marque.fr")).ok).toBe(true)
+  })
+
+  it("compte préexistant non vérifié : mot de passe et sessions posés avant retirés", async () => {
+    await pg.exec(`
+      INSERT INTO "user" (id, name, email) VALUES ('u-tiers', 'Tiers', 'c@marque.fr');
+      INSERT INTO account (id, "accountId", "providerId", "userId", password) VALUES ('c1', 'u-tiers', 'credential', 'u-tiers', 'x');
+      INSERT INTO session (id, "userId", token, "expiresAt") VALUES ('s1', 'u-tiers', 't', now());
+    `)
+    expect(await grant(2, "c@marque.fr")).toMatchObject({ ok: true })
+    expect(await q(`SELECT 1 FROM account WHERE "userId" = 'u-tiers'`)).toEqual([])
+    expect(await q(`SELECT 1 FROM session WHERE "userId" = 'u-tiers'`)).toEqual([])
+    await pg.exec(`DELETE FROM shop_partner_access WHERE user_id = 'u-tiers'`)
   })
 })
 

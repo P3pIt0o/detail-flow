@@ -21,4 +21,11 @@ describe("L172 — routage", () => {
     expect(res.status).toBe(307)
     expect(res.headers.get("location")).toMatch(/^https:\/\/(www\.)?detailflow\.test\/partenaire$/)
   })
+
+  it("?tenant= sur le domaine racine : la redirection retire le paramètre, sans boucle", () => {
+    vi.stubEnv("NEXT_PUBLIC_ROOT_DOMAIN", "detailflow.test")
+    const location = call("www.detailflow.test", "/partenaire?tenant=atelier&onglet=resultats").headers.get("location")!
+    expect(location).toContain("/partenaire?onglet=resultats")
+    expect(location).not.toContain("tenant=")
+  })
 })

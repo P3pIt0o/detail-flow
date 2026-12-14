@@ -54,7 +54,10 @@ export function middleware(req: NextRequest) {
   // L172 : l'espace partenaire est une page DetailFlow, jamais servie sous le domaine d'un pro.
   const isPartnerSpace = path === "/partenaire" || path.startsWith("/partenaire/")
   if (isPartnerSpace && (customHost || res.kind === "tenant")) {
-    return NextResponse.redirect(`${marketingOrigin(rootDomain)}${path}${req.nextUrl.search}`, 307)
+    // Sans `tenant` : gardé sur le domaine racine, il relancerait la redirection en boucle.
+    const target = new URL(`${marketingOrigin(rootDomain)}${path}${req.nextUrl.search}`)
+    target.searchParams.delete("tenant")
+    return NextResponse.redirect(target, 307)
   }
 
   if (customHost) {

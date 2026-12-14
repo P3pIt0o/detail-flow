@@ -80,6 +80,14 @@ describe("L172 — lien de connexion", () => {
     expect(db.session).toHaveLength(1)
   })
 
+  it("le premier lien révoque un mot de passe posé avant par un tiers", async () => {
+    const { auth, db } = makeAuth()
+    db.account.push({ id: "c1", userId: "u1", accountId: "u1", providerId: "credential", password: "x" })
+    await ask(auth, EMAIL)
+    await auth.handler(new Request(link()))
+    expect(db.account).toEqual([])
+  })
+
   it("envoi en échec : réponse identique, échec mémorisé pour le super-admin", async () => {
     const { auth } = makeAuth()
     sendEmail.mockRejectedValue(new Error("Resend en panne"))

@@ -39,7 +39,17 @@ vi.mock("@/lib/shop/partner", () => ({
   }),
 }))
 
+vi.mock("@/app/super-admin/boutique/actions", () =>
+  Object.fromEntries(
+    ["savePartner", "setPartnerActive", "saveProduct", "setProductActive", "grantPartnerAccess", "revokePartnerAccess"].map(
+      (name) => [`${name}Action`, async () => null],
+    ),
+  ),
+)
+vi.mock("@vercel/blob/client", () => ({ upload: async () => ({}) }))
+
 import PartnerPage from "@/app/partenaire/page"
+import { PartnersSection } from "@/components/super-admin/shop-forms"
 
 async function render(params: { onglet?: string; error?: string }) {
   const element = await PartnerPage({ searchParams: Promise.resolve(params) })
@@ -65,6 +75,29 @@ describe("L172 — écrans", () => {
     const html = await render({ onglet: "resultats" })
     expect(html).toContain("moins de 3")
     expect(html).toContain("Tous vos articles")
+    // Libellés de l'aperçu validé, sans ajout.
+    for (const text of ["Clics vers votre site", "7 j", "Total", "Depuis le début"]) expect(html).toContain(text)
+    for (const text of ["En tout", "Clics par article", "Les clics des detailers", "Vos propres visites"]) {
+      expect(html).not.toContain(text)
+    }
+  }, 60_000)
+
+  it("super-admin : les accès sont dans la carte de chaque partenaire", async () => {
+    const element = createElement(PartnersSection, {
+      partners: [
+        { id: 1, name: "Marque A", active: true },
+        { id: 2, name: "Marque B", active: true },
+      ] as never,
+      accesses: [{ partnerId: 1, userId: "u", name: "Camille", email: "camille@example.fr" }] as never,
+    })
+    const stream = await renderToReadableStream(element)
+    await stream.allReady
+    const cards = (await new Response(stream).text()).split("data-partner-card").slice(1)
+    expect(cards).toHaveLength(2)
+    expect(cards[0]).toContain("Marque A")
+    expect(cards[0]).toContain("camille@example.fr")
+    expect(cards[0]).toContain("Donner un accès")
+    expect(cards[1]).not.toContain("camille@example.fr")
   }, 60_000)
 
   it("sans session : seulement le formulaire de connexion, lien expiré signalé", async () => {
