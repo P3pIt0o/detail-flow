@@ -83,6 +83,9 @@ describe("L161 — admin Spirit allégé", { timeout: 120_000 }, () => {
       "/admin/leads",
       "/admin/parametres",
       "/admin/abonnement",
+      "/admin/blog",
+      "/admin/prix-site",
+      "/admin/referencement",
     ]) {
       expect(hrefs("spirit-acs")).toContain(route)
     }
@@ -91,6 +94,7 @@ describe("L161 — admin Spirit allégé", { timeout: 120_000 }, () => {
     }
     // Seule la « Page publique » quitte le menu : tout le reste est celui d'un tenant à site sur mesure inconnu.
     const profile = getCustomSiteAdminProfile("spirit-acs")
+    expect(profile.hiddenRoutes.map((h) => h.route)).toEqual(HIDDEN)
     expect(profile.menuOnlyHiddenRoutes).toEqual([])
     expect(profile.hiddenSettingsTabs).toEqual([])
     expect(profile.hiddenOnboardingSteps).toEqual([])
