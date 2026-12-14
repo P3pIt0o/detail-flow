@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 /** L94, boucle 3 — encaissement du Collaborateur et affichages selon le rôle. */
-const s = vi.hoisted(() => ({ role: "EMPLOYEE", invoice: {} as Record<string, unknown>, inserted: [] as Record<string, unknown>[] }))
+const s = vi.hoisted(() => ({ role: "EMPLOYEE", canSee: true, invoice: {} as Record<string, unknown>, inserted: [] as Record<string, unknown>[] }))
 
 vi.mock("server-only", () => ({}))
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }))
@@ -15,7 +15,7 @@ vi.mock("@/lib/admin", () => ({
   ALL_ROLES: ["OWNER", "ADMIN", "EMPLOYEE"],
   requireCompanyMember: async () => ({ tenant: { id: 1 }, role: s.role, isSuperAdmin: false, user: { id: "ua" } }),
 }))
-vi.mock("@/lib/team/staff", () => ({ canSeeBooking: async () => true }))
+vi.mock("@/lib/team/staff", () => ({ canSeeBooking: async () => s.canSee }))
 vi.mock("@/lib/db", () => {
   const chain: Record<string, unknown> = {}
   for (const m of ["select", "from", "where", "limit"]) chain[m] = () => chain
@@ -56,6 +56,7 @@ const render = (el: Parameters<typeof renderToStaticMarkup>[0]) => renderToStati
 beforeEach(() => {
   s.role = "EMPLOYEE"
   s.inserted = []
+  s.canSee = true
   s.invoice = { id: 5, companyId: 1, bookingId: 100, status: "issued", documentType: "invoice", balanceCents: 5000 }
 })
 
@@ -65,6 +66,12 @@ const pay = (over: Partial<Parameters<typeof addInvoicePayment>[0]> = {}) =>
 describe("L94 — encaissement par un Collaborateur", () => {
   it("facture sans rendez-vous : introuvable, rien d'écrit", async () => {
     s.invoice.bookingId = null
+    expect(await pay()).toEqual({ ok: false, error: "Facture introuvable." })
+    expect(s.inserted).toEqual([])
+  })
+
+  it("rendez-vous d'un collègue : introuvable, rien d'écrit", async () => {
+    s.canSee = false
     expect(await pay()).toEqual({ ok: false, error: "Facture introuvable." })
     expect(s.inserted).toEqual([])
   })

@@ -1,11 +1,12 @@
 "use server"
 
 import { revalidatePath } from "next/cache"
-import { and, eq } from "drizzle-orm"
+import { and, eq, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
-import { bookings } from "@/lib/db/schema"
+import { bookingItems, bookings } from "@/lib/db/schema"
 import { requireCompanyMember, ALL_ROLES } from "@/lib/admin"
-import { canSeeBooking } from "@/lib/team/staff"
+import { canSeeBooking, getTeamContext } from "@/lib/team/staff"
+import { timeToMinutes } from "@/lib/booking/slot-times"
 import { sendStatusChangeEmail } from "@/lib/email/notifications"
 import { stampBookingCompletedAt, clearBookingCompletedAt } from "@/lib/notifications/completion"
 import type { BookingStatus } from "@/lib/booking/status"
@@ -14,7 +15,7 @@ import { safeSyncLeadFromBooking } from "@/lib/leads/server"
 import { recreditGiftCardsForBooking } from "@/lib/gift-cards/queries"
 import { closeBookingGiftSessions } from "@/lib/payments/queries"
 import { consumeForCompletedBooking } from "@/lib/flow/store"
-import { releaseStaff } from "@/lib/team/staff-assignment"
+import { attachStaff, pickStaffForManager, releaseStaff } from "@/lib/team/staff-assignment"
 
 /** Transitions de statut autorisées depuis le dashboard. */
 const ALLOWED: Record<BookingStatus, BookingStatus[]> = {
@@ -41,6 +42,9 @@ export async function updateBookingStatus(
   // Lecture scopée entreprise : une réservation d'un autre tenant est invisible.
   const rows = await db
     .select({
+      date: bookings.date,
+      startTime: bookings.startTime,
+      endTime: bookings.endTime,
       status: bookings.status,
       customerEmail: bookings.customerEmail,
       customerPhone: bookings.customerPhone,
@@ -61,8 +65,33 @@ export async function updateBookingStatus(
       .update(bookings)
       .set({ status: next, updatedAt: new Date() })
       .where(and(eq(bookings.id, bookingId), eq(bookings.companyId, tenant.id)))
+  // L94 — un annulé a libéré son collaborateur : en mode équipe, il en faut un libre pour le réactiver.
+  const team = current === "cancelled" ? await getTeamContext(tenant.id) : null
+
   // `String()` : aucun rétrécissement du type de `next` pour la suite de la fonction.
-  if (String(next) === "cancelled") {
+  if (team) {
+    const { date, startTime, endTime } = rows[0]
+    const placed = await db.transaction(async (tx) => {
+      const dateKey = Number.parseInt(String(date).replace(/-/g, "").slice(2), 10)
+      await tx.execute(sql`SELECT pg_advisory_xact_lock(${tenant.id}, ${dateKey})`)
+      const items = await tx.select({ serviceId: bookingItems.serviceId }).from(bookingItems).where(eq(bookingItems.bookingId, bookingId))
+      const startMin = timeToMinutes(startTime)
+      const staffId = await pickStaffForManager(tx, {
+        companyId: tenant.id,
+        staff: team,
+        date: String(date),
+        startMin,
+        durationMin: timeToMinutes(endTime) - startMin,
+        serviceIds: items.map((i) => i.serviceId).filter((x): x is number => x != null),
+        excludeBookingId: bookingId,
+      })
+      if (staffId == null) return false
+      await applyStatus(tx)
+      await attachStaff(tx, { companyId: tenant.id, bookingId, staffId, date: String(date), startTime, endTime })
+      return true
+    })
+    if (!placed) return { ok: false, error: "Aucun collaborateur compétent n'est libre sur ce créneau." }
+  } else if (String(next) === "cancelled") {
     // L74 (D3) — la part réglée par carte cadeau est rendue dans la même transaction.
     await db.transaction(async (tx) => {
       await applyStatus(tx)

@@ -22,8 +22,8 @@ export type AgendaSlotsInput = {
   hours: { dayOfWeek: number; isOpen: boolean; openTime: string; closeTime: string; fixedStartTimes?: string | null }[]
   timeOff: { startDate: string; endDate: string; startTime: string | null; endTime: string | null }[]
   bookings: { date: string; startTime: string; endTime: string; status: string; vehicles: number; staffId?: number | null }[]
-  /** L94 — mode équipe : créneau libre tant qu'un collaborateur l'est ; `only` = ceux d'un collaborateur. */
-  team?: { staff: StaffProfile[]; only?: number | null }
+  /** L94 — mode équipe : créneau libre tant qu'un collaborateur l'est ; `only` = ceux d'un collaborateur ; `serviceIds` = compétences exigées. */
+  team?: { staff: StaffProfile[]; only?: number | null; serviceIds?: number[] }
   external: (date: string) => { fullDay: boolean; ranges: { start: number; end: number }[] }
   /** Aujourd'hui dans le fuseau de l'entreprise. */
   today: string
@@ -84,7 +84,7 @@ export function computeAgendaDays(i: AgendaSlotsInput): Record<string, AgendaDay
     }
     const busy = active.map((b) => ({ staffId: b.staffId ?? null, start: timeToMinutes(b.startTime), end: timeToMinutes(b.endTime) }))
     const slots = i.team
-      ? computeTeamSlots({ ...rules, ...i.team, busy, date, dow, companyOpen: open, companyClose: close, serviceIds: [] })
+      ? computeTeamSlots({ ...rules, ...i.team, busy, date, dow, companyOpen: open, companyClose: close, serviceIds: i.team.serviceIds ?? [] })
       : computeSlotStarts({ ...rules, open, close, busy })
     out[date] = slots.length ? { slots } : none("full")
   }

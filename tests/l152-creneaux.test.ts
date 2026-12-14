@@ -12,6 +12,7 @@ vi.mock("@/lib/booking/queries", () => ({
   getTimeOff: async () => m.timeOff,
   getServices: async () => [{ durationMin: 30 }],
 }))
+vi.mock("@/lib/team/staff", () => ({ getTeamContext: async () => null })) // L94 : mode équipe désactivé
 vi.mock("@/lib/calendar-sync/store", () => ({ getExternalBusyForDate: async () => ({ fullDay: false, ranges: [{ start: 540, end: 1020 }] }) }))
 vi.mock("@/lib/admin/agenda-slots", async (original) => ({ ...(await original<object>()), computeAgendaDays: m.compute, shortestDurationMin: () => 30 }))
 

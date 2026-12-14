@@ -27,7 +27,11 @@ vi.mock("@/lib/visits/store", () => ({
   removeVisitPhoto: async () => true,
   setVisitShareChoice: async () => true,
 }))
-vi.mock("@vercel/blob", () => ({ get: async () => null, del: async () => {} }))
+// Le fichier existe : seule la garde peut répondre 404.
+vi.mock("@vercel/blob", () => ({
+  get: async () => ({ statusCode: 200, stream: null, blob: { contentType: "image/jpeg" } }),
+  del: async () => {},
+}))
 
 import { saveVisitNoteAction, finishVisitAction } from "@/app/admin/(dashboard)/reservations/[id]/fin-de-visite/actions"
 import { createInvoiceFromBooking, issueInvoice } from "@/lib/invoice/actions"
@@ -54,7 +58,9 @@ describe("L94 — rendez-vous d'un autre collaborateur", () => {
     expect(await issueInvoice(5)).toMatchObject({ ok: false, error: "Facture introuvable." })
   })
 
-  it("photo : 404", async () => {
+  it("photo : 404, alors que la sienne est servie", async () => {
     expect((await photo()).status).toBe(404)
+    s.canSee = true
+    expect((await photo()).status).toBe(200)
   })
 })

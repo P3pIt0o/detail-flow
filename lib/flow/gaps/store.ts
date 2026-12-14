@@ -95,22 +95,26 @@ export async function isGapLinkDead(companyId: number): Promise<boolean> {
 export type GapAgenda = { days: (GapDay & { places: number })[]; slots: Record<string, string[]> }
 
 /** Créneaux libres et totaux des jours à venir (mêmes règles que l'agenda L103 : `computeAgendaDays`). */
-export async function loadGapAgenda(companyId: number, tz: string, now: Date, fromYmd?: string, toYmd?: string, durationMin?: number): Promise<GapAgenda> {
+export async function loadGapAgenda(companyId: number, tz: string, now: Date, fromYmd?: string, toYmd?: string, durationMin?: number, serviceId?: number): Promise<GapAgenda> {
   const today = zonedNow(tz, now).date
   const start = fromYmd ?? addDaysYmd(today, 1)
   const end = toYmd ?? addDaysYmd(today, GAP_LOOKAHEAD_DAYS)
   // Chargés à la demande (comme la météo L137) : ces modules dépendent du contexte tenant et d'Auth.
-  const [{ getBookingsBetween }, { getBusinessHours, getServices, getSettings, getTimeOff }, { getExternalBusyForDate }] = await Promise.all([
+  const [{ getBookingsBetween }, { getBusinessHours, getServices, getSettings, getTimeOff }, { getExternalBusyForDate }, { getTeamContext }] = await Promise.all([
     import("@/lib/admin/queries"),
     import("@/lib/booking/queries"),
     import("@/lib/calendar-sync/store"),
+    import("@/lib/team/staff"),
   ])
+  // L94 — en mode équipe, une heure n'est libre que si un collaborateur présent et compétent l'est.
+  const team = await getTeamContext(companyId)
+  const serviceIds = serviceId ? [serviceId] : []
   const [settings, hours, timeOff, services, bookings] = await Promise.all([
     getSettings(companyId),
     getBusinessHours(companyId),
     getTimeOff(companyId),
     getServices(companyId),
-    getBookingsBetween(start, end, companyId),
+    team ? getBookingsBetween(start, end, companyId, { staffId: null }) : getBookingsBetween(start, end, companyId),
   ])
   if (settings.vacationMode) return { days: [], slots: {} }
   const dates: string[] = []
@@ -128,11 +132,12 @@ export async function loadGapAgenda(companyId: number, tz: string, now: Date, fr
     today,
     notice: zonedNow(tz, new Date(now.getTime() + settings.minNoticeHours * 3_600_000)),
   }
-  const free = computeAgendaDays({ ...base, bookings })
+  const free = computeAgendaDays({ ...base, bookings, team: team ? { staff: team, serviceIds } : undefined })
   // Total = ce que les horaires permettent : seules les fermetures d'une journée entière le retirent.
   const total = computeAgendaDays({
     ...base,
     bookings: [],
+    team: team ? { staff: team.map((s) => ({ ...s, timeOff: s.timeOff.filter((r) => !r.startTime || !r.endTime) })), serviceIds } : undefined,
     timeOff: timeOff.filter((r) => !r.startTime || !r.endTime),
     external: (d) => ({ fullDay: base.external(d).fullDay, ranges: [] }),
     notice: { date: "", minutes: 0 },
@@ -160,7 +165,7 @@ export function gapDayWord(date: string, today: string, tz: string): string {
 export async function freeSlotsFor(companyId: number, tz: string, date: string, now: Date, serviceId: number, vehicleTypeId: number): Promise<string[]> {
   const service = await getServicePrice(companyId, serviceId, vehicleTypeId)
   if (!service) return []
-  return (await loadGapAgenda(companyId, tz, now, date, date, service.durationMin)).slots[date] ?? []
+  return (await loadGapAgenda(companyId, tz, now, date, date, service.durationMin, serviceId)).slots[date] ?? []
 }
 
 /* ---------------------------- Offres et plafonds ---------------------------- */

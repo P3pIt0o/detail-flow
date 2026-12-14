@@ -96,7 +96,7 @@ vi.mock("@/lib/licensing/enforce", () => ({ canUseFeature: async () => true, can
 vi.mock("@/lib/calendar-sync/store", () => ({ getExternalBusyForDate: async () => ({ fullDay: false, ranges: [] }) }))
 vi.mock("@/lib/booking/queries", () => ({
   BLOCKING_STATUSES: ["pending_deposit", "confirmed", "completed"],
-  getServices: async () => [{ id: 10 }],
+  getServices: async () => [{ id: 10, durationMin: 60 }],
   getServicePrices: async () => [],
   getOptions: async () => [],
   getVehicleTypes: async () => [],
@@ -124,7 +124,10 @@ vi.mock("@/lib/gift-cards/queries", () => ({ recreditGiftCardsForBooking: async 
 vi.mock("@/lib/payments/queries", () => ({ closeBookingGiftSessions: async () => {} }))
 vi.mock("@/lib/payments/refunds", () => ({ requestRefund: async () => {} }))
 vi.mock("@/lib/flow/store", () => ({ consumeForCompletedBooking: async () => {} }))
-vi.mock("@/lib/admin/queries", () => ({ getAllBookings: async () => h.data.bookings }))
+vi.mock("@/lib/admin/queries", () => ({
+  getAllBookings: async () => h.data.bookings,
+  getBookingsBetween: async () => h.data.bookings.map((b) => ({ ...b, vehicles: 1 })),
+}))
 vi.mock("@/components/admin/reservations-table", () => ({ ReservationsTable: () => null }))
 vi.mock("next/headers", () => ({ headers: async () => new Headers() }))
 vi.mock("next/navigation", () => ({ notFound: () => {} }))
@@ -156,7 +159,7 @@ vi.mock("@/lib/booking/admin-booking", () => ({
 
 import { updateBookingAction } from "@/app/admin/(dashboard)/reservations/[id]/actions"
 import { updateBookingStatus } from "@/app/admin/(dashboard)/actions"
-import { createNewBookingAction, previewNewBookingAction } from "@/app/admin/(dashboard)/reservations/nouveau/actions"
+import { createNewBookingAction, freeSlotsAction, previewNewBookingAction } from "@/app/admin/(dashboard)/reservations/nouveau/actions"
 import { convertToBookingAction } from "@/app/admin/(dashboard)/demandes/actions"
 import { findFirstAvailableDateAction, getAvailabilityAction, getAvailabilityRangeAction } from "@/app/(site)/reservation/actions"
 import ReservationsPage from "@/app/admin/(dashboard)/reservations/page"
@@ -343,5 +346,31 @@ describe("L94 — prestations du panier à l'affichage", () => {
       h.data.services = restrict(gone)
       expect((await getAvailabilityAction(DATE, 60, 1, [10])).slots.length).toBeGreaterThan(0)
     }
+  })
+})
+
+describe("L94 — créneaux de « Nouveau RDV » en équipe", () => {
+  it("une heure prise par l'un reste proposée ; prise par les deux, elle disparaît", async () => {
+    expect(await freeSlotsAction(DATE)).toContain("09:00")
+    h.data.bookings.push({ ...rdv(102, "09:00", "10:00"), staffId: 2 })
+    expect(await freeSlotsAction(DATE)).not.toContain("09:00")
+  })
+})
+
+describe("L94 — réactivation d'un rendez-vous annulé", () => {
+  const cancelled = () => h.data.bookings.push({ ...rdv(102, "09:00", "10:00"), status: "cancelled" })
+
+  it("un collaborateur libre : réactivé et réattribué", async () => {
+    cancelled()
+    expect(await updateBookingStatus(102, "pending_deposit")).toEqual({ ok: true })
+    expect(staffOf(102)).toBe(2)
+  })
+
+  it("plus personne de libre : refus, le rendez-vous reste annulé", async () => {
+    cancelled()
+    h.data.bookings.push({ ...rdv(103, "09:00", "10:00"), staffId: 2 })
+    expect(await updateBookingStatus(102, "pending_deposit")).toEqual({ ok: false, error: "Aucun collaborateur compétent n'est libre sur ce créneau." })
+    expect(h.data.bookings.find((b) => b.id === 102)?.status).toBe("cancelled")
+    expect(staffOf(102)).toBeUndefined()
   })
 })

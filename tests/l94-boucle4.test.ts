@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 /** L94, boucle 4 — écrans du Collaborateur, rendez-vous annulés, colonnes par collaborateur. */
-const s = vi.hoisted(() => ({ role: "EMPLOYEE", agenda: "none" as unknown, team: null as unknown, computed: 0 }))
+const s = vi.hoisted(() => ({ role: "EMPLOYEE", agenda: "none" as unknown, team: null as unknown, computed: 0, input: null as unknown }))
 
 vi.mock("server-only", () => ({}))
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }))
@@ -34,8 +34,9 @@ vi.mock("@/lib/booking/queries", () => ({
 }))
 vi.mock("@/lib/admin/agenda-slots", async (orig) => ({
   ...(await orig<typeof import("@/lib/admin/agenda-slots")>()),
-  computeAgendaDays: () => {
+  computeAgendaDays: (i: unknown) => {
     s.computed++
+    s.input = i
     return {}
   },
 }))
@@ -81,6 +82,13 @@ describe("L94 — calendrier d'un Collaborateur sans agenda", () => {
     s.role = "OWNER"
     expect(await page()).toMatchObject({ ownOnly: false, employee: false, phoneSync: true })
     expect(s.computed).toBe(1)
+  })
+
+  it("gérant en équipe : les créneaux sont calculés avec les collaborateurs", async () => {
+    s.role = "OWNER"
+    s.team = [{ id: 1 }, { id: 2 }]
+    await page()
+    expect(s.input).toMatchObject({ team: { staff: s.team, only: null } })
   })
 })
 
