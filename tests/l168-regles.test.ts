@@ -22,7 +22,6 @@ export const snap = (over: Partial<Snapshot> = {}): Snapshot => ({
   firstServiceAt: day(29),
   hoursDone: true,
   bookingCount: 2,
-  newBookingCount: 0,
   lastSeenAt: day(1),
   paused: false,
   sends: [],

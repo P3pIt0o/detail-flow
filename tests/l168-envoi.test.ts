@@ -1,0 +1,199 @@
+import { beforeEach, describe, expect, it, vi } from "vitest"
+
+const sendEmail = vi.fn(async (_a: unknown) => ({ ok: true }))
+const recordFillRequest = vi.fn(async (_id: number) => ({ name: "WaxLab", email: "pro@garage.fr" }) as { name: string; email: string } | null)
+vi.mock("server-only", () => ({}))
+vi.mock("@/lib/email/send", () => ({ sendEmail: (a: unknown) => sendEmail(a) }))
+vi.mock("@/lib/relances/store", () => ({ recordFillRequest: (id: number) => recordFillRequest(id) }))
+
+import { GET, POST } from "@/app/api/relances/demande/route"
+import { createFillToken, createUnsubscribeToken, verifyFillToken, verifyUnsubscribeToken } from "@/lib/newsletter/token"
+import { relanceExpectedToday, runRelances, runScheduledRelances, type RelanceStore } from "@/lib/relances/run"
+import type { Snapshot } from "@/lib/relances/rules"
+import type { NewsletterMessage } from "@/lib/newsletter/send"
+
+process.env.BETTER_AUTH_SECRET = "test-secret-for-relances-0123456789"
+process.env.SUPER_ADMIN_EMAILS = "clement@detailflow.fr"
+
+const MON = new Date("2026-12-14T09:00:00Z") // lundi 10 h à Paris
+const CONFIG = { ready: true, from: "DetailFlow <news@mail.detailflow.fr>", accountFrom: "DetailFlow <news@mail.detailflow.fr>", missing: [], problems: [] }
+
+const company = (id: number, over: Partial<Snapshot> = {}): Snapshot => ({
+  companyId: id,
+  name: `Garage ${id}`,
+  slug: `garage-${id}`,
+  status: "BETA",
+  customSiteKey: null,
+  createdAt: new Date(MON.getTime() - 30 * 86_400_000),
+  ownerEmail: `pro${id}@garage.fr`,
+  ownerName: "Marc Dupont",
+  ownerVerified: true,
+  ownerSuperAdmin: false,
+  activated: true,
+  serviceCount: 0,
+  firstServiceAt: null,
+  hoursDone: false,
+  bookingCount: 0,
+  lastSeenAt: MON,
+  paused: false,
+  sends: [],
+  ...over,
+})
+
+type Row = { id: number; companyId: number; blocker: string; rank: number; email: string; dayKey: string; status: string }
+
+function fakeStore(companies: Snapshot[], over: Partial<RelanceStore> = {}) {
+  const rows: Row[] = []
+  let seq = 0
+  const store: RelanceStore = {
+    isSendingEnabled: async () => true,
+    hasPlannedCampaign: async () => false,
+    countSendsOnDay: async (d) => rows.filter((r) => r.dayKey === d).length,
+    isBlocked: async () => false,
+    hadOtherEmail: async (email, d) => rows.some((r) => r.email === email && r.dayKey === d),
+    hasSendForCompany: async (id, d) => rows.some((r) => r.companyId === id && r.dayKey === d),
+    loadSnapshots: async (id) =>
+      companies
+        .filter((c) => id === undefined || c.companyId === id)
+        .map((c) => ({
+          ...c,
+          sends: [...c.sends, ...rows.filter((r) => r.companyId === c.companyId).map((r) => ({ blocker: r.blocker as never, rank: r.rank, dayKey: r.dayKey }))],
+        })),
+    countBookingsSince: async () => 0,
+    claimSend: async (input) => {
+      if (rows.some((r) => r.companyId === input.companyId && r.blocker === input.blocker && r.rank === input.rank)) return null
+      rows.push({ id: ++seq, ...input, status: "sending" })
+      return seq
+    },
+    finishSend: async (_c, id, res) => void (rows.find((r) => r.id === id)!.status = res.ok ? "sent" : "failed"),
+    releaseSend: async (_c, id) => void rows.splice(rows.findIndex((r) => r.id === id), 1),
+    ...over,
+  }
+  return { store, rows }
+}
+
+const sent: NewsletterMessage[] = []
+const sender = async (m: NewsletterMessage) => {
+  sent.push(m)
+  return { ok: true, id: `msg-${sent.length}` }
+}
+const run = (store: RelanceStore, now = MON) => runRelances({ now, store, sender, config: CONFIG, replyTo: "clement@detailflow.fr" })
+
+beforeEach(() => {
+  sent.length = 0
+  vi.clearAllMocks()
+})
+
+describe("L168 passage", () => {
+  it("envoie une relance signée Clément ; un second passage n'envoie rien", async () => {
+    const { store, rows } = fakeStore([company(1)])
+    expect(await run(store)).toMatchObject({ status: "done", sent: 1 })
+    expect(await run(store)).toMatchObject({ sent: 0 })
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).toMatchObject({
+      to: "pro1@garage.fr",
+      from: "Clément de DetailFlow <news@mail.detailflow.fr>",
+      replyTo: "clement@detailflow.fr",
+      idempotencyKey: "relance-1-services-1",
+    })
+    expect(sent[0].unsubscribeUrl).toContain("/api/newsletter/unsubscribe?t=")
+    expect(rows.map((r) => r.status)).toEqual(["sent"])
+  })
+
+  it("au plus 20 par jour ; une seule fois par adresse", async () => {
+    const many = fakeStore(Array.from({ length: 25 }, (_, i) => company(i + 1)))
+    await run(many.store)
+    await run(many.store)
+    expect(sent).toHaveLength(20)
+    sent.length = 0
+    await run(fakeStore([company(1, { ownerEmail: "a@garage.fr" }), company(2, { ownerEmail: "a@garage.fr" })]).store)
+    expect(sent).toHaveLength(1)
+  })
+
+  it("désinscrit, rebond, plainte, pause, autre e-mail du jour, suspendu, campagne : aucun envoi", async () => {
+    for (const over of [
+      { isBlocked: async () => true },
+      { hadOtherEmail: async () => true },
+      { isSendingEnabled: async () => false },
+      { hasPlannedCampaign: async () => true },
+    ]) {
+      await run(fakeStore([company(1)], over).store)
+    }
+    await run(fakeStore([company(1, { paused: true })]).store)
+    expect(sent).toHaveLength(0)
+  })
+
+  it("hors créneau : aucun accès base", async () => {
+    const isSendingEnabled = vi.fn(async () => true)
+    const { store } = fakeStore([company(1)], { isSendingEnabled })
+    // mardi 10 h, lundi 9 h, lundi 11 h, samedi 10 h
+    for (const at of ["2026-12-15T09:00:00Z", "2026-12-14T08:00:00Z", "2026-12-14T10:00:00Z", "2026-12-19T09:00:00Z"]) {
+      expect(await run(store, new Date(at))).toMatchObject({ reason: "hors-fenetre" })
+      expect(await runScheduledRelances(new Date(at))).toMatchObject({ reason: "hors-fenetre" })
+    }
+    expect(isSendingEnabled).not.toHaveBeenCalled()
+  })
+
+  it("blocage levé ou désinscription juste avant l'envoi : rien ne part, la place est rendue", async () => {
+    let calls = 0
+    const lifted = fakeStore([company(1)])
+    const load = lifted.store.loadSnapshots
+    lifted.store.loadSnapshots = async (id) => {
+      const list = await load(id)
+      return id === undefined ? list : list.map((c) => ({ ...c, serviceCount: 2, firstServiceAt: MON }))
+    }
+    await run(lifted.store)
+    const late = fakeStore([company(1)], { isBlocked: async () => ++calls > 1 })
+    await run(late.store)
+    expect(sent).toHaveLength(0)
+    expect([...lifted.rows, ...late.rows]).toEqual([])
+  })
+
+  it("panne d'envoi : place rendue ; adresse refusée : ligne gardée", async () => {
+    const outage = fakeStore([company(1)])
+    await runRelances({ now: MON, store: outage.store, sender: async () => ({ ok: false }), config: CONFIG })
+    expect(outage.rows).toEqual([])
+    const refused = fakeStore([company(1)])
+    await runRelances({ now: MON, store: refused.store, sender: async () => ({ ok: false, recipientError: true }), config: CONFIG })
+    expect(refused.rows.map((r) => r.status)).toEqual(["failed"])
+  })
+
+  it("conseil du jour : pas d'e-mail le jour d'une relance", async () => {
+    const { store } = fakeStore([company(1), company(2, { paused: true })])
+    expect(await relanceExpectedToday(1, new Date("2026-12-14T06:00:00Z"), store)).toBe(true)
+    expect(await relanceExpectedToday(2, new Date("2026-12-14T06:00:00Z"), store)).toBe(false)
+    await run(store)
+    expect(await relanceExpectedToday(1, new Date("2026-12-14T15:00:00Z"), store)).toBe(true)
+    expect(await relanceExpectedToday(1, new Date("2026-12-15T06:00:00Z"), store)).toBe(false)
+  })
+})
+
+describe("L168 lien « remplis-les pour moi »", () => {
+  const call = (method: "GET" | "POST", token: string) =>
+    (method === "GET" ? GET : POST)(new Request(`https://x/api/relances/demande?t=${encodeURIComponent(token)}`, { method }))
+
+  it("jeton expiré, falsifié ou de désinscription : refusé, rien n'est écrit", async () => {
+    const good = createFillToken(7)!
+    expect(verifyFillToken(good)).toBe(7)
+    const expired = createFillToken(7, new Date(Date.now() - 31 * 86_400_000))!
+    const forged = good.replace(/^7\./, "8.")
+    for (const token of [expired, forged, createUnsubscribeToken("pro@garage.fr")!, "", "7.1.x"]) {
+      expect((await call("POST", token)).status, token).toBe(400)
+    }
+    expect(verifyUnsubscribeToken(good)).toBeNull()
+    expect(recordFillRequest).not.toHaveBeenCalled()
+  })
+
+  it("GET n'écrit rien ; POST enregistre et prévient Clément une seule fois", async () => {
+    const token = createFillToken(7)!
+    expect(await (await call("GET", token)).text()).toContain("<form")
+    expect(recordFillRequest).not.toHaveBeenCalled()
+    const done = await (await call("POST", token)).text()
+    expect(done).toContain("Clément te recontacte aujourd")
+    expect(recordFillRequest).toHaveBeenCalledWith(7)
+    expect(sendEmail).toHaveBeenCalledTimes(1)
+    recordFillRequest.mockResolvedValueOnce(null)
+    await call("POST", token)
+    expect(sendEmail).toHaveBeenCalledTimes(1)
+  })
+})

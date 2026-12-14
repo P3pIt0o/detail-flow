@@ -31,6 +31,7 @@ import type { LaunchOfferView } from "@/lib/billing/launch-offer"
 import { findLaunchOfferCompany, isLaunchOfferDismissed } from "@/lib/billing/launch-offer-store"
 import { createPgSubscriptionStore } from "@/lib/billing/subscription-server"
 import { OFFRE_UNIQUE } from "@/lib/pricing/offer-mode"
+import { recordAdminVisit } from "@/lib/relances/store"
 import { isLaunchPeriod } from "@/lib/pricing/plans"
 
 export const metadata = {
@@ -102,6 +103,9 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   // L123 : un super-admin en assistance (non membre) ne s'abonne pas aux notifications.
   const canSubscribePush = !ctx.isSuperAdmin || (await isCompanyMember(ctx.tenant.id, ctx.user.id))
+
+  // L168 : « dernière visite » (au plus une écriture par jour, jamais pour un super-admin ; ne lève jamais).
+  if (!ctx.isSuperAdmin) await recordAdminVisit(ctx.tenant.id)
 
   // L158 : fenêtre « offre de lancement » (non abonnés, pendant le lancement, une seule fois). Ne lève jamais :
   // toute erreur de lecture est avalée pour ne pas casser l'espace admin.

@@ -25,8 +25,6 @@ export type Snapshot = {
   firstServiceAt: Date | null
   hoursDone: boolean
   bookingCount: number
-  /** Réservations reçues depuis la dernière visite. */
-  newBookingCount: number
   lastSeenAt: Date
   paused: boolean
   sends: RelanceSend[]

@@ -4011,3 +4011,40 @@ export const customSitePrices = pgTable(
     pk: primaryKey({ name: "custom_site_prices_pkey", columns: [t.companyId, t.cle] }),
   }),
 )
+
+// L168 — relances automatiques : un envoi par entreprise, blocage et numéro de rappel (idempotence).
+export const relanceSends = pgTable(
+  "relance_sends",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    blocker: text("blocker").notNull(),
+    rank: integer("rank").notNull(),
+    email: text("email").notNull(),
+    subject: text("subject").notNull(),
+    dayKey: date("dayKey", { mode: "string" }).notNull(),
+    // sending | sent | failed | complained
+    status: text("status").notNull().default("sending"),
+    messageId: text("messageId"),
+    openedAt: timestamp("openedAt"),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    uniq: unique("relance_sends_company_blocker_rank_unique").on(t.companyId, t.blocker, t.rank),
+    byDay: index("relance_sends_dayKey_idx").on(t.dayKey),
+    byMessage: index("relance_sends_messageId_idx").on(t.messageId),
+  }),
+)
+
+// L168 — par entreprise : pause, demande « remplir pour moi », dernière visite, horaires enregistrés.
+export const relanceAccounts = pgTable("relance_accounts", {
+  companyId: integer("companyId")
+    .primaryKey()
+    .references(() => companies.id, { onDelete: "cascade" }),
+  paused: boolean("paused").notNull().default(false),
+  fillRequestedAt: timestamp("fillRequestedAt"),
+  lastVisitAt: timestamp("lastVisitAt"),
+  hoursSavedAt: timestamp("hoursSavedAt"),
+})

@@ -4,6 +4,7 @@ import { drainCustomerSubscriptionOutbox } from "@/lib/customer-subscriptions/no
 import { sendEmail } from "@/lib/email/send"
 import { rejectUnauthorizedCron } from "@/lib/cron/auth"
 import { runScheduledNewsletter } from "@/lib/newsletter/campaign"
+import { runScheduledRelances } from "@/lib/relances/run"
 
 export const dynamic = "force-dynamic"
 // L109 : l'outbox puis un passage de nouveautés (600 ms entre deux envois)
@@ -44,6 +45,12 @@ export async function GET(request: Request) {
     await runScheduledNewsletter(new Date())
   } catch {
     // runScheduledNewsletter ne lève pas ; filet de sécurité supplémentaire.
+  }
+  // L168 : APRÈS les nouveautés, pour voir les tickets partis à l'instant.
+  try {
+    await runScheduledRelances(new Date())
+  } catch {
+    // runScheduledRelances ne lève pas ; filet de sécurité supplémentaire.
   }
   return response
 }
