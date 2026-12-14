@@ -12,6 +12,7 @@ import { splitDescription } from "./includes"
 import { toWhatsAppDigits } from "@/lib/phone"
 import { resolveServiceImageSrc } from "@/lib/service-image"
 import { parseDepositMethods, DEPOSIT_METHOD_LABELS } from "@/lib/booking/types"
+import type { DepositChoice } from "@/lib/booking/deposit"
 import type { PaymentPlan } from "@/lib/booking/v2"
 import { arrangeLinkServices, bookingLinkImageSrc, type BookingLinkSettings } from "./settings"
 
@@ -243,6 +244,10 @@ export function linkPracticalInfo(input: {
   hours: DayHours[]
   paymentPlan: PaymentPlan | null
   depositMethods: string | null | undefined
+  /** L185 : choix d'acompte enregistré ; `null` = aucun, les anciennes cases restent lues. */
+  depositMode?: DepositChoice | null
+  /** L185 : seule sa présence est affichée, jamais le numéro. */
+  depositWero?: string
 }): PracticalInfo[] {
   const out: PracticalInfo[] = []
   const city = input.city?.trim()
@@ -252,9 +257,14 @@ export function linkPracticalInfo(input: {
   }
   const hours = formatHoursLines(input.hours)
   if (hours.length) out.push({ label: "Horaires", lines: hours })
-  const online = input.paymentPlan ? ONLINE_LABELS[input.paymentPlan] : undefined
+  const mode = input.depositMode
+  // Même règle que `bookingPaymentMode` : « virement » n'encaisse rien en ligne, « aucun » seulement l'intégral.
+  const onlineOff = mode === "transfer" || (mode === "none" && input.paymentPlan !== "online_full")
+  const online = input.paymentPlan && !onlineOff ? ONLINE_LABELS[input.paymentPlan] : undefined
   if (online) out.push({ label: "Paiement en ligne", lines: [online] })
-  if (input.paymentPlan === "offline_deposit") {
+  if (mode === "transfer") {
+    out.push({ label: "Acompte", lines: [input.depositWero?.trim() ? "Virement bancaire, Wero" : "Virement bancaire"] })
+  } else if (mode !== "none" && input.paymentPlan === "offline_deposit") {
     const methods = parseDepositMethods(input.depositMethods).filter(
       (m) => m !== DEPOSIT_METHOD_LABELS.stripe && m !== DEPOSIT_METHOD_LABELS.other,
     )

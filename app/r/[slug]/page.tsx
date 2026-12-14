@@ -8,6 +8,8 @@ import { isEmbedBlocked, usesLegacyBookingWizard } from "@/lib/company/publicati
 import { isOnlineBookingOpen } from "@/lib/booking/online-booking-access"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { loadBookingReferenceData, loadPublicLocation, resolveTenantPaymentPlan } from "@/lib/booking/page-data"
+import { readDepositSettings } from "@/lib/booking/deposit"
+import { db } from "@/lib/db"
 import { getPublicContact, getPublicHours } from "@/lib/public-contact"
 import { loadNextSlot, pickSlotDuration } from "@/lib/booking-link/next-slot"
 import { loadPublicReviews, refreshReviewSummary } from "@/lib/booking-link/review-summary.server"
@@ -132,11 +134,12 @@ export default async function BookingLinkPage({
     // Réalisations du tenant courant (filtrées par companyId dans getPublicGallery).
     // Mêmes interrupteurs « galerie » et « avis » que le site public ; illisibles = masqués.
     const content = await getPublicSiteContent().catch(() => null)
-    const [gallery, reviews, hours, paymentPlan] = await Promise.all([
+    const [gallery, reviews, hours, paymentPlan, deposit] = await Promise.all([
       content?.gallery.enabled ? getPublicGallery().catch(() => []) : [],
       content?.reviews.enabled ? loadPublicReviews(tenant.id) : null,
       getPublicHours().catch(() => []),
       resolveTenantPaymentPlan(data.settings).catch(() => null),
+      readDepositSettings(db, tenant.id).catch(() => null),
     ])
     // Avis modifiés depuis le résumé : régénération après la réponse (1 appel par jour et par entreprise au plus).
     if (reviews?.summaryStale) after(() => refreshReviewSummary(tenant.id))
@@ -181,6 +184,8 @@ export default async function BookingLinkPage({
           hours,
           paymentPlan,
           depositMethods: data.settings.depositMethods,
+          depositMode: deposit?.mode,
+          depositWero: deposit?.wero,
         })}
       />
     )

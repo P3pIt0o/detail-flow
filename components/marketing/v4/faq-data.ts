@@ -35,7 +35,7 @@ const COMMON_FAQ: Faq[] = [
   },
   {
     q: "Puis-je demander un acompte ?",
-    a: "Oui. Vous choisissez : pas d'acompte, un montant fixe ou un pourcentage. Le paiement en ligne passe par Stripe une fois votre compte connecté ; vous pouvez aussi indiquer vos propres modalités de règlement.",
+    a: "Oui. Vous choisissez : pas d'acompte, un montant fixe ou un pourcentage. Il se règle par carte au moment de réserver, une fois votre compte de paiement relié, ou par virement ou Wero avec des instructions écrites pour le client.",
   },
   {
     q: "Puis-je gérer un atelier et des déplacements ?",
