@@ -45,6 +45,13 @@ export const NEWS: readonly NewsItem[] = [
     kind: "improved",
   },
   {
+    id: "L175",
+    date: "2026-12-12",
+    title: "Formation DetailFlow",
+    body: "Un centre de formation gratuit avec un parcours de 90 jours, des calculateurs et des checklists, dans Plus › Formation.",
+    kind: "new",
+  },
+  {
     id: "L170",
     date: "2026-12-12",
     title: "Une page Partenaires",

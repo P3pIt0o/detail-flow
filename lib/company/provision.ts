@@ -91,6 +91,8 @@ function generateTempPassword(): string {
  * super-admin se porte garant). Renvoie l'id + le mot de passe temporaire.
  *
  * Si un compte existe déjà pour cet email, on le réutilise (pas de doublon).
+ * S'il n'a pas de mot de passe (créé par le lien de la formation), on lui en
+ * crée un : `created` vaut alors vrai pour que l'invitation parte.
  */
 async function ensureOwnerAccount(
   email: string,
@@ -105,7 +107,12 @@ async function ensureOwnerAccount(
     .limit(1)
 
   if (existing) {
-    return { userId: existing.id, tempPassword: "", created: false }
+    const [credential] = await db
+      .select({ id: accountTable.id })
+      .from(accountTable)
+      .where(and(eq(accountTable.userId, existing.id), eq(accountTable.providerId, "credential")))
+      .limit(1)
+    if (credential) return { userId: existing.id, tempPassword: "", created: false }
   }
 
   const tempPassword = generateTempPassword()
@@ -113,13 +120,15 @@ async function ensureOwnerAccount(
   const ctx = await auth.$context
   const hashed = await ctx.password.hash(tempPassword)
 
-  const userId = randomUUID()
-  await db.insert(userTable).values({
-    id: userId,
-    name: name.trim(),
-    email: normalizedEmail,
-    emailVerified: true, // vouché par le super-admin
-  })
+  const userId = existing?.id ?? randomUUID()
+  if (!existing) {
+    await db.insert(userTable).values({
+      id: userId,
+      name: name.trim(),
+      email: normalizedEmail,
+      emailVerified: true, // vouché par le super-admin
+    })
+  }
   await db.insert(accountTable).values({
     id: randomUUID(),
     accountId: userId,
