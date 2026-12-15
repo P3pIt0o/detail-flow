@@ -69,6 +69,8 @@ export const ANSWER_KEYS = [
   "page-reservation",
   "premier-client",
   "objectifs",
+  "demarchage",
+  "campagne",
 ] as const
 export type AnswerKey = (typeof ANSWER_KEYS)[number]
 
@@ -82,7 +84,13 @@ export type TravelAnswer = { zoneKm: number; fraisCents: number }
 
 export type CeramicAnswer = { productCents: number; minutes: number; hourlyRateCents: number; totalCents: number }
 
+export type Outreach = "personne" | "email" | "telephone"
+/** Campagne e-mail : noms d'entreprises (jamais d'adresse) et réponses reçues par objet. */
+export type Campaign = { entreprises: string[]; reponses: number[] }
+
 export type AnswerValueMap = {
+  demarchage: Outreach
+  campagne: Campaign
   ceramique: CeramicAnswer
   statut: "micro" | "societe" | "autre" | "pas-encore"
   assurance: "oui" | "en-cours" | "non"

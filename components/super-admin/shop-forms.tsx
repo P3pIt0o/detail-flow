@@ -14,6 +14,8 @@ import {
   type ShopActionState,
 } from "@/app/super-admin/boutique/actions"
 import type { AdminPartner, AdminProduct } from "@/lib/shop/store"
+import type { PartnerAccessRow } from "@/lib/shop/partner"
+import { PartnerAccessItem } from "@/components/super-admin/partner-access"
 import {
   SHOP_CATEGORIES,
   SHOP_IMAGE_MAX_BYTES,
@@ -59,10 +61,13 @@ function useToggle() {
 
 export function PartnersSection({
   partners,
-  missingPhotoPartnerIds,
+  accesses,
+  missingPhotoPartnerIds = [],
 }: {
   partners: AdminPartner[]
-  missingPhotoPartnerIds: number[]
+  /** L172 : null tant que la migration des accès n'est pas appliquée. */
+  accesses: PartnerAccessRow[] | null
+  missingPhotoPartnerIds?: number[]
 }) {
   const [editing, setEditing] = useState<AdminPartner | null>(null)
   const [state, action, saving] = useActionState(savePartnerAction, null)
@@ -95,41 +100,44 @@ export function PartnersSection({
       </form>
       <Feedback state={toggle.state ?? state} />
       {partners.length > 0 ? (
-        <ul className="divide-y divide-border rounded-xl border border-border bg-card">
+        <ul className="flex flex-col gap-3">
           {partners.map((p) => (
-            <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2 text-sm">
-              <span className="flex-1 font-medium text-foreground">{p.name}</span>
-              <span className="text-muted-foreground">{p.active ? "Actif" : "Désactivé"}</span>
-              <div className="flex w-full flex-wrap justify-end gap-2 sm:w-auto">
-                {missingPhotoPartnerIds.includes(p.id) ? (
+            <li key={p.id} data-partner-card className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm">
+                  <span className="text-base font-semibold text-foreground">{p.name}</span>
+                  <span className="text-muted-foreground"> · {p.active ? "Actif" : "Désactivé"}</span>
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {missingPhotoPartnerIds.includes(p.id) ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="min-h-11 border-primary"
+                      disabled={photos.pending}
+                      onClick={() => {
+                        setImportingId(p.id)
+                        photos.run(() => importPartnerPhotosAction(p.id))
+                      }}
+                    >
+                      {photos.pending && importingId === p.id ? "Récupération…" : "Récupérer les photos manquantes"}
+                    </Button>
+                  ) : null}
+                  <Button type="button" variant="outline" className="min-h-11" onClick={() => setEditing(p)}>
+                    Modifier
+                  </Button>
                   <Button
                     type="button"
-                    size="sm"
                     variant="outline"
-                    className="h-11 border-primary text-sm"
-                    disabled={photos.pending}
-                    onClick={() => {
-                      setImportingId(p.id)
-                      photos.run(() => importPartnerPhotosAction(p.id))
-                    }}
+                    className="min-h-11"
+                    disabled={toggle.pending}
+                    onClick={() => toggle.run(() => setPartnerActiveAction(p.id, !p.active))}
                   >
-                    {photos.pending && importingId === p.id ? "Récupération…" : "Récupérer les photos manquantes"}
+                    {p.active ? "Désactiver" : "Réactiver"}
                   </Button>
-                ) : null}
-                <Button type="button" size="sm" variant="outline" className="h-11 text-sm" onClick={() => setEditing(p)}>
-                  Modifier
-                </Button>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="h-11 text-sm"
-                  disabled={toggle.pending}
-                  onClick={() => toggle.run(() => setPartnerActiveAction(p.id, !p.active))}
-                >
-                  {p.active ? "Désactiver" : "Réactiver"}
-                </Button>
+                </div>
               </div>
+              {accesses ? <PartnerAccessItem partner={p} accesses={accesses.filter((a) => a.partnerId === p.id)} /> : null}
             </li>
           ))}
         </ul>

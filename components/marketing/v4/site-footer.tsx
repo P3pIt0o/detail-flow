@@ -1,5 +1,9 @@
+"use client"
+
 import Link from "next/link"
+import { usePathname } from "next/navigation"
 import { Container, DetailFlowMark } from "./primitives"
+import { isFormationPath } from "./site-nav"
 
 const COLUMNS = [
   {
@@ -39,6 +43,8 @@ const LEGAL_LINKS = [
 ]
 
 export function SiteFooter() {
+  // L189 : pas de pied de page de la vitrine dans l'appli Formation.
+  if (isFormationPath(usePathname())) return null
   return (
     <footer className="df-ink border-t border-border bg-background text-foreground">
       <Container className="grid gap-12 py-16 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_repeat(3,minmax(0,1fr))]">
