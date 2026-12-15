@@ -70,11 +70,13 @@ const dayNum = (iso: string) => Number(iso.slice(8, 10))
 export function AdminCalendar({
   bookings,
   phoneSync = false,
+  canManage = true,
   initialDate = null,
 }: {
   bookings: CalendarBooking[]
   /** Bouton vers « Mon agenda » (absent des captures marketing). */
   phoneSync?: boolean
+  canManage?: boolean
   /** Jour demandé (AAAA-MM-JJ, déjà validé) : ouvre la vue « jour ». */
   initialDate?: string | null
 }) {
@@ -201,7 +203,7 @@ export function AdminCalendar({
         <WeekView days={period} today={today} byDate={byDate} agenda={agenda} onSelect={setSelected} />
       )}
 
-      <BookingDetailDialog booking={selected} open={selected !== null} onOpenChange={(v) => !v && setSelected(null)} />
+      <BookingDetailDialog canManage={canManage} booking={selected} open={selected !== null} onOpenChange={(v) => !v && setSelected(null)} />
     </div>
   )
 }

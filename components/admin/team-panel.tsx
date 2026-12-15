@@ -114,9 +114,14 @@ export function TeamPanel({ members, invitations, currentUserId, canInvite, limi
                 <div>
                   <p className="font-medium">{i.email}</p>
                   <p className="text-sm text-muted-foreground">
-                    Valable jusqu&apos;au {new Date(i.expiresAt).toLocaleDateString("fr-FR")}
+                    Invitation envoyée —{" "}
+                    {(() => {
+                      const days = Math.ceil((new Date(i.expiresAt).getTime() - Date.now()) / 86_400_000)
+                      return days > 1 ? `expire dans ${days} jours` : "expire aujourd'hui ou demain"
+                    })()}
                   </p>
                 </div>
+                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">En attente</span>
                 <form action={cancelInvitationAction}>
                   <input type="hidden" name="id" value={i.id} />
                   <Button type="submit" variant="outline" size="sm">

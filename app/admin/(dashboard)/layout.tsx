@@ -97,7 +97,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // L102 : site sur mesure sans bouton de partage ; « Voir mon site » ouvre son
   // domaine, y compris en mode widget.
   const { hideShareActions } = getCustomSiteAdminProfile(ctx.tenant.customSiteKey)
-  if (!hideShareActions && resolveDashboardPrimaryMode(bookingDistributionMode) === "widget") {
+  if (!hideShareActions && !isEmployee && resolveDashboardPrimaryMode(bookingDistributionMode) === "widget") {
     widgetAction = buildWidgetPrimaryAction({
       slug: ctx.tenant.slug,
       active: isBookingLinkAccessible(ctx.tenant.status, await getPublicationFlags(ctx.tenant.id)),
@@ -145,7 +145,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       isSuperAdmin={ctx.isSuperAdmin}
       mainNav={mainNav}
       groups={groups}
-      hideShareActions={hideShareActions}
+      hideShareActions={hideShareActions || isEmployee}
       pushPublicKey={getVapidPublicKey()}
       canSubscribePush={canSubscribePush && !isEmployee}
       flowHelp={

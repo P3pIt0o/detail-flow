@@ -78,7 +78,7 @@ export default async function CalendrierPage({ searchParams }: { searchParams: P
 
   return (
     <AgendaProvider value={{ today: now.date, from: start, to: end, days, myAvailability }}>
-      <AdminCalendar bookings={bookings} initialDate={date} phoneSync={phoneSync} />
+      <AdminCalendar bookings={bookings} initialDate={date} phoneSync={phoneSync} canManage={phoneSync} />
     </AgendaProvider>
   )
 }

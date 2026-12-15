@@ -4,7 +4,7 @@
  * Rôles : OWNER / ADMIN = « gérant » ; EMPLOYEE = « Collaborateur ».
  * Refus par défaut : `requireCompanyMember()` sans liste de rôles n'accepte que les gérants.
  * Une page ou action n'est ouverte au Collaborateur que si elle passe `ALL_ROLES` ET figure
- * dans `EMPLOYEE_OPEN_FILES` (vérifié par tests/l93-contrat.test.ts).
+ * dans `EMPLOYEE_OPEN_FILES` (vérifié par tests/l93-permissions.test.ts).
  */
 
 export type TeamRole = "OWNER" | "ADMIN" | "EMPLOYEE"
