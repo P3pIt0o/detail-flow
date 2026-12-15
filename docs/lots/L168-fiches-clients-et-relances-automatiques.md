@@ -64,21 +64,5 @@ aucun envoi, idempotence du cron, lien signé invalide ou expiré refusé, prén
 ## Pour les clients
 - Si votre compte n'est pas encore prêt, DetailFlow vous écrit pour vous aider, et peut remplir vos prestations à votre place.
 
-## Décisions prises par délégation (revues)
-- Une prestation d'exemple (« avec démo ») restée à son prix d'origine ne compte pas comme une prestation du pro. Dès qu'il change le prix, elle compte.
-- « Pas revenu » sans réservation ni nouveauté à montrer : envoi direct du message du rang 2 (« Ton espace t'attend »), puis rang 3 ;
-  le rang 1 (« Il se passe des choses ») n'est pas envoyé, et aucun texte n'est envoyé deux fois.
-- Les nouveautés marquées `skipRelance` (L168, L184 réservée aux sites sur mesure) ne sont jamais citées dans une relance.
-- Envoi non configuré = « Envoi suspendu » à l'écran. Des réservations reçues cochent « Horaires d'ouverture » sur la fiche.
-- Des réservations reçues valent aussi « prestations faites » (relance et fiche), même avec des prestations d'exemple au prix d'origine.
-- Blocage « horaires » : chaque compte a des horaires par défaut ; le rang 1 demande de les vérifier et la pastille dit
-  « Horaires à vérifier » (l'objet de l'e-mail ne change pas).
-- Comme sur l'aperçu : onglets sans compteurs, « Gestion » dans la seconde colonne de la fiche.
-- Réservation en ligne coupée (mode « désactivé » ou licence sans réservation) : pas de blocage « Aucune réservation », donc aucun
-  e-mail « ta page est prête ».
-- « Prochaine relance » : un délai qui expire à 10 h ou après reporte au jour d'envoi suivant.
-- Comme sur l'aperçu : pas de pastille « À remplir » dans la liste (le compte demandeur reste dans « À relancer ») ni de date sur
-  le bandeau de demande de la fiche.
-
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
