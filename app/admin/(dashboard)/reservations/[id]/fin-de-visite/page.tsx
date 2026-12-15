@@ -36,7 +36,8 @@ export default async function FinishVisitPage({
   params: Promise<{ id: string }>
   searchParams: Promise<{ tenant?: string }>
 }) {
-  const { tenant: company } = await requireCompanyMember(ALL_ROLES)
+  const { tenant: company, role, isSuperAdmin } = await requireCompanyMember(ALL_ROLES)
+  const canManage = isSuperAdmin || role !== "EMPLOYEE"
   const companyId = company.id
   const { id } = await params
   const { tenant } = await searchParams
@@ -131,6 +132,7 @@ export default async function FinishVisitPage({
 
   return (
     <VisitFlow
+      canManage={canManage}
       bookingId={booking.id}
       companyId={companyId}
       tenant={tenant ?? null}

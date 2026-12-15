@@ -56,6 +56,11 @@ export function canManageTeam(role: string | null | undefined): boolean {
   return can(role, "team")
 }
 
+/** `?suite=` après connexion : seul un lien d'invitation est suivi (pas de redirection ouverte). */
+export function safeInviteSuite(raw: unknown): string | null {
+  return typeof raw === "string" && /^\/admin\/invitation\/[A-Za-z0-9_-]+$/.test(raw) ? raw : null
+}
+
 /** Rôle assignable par une invitation : uniquement Collaborateur. */
 export const INVITABLE_ROLE: TeamRole = "EMPLOYEE"
 

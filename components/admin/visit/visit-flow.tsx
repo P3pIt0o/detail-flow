@@ -57,8 +57,10 @@ async function shrink(file: File): Promise<Blob> {
  * réglages si le profil vendeur est incomplet). Le motif est reconnu au texte des messages
  * de `lib/invoice/legal-mentions.ts`.
  */
-export function FinishRefusal({ error, invoiceId, tenant }: { error: string; invoiceId: number; tenant: string | null }) {
+export function FinishRefusal({ error, invoiceId, tenant, canManage = true }: { error: string; invoiceId: number; tenant: string | null; canManage?: boolean }) {
   const refused = error.startsWith("Impossible d'émettre la facture")
+  // L93 : factures et réglages sont fermés au Collaborateur.
+  if (!canManage) return <p className="mt-2 text-sm font-semibold text-foreground">Le paiement n&apos;est pas enregistré : prévenez votre gérant.</p>
   return (
     <div className="mt-2 flex flex-col gap-2">
       {refused ? <p className="text-sm font-semibold text-foreground">Le paiement n&apos;est pas encore enregistré.</p> : null}
@@ -106,7 +108,10 @@ export function VisitFlow(p: {
   sameServices: string
   /** L129 — « Débrief en 20 secondes » (absent sans migration ou sans Flow). */
   debrief?: ReactNode
+  /** L93 : faux pour le Collaborateur (pas de lien vers les factures). */
+  canManage?: boolean
 }) {
+  const canManage = p.canManage ?? true
   const router = useRouter()
   const [photos, setPhotos] = useState(p.photos)
   const [note, setNote] = useState(p.note)
@@ -376,7 +381,7 @@ export function VisitFlow(p: {
               <Check className="size-5 text-primary" aria-hidden="true" />
               {done.collectedCents > 0 ? `Visite terminée · ${formatPrice(done.collectedCents)} encaissés` : "Visite terminée"}
             </p>
-            {done.invoiceId ? (
+            {canManage && done.invoiceId ? (
               <Link href={withTenant(`/admin/factures/${done.invoiceId}`, p.tenant)} className={btnOutline}>
                 Voir la facture
               </Link>
@@ -386,7 +391,9 @@ export function VisitFlow(p: {
           <div className="mt-2 flex flex-col gap-2">
             <p className="text-sm text-muted-foreground">
               {!p.reportReady
-                ? "Encaissez depuis la facture de la réservation."
+                ? canManage
+                  ? "Encaissez depuis la facture de la réservation."
+                  : "L'encaissement se fait avec votre gérant."
                 : p.paidInFull
                   ? "Déjà payé en ligne. Rien à encaisser."
                   : "Rien à encaisser."}
@@ -454,7 +461,7 @@ export function VisitFlow(p: {
             {error}
           </p>
         ) : null}
-        {failed && failed.error === error ? <FinishRefusal error={failed.error} invoiceId={failed.invoiceId} tenant={p.tenant} /> : null}
+        {failed && failed.error === error ? <FinishRefusal canManage={canManage} error={failed.error} invoiceId={failed.invoiceId} tenant={p.tenant} /> : null}
         {!finished ? (
           <p className="mt-2 text-sm text-muted-foreground">Le client reçoit l&apos;e-mail habituel de fin de prestation.</p>
         ) : null}

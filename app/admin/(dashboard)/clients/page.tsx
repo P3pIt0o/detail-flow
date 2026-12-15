@@ -74,6 +74,7 @@ export default async function ClientsPage({
       ) : null}
       <ClientsTable
         clients={clients}
+        canManage={canManage}
         newHref={lapsedOnly || !canManage ? undefined : newHref}
         emptyText={lapsedOnly ? "Aucun client à relancer pour le moment." : "Aucun client pour le moment."}
       />
