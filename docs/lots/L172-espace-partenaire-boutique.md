@@ -33,5 +33,21 @@ Produire d'abord l'aperçu (`.lot-state/L172.apercu.html`) : écran vitrine et �
 ## Pour les clients
 - Les marques partenaires de la boutique ont maintenant leur propre espace pour suivre leurs articles.
 
+## Décisions (14/12/2026, 23 h 15, contrôle)
+
+L172 a été refusé à la fusion (14/12 21 h 30) : conflit avec `main` après L175 (lien de connexion de la formation), L161 et L171 (photos boutique). `main` a été intégrée dans la branche par le contrôle (commit `84b24bbf`). Ce qui a été tranché :
+
+1. **Un seul plugin de lien de connexion.** Better Auth n'en accepte qu'un. On garde celui de `main` (L175, déjà en production) : 15 minutes, usage unique, jeton haché, limite d'envoi `allowMagicLink`. Son envoi aiguille : si le retour demandé (`callbackURL`) est `/partenaire`, c'est `sendPartnerLink` (e-mail partenaire, envoyé seulement aux comptes qui ont un accès) ; sinon l'e-mail de la formation. Fonction `isPartnerSpaceLink` dans `lib/auth.ts`.
+2. **Durée du lien partenaire : 15 minutes** (et non plus 24 h). Texte de l'e-mail partenaire mis à jour : « Ce lien est valable 15 minutes et ne sert qu'une fois. » Aucun texte de vente concerné.
+3. **Pas d'inscription par le lien partenaire** : garantie par l'aiguillage (aucun e-mail n'est envoyé à une adresse sans accès partenaire), puisque `disableSignUp` ne peut plus être posé sur le plugin commun (la formation crée des comptes).
+4. **Super-admin, carte de chaque partenaire** : la mise en page L172 (cartes, bloc « Accès ») est gardée, avec le bouton « Récupérer les photos manquantes » de `main` à côté de « Modifier ». `missingPhotoPartnerIds` est facultatif.
+5. `tests/l111-table-absente` : 7 actions super-admin (L172 en ajoute 2, `main` 1).
+
+À faire par l'agent (sans affaiblir aucune règle d'accès) :
+- aligner `tests/l172-lien-connexion.test.ts` sur le plugin commun : durée 15 min (au lieu de 24 h), simuler `allowMagicLink` (table `formation_link_requests`) comme dans les tests L175 ; garder toutes les autres attentes (même réponse pour une adresse inconnue, aucun compte créé, usage unique, échec mémorisé) ;
+- ajouter un test : un lien demandé avec `callbackURL=/formation` n'envoie jamais l'e-mail partenaire, et un lien `/partenaire` n'envoie jamais l'e-mail de la formation ; `/partenaires` (vitrine) n'est pas l'espace partenaire ;
+- vérifier que `tests/l175-*` et `tests/l178-*` passent toujours ;
+- migration : déjà en production (14/12 19 h 52), ne pas la modifier.
+
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
