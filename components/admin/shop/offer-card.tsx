@@ -11,10 +11,12 @@ export function OfferCard({
   offer,
   imageSrc,
   onOpen,
+  status,
 }: {
   offer: VisibleOffer
   imageSrc: string | null
   onOpen: () => void
+  status?: string
 }) {
   const badge = offerBadge(offer)
   return (
@@ -51,6 +53,9 @@ export function OfferCard({
           <p className="mt-auto text-sm font-semibold text-foreground">{offerBadge({ ...offer, publicPriceCents: null })}</p>
         ) : offer.publicPriceCents !== null ? (
           <p className="mt-auto text-sm text-muted-foreground">Prix public : {formatPrice(offer.publicPriceCents)}</p>
+        ) : null}
+        {status ? (
+          <p className="self-start rounded-md border border-border px-2 py-0.5 text-sm text-foreground">{status}</p>
         ) : null}
       </div>
     </button>

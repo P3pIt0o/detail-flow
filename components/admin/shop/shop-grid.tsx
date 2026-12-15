@@ -7,7 +7,8 @@ import { filterOffers, showShopSearch } from "@/lib/shop/types"
 import { OfferCard } from "./offer-card"
 import { OfferSheet } from "./offer-sheet"
 
-export type ShopOfferView = { offer: VisibleOffer; orderHref: string; imageSrc: string | null }
+/** `status` : état affiché sous la vignette (espace partenaire, L172). */
+export type ShopOfferView = { offer: VisibleOffer; orderHref: string; imageSrc: string | null; status?: string }
 
 /** L144 — grille filtrable sur place (rubriques + recherche) et fiche en feuille. */
 export function ShopGrid({
@@ -70,7 +71,7 @@ export function ShopGrid({
         <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
           {shown.map((o) => {
             const i = items.find((x) => x.offer.id === o.id)!
-            return <OfferCard key={o.id} offer={o} imageSrc={i.imageSrc} onOpen={() => setOpenId(o.id)} />
+            return <OfferCard key={o.id} offer={o} imageSrc={i.imageSrc} status={i.status} onOpen={() => setOpenId(o.id)} />
           })}
         </div>
       )}
