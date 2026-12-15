@@ -31,6 +31,8 @@ vi.mock("@/lib/db", () => {
 vi.mock("@/lib/auth", () => ({
   auth: { $context: Promise.resolve({ password: { hash: async (p: string) => `hache:${p}` } }) },
 }))
+// L172 : aucun accès partenaire ici (la base simulée n'a pas de jointure).
+vi.mock("@/lib/shop/partner", () => ({ findPartnerByEmail: async () => null }))
 vi.mock("@/lib/email/send", () => ({
   sendEmail: async (m: { to: string; html: string }) => void h.mails.push(m),
 }))

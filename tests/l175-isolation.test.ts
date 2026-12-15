@@ -16,7 +16,7 @@ describe("L175 — le store filtre toujours par utilisateur de la session", () =
     for (const s of stmts) expect(s, s.slice(0, 80)).toMatch(/userId/)
   })
   it("chaque fonction prend `userId` en premier argument et le met dans les insertions", () => {
-    expect(store.match(/export async function \w+\(userId: string/g)?.length).toBe(7)
+    expect(store.match(/export async function \w+\(userId: string/g)?.length).toBe(8)
     expect(store).toMatch(/insert\(formationProgress\)\.values\(\{ userId/)
     expect(store).toMatch(/insert\(formationChecks\)\.values\(\{ userId/)
     expect(store).toMatch(/insert\(formationAnswers\)[\s\S]*?\.values\(\{ userId/)
@@ -76,6 +76,8 @@ describe("L175 — reprise par Flow : seulement vers l'entreprise du même utili
     expect(home).toMatch(/href="\/formation\/reprise"/)
     expect(home).toMatch(/await getCompanyMemberContext\(\)/)
     expect(home).toMatch(/loadFlowProposal\(user\.id, ctx\.tenant\.id\)/)
+    // Une entreprise archivée ne doit pas mettre la page en 404.
+    expect(home).not.toMatch(/requireCompanyMember/)
     expect(home).not.toMatch(/confirmFlowImport/)
   })
   it("aucune écriture sans confirmation : la page ne fait que lire, l'écriture est une action explicite", () => {

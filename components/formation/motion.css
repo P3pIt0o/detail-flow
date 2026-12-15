@@ -1,0 +1,43 @@
+/* L179 — Animations de la formation : un seul fichier, une seule courbe, 150 à 400 ms. Toute animation ou transition est
+   sous `no-preference` : avec « mouvement réduit », tout s'affiche directement dans son état final. */
+
+/* États finaux (sans mouvement). */
+.fm-reflet { position: relative; display: inline-block; overflow: hidden; }
+.fm-reflet::after { content: ""; position: absolute; inset: 0; pointer-events: none; transform: translateX(-100%); background: linear-gradient(110deg, transparent 35%, color-mix(in srgb, var(--fm-blue) 28%, transparent) 50%, transparent 65%); }
+.fm-fete { margin: auto; width: min(26rem, calc(100vw - 2rem)); max-height: calc(100dvh - 2rem); overflow-y: auto; padding: 1.5rem; text-align: center; border: 1px solid var(--fm-line); border-radius: 1.25rem; background: var(--fm-card); color: var(--fm-ink); }
+.fm-fete::backdrop { background: rgb(11 18 32 / 0.65); }
+.fm-mark { stroke: var(--fm-blue); stroke-width: 6; fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.fm-particle { fill: var(--fm-blue); opacity: 0; }
+.fm-art { stroke: var(--fm-blue); stroke-width: 3; fill: none; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .fm { --fm-ease: cubic-bezier(0.2, 0.7, 0.2, 1); }
+  /* Passage d'une étape à l'autre : fondu. */
+  .fm-page { animation: fm-fade 250ms var(--fm-ease) backwards; }
+  /* Progression qui se remplit à l'ouverture. */
+  .fm-seg > span > i { transition: width 300ms var(--fm-ease); }
+  .fm-seg > span[data-done="true"] > i { animation: fm-fill 400ms var(--fm-ease); }
+  /* Case cochée : le trait se dessine. */
+  .fm-tick { transition: background 150ms var(--fm-ease), border-color 150ms var(--fm-ease); }
+  .fm-tick svg { transition: stroke-dashoffset 200ms var(--fm-ease); }
+  .fm-result { transition: opacity 150ms var(--fm-ease); }
+  /* Listes en cascade légère. */
+  .fm-cascade > * { animation: fm-rise 250ms var(--fm-ease) backwards; }
+  .fm-cascade > :nth-child(2) { animation-delay: 40ms; }
+  .fm-cascade > :nth-child(3) { animation-delay: 80ms; }
+  .fm-cascade > :nth-child(4) { animation-delay: 120ms; }
+  .fm-cascade > :nth-child(5) { animation-delay: 160ms; }
+  .fm-cascade > :nth-child(6) { animation-delay: 200ms; }
+  .fm-cascade > :nth-child(n + 7) { animation-delay: 240ms; }
+  /* Coches du dossier, cercle et coche des célébrations (tracés `pathLength="1"`). */
+  .fm-draw { stroke-dasharray: 1; animation: fm-draw 400ms var(--fm-ease) backwards; }
+  .fm-reflet::after { animation: fm-reflet 400ms var(--fm-ease) 300ms 1 both; }
+  .fm-particle { animation: fm-particle 400ms var(--fm-ease) 200ms 1 both; transform-origin: 60px 60px; }
+}
+
+@keyframes fm-fade { from { opacity: 0; } }
+@keyframes fm-fill { from { width: 0; } }
+@keyframes fm-rise { from { opacity: 0; transform: translateY(8px); } }
+@keyframes fm-draw { from { stroke-dashoffset: 1; } }
+@keyframes fm-reflet { to { transform: translateX(100%); } }
+@keyframes fm-particle { from { opacity: 0; transform: scale(0.5); } 40% { opacity: 1; } to { opacity: 0; transform: scale(1.15); } }

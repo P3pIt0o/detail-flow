@@ -1,9 +1,15 @@
 "use client"
 
 import Link from "next/link"
+import { usePathname } from "next/navigation"
 import { useEffect, useState } from "react"
 import { Menu, X } from "lucide-react"
 import { cn } from "@/lib/utils"
+
+/** Vrai pour /formation et ses sous-pages (aussi sous la réécriture interne /marketing/formation), jamais ailleurs. */
+export function isFormationPath(pathname: string | null | undefined): boolean {
+  return !!pathname && /^\/(marketing\/)?formation(\/|$)/.test(pathname)
+}
 import { DetailFlowMark } from "./primitives"
 
 export const MARKETING_NAV = [
@@ -17,6 +23,11 @@ export const MARKETING_NAV = [
 export function SiteNav() {
   const [scrolled, setScrolled] = useState(false)
   const [open, setOpen] = useState(false)
+  // 14/12 : hors de l'accueil (formation, concours…), la barre reste pleine (lisible sur un fond sombre)
+  // et les ancres renvoient vers les sections de l'accueil.
+  const pathname = usePathname()
+  const home = pathname === "/"
+  const lien = (href: string) => (home || !href.startsWith("#") ? href : `/${href}`)
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 12)
@@ -36,12 +47,15 @@ export function SiteNav() {
     }
   }, [open])
 
+  // L189 : /formation est une appli à part, sans l'en-tête de la vitrine.
+  if (isFormationPath(pathname)) return null
+
   return (
     <header className="pointer-events-none fixed inset-x-0 top-0 z-50 px-3 pt-2 sm:pt-3">
       <div
         className={cn(
           "pointer-events-auto mx-auto flex h-12 max-w-6xl items-center justify-between rounded-full border px-3 pl-4 transition-[background-color,border-color,box-shadow] duration-300 sm:h-14",
-          scrolled || open
+          scrolled || open || !home
             ? "border-border bg-background/80 shadow-[0_8px_30px_-12px_oklch(0.2_0.03_262/0.18)] backdrop-blur-xl"
             : "border-transparent bg-transparent",
         )}
@@ -60,7 +74,7 @@ export function SiteNav() {
             {MARKETING_NAV.map((item) => (
               <li key={item.href}>
                 <Link
-                  href={item.href}
+                  href={lien(item.href)}
                   className="rounded-full px-3.5 py-2 text-sm text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
                   {item.label}
@@ -106,7 +120,7 @@ export function SiteNav() {
               {MARKETING_NAV.map((item) => (
                 <li key={item.href}>
                   <Link
-                    href={item.href}
+                    href={lien(item.href)}
                     onClick={() => setOpen(false)}
                     className="flex h-12 items-center rounded-2xl px-4 text-base font-medium text-foreground hover:bg-muted"
                   >

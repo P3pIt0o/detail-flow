@@ -7,11 +7,12 @@ import {
   openSaasAdminPortal,
   parseSaasAdminCheckoutInterval,
   parseSaasAdminCheckoutPlan,
+  resumeSaasAdminSubscription,
   startSaasAdminCheckout,
 } from "@/lib/billing/saas-admin"
 import type { SubscriptionCheckoutStripeClient } from "@/lib/billing/subscription-checkout"
 import { SubscriptionError } from "@/lib/billing/subscription-core"
-import type { SubscriptionPortalDeps } from "@/lib/billing/subscription-portal"
+import type { SubscriptionPortalDeps, SubscriptionResumeDeps } from "@/lib/billing/subscription-portal"
 import { createPgSubscriptionStore } from "@/lib/billing/subscription-server"
 
 export type SaasBillingActionResult = { ok: true; url: string } | { ok: false; error: string }
@@ -67,5 +68,22 @@ export async function openSaasPortalAction(): Promise<SaasBillingActionResult> {
     return { ok: true, url: result.url }
   } catch (error) {
     return toResult(error, "Impossible d'ouvrir l'espace de facturation.")
+  }
+}
+
+/** L89 — aucun input navigateur : l'abonnement à reprendre est lu en base pour le tenant serveur. */
+export async function resumeSaasSubscriptionAction(): Promise<
+  { ok: true; invoiceUrl?: string } | { ok: false; error: string }
+> {
+  const member = await requireCompanyMember(["OWNER"])
+  try {
+    const { invoiceUrl } = await resumeSaasAdminSubscription(
+      { member },
+      { stripe: getStripe() as unknown as SubscriptionResumeDeps["stripe"], store: createPgSubscriptionStore() },
+    )
+    return { ok: true, invoiceUrl }
+  } catch (error) {
+    const failed = toResult(error, "La reprise a échoué. Vérifiez votre moyen de paiement avec « Gérer ma facturation ».")
+    return failed as { ok: false; error: string }
   }
 }

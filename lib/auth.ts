@@ -4,7 +4,8 @@ import { magicLink } from "better-auth/plugins/magic-link"
 import { pool } from "@/lib/db"
 import { getSettings } from "@/lib/booking/queries"
 import { sendEmail } from "@/lib/email/send"
-import { magicLinkEmail, resetPasswordEmail, verificationEmail } from "@/lib/email/templates"
+import { magicLinkEmail, partnerLinkEmail, resetPasswordEmail, verificationEmail } from "@/lib/email/templates"
+import { findPartnerByEmail, markLinkFailed } from "@/lib/shop/partner"
 import { siteConfig } from "@/config/site"
 import { fallbackOrigin } from "@/lib/formation/seo"
 
@@ -30,6 +31,27 @@ export async function sendResetPasswordEmail({
     if (!res.ok && !res.skipped) console.error("[auth] Email de réinitialisation non envoyé")
   } catch (e) {
     console.error("[auth] Email de réinitialisation non envoyé :", e instanceof Error ? e.message : e)
+  }
+}
+
+/**
+ * L172 — lien de connexion de l'espace partenaire. Envoyé seulement à un compte
+ * partenaire ; ne lève jamais (la réponse ne doit rien révéler).
+ */
+export async function sendPartnerLink({ email, url }: { email: string; url: string }) {
+  try {
+    const found = await findPartnerByEmail(email)
+    if (!found) return
+    const brand = siteConfig.brand.name
+    const { subject, html } = partnerLinkEmail({ url, name: found.name, partnerName: found.partnerName, businessName: brand })
+    const res = await sendEmail({ to: email.toLowerCase(), subject, html, fromName: brand })
+    if (!res.ok) {
+      markLinkFailed(email.toLowerCase())
+      if (!res.skipped) console.error("[auth] Lien partenaire non envoyé")
+    }
+  } catch (e) {
+    markLinkFailed(email.toLowerCase())
+    console.error("[auth] Lien partenaire non envoyé :", e instanceof Error ? e.message : e)
   }
 }
 
@@ -95,14 +117,20 @@ export async function allowMagicLink(email: string, ip: string | null, query: Qu
   keys.push({ key: `email:${email.trim().toLowerCase()}`, ...MAGIC_LINK_LIMITS.email })
   try {
     await query(`DELETE FROM formation_link_requests WHERE "createdAt" < now() - interval '1 day'`, [])
+    // Insérer puis compter reste sûr en parallèle ; une demande refusée est retirée, elle ne prolonge pas le blocage.
+    const added: unknown[] = []
     for (const k of keys) {
       const hash = createHash("sha256").update(k.key).digest("hex")
-      await query(`INSERT INTO formation_link_requests ("keyHash") VALUES ($1)`, [hash])
+      const row = await query(`INSERT INTO formation_link_requests ("keyHash") VALUES ($1) RETURNING id`, [hash])
+      added.push(row.rows[0]?.id)
       const res = await query(
         `SELECT count(*)::int AS n FROM formation_link_requests WHERE "keyHash" = $1 AND "createdAt" > now() - make_interval(mins => $2)`,
         [hash, k.minutes],
       )
-      if (Number(res.rows[0]?.n ?? 0) > k.max) return false
+      if (Number(res.rows[0]?.n ?? 0) > k.max) {
+        await query(`DELETE FROM formation_link_requests WHERE id = ANY($1)`, [added])
+        return false
+      }
     }
     return true
   } catch (e) {
@@ -142,6 +170,20 @@ export async function markEmailVerified(userId: string, query: Query = poolQuery
     await query(`UPDATE "user" SET "emailVerified" = true WHERE id = $1`, [userId])
   } catch (e) {
     console.error("[auth] Adresse non marquée vérifiée :", e instanceof Error ? e.message : e)
+  }
+}
+
+/**
+ * L172 — le lien vise l'espace partenaire (`/partenaire`, pas la vitrine `/partenaires`).
+ * Un seul plugin de lien de connexion (L175 + L172) : même durée, même limite d'envoi ; l'e-mail dépend du retour demandé.
+ */
+export function isPartnerSpaceLink(url: string): boolean {
+  try {
+    const callback = new URL(url).searchParams.get("callbackURL") ?? ""
+    const path = callback.startsWith("/") ? callback : new URL(callback).pathname
+    return path === "/partenaire" || path.startsWith("/partenaire/") || path.startsWith("/partenaire?")
+  } catch {
+    return false
   }
 }
 
@@ -247,8 +289,12 @@ export const authOptions = {
       sendMagicLink: async ({ email, url }, ctx) => {
         const h = ctx?.headers ?? ctx?.request?.headers
         const ip = clientIp(h)
-        if (!(await allowMagicLink(email, ip))) return
-        await sendMagicLinkEmail({ email, url: pinMagicLinkOrigin(url) })
+        const link = pinMagicLinkOrigin(url)
+        // L172 : limite atteinte → l'invitation du super-admin doit être signalée « non envoyée ».
+        if (!(await allowMagicLink(email, ip))) return void (isPartnerSpaceLink(link) && markLinkFailed(email.toLowerCase()))
+        // L172 : lien demandé depuis l'espace partenaire → e-mail partenaire, envoyé aux seuls comptes partenaires.
+        if (isPartnerSpaceLink(link)) await sendPartnerLink({ email, url: link })
+        else await sendMagicLinkEmail({ email, url: link })
       },
     }),
   ],

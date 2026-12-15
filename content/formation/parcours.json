@@ -35,8 +35,7 @@
     { "id": "etat-des-lieux", "title": "État des lieux du véhicule", "kind": "checklist", "summary": "À remplir avec le client avant de toucher la voiture.", "ready": true },
     { "id": "interieur", "title": "Intérieur complet", "kind": "checklist", "summary": "L'ordre qui fait gagner du temps.", "ready": true },
     { "id": "exterieur", "title": "Extérieur", "kind": "checklist", "summary": "Du lavage au contrôle final.", "ready": true },
-    { "id": "dilutions", "title": "Fiche dilutions", "kind": "modele", "summary": "Tes dilutions, produit par produit.", "ready": false },
-    { "id": "cgv", "title": "Modèle de conditions de vente", "kind": "modele", "summary": "Acompte, annulation, rétractation.", "ready": false }
+    { "id": "dilutions", "title": "Fiche dilutions", "kind": "modele", "summary": "Tes dilutions, produit par produit.", "ready": false }
   ],
   "checklists": [
     {
