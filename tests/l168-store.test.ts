@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 /**
@@ -88,8 +89,9 @@ vi.mock("@/lib/db", () => {
 })
 
 import { PgDialect } from "drizzle-orm/pg-core"
-import { bookings, companies, companyMembers, relanceAccounts, relanceSends } from "@/lib/db/schema"
+import { bookings, companies, companyMembers, newsletterBlocklist, relanceAccounts, relanceSends } from "@/lib/db/schema"
 import {
+  DEMO_CATALOGUE,
   loadRelanceData,
   loadSnapshots,
   recordAdminVisit,
@@ -137,6 +139,33 @@ describe("L168 base : une entreprise ne lit ni ne modifie que la sienne", () => 
     for (const name of ["serviceCount", "firstServiceAt", "openDays", "customHours", "bookingCount"]) {
       expect(new PgDialect().sqlToQuery(fields[name] as never).sql, name).toContain('."companyId" = "companies"."id"')
     }
+  })
+
+  it("activé, visite connue, désinscrit et demande se déduisent de la base", async () => {
+    const [before] = await loadSnapshots(A)
+    expect(before).toMatchObject({ activated: false, visitKnown: false, unsubscribed: false, fillRequested: false })
+    fake.tables.set(newsletterBlocklist, [{ email: "a@garage.fr" }])
+    await recordFillRequest(A)
+    expect((await loadSnapshots(A))[0]).toMatchObject({ activated: false, unsubscribed: true, fillRequested: true })
+    // Visite notée, puis déconnecté (plus de session) : reste activé.
+    await recordAdminVisit(A)
+    expect((await loadSnapshots(A))[0]).toMatchObject({ activated: true, visitKnown: true })
+    // Session seule, sans visite notée.
+    rows(companyMembers).push({ companyId: B, role: "EMPLOYEE", last: "2026-12-10 10:00:00" })
+    expect((await loadSnapshots(B))[0]).toMatchObject({ activated: true, visitKnown: true, unsubscribed: false })
+  })
+
+  it("les prestations d'exemple au prix d'origine ne comptent pas ; même catalogue que la démo", async () => {
+    await loadSnapshots(A)
+    const fields = fake.selections.find((f) => "serviceCount" in f)!
+    for (const name of ["serviceCount", "firstServiceAt"]) {
+      const query = new PgDialect().sqlToQuery(fields[name] as never)
+      expect(query.sql, name).toContain('(sv."slug", sv."basePriceCents") NOT IN')
+      expect(query.params, name).toEqual(DEMO_CATALOGUE.flat())
+    }
+    const provision = readFileSync("lib/company/provision.ts", "utf8")
+    const seed = provision.slice(provision.indexOf("const DEMO_SERVICES"), provision.indexOf("const DEMO_OPTIONS"))
+    expect([...seed.matchAll(/slug: "([^"]+)", base: (\d+)/g)].map((m) => [m[1], Number(m[2])])).toEqual(DEMO_CATALOGUE)
   })
 
   it("écritures : pause, visite, horaires et demande ne touchent que l'entreprise visée", async () => {

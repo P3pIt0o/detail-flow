@@ -62,5 +62,5 @@ export async function POST(request: Request) {
     console.error("[relances] demande non enregistrée", { companyId })
     return page("Un souci est survenu", text("Réessaie dans un instant ou réponds à l'e-mail."), 500)
   }
-  return page("C'est noté", text("C'est noté, Clément te recontacte aujourd'hui."))
+  return page("C'est noté, Clément te recontacte aujourd'hui.", "")
 }

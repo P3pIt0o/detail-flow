@@ -186,6 +186,27 @@ describe("L168 corrections de revue", () => {
     expect(await relanceExpectedToday(1, early, fakeStore([company(1)]).store, false)).toBe(false)
   })
 
+  const gone = (over: Partial<Snapshot> = {}) =>
+    company(1, { serviceCount: 2, hoursDone: true, bookingCount: 3, lastSeenAt: new Date(MON.getTime() - 20 * 86_400_000), ...over })
+
+  it("pas revenu sans rien de neuf : message du rang 2, jamais « Il se passe des choses », puis rang 3", async () => {
+    // Visite postérieure à toute nouveauté et aucune réservation depuis.
+    const { store, rows } = fakeStore([gone({ lastSeenAt: new Date("2027-01-01T09:00:00Z") })])
+    await run(store, new Date("2027-01-18T09:00:00Z"))
+    expect(sent[0].subject).toBe("Ton espace t'attend")
+    expect(rows.map((r) => r.rank)).toEqual([2])
+    await run(store, new Date("2027-01-25T09:00:00Z"))
+    expect(sent[1].subject).toBe("Quelque chose te bloque ?")
+  })
+
+  it("pas revenu avec du neuf : rang 1, sans la relance elle-même ni les sites sur mesure", async () => {
+    await run(fakeStore([gone()]).store)
+    expect(sent[0].subject).toBe("Il se passe des choses sur ton compte")
+    expect(sent[0].text).toContain("Du nouveau :")
+    expect(sent[0].text).not.toContain("Un coup de main pour démarrer")
+    expect(sent[0].text).not.toContain("site sur mesure")
+  })
+
   it("sans adresse de réponse configurée : les réponses vont au contact DetailFlow", async () => {
     await runRelances({ now: MON, store: fakeStore([company(1)]).store, sender, config: { ...CONFIG, from: null } })
     expect(sent[0].replyTo).toBe("contact@detailflow.fr")
@@ -214,6 +235,8 @@ describe("L168 lien « remplis-les pour moi »", () => {
     expect(recordFillRequest).not.toHaveBeenCalled()
     const done = await (await call("POST", token)).text()
     expect(done).toContain("Clément te recontacte aujourd")
+    // Une fois dans le titre affiché, sans répétition en dessous (maquette).
+    expect(done.split("<body")[1].match(/C&#39;est noté|C'est noté/g)).toHaveLength(1)
     expect(recordFillRequest).toHaveBeenCalledWith(7)
     expect(sendEmail).toHaveBeenCalledTimes(1)
     recordFillRequest.mockResolvedValueOnce(null)

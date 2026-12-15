@@ -89,19 +89,17 @@ export async function runRelances(deps: RelanceDeps): Promise<RelanceResult> {
       if (!links) continue
       const absent = due.blocker === "absent"
       const lastDay = parisClock(s.lastSeenAt).dayKey
-      const message = buildRelanceEmail({
-        ...due,
-        firstName: firstNameOf(s.ownerName),
-        links,
-        newBookingCount: absent ? await store.countBookingsSince(s.companyId, s.lastSeenAt) : 0,
-        news: absent ? listNews().filter((n) => n.date > lastDay).slice(0, 2).map((n) => n.title) : [],
-      })
-      const id = await store.claimSend({ companyId: s.companyId, ...due, email, subject: message.subject, dayKey: clock.dayKey })
+      const newBookingCount = absent ? await store.countBookingsSince(s.companyId, s.lastSeenAt) : 0
+      const news = absent ? listNews().filter((n) => !n.skipRelance && n.date > lastDay).slice(0, 2).map((n) => n.title) : []
+      // « Il se passe des choses » sans rien à montrer serait faux : on passe au message du rang 2, sans le répéter ensuite.
+      const rank = absent && due.rank === 1 && !newBookingCount && !news.length ? 2 : due.rank
+      const message = buildRelanceEmail({ blocker: due.blocker, rank, firstName: firstNameOf(s.ownerName), links, newBookingCount, news })
+      const id = await store.claimSend({ companyId: s.companyId, blocker: due.blocker, rank, email, subject: message.subject, dayKey: clock.dayKey })
       if (id === null) continue
 
       // Juste avant l'envoi : blocage levé, pause ou désinscription entre-temps → rien ne part.
       const [fresh] = await store.loadSnapshots(s.companyId)
-      const again = fresh && dueRelance({ ...fresh, sends: fresh.sends.filter((x) => !(x.blocker === due.blocker && x.rank === due.rank)) }, now)
+      const again = fresh && dueRelance({ ...fresh, sends: fresh.sends.filter((x) => !(x.blocker === due.blocker && x.rank === rank)) }, now)
       if (again?.blocker !== due.blocker || again.rank !== due.rank || (await store.isBlocked(email))) {
         await store.releaseSend(s.companyId, id)
         continue
@@ -118,7 +116,7 @@ export async function runRelances(deps: RelanceDeps): Promise<RelanceResult> {
         // Jamais nouveautes@ : la réponse (grille de prix) doit arriver quelque part.
         replyTo: deps.replyTo?.trim() || config.from || legalConfig.email,
         unsubscribeUrl: links.unsubscribeUrl,
-        idempotencyKey: `relance-${s.companyId}-${due.blocker}-${due.rank}`,
+        idempotencyKey: `relance-${s.companyId}-${due.blocker}-${rank}`,
       })
       if (result.ok) {
         sent++

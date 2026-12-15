@@ -65,6 +65,18 @@ export async function loadRelanceData(companyId?: number) {
   )
 }
 
+/** Catalogue d'exemple (`seedDemoCompany`, lib/company/provision.ts) : slug et prix d'origine. */
+export const DEMO_CATALOGUE: readonly (readonly [string, number])[] = [
+  ["lavage-premium", 4900],
+  ["interieur-complet", 7900],
+  ["detailing-integral", 19900],
+]
+/** Une prestation d'exemple jamais retarifée n'est pas une prestation du pro. */
+const notDemo = sql`(sv."slug", sv."basePriceCents") NOT IN (${sql.join(
+  DEMO_CATALOGUE.map(([slug, price]) => sql`(${slug}, ${price})`),
+  sql`, `,
+)})`
+
 /** État de chaque entreprise (ou d'une seule) : nombre fixe de requêtes, aucune boucle par tenant. */
 export async function loadSnapshots(
   companyId?: number,
@@ -81,8 +93,8 @@ export async function loadSnapshots(
         status: companies.status,
         customSiteKey: companies.customSiteKey,
         createdAt: companies.createdAt,
-        serviceCount: sql<number>`(SELECT COUNT(*) FROM ${services} sv WHERE sv."companyId" = "companies"."id")`,
-        firstServiceAt: sql<string | null>`(SELECT MIN(sv."createdAt") FROM ${services} sv WHERE sv."companyId" = "companies"."id")`,
+        serviceCount: sql<number>`(SELECT COUNT(*) FROM ${services} sv WHERE sv."companyId" = "companies"."id" AND ${notDemo})`,
+        firstServiceAt: sql<string | null>`(SELECT MIN(sv."createdAt") FROM ${services} sv WHERE sv."companyId" = "companies"."id" AND ${notDemo})`,
         openDays: sql<number>`(SELECT COUNT(*) FROM ${businessHours} h WHERE h."companyId" = "companies"."id" AND h."isOpen")`,
         // Différent des horaires créés par défaut (lib/company/provision.ts : lundi à samedi, 9 h–18 h).
         customHours: sql<boolean>`EXISTS (SELECT 1 FROM ${businessHours} h WHERE h."companyId" = "companies"."id"

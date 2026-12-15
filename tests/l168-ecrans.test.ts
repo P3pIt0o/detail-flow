@@ -11,7 +11,10 @@ const reads = vi.hoisted(() => ({
   relanceStore: { isSendingEnabled: vi.fn(async () => true) },
 }))
 
+const config = vi.hoisted(() => ({ ready: true }))
+
 vi.mock("server-only", () => ({}))
+vi.mock("@/lib/newsletter/send", () => ({ newsletterConfig: () => config }))
 vi.mock("next/cache", () => ({ revalidatePath: () => {} }))
 vi.mock("next/navigation", () => ({
   notFound: () => {
@@ -89,7 +92,15 @@ describe("L168 fiche", () => {
     const out = await fiche({})
     expect(out.indexOf("mailto:pro@garage.fr")).toBeLessThan(out.indexOf("Ouvrir son admin"))
     expect(out).toContain("remplir ses prestations")
+    // Maquette : le bandeau est juste sous le nom, avant le contact.
+    expect(out.indexOf("remplir ses prestations")).toBeLessThan(out.indexOf("mailto:pro@garage.fr"))
     expect(await fiche({ serviceCount: 2 })).not.toContain("remplir ses prestations")
+  })
+  it("des réservations cochent les horaires ; envoi non configuré = suspendu", async () => {
+    expect(await fiche({ hoursDone: false, bookingCount: 2 })).toContain("Horaires d&#x27;ouverture<span class=\"sr-only\"> : fait")
+    config.ready = false
+    expect(await fiche({})).toContain("Envoi suspendu")
+    config.ready = true
   })
   it("désinscrit ou envoi suspendu : pas de « Prochaine relance »", async () => {
     const off = await fiche({ unsubscribed: true })

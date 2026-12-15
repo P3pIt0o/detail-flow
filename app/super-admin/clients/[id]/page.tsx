@@ -4,7 +4,8 @@ import { Check, ChevronLeft, Circle, ExternalLink, Mail } from "lucide-react"
 import { requireSuperAdmin } from "@/lib/admin"
 import { listCompanies, getCompanyDetail } from "@/lib/super-admin/queries"
 import { loadRelanceData, loadSnapshots, relanceStore } from "@/lib/relances/store"
-import { BLOCKER_LABELS, firstNameOf, nextRelance, pillBlocker, shortDay } from "@/lib/relances/rules"
+import { firstNameOf, nextRelance, shortDay } from "@/lib/relances/rules"
+import { newsletterConfig } from "@/lib/newsletter/send"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { contactHref, isLifetimeCompany, isPaidCompany, publicPageUrl } from "@/lib/super-admin/company-filters"
 import { marketingOrigin, tenantAdminUrl } from "@/lib/tenant-shared"
@@ -32,7 +33,7 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
     loadSnapshots(id, relanceData),
     getCompanyDetail(id),
     canUseFeature(id, "online_payments").catch(() => false),
-    relanceStore.isSendingEnabled(),
+    relanceStore.isSendingEnabled().then((on) => on && newsletterConfig().ready),
   ])
   if (!snapshot || !detail) notFound()
 
@@ -43,12 +44,12 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
   const message = contactHref(email, company.name, company.phone)
   const page = publicPageUrl(company.slug, marketingOrigin(ROOT_DOMAIN ?? undefined))
   const offer = isLifetimeCompany(company) ? "Lifetime" : isPaidCompany(company) ? "Payant" : "Gratuit"
-  const blocker = pillBlocker(snapshot, now)
   const next = nextRelance(snapshot, now)
   const steps: [string, boolean][] = [
     ["Compte activé", snapshot.activated],
     [`Prestations (${snapshot.serviceCount})`, snapshot.serviceCount > 0],
-    ["Horaires d'ouverture", snapshot.hoursDone],
+    // Des réservations reçues valent « horaires faits », comme pour la relance.
+    ["Horaires d'ouverture", snapshot.hoursDone || snapshot.bookingCount > 0],
     ["Première réservation", snapshot.bookingCount > 0],
     ...(canPayOnline
       ? ([["Paiement en ligne", detail.company.paymentsEnabled && detail.company.stripeChargesEnabled]] as [string, boolean][])
@@ -64,26 +65,20 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
 
       <header className="flex flex-col gap-2">
         <h1 className="text-2xl font-semibold tracking-tight text-foreground">{company.name}</h1>
-        <p className="text-base text-muted-foreground">
-          {[firstName, `créée le ${date(company.createdAt)}`, offer].filter(Boolean).join(" · ")}
-        </p>
-        <div className="flex flex-wrap gap-x-4 text-sm">
-          {email && <a href={`mailto:${email}`} className={`${link} break-all`}>{email}</a>}
-          {company.phone && <a href={`tel:${company.phone.replace(/[^\d+]/g, "")}`} className={link}>{company.phone}</a>}
-          <a href={page} target="_blank" rel="noopener noreferrer" className={`${link} break-all`}>{page.replace(/^https:\/\//, "")}</a>
-        </div>
-        {blocker && (
-          <p>
-            <span className="rounded-full bg-amber-500/10 px-3 py-1 text-sm font-medium text-amber-400">{BLOCKER_LABELS[blocker]}</span>
+        {account?.fillRequestedAt && snapshot.serviceCount === 0 && (
+          <p className="rounded-lg bg-primary/10 px-4 py-3 text-base font-semibold text-foreground" role="status">
+            Demande : remplir ses prestations ({date(account.fillRequestedAt)})
           </p>
         )}
+        <div className="flex flex-wrap items-center gap-x-4 text-sm text-muted-foreground">
+          {firstName && <span>{firstName}</span>}
+          {email && <a href={`mailto:${email}`} className={`${link} break-all`}>{email}</a>}
+          {company.phone && <a href={`tel:${company.phone.replace(/[^\d+]/g, "")}`} className={link}>{company.phone}</a>}
+          <span>créée le {date(company.createdAt)}</span>
+          <span>{offer}</span>
+          <a href={page} target="_blank" rel="noopener noreferrer" className={`${link} break-all`}>{page.replace(/^https:\/\//, "")}</a>
+        </div>
       </header>
-
-      {account?.fillRequestedAt && snapshot.serviceCount === 0 && (
-        <p className="rounded-lg bg-primary/10 px-4 py-3 text-base font-semibold text-foreground" role="status">
-          Demande : remplir ses prestations ({date(account.fillRequestedAt)})
-        </p>
-      )}
 
       <div className="grid grid-cols-2 gap-2 sm:flex">
         <a href={tenantAdminUrl(company.slug, ROOT_DOMAIN ?? undefined)} target="_blank" rel="noopener noreferrer" className={buttonVariants({ className: "min-h-11" })}>
