@@ -64,9 +64,7 @@ export default async function SuperAdminDashboard() {
 
       <ClientsList
         rows={rows}
-        requests={<BetaLeadsSection leads={leads} rootDomain={ROOT_DOMAIN} />}
-        requestCount={leads.filter((l) => l.status === "new").length}
-      />
+        requests={<BetaLeadsSection leads={leads} rootDomain={ROOT_DOMAIN} />}      />
     </div>
   )
 }

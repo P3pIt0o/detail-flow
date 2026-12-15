@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { currentBlocker, dueRelance, isExcluded, nextRelance, pillBlocker, relanceState, type Snapshot } from "@/lib/relances/rules"
+import { BLOCKER_LABELS, currentBlocker, dueRelance,isExcluded, nextRelance, pillBlocker, relanceState, type Snapshot } from "@/lib/relances/rules"
 import { buildRelanceEmail, FIRST_SERVICES_TEXT } from "@/lib/relances/emails"
 
 // Lundi 14 décembre 2026, 10 h à Paris.
@@ -42,17 +42,17 @@ describe("L168 blocage", () => {
   })
   it("pastille : compte non activé d'abord", () => {
     expect(pillBlocker(snap({ activated: false, serviceCount: 0 }), MON)).toBe("activation")
-    expect(pillBlocker(snap({ serviceCount: 0 }), MON)).toBe("services")
+    expect(pillBlocker(snap({ serviceCount: 0, bookingCount: 0 }), MON)).toBe("services")
   })
   it("délais : 1 j après création / prestations, 7 j pour la réservation", () => {
-    expect(dueRelance(snap({ serviceCount: 0, createdAt: day(0.5) }), MON)).toBeNull()
-    expect(dueRelance(snap({ serviceCount: 0, createdAt: day(1) }), MON)).toEqual({ blocker: "services", rank: 1 })
+    expect(dueRelance(snap({ serviceCount: 0, bookingCount: 0, createdAt: day(0.5) }), MON)).toBeNull()
+    expect(dueRelance(snap({ serviceCount: 0, bookingCount: 0, createdAt: day(1) }), MON)).toEqual({ blocker: "services", rank: 1 })
     expect(dueRelance(snap({ hoursDone: false, firstServiceAt: day(0.5) }), MON)).toBeNull()
     expect(dueRelance(snap({ bookingCount: 0, createdAt: day(6) }), MON)).toBeNull()
     expect(dueRelance(snap({ bookingCount: 0, createdAt: day(7) }), MON)).toEqual({ blocker: "booking", rank: 1 })
   })
   it("1 par semaine, 3 par blocage", () => {
-    const s = (sends: Snapshot["sends"]) => dueRelance(snap({ serviceCount: 0, sends }), MON)
+    const s = (sends: Snapshot["sends"]) => dueRelance(snap({ serviceCount: 0, bookingCount: 0, sends }), MON)
     expect(s([{ blocker: "services", rank: 1, dayKey: "2026-12-08" }])).toBeNull()
     expect(s([{ blocker: "services", rank: 1, dayKey: "2026-12-07" }])).toEqual({ blocker: "services", rank: 2 })
     expect(s([1, 2, 3].map((rank) => ({ blocker: "services" as const, rank, dayKey: "2026-11-02" })))).toBeNull()
@@ -71,18 +71,18 @@ describe("L168 blocage", () => {
       { ownerEmail: "a@garage.test" },
       { paused: true },
     ]) {
-      const s = snap({ serviceCount: 0, ...over })
+      const s = snap({ serviceCount: 0, bookingCount: 0, ...over })
       expect(isExcluded(s), JSON.stringify(over)).toBe(true)
       expect(dueRelance(s, MON)).toBeNull()
       expect(nextRelance(s, MON)).toBeNull()
     }
   })
   it("prochaine relance : lundi, mercredi, jeudi, vendredi", () => {
-    expect(nextRelance(snap({ serviceCount: 0 }), MON)?.dayKey).toBe("2026-12-14")
+    expect(nextRelance(snap({ serviceCount: 0, bookingCount: 0 }), MON)?.dayKey).toBe("2026-12-14")
     // Après 11 h le lundi : pas le mardi, donc mercredi.
-    expect(nextRelance(snap({ serviceCount: 0 }), new Date("2026-12-14T11:00:00Z"))?.dayKey).toBe("2026-12-16")
+    expect(nextRelance(snap({ serviceCount: 0, bookingCount: 0 }), new Date("2026-12-14T11:00:00Z"))?.dayKey).toBe("2026-12-16")
     expect(
-      nextRelance(snap({ serviceCount: 0, sends: [{ blocker: "services", rank: 1, dayKey: "2026-12-11" }] }), MON)?.dayKey,
+      nextRelance(snap({ serviceCount: 0, bookingCount: 0, sends: [{ blocker: "services", rank: 1, dayKey: "2026-12-11" }] }), MON)?.dayKey,
     ).toBe("2026-12-18")
   })
 })
@@ -91,8 +91,18 @@ describe("L168 corrections de revue", () => {
   it("horaires par défaut mais réservations reçues : pas de relance « horaires »", () => {
     expect(currentBlocker(snap({ hoursDone: false }), MON)).toBeNull()
   })
+  it("démo gardée à son prix mais réservations reçues : jamais « rentre tes prestations »", () => {
+    expect(currentBlocker(snap({ serviceCount: 0, bookingCount: 2 }), MON)).toBeNull()
+  })
+  it("relance horaires : dit ce que la page propose, sans prétendre qu'on ne peut pas réserver", () => {
+    const links = { fillUrl: "", prestationsUrl: "", hoursUrl: "", pageUrl: "", adminUrl: "", unsubscribeUrl: "" }
+    const { text } = buildRelanceEmail({ blocker: "hours", rank: 1, firstName: null, links })
+    expect(text).toContain("ta page propose pour l'instant du lundi au samedi, de 9 h à 18 h")
+    expect(text).not.toContain("ne peuvent pas")
+    expect(BLOCKER_LABELS.hours).toBe("Horaires à vérifier")
+  })
   it("demande « remplis-les pour moi » : plus aucune relance prestations", () => {
-    const s = snap({ serviceCount: 0, fillRequested: true })
+    const s = snap({ serviceCount: 0, bookingCount: 0, fillRequested: true })
     expect(dueRelance(s, MON)).toBeNull()
     expect(nextRelance(s, MON)).toBeNull()
   })
@@ -100,7 +110,7 @@ describe("L168 corrections de revue", () => {
     expect(currentBlocker(snap({ visitKnown: false, lastSeenAt: day(30) }), MON)).toBeNull()
   })
   it("affichage : désinscrit, envoi suspendu, envoi raté", () => {
-    const s = snap({ serviceCount: 0 })
+    const s = snap({ serviceCount: 0, bookingCount: 0 })
     expect(nextRelance({ ...s, unsubscribed: true }, MON)).toBeNull()
     expect(relanceState({ ...s, unsubscribed: true }, MON)).toBe("désinscrit")
     expect(relanceState(s, MON, false)).toBe("envoi suspendu")

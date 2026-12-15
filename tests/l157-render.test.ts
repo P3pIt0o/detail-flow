@@ -279,7 +279,7 @@ describe("L157 super-admin : carte", () => {
     const { ClientsList } = await import("@/components/super-admin/companies-list")
     const react = await import("react")
     const server = await import("react-dom/server")
-    const out = server.renderToStaticMarkup(react.createElement(ClientsList, { rows: [], requests: null, requestCount: 0 }))
+    const out = server.renderToStaticMarkup(react.createElement(ClientsList, { rows: [], requests: null }))
     const group = out.match(/<div class="([^"]*)" role="group" aria-label="Filtres">/)?.[1]
     expect(group).toContain("flex-wrap")
     expect(group).not.toContain("overflow-x-auto")

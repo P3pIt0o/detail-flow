@@ -102,6 +102,12 @@ describe("L168 fiche", () => {
     expect(await fiche({})).toContain("Envoi suspendu")
     config.ready = true
   })
+  it("réservations reçues : étape « Prestations » cochée ; « Gestion » dans la colonne des relances", async () => {
+    const out = await fiche({ bookingCount: 2 })
+    expect(out).toContain('Prestations<span class="sr-only"> : fait')
+    // Maquette : « Gestion » est dans la seconde colonne, donc avant la fermeture de la grille.
+    expect(out.slice(out.indexOf("Relances automatiques"), out.indexOf("Gestion</h2>"))).not.toContain("</section></div>")
+  })
   it("désinscrit ou envoi suspendu : pas de « Prochaine relance »", async () => {
     const off = await fiche({ unsubscribed: true })
     expect(off).toContain("Adresse désinscrite")
@@ -113,7 +119,7 @@ describe("L168 fiche", () => {
 
 describe("L168 liste compacte", () => {
   const html = (rows: ClientRow[]) =>
-    renderToStaticMarkup(createElement(ClientsList, { rows, requests: createElement("p", null, "DEMANDE WaxLab"), requestCount: 1 }))
+    renderToStaticMarkup(createElement(ClientsList, { rows, requests: createElement("p", null, "DEMANDE WaxLab") }))
 
   it("une ligne par entreprise (cas WaxLab) : la demande acceptée reste dans « Demandes »", () => {
     const out = html([row()])
@@ -126,6 +132,8 @@ describe("L168 liste compacte", () => {
       expect(out).toContain(label)
     }
     expect(out).not.toContain("Sans blocage")
+    // Maquette : onglets sans compteurs.
+    expect(out).toContain(">À relancer</button>")
   })
   it("rien à relancer : un message qui dit quoi faire", () => {
     expect(html([])).toContain("Aucune entreprise pour le moment")

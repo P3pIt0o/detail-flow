@@ -47,7 +47,7 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
   const next = nextRelance(snapshot, now)
   const steps: [string, boolean][] = [
     ["Compte activé", snapshot.activated],
-    [`Prestations (${snapshot.serviceCount})`, snapshot.serviceCount > 0],
+    [snapshot.serviceCount === 0 && snapshot.bookingCount > 0 ? "Prestations" : `Prestations (${snapshot.serviceCount})`,snapshot.serviceCount > 0 || snapshot.bookingCount > 0],
     // Des réservations reçues valent « horaires faits », comme pour la relance.
     ["Horaires d'ouverture", snapshot.hoursDone || snapshot.bookingCount > 0],
     ["Première réservation", snapshot.bookingCount > 0],
@@ -108,6 +108,7 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
           </ul>
         </section>
 
+        <div className="flex min-w-0 flex-col gap-8">
         <section>
           <h2 className="mb-2 text-lg font-semibold text-foreground">Relances automatiques</h2>
           {!relanceData.available ? (
@@ -139,12 +140,13 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
             </>
           )}
         </section>
-      </div>
 
-      <section className="max-w-xl">
-        <h2 className="mb-2 text-lg font-semibold text-foreground">Gestion</h2>
-        <CompanyCard company={company} rootDomain={ROOT_DOMAIN} now={now.getTime()} onFiche />
-      </section>
+        <section>
+          <h2 className="mb-2 text-lg font-semibold text-foreground">Gestion</h2>
+          <CompanyCard company={company} rootDomain={ROOT_DOMAIN} now={now.getTime()} onFiche />
+        </section>
+        </div>
+      </div>
     </div>
   )
 }

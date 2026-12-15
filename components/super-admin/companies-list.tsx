@@ -25,16 +25,10 @@ export type ClientRow = {
 const day = (d: Date) => new Date(d).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", timeZone: "Europe/Paris" })
 
 /** Liste compacte du super-admin : une ligne par entreprise, toute la ligne ouvre la fiche. */
-export function ClientsList({ rows, requests, requestCount }: { rows: ClientRow[]; requests: ReactNode; requestCount: number }) {
+export function ClientsList({ rows, requests }: { rows: ClientRow[]; requests: ReactNode }) {
   const [tab, setTab] = useState<ClientTab>("relance")
   const [query, setQuery] = useState("")
   const shown = filterClients(rows, tab, query)
-  const counts: Record<ClientTab, number> = {
-    relance: filterClients(rows, "relance", "").length,
-    all: rows.length,
-    paid: filterClients(rows, "paid", "").length,
-    requests: requestCount,
-  }
   const empty = query.trim()
     ? "Aucune entreprise ne correspond. Essayez un autre nom, e-mail ou ville."
     : rows.length === 0
@@ -56,7 +50,7 @@ export function ClientsList({ rows, requests, requestCount }: { rows: ClientRow[
               tab === t.key ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-foreground hover:bg-muted"
             }`}
           >
-            {t.label} <span className="tabular-nums">{counts[t.key]}</span>
+            {t.label}
           </button>
         ))}
       </div>

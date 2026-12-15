@@ -155,6 +155,13 @@ describe("L168 base : une entreprise ne lit ni ne modifie que la sienne", () => 
     expect((await loadSnapshots(B))[0]).toMatchObject({ activated: true, visitKnown: true, unsubscribed: false })
   })
 
+  it("activé par les données saisies, sans session ni visite", async () => {
+    for (const field of ["serviceCount", "bookingCount"]) {
+      Object.assign(rows(companies)[0], { serviceCount: 0, bookingCount: 0, [field]: 1 })
+      expect((await loadSnapshots(A))[0], field).toMatchObject({ activated: true, visitKnown: false })
+    }
+  })
+
   it("les prestations d'exemple au prix d'origine ne comptent pas ; même catalogue que la démo", async () => {
     await loadSnapshots(A)
     const fields = fake.selections.find((f) => "serviceCount" in f)!

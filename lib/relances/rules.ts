@@ -38,7 +38,7 @@ export type Snapshot = {
 export const BLOCKER_LABELS: Record<PillBlocker, string> = {
   activation: "Compte non activé",
   services: "Aucune prestation",
-  hours: "Aucun horaire",
+  hours: "Horaires à vérifier",
   booking: "Aucune réservation",
   absent: "Pas revenu",
 }
@@ -57,7 +57,8 @@ const addDays = (dayKey: string, n: number) => new Date(Date.parse(`${dayKey}T12
 
 /** Premier blocage non levé (les quatre qui ont une relance). */
 export function currentBlocker(s: Snapshot, now: Date): Blocker | null {
-  if (s.serviceCount === 0) return "services"
+  // Une réservation reçue prouve qu'une prestation est proposée (démo gardée à son prix comprise).
+  if (s.serviceCount === 0 && s.bookingCount === 0) return "services"
   // Des réservations prouvent que les créneaux conviennent, même restés ceux par défaut.
   if (!s.hoursDone && s.bookingCount === 0) return "hours"
   if (s.bookingCount === 0) return "booking"

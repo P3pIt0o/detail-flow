@@ -70,6 +70,10 @@ aucun envoi, idempotence du cron, lien signé invalide ou expiré refusé, prén
   le rang 1 (« Il se passe des choses ») n'est pas envoyé, et aucun texte n'est envoyé deux fois.
 - Les nouveautés marquées `skipRelance` (L168, L184 réservée aux sites sur mesure) ne sont jamais citées dans une relance.
 - Envoi non configuré = « Envoi suspendu » à l'écran. Des réservations reçues cochent « Horaires d'ouverture » sur la fiche.
+- Des réservations reçues valent aussi « prestations faites » (relance et fiche), même avec des prestations d'exemple au prix d'origine.
+- Blocage « horaires » : chaque compte a des horaires par défaut ; le rang 1 demande de les vérifier et la pastille dit
+  « Horaires à vérifier » (l'objet de l'e-mail ne change pas).
+- Comme sur l'aperçu : onglets sans compteurs, « Gestion » dans la seconde colonne de la fiche.
 
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.

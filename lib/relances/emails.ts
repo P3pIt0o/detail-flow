@@ -24,7 +24,7 @@ const BODIES: Record<Blocker, [string, string, string]> = {
     "Dernier message à ce sujet. Envoie ta grille comme elle est, même écrite à la main, et ta page de réservation sera prête.",
   ],
   hours: [
-    "Tes prestations sont en place, il reste tes horaires d'ouverture. Sans eux, tes clients ne peuvent pas choisir le bon créneau. Indique tes jours et tes heures, et ta page est prête.",
+    "Tes prestations sont en place. Vérifie tes horaires : ta page propose pour l'instant du lundi au samedi, de 9 h à 18 h. Change-les ou confirme-les, et ta page est prête.",
     "Tes horaires se règlent depuis ton téléphone, en 2 minutes. Ensuite tes clients réservent sans t'appeler.",
     "Dis-moi simplement quand tu travailles en répondant à ce mail. Je te guide pour le reste.",
   ],
