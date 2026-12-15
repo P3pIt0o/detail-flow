@@ -56,13 +56,13 @@ describe("L185 — le choix enregistré prime", () => {
     expect(seen).toEqual([[2]])
   })
 
-  it("sans paiement en ligne, aucune lecture ; lecture en échec : comportement inchangé", async () => {
+  it("sans paiement en ligne, aucune lecture ; lecture en échec : échec fermé (aucune carte)", async () => {
     const execute = vi.fn(async () => {
       throw new Error("base indisponible")
     })
     expect(await bookingPaymentMode({ execute }, 2, "none")).toBe("none")
     expect(execute).not.toHaveBeenCalled()
-    expect(await bookingPaymentMode({ execute }, 2, "full")).toBe("full")
+    expect(await bookingPaymentMode({ execute }, 2, "full")).toBe("none")
   })
 })
 

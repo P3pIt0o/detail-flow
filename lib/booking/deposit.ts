@@ -178,11 +178,14 @@ export async function legacyDepositInfo(
  */
 export async function bookingPaymentMode(db: SqlExecutor, companyId: number, mode: PaymentMode): Promise<PaymentMode> {
   if (mode === "none") return mode
-  const choice = await readDepositSettings(db, companyId).then(
-    (s) => s.mode,
-    () => null,
-  )
-  return effectivePaymentMode(choice, mode)
+  // Échec fermé : si la lecture échoue, on n'encaisse rien par carte (le choix « virement »
+  // du professionnel ne doit pas être contourné lors d'un incident). « Migration absente »
+  // n'est pas une erreur : `readDepositSettings` rend alors `mode: null`.
+  try {
+    return effectivePaymentMode((await readDepositSettings(db, companyId)).mode, mode)
+  } catch {
+    return "none"
+  }
 }
 
 /** Même règle, pour un choix déjà lu. */
