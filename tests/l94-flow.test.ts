@@ -21,6 +21,7 @@ vi.mock("@/lib/booking/queries", () => ({
 vi.mock("@/lib/calendar-sync/store", () => ({ getExternalBusyForDate: async () => ({ fullDay: false, ranges: [] }) }))
 vi.mock("@/lib/team/staff", () => ({ getTeamContext: async () => m.team }))
 
+import { nextSlots } from "@/lib/flow/engine/rhythm"
 import { freeSlotsFor, loadGapAgenda } from "@/lib/flow/gaps/store"
 
 const DATE = "2026-12-09"
@@ -57,5 +58,13 @@ describe("L94 — créneaux libres de Flow en mode équipe", () => {
     expect(await slots()).toEqual([])
     m.team = [staff(1, { serviceIds: [3] })]
     expect(await slots()).toEqual(["09:00", "10:00"])
+  })
+
+  it("relance d'entretien : la prestation du client compte pour la compétence", async () => {
+    const next = () => nextSlots(1, "Europe/Paris", now, 3, 10)
+    m.team = [staff(1, { serviceIds: [4] })]
+    expect(await next()).toBeNull()
+    m.team = [staff(1, { serviceIds: [3] })]
+    expect(await next()).toMatchObject({ date: "2026-12-08", times: ["09:00", "10:00"] })
   })
 })

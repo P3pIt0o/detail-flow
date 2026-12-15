@@ -34,7 +34,7 @@ export function overdueHabits(
 export async function nextSlots(companyId: number, tz: string, now: Date, serviceId: number, vehicleTypeId: number) {
   const service = await getServicePrice(companyId, serviceId, vehicleTypeId)
   if (!service) return null
-  const { days, slots } = await loadGapAgenda(companyId, tz, now, undefined, undefined, service.durationMin)
+  const { days, slots } = await loadGapAgenda(companyId, tz, now, undefined, undefined, service.durationMin, serviceId)
   const day = days.find((d) => (slots[d.date]?.length ?? 0) > 0)
   return day ? { date: day.date, times: slots[day.date].slice(0, 2), priceCents: service.priceCents } : null
 }
