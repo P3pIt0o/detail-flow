@@ -45,6 +45,13 @@ export const NEWS: readonly NewsItem[] = [
     kind: "improved",
   },
   {
+    id: "L178",
+    date: "2026-12-13",
+    title: "Vos documents de formation, à votre nom",
+    body: "Formation DetailFlow : des documents prêts à servir (état des lieux, conditions de vente, contrat pro, facture, checklists), à votre nom.",
+    kind: "new",
+  },
+  {
     id: "L175",
     date: "2026-12-12",
     title: "Formation DetailFlow",

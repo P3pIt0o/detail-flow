@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next"
 import { siteConfig } from "@/config/site"
+import { formationSitemapEntries } from "@/lib/formation/seo"
 
 /**
  * Sitemap des pages de la vitrine (`/marketing/sitemap.xml`), déclaré par robots.txt sur la
@@ -13,5 +14,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${base}/nouveautes`, changeFrequency: "weekly", priority: 0.6 },
     { url: `${base}/ticket`, changeFrequency: "weekly", priority: 0.6 },
     { url: `${base}/partenaires`, changeFrequency: "monthly", priority: 0.5 },
+    ...formationSitemapEntries(base),
   ]
 }
