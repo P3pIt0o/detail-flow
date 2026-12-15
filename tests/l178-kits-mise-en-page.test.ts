@@ -69,4 +69,25 @@ describe("L178 — mise en page des kits", () => {
     expect(list(false)).not.toContain("flex-col")
     expect(list(true)).toContain("flex-col")
   })
+  it("les documents ne proposent que les téléchargements validés (la check-list reste dans la liste des outils)", () => {
+    expect(renderToStaticMarkup(createElement(KitList, { signedIn: true }))).not.toContain("/formation/outils/")
+  })
+  it("un lien suivi d'une virgule ne l'avale pas", async () => {
+    await renderKitPdf(getKit("cibles-pros")!, null)
+    const liens: string[] = []
+    const chercher = (node: ReactNode): void => {
+      if (Array.isArray(node)) return node.forEach(chercher)
+      if (!isValidElement<{ children?: ReactNode; src?: string }>(node)) return
+      if (node.props.src?.startsWith("https://")) liens.push(node.props.src)
+      const type = node.type as unknown
+      if (typeof type === "function" && ["BlockView", "Rich"].includes(type.name)) chercher((type as (p: unknown) => ReactNode)(node.props))
+      else chercher(node.props.children)
+    }
+    chercher(rendered.doc as ReactNode)
+    expect(liens).toContain("https://www.service-public.gouv.fr/particuliers/actualites/A19003")
+  })
+  it("un lien d'avis trop long pour un QR code ne bloque pas le document", async () => {
+    const profile = { fields: { avis: `https://g.page/${"a".repeat(5000)}` }, formules: [], logo: null }
+    await expect(renderKitPdf(getKit("fiche-google")!, profile)).resolves.toBeDefined()
+  })
 })

@@ -1,4 +1,3 @@
-import Link from "next/link"
 import { FOR_YOU, KITS, type Kit } from "@/lib/formation/kits/content"
 
 const href = (kit: Kit) => `/api/formation/kits/${kit.id}/pdf`
@@ -26,12 +25,7 @@ export function KitList({ signedIn }: { signedIn: boolean }) {
           {signedIn ? <Thumbnail kit={kit} /> : null}
           {/* Sans compte, un seul lien : il reste à droite du titre, même sur téléphone. */}
           <div className={`flex flex-1 gap-1 sm:flex-row sm:items-center sm:justify-between sm:gap-3 ${signedIn ? "flex-col items-start" : "items-center justify-between"}`}>
-            <span>
-              <span className="block text-[16px] font-semibold">{kit.titre}</span>
-              {signedIn && kit.id === "etat-des-lieux" ? (
-                <Link href="/formation/outils/etat-des-lieux" className={`${linkClass} -ml-2`}>Version téléphone à cocher</Link>
-              ) : null}
-            </span>
+            <span className="text-[16px] font-semibold">{kit.titre}</span>
             <span className="flex flex-none flex-wrap items-center gap-2">
               {signedIn ? (
                 <a href={href(kit)} download className="fm-btn text-sm" aria-label={`Télécharger à mon nom : ${kit.titre}`}>Télécharger à mon nom</a>

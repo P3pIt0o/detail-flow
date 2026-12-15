@@ -839,38 +839,6 @@ export function resetPasswordEmail(opts: { url: string; name?: string | null; bu
   }
 }
 
-/* -------------- Inscription avec une adresse déjà connue (L178) -------------- */
-
-export function accountExistsEmail(opts: { url: string; name?: string | null; businessName: string }) {
-  const greeting = opts.name ? `Bonjour ${esc(opts.name)},` : "Bonjour,"
-  return {
-    subject: "Vous avez déjà un accès DetailFlow",
-    html: layout({
-      businessName: opts.businessName,
-      heading: "Vous avez déjà un accès",
-      bodyHtml: `
-        <p style="font-size:14px;line-height:1.6;color:${MUTED};margin:0 0 16px;">
-          ${greeting} une inscription vient d&apos;être demandée avec votre adresse, qui a déjà un accès DetailFlow
-          (espace professionnel ou formation). Aucun second compte n&apos;a été créé.
-        </p>
-        <p style="font-size:14px;line-height:1.6;color:${MUTED};margin:0 0 16px;">
-          Si vous n&apos;avez pas encore de mot de passe, ou si vous l&apos;avez oublié, définissez-le ci-dessous.
-        </p>
-        <div style="text-align:center;margin:24px 0;">
-          <a href="${esc(opts.url)}" style="display:inline-block;background:${BRAND};color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:12px 28px;border-radius:10px;">
-            Définir mon mot de passe
-          </a>
-        </div>
-        <p style="font-size:12px;line-height:1.5;color:${BRAND};word-break:break-all;margin:0;">
-          ${esc(opts.url)}
-        </p>
-        <p style="font-size:13px;line-height:1.6;color:${MUTED};margin:20px 0 0;">
-          Si vous n&apos;êtes pas à l&apos;origine de cette demande, ignorez cet e-mail.
-        </p>`,
-    }),
-  }
-}
-
 /* ------------- Lien de connexion (centre de formation, L175) ------------- */
 
 export function magicLinkEmail(opts: { url: string; businessName: string; ticketUrl?: string }) {
