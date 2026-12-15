@@ -335,7 +335,13 @@ export default async function ParametresPage({
           .catch(() => null)
       : null
   const canEditDeposit = isSuperAdmin || role === "OWNER" || role === "ADMIN"
-  const depositNotice = depositModeNotice(depositSettings?.mode ?? null)
+  const depositNotice = depositModeNotice(
+    depositSettings?.mode ?? null,
+    canOnlinePayments &&
+      paymentConfig.paymentsEnabled &&
+      paymentConfig.chargesEnabled &&
+      paymentConfig.paymentMode !== "none",
+  )
 
   // L160 — null : migration non appliquée, réglage masqué.
   const visitPhotosDefault =

@@ -438,7 +438,12 @@ export function clientConfirmationEmail(b: BookingEmailData) {
            Un acompte de <strong>${formatPrice(b.depositCents)}</strong> est demandé pour confirmer définitivement votre créneau.
          </p>
          ${methodsLine}
-         ${instructionsBlock}`)
+         ${instructionsBlock}
+         ${
+           methodsLine || instructionsBlock
+             ? ""
+             : `<p style="font-size:14px;line-height:1.6;color:${MUTED};margin:0 0 4px;">Si vous ne l&#39;avez pas réglé en ligne, le professionnel vous contactera pour le règlement.</p>`
+         }`)
       : ""
   const pill: EmailPill | null =
     b.depositCents > 0 ? { text: `Acompte demandé : ${formatPrice(b.depositCents)}`, tone: "warn" } : null

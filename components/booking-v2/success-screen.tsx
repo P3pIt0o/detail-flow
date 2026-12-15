@@ -122,7 +122,8 @@ export function SuccessScreen({ reference, tenant, tunnel, token }: Props) {
           <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
           <p className="text-[13px] leading-relaxed text-foreground">
             <span className="font-semibold">Acompte de {formatPriceCompact(summary.depositCents)} à régler</span> pour
-            confirmer définitivement votre créneau. Les instructions sont dans l&apos;email et sur la page de détail.
+            confirmer définitivement votre créneau. Si l&apos;email n&apos;indique pas comment payer,
+            {" "}le professionnel vous contactera pour le règlement.
           </p>
         </div>
       )}

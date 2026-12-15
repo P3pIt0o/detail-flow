@@ -129,7 +129,7 @@ export function ReservationsTable({ rows }: { rows: Row[] }) {
                   <td className="px-4 py-3">
                     <StatusBadge status={r.status} />
                     {r.depositLate && (
-                      <span className="mt-1 block text-sm font-semibold text-amber-600 dark:text-amber-300">
+                      <span className="mt-1 block text-sm font-semibold text-amber-800 dark:text-amber-300">
                         Acompte en retard
                       </span>
                     )}

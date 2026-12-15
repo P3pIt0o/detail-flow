@@ -100,6 +100,11 @@ export default async function ConfirmationPage({
               {transfer && (
                 <p className="mt-2 text-muted-foreground">Les coordonnées pour régler figurent dans cet email.</p>
               )}
+              {!transfer && depositMethods.length === 0 && !depositInstructions && (
+                <p className="mt-2 text-muted-foreground">
+                  Si vous ne l&apos;avez pas réglé en ligne, le professionnel vous contactera pour le règlement.
+                </p>
+              )}
               {depositMethods.length > 0 && (
                 <p className="mt-2 text-muted-foreground">
                   Moyens de paiement acceptés :{" "}

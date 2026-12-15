@@ -2,7 +2,8 @@ import { readFileSync } from "node:fs"
 import { describe, expect, it } from "vitest"
 import type { SQL } from "drizzle-orm"
 import { PgDialect } from "drizzle-orm/pg-core"
-import { legacyDepositInfo } from "@/lib/booking/deposit"
+import { depositModeNotice, legacyDepositInfo } from "@/lib/booking/deposit"
+import { clientConfirmationEmail, type BookingEmailData } from "@/lib/email/templates"
 
 const read = (path: string) => readFileSync(path, "utf8")
 const OLD = { methods: "transfer,stripe", instructions: "Virement sur FR00 ancien" }
@@ -36,10 +37,56 @@ describe("L185 — « Par carte » enregistré : plus d'anciennes consignes au c
   })
 })
 
+describe("L185 — acompte sans aucun moyen de le payer", () => {
+  const data: BookingEmailData = {
+    reference: "DF-20261220-4821",
+    customerName: "Léa Moreau",
+    date: "2026-12-20",
+    startTime: "10:00",
+    endTime: "12:00",
+    totalDurationMin: 120,
+    address: "1 rue des Lilas",
+    items: [{ serviceName: "Lavage", vehicleTypeName: "Citadine", priceCents: 15000 }],
+    servicesCents: 15000,
+    optionsCents: 0,
+    travelFeeCents: 0,
+    totalCents: 15000,
+    depositCents: 4500,
+    businessName: "Atelier Martin",
+  }
+  const CONTACT = "le professionnel vous contactera pour le règlement"
+
+  it("e-mail : annonce que le professionnel contactera le client", () => {
+    expect(clientConfirmationEmail(data).html).toContain(CONTACT)
+  })
+
+  it("e-mail : rien d'ajouté quand un moyen de payer est indiqué", () => {
+    expect(clientConfirmationEmail({ ...data, depositInstructions: "Chèque à l’atelier" }).html).not.toContain(CONTACT)
+    expect(clientConfirmationEmail({ ...data, depositCents: 0 }).html).not.toContain(CONTACT)
+  })
+
+  it("pages de confirmation : même annonce", () => {
+    expect(read("app/(site)/reservation/confirmation/page.tsx")).toContain(CONTACT)
+    const success = read("components/booking-v2/success-screen.tsx")
+    expect(success).toContain(CONTACT)
+    expect(success).not.toContain("Les instructions sont dans")
+  })
+
+  it("onglet Paiements : le professionnel est averti quand « Par carte » n'encaisse rien", () => {
+    expect(depositModeNotice("card", false)).toContain("aucun moyen de le régler")
+    expect(depositModeNotice("card", true)).toBeNull()
+    expect(read("app/admin/(dashboard)/parametres/page.tsx")).toMatch(/depositModeNotice\(\s*depositSettings\?\.mode \?\? null,/)
+  })
+})
+
 describe("L185 — présentation demandée par la fiche", () => {
   it("aucun libellé d'acompte en 12 px", () => {
     expect(read("components/admin/settings/deposit-settings.tsx")).not.toContain("text-xs")
     expect(read("components/admin/reservations-table.tsx")).not.toMatch(/text-xs[^\n]*\n?[^\n]*Acompte en retard/)
+  })
+
+  it("« Acompte en retard » : contraste d'au moins 4,5:1 sur fond clair", () => {
+    expect(read("components/admin/reservations-table.tsx")).toMatch(/text-amber-800[^"]*">\s*Acompte en retard/)
   })
 
   it("« Paiements et factures » : onglets en grille égale, libellé « Promos »", () => {

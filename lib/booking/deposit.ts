@@ -208,7 +208,10 @@ export const giftOnlyInsufficient = (depositCents: number): string =>
   `Cette carte ne couvre pas l’acompte de ${formatPrice(depositCents)}. Indiquez votre code au professionnel.`
 
 /** Onglet Paiements : ce que le choix d'acompte écarte à la réservation. */
-export function depositModeNotice(choice: DepositChoice | null): string | null {
+export function depositModeNotice(choice: DepositChoice | null, cardCollects = true): string | null {
+  if (choice === "card" && !cardCollects) {
+    return "« Par carte » est choisi mais rien n’est encaissé en ligne : vos clients voient un acompte sans aucun moyen de le régler. Contactez-les, ou choisissez le virement dans l’onglet Acompte."
+  }
   if (choice === "transfer") {
     return "Acompte réglé par virement ou Wero : à la réservation, rien n’est encaissé en ligne, quel que soit le mode choisi ici."
   }
