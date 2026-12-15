@@ -53,3 +53,10 @@ Aperçu corrigé et re-mesuré : 9,6/10 (`verifier_ux.py --planche`). Corrigé :
 
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
+
+## Décision de Clément (15/12 09:32) — tranchée par Apollon par délégation
+- **Écran de succès (`success-screen.tsx`) :** il doit afficher les anciennes instructions tant que l'IBAN manque, comme dans la maquette.
+
+Clément ou le développeur relance ensuite `dfguard.mjs check L185` pour les tests de base de données, que l'agent ne peut pas lancer.
+
+Ce que je n'ai pas fait : vérifier le code lui-même. Je me suis appuyé sur la fiche et sur `.lot-state/L185.notes.md`, et les tests de base de données restent à lancer.
