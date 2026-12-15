@@ -1,32 +1,67 @@
 import Link from "next/link"
 import type { ReactNode } from "react"
+import { BRAND_ASSETS } from "@/lib/brand"
+import { TABS, searchEntries } from "@/lib/formation/shell-data"
+import { InstallFormationApp } from "./install-app"
+import { FormationSearch } from "./search"
 import "./motion.css"
-
-const TABS = [
-  { id: "accueil", href: "/formation", label: "Accueil" },
-  { id: "parcours", href: "/formation/parcours", label: "Parcours" },
-  { id: "outils", href: "/formation/outils", label: "Outils" },
-  { id: "bibliotheque", href: "/formation/bibliotheque", label: "Bibliothèque" },
-] as const
 
 export type FormationTab = (typeof TABS)[number]["id"]
 
-/** Cadre commun : contenu centré, barre de navigation en bas sur téléphone (cibles ≥ 48 px), en haut sur ordinateur. */
-export function FormationShell({ active, signedIn, children }: { active: FormationTab | null; signedIn: boolean; children: ReactNode }) {
+function Brand() {
   return (
-    <div className="fm min-h-[70vh] pb-28 lg:pb-12">
-      <div className="mx-auto max-w-5xl px-4 pt-24 sm:px-6 sm:pt-28 lg:pt-32">
+    <Link href="/formation" className="fm-link flex min-h-12 items-center gap-2 font-extrabold">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={BRAND_ASSETS.icon192} alt="" width={28} height={28} className="size-7 rounded-lg" />
+      <span>Formation<span className="max-[419px]:hidden"> DetailFlow</span></span>
+    </Link>
+  )
+}
+
+/**
+ * Cadre « appli » de /formation (L189) : barre latérale dès 900 px ; sur téléphone, en-tête d'une ligne
+ * et barre du bas d'une ligne (cibles ≥ 56 px). Sans l'en-tête ni le pied de la vitrine.
+ */
+export function FormationShell({ active, signedIn, children }: { active: FormationTab | null; signedIn: boolean; children: ReactNode }) {
+  const entries = signedIn ? searchEntries() : []
+  return (
+    <div className="fm fm-app">
+      <aside className="fm-side" aria-label="Formation DetailFlow">
+        <Brand />
         {signedIn ? (
-          <nav aria-label="Formation" className="fm-bottombar lg:mb-6">
-            <ul className="mx-auto flex max-w-5xl lg:gap-2">
+          <>
+            <FormationSearch entries={entries} id="fm-search-side" />
+            <nav aria-label="Formation" className="flex flex-col gap-1">
               {TABS.map((t) => (
-                <li key={t.id} className="flex-1 lg:flex-none">
-                  <Link
-                    href={t.href}
-                    aria-current={active === t.id ? "page" : undefined}
-                    className="fm-link flex min-h-[56px] items-center justify-center whitespace-nowrap px-1 text-[14px] font-semibold sm:px-3 sm:text-[15px] lg:min-h-12 lg:rounded-full lg:px-5"
-                    style={active === t.id ? { color: "var(--fm-blue)", borderTop: "3px solid var(--fm-blue)" } : { color: "var(--fm-muted)", borderTop: "3px solid transparent" }}
-                  >
+                <Link key={t.id} href={t.href} aria-current={active === t.id ? "page" : undefined} className="fm-link fm-nav">
+                  {t.label}
+                </Link>
+              ))}
+            </nav>
+            <div className="mt-auto">
+              <InstallFormationApp />
+            </div>
+          </>
+        ) : (
+          <Link href="/formation/connexion" className="fm-btn">Commencer gratuitement</Link>
+        )}
+      </aside>
+
+      <div className="min-w-0">
+        <header className="fm-top">
+          <Brand />
+          {signedIn ? <div className="ml-auto w-36 min-[420px]:w-48 sm:w-64"><FormationSearch entries={entries} id="fm-search-top" /></div> : <Link href="/formation/connexion" className="fm-link ml-auto inline-flex min-h-12 items-center font-semibold" style={{ color: "var(--fm-blue)" }}>Se connecter</Link>}
+        </header>
+        <main className="fm-main">
+          {signedIn ? <div className="mb-4 min-[900px]:hidden"><InstallFormationApp /></div> : null}
+          <div className="fm-page">{children}</div>
+        </main>
+        {signedIn ? (
+          <nav aria-label="Formation" className="fm-bottombar">
+            <ul className="fm-tabs">
+              {TABS.map((t) => (
+                <li key={t.id} className="flex flex-1">
+                  <Link href={t.href} aria-current={active === t.id ? "page" : undefined} className="fm-link flex-1">
                     {t.label}
                   </Link>
                 </li>
@@ -34,7 +69,6 @@ export function FormationShell({ active, signedIn, children }: { active: Formati
             </ul>
           </nav>
         ) : null}
-        <div className="fm-page">{children}</div>
       </div>
     </div>
   )

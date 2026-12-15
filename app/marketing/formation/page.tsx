@@ -70,14 +70,14 @@ export default async function FormationHome({ searchParams }: { searchParams?: P
       {/* Téléphone : dossier juste après la prochaine étape. Ordinateur : colonne de droite. */}
       <div className="mt-6 grid gap-5 lg:grid-cols-[1.4fr_1fr] lg:grid-rows-[auto_auto_1fr]">
           {next && num ? (
-            <section className="fm-card p-5" aria-labelledby="next-title">
-              <p className="fm-muted text-sm">Ta prochaine étape · {next.minutes} min de lecture</p>
+            <section className="fm-hero p-5 sm:p-6" aria-labelledby="next-title">
+              <p className="text-sm font-semibold" style={{ color: "var(--fm-blue)" }}>Parcours en cours · {next.minutes} min de lecture</p>
               <h2 id="next-title" className="mt-1 text-xl font-bold">{next.title}</h2>
               <p className="mt-2 text-[16px] leading-relaxed"><span className="font-semibold">Ce que tu sauras faire : </span>{next.sauras}</p>
               <div className="mt-4">
                 <SegmentedBar done={pathProgress(next.path, done).done} total={num.total} label="Progression du parcours" />
               </div>
-              <div className="mt-5 hidden lg:block">
+              <div className="mt-5 hidden min-[900px]:block">
                 <Link href={stepPath(next.key)} className="fm-btn">Continuer</Link>
               </div>
             </section>
@@ -155,7 +155,7 @@ export default async function FormationHome({ searchParams }: { searchParams?: P
       </div>
       {/* Téléphone : « Continuer » toujours au même endroit, en bas. */}
       {next ? (
-        <div className="fm-sticky-cta mt-6 py-3 lg:hidden" style={{ background: "linear-gradient(transparent, var(--fm-bg) 30%)" }}>
+        <div className="fm-sticky-cta mt-6 py-3 min-[900px]:hidden" style={{ background: "linear-gradient(transparent, var(--fm-bg) 30%)" }}>
           <Link href={stepPath(next.key)} className="fm-btn w-full">Continuer</Link>
         </div>
       ) : null}

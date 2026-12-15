@@ -2,7 +2,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { redirect } from "next/navigation"
 import { FormationShell, SegmentedBar } from "@/components/formation/shell"
-import { PathArt } from "@/components/formation/illustrations"
+import { DrawnCheck, PathArt } from "@/components/formation/illustrations"
 import { PATHS, stepsOfPath } from "@/lib/formation/content"
 import { isPathUnlocked, pathProgress } from "@/lib/formation/progress"
 import { stepPath } from "@/lib/formation/seo"
@@ -42,7 +42,7 @@ export default async function Parcours() {
                       {open ? (
                         <Link href={stepPath(s.key)} className="fm-link flex min-h-12 items-center justify-between gap-3 py-2 text-[16px]">
                           <span>{i + 1}. {s.title}</span>
-                          <span style={{ color: done.has(s.key) ? "var(--fm-ok)" : undefined }} className="text-sm">{done.has(s.key) ? "Fait" : `${s.minutes} min`}</span>
+                          <span style={{ color: done.has(s.key) ? "var(--fm-ok)" : undefined }} className="text-sm">{done.has(s.key) ? <>Fait <DrawnCheck /></> : `${s.minutes} min`}</span>
                         </Link>
                       ) : (
                         <p className="fm-muted flex min-h-12 items-center py-2 text-[16px]">{i + 1}. {s.title}</p>
