@@ -93,7 +93,7 @@ export async function runRelances(deps: RelanceDeps): Promise<RelanceResult> {
       const news = absent ? listNews().filter((n) => !n.skipRelance && n.date > lastDay).slice(0, 2).map((n) => n.title) : []
       // « Il se passe des choses » sans rien à montrer serait faux : on passe au message du rang 2, sans le répéter ensuite.
       const rank = absent && due.rank === 1 && !newBookingCount && !news.length ? 2 : due.rank
-      const message = buildRelanceEmail({ blocker: due.blocker, rank, firstName: firstNameOf(s.ownerName), links, newBookingCount, news })
+      const message = buildRelanceEmail({ blocker: due.blocker, rank, firstName: firstNameOf(s.ownerName), links, newBookingCount, news, bookingOpen: s.bookingOpen })
       const id = await store.claimSend({ companyId: s.companyId, blocker: due.blocker, rank, email, subject: message.subject, dayKey: clock.dayKey })
       if (id === null) continue
 

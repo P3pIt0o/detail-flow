@@ -65,11 +65,15 @@ export function buildRelanceEmail(input: {
   links: RelanceLinks
   newBookingCount?: number
   news?: string[]
+  /** Réservation en ligne coupée : on ne promet pas « ta page est prête ». */
+  bookingOpen?: boolean
 }): { subject: string; text: string; html: string } {
   const { blocker, links } = input
   const i = Math.min(Math.max(input.rank, 1), 3) - 1
   const hello = input.firstName ? `Salut ${input.firstName},` : "Salut,"
+  const closed = input.bookingOpen === false
   const lines = BODIES[blocker][i].split("\n")
+  if (blocker === "hours" && i === 0 && closed) lines[0] = lines[0].replace(", et ta page est prête.", ".")
   if (blocker === "booking") lines.push(links.pageUrl)
   if (blocker === "absent" && i === 0) {
     const n = input.newBookingCount ?? 0
@@ -96,5 +100,6 @@ ${second ? `<p style="margin:0 0 22px;text-align:center"><a href="${escapeHtml(s
 ${p(signature)}
 <p style="margin:28px 0 0;font-size:14px;line-height:1.5;color:#55607a">${escapeHtml(footer)}<br><a href="${escapeHtml(links.unsubscribeUrl)}" style="display:inline-block;padding:12px 0;color:#55607a">Ne plus recevoir ces messages</a></p>
 </div>`
-  return { subject: SUBJECTS[blocker][i], text, html }
+  const subject = blocker === "hours" && i === 0 && closed ? "Vérifie tes horaires" : SUBJECTS[blocker][i]
+  return { subject, text, html }
 }

@@ -107,6 +107,13 @@ describe("L168 corrections de revue", () => {
     expect(text).not.toContain("ne peuvent pas")
     expect(BLOCKER_LABELS.hours).toBe("Horaires à vérifier")
   })
+  it("relance horaires, réservation en ligne coupée : ni objet ni texte ne promettent « ta page est prête »", () => {
+    const links = { fillUrl: "", prestationsUrl: "", hoursUrl: "", pageUrl: "", adminUrl: "", unsubscribeUrl: "" }
+    const m = buildRelanceEmail({ blocker: "hours", rank: 1, firstName: null, links, bookingOpen: false })
+    expect(m.subject).not.toContain("prête")
+    expect(m.text).not.toContain("prête")
+    expect(buildRelanceEmail({ blocker: "hours", rank: 1, firstName: null, links }).subject).toContain("prête")
+  })
   it("demande « remplis-les pour moi » : plus aucune relance prestations", () => {
     const s = snap({ serviceCount: 0, bookingCount: 0, fillRequested: true })
     expect(dueRelance(s, MON)).toBeNull()
