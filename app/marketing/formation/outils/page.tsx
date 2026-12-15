@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { redirect } from "next/navigation"
+import { KitList } from "@/components/formation/kits"
 import { FormationShell } from "@/components/formation/shell"
 import { TOOLS } from "@/lib/formation/content"
 import { getFormationUser } from "@/lib/formation/session"
@@ -36,6 +37,11 @@ export default async function Outils() {
           </li>
         ))}
       </ul>
+      <section aria-labelledby="documents-title" className="mt-8">
+        <h2 id="documents-title" className="text-lg font-bold">Tes documents</h2>
+        <p className="fm-muted mt-1 text-[16px]">Prêts à servir, à ton nom. Ce que nous ne savons pas reste à remplir à la main.</p>
+        <KitList signedIn />
+      </section>
     </FormationShell>
   )
 }

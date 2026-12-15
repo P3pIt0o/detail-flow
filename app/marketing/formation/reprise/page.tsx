@@ -10,7 +10,7 @@ import { confirmFlowImportAction } from "../actions"
 
 export const metadata: Metadata = { title: "Reprise par Flow — Formation DetailFlow", robots: { index: false } }
 
-/** Proposition de Flow : rien n'est copié sans le bouton de confirmation. L'entreprise vient de la session (requireCompanyMember). */
+/** Proposition de Flow : rien n'est copié sans le bouton de confirmation. L'entreprise vient de la session (getCompanyMemberContext). */
 export default async function Reprise({ searchParams }: { searchParams: Promise<{ fait?: string; erreur?: string }> }) {
   const user = await getFormationUser()
   if (!user) redirect("/formation/connexion")
