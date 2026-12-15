@@ -7,6 +7,13 @@ const sendEmail = vi.hoisted(() => vi.fn())
 const partner = vi.hoisted(() => ({ find: vi.fn() }))
 vi.mock("server-only", () => ({}))
 vi.mock("@/lib/email/send", () => ({ sendEmail }))
+// L175 : limite d'envoi comptée en base (simulée comme dans les tests L175, toujours autorisée).
+vi.mock("@/lib/db", () => ({ db: {}, pool: { query: async () => ({ rows: [{ n: 1 }] }) } }))
+// `lib/auth` construit aussi `auth` sur le pool : on ne l'initialise pas, seuls les tests ci-dessous créent un vrai flux.
+vi.mock("better-auth", async (importOriginal) => {
+  const real = await importOriginal<typeof import("better-auth")>()
+  return { ...real, betterAuth: (o: { database: unknown }) => (typeof o.database === "function" ? real.betterAuth(o as never) : { api: {} }) }
+})
 vi.mock("@/lib/booking/queries", () => ({ getSettings: async () => null }))
 vi.mock("@/lib/shop/partner", () => ({
   findPartnerByEmail: partner.find,
@@ -26,12 +33,12 @@ function makeAuth() {
 }
 type Auth = ReturnType<typeof makeAuth>["auth"]
 
-async function ask(auth: Auth, email: string) {
+async function ask(auth: Auth, email: string, callback = "/partenaire") {
   const res = await auth.handler(
     new Request(`${BASE}/api/auth/sign-in/magic-link`, {
       method: "POST",
       headers: { "content-type": "application/json", origin: BASE },
-      body: JSON.stringify({ email, callbackURL: "/partenaire", errorCallbackURL: "/partenaire" }),
+      body: JSON.stringify({ email, callbackURL: callback, errorCallbackURL: callback }),
     }),
   )
   return { status: res.status, body: await res.text() }
@@ -58,7 +65,7 @@ describe("L172 — lien de connexion", () => {
     expect(db.user).toHaveLength(1)
   })
 
-  it("lien à usage unique, valable 24 h, jeton haché, qui ouvre une session", async () => {
+  it("lien à usage unique, valable 15 minutes, jeton haché, qui ouvre une session", async () => {
     const { auth, db } = makeAuth()
     await ask(auth, EMAIL)
     expect(sendEmail.mock.calls[0][0].to).toBe(EMAIL)
@@ -66,8 +73,8 @@ describe("L172 — lien de connexion", () => {
     const token = new URL(url).searchParams.get("token")!
     expect(db.verification[0].identifier).not.toBe(token)
     const ttl = (db.verification[0].expiresAt as Date).getTime() - Date.now()
-    expect(ttl).toBeGreaterThan(23 * 3600_000)
-    expect(ttl).toBeLessThanOrEqual(24 * 3600_000)
+    expect(ttl).toBeGreaterThan(14 * 60_000)
+    expect(ttl).toBeLessThanOrEqual(15 * 60_000)
 
     const first = await auth.handler(new Request(url))
     expect(first.headers.get("location")).toBe(`${BASE}/partenaire`)
@@ -95,5 +102,23 @@ describe("L172 — lien de connexion", () => {
     expect((await ask(auth, EMAIL)).status).toBe(200)
     expect(markLinkFailed).toHaveBeenCalledWith(EMAIL)
     spy.mockRestore()
+  })
+
+  it("aiguillage : /formation n'envoie jamais l'e-mail partenaire, /partenaire jamais celui de la formation", async () => {
+    const { auth } = makeAuth()
+    await ask(auth, EMAIL, "/formation")
+    expect(partner.find).not.toHaveBeenCalled()
+    expect(sendEmail).toHaveBeenCalledTimes(1)
+    expect(sendEmail.mock.calls[0][0].html).not.toContain("Marque A")
+
+    sendEmail.mockClear()
+    await ask(auth, EMAIL, "/partenaire")
+    expect(partner.find).toHaveBeenCalledWith(EMAIL)
+    expect(sendEmail.mock.calls[0][0].html).toContain("Marque A")
+
+    // la vitrine publique /partenaires n'est pas l'espace partenaire
+    partner.find.mockClear()
+    await ask(auth, EMAIL, "/partenaires")
+    expect(partner.find).not.toHaveBeenCalled()
   })
 })

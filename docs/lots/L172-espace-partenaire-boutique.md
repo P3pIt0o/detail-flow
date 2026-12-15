@@ -49,5 +49,11 @@ L172 a été refusé à la fusion (14/12 21 h 30) : conflit avec `main` après L
 - vérifier que `tests/l175-*` et `tests/l178-*` passent toujours ;
 - migration : déjà en production (14/12 19 h 52), ne pas la modifier.
 
+## Décisions prises par délégation
+- Un seul plugin de lien de connexion (celui de L175) : 15 min, usage unique, limite `allowMagicLink` ; l'e-mail dépend du `callbackURL` (`/partenaire` → partenaire, seulement si l'adresse a un accès).
+- Accès : table `shop_partner_access`, un compte = un partenaire, retrait vérifié à chaque requête ; adresse pro, super-admin ou liée à un autre partenaire refusée.
+- Résultats : « moins de 3 » sous 3 entreprises distinctes ; « Demander une modification » = mailto vers l'assistance existante.
+- Limite acceptée : déduction d'un clic masqué par soustraction (hors périmètre).
+
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
