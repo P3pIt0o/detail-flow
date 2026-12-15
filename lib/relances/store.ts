@@ -1,6 +1,8 @@
 import "server-only"
 import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, ne, or, sql } from "drizzle-orm"
+import { isOnlineBookingOpen } from "@/lib/booking/online-booking-access"
 import { db } from "@/lib/db"
+import { canUseFeature } from "@/lib/licensing/enforce"
 import {
   bookings,
   businessHours,
@@ -91,6 +93,7 @@ export async function loadSnapshots(
         name: companies.name,
         slug: companies.slug,
         status: companies.status,
+        bookingMode: companies.bookingMode,
         customSiteKey: companies.customSiteKey,
         createdAt: companies.createdAt,
         serviceCount: sql<number>`(SELECT COUNT(*) FROM ${services} sv WHERE sv."companyId" = "companies"."id" AND ${notDemo})`,
@@ -142,7 +145,12 @@ export async function loadSnapshots(
       : [],
   )
 
-  return rows.map((r) => {
+  // shortcut: une lecture de licence par entreprise sans réservation, à grouper au-delà de quelques centaines.
+  const open = await Promise.all(
+    rows.map(async (r) => Number(r.bookingCount) === 0 && isOnlineBookingOpen(r, await canUseFeature(r.companyId, "online_booking"))),
+  )
+
+  return rows.map((r, i) => {
     const owner = ownerBy.get(r.companyId)
     const account = accountBy.get(r.companyId)
     const lastSession = seenBy.get(r.companyId)
@@ -173,6 +181,7 @@ export async function loadSnapshots(
       firstServiceAt: r.firstServiceAt ? utc(r.firstServiceAt) : null,
       hoursDone: Number(r.openDays) > 0 && (Boolean(r.customHours) || Boolean(account?.hoursSavedAt)),
       bookingCount: Number(r.bookingCount),
+      bookingOpen: open[i],
       lastSeenAt: new Date(lastSeen),
       paused: account?.paused ?? false,
       sends: relance.sends

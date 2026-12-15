@@ -25,6 +25,8 @@ export type Snapshot = {
   firstServiceAt: Date | null
   hoursDone: boolean
   bookingCount: number
+  /** La page publique accepte les réservations (mode et licence). */
+  bookingOpen: boolean
   lastSeenAt: Date
   paused: boolean
   /** Adresse du gérant désinscrite, en rebond ou en plainte (L109). */
@@ -61,7 +63,7 @@ export function currentBlocker(s: Snapshot, now: Date): Blocker | null {
   if (s.serviceCount === 0 && s.bookingCount === 0) return "services"
   // Des réservations prouvent que les créneaux conviennent, même restés ceux par défaut.
   if (!s.hoursDone && s.bookingCount === 0) return "hours"
-  if (s.bookingCount === 0) return "booking"
+  if (s.bookingCount === 0 && s.bookingOpen) return "booking"
   return s.visitKnown && age(s.lastSeenAt, now) >= ABSENT_DAYS ? "absent" : null
 }
 

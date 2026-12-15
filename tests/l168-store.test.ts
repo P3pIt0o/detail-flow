@@ -15,6 +15,8 @@ const B = 202
 const fake = vi.hoisted(() => ({ tables: new Map<unknown, Row[]>(), selections: [] as Record<string, unknown>[] }))
 
 vi.mock("server-only", () => ({}))
+// L'entreprise B (202) n'a pas la réservation en ligne dans sa licence.
+vi.mock("@/lib/licensing/enforce", () => ({ canUseFeature: vi.fn(async (id: number) => id !== 202) }))
 vi.mock("drizzle-orm", async (importOriginal) => {
   const actual = await importOriginal<typeof import("drizzle-orm")>()
   const cmp = (test: (a: never, b: never) => boolean) => (col: { name: string }, val: unknown) => (row: Row) =>
@@ -153,6 +155,14 @@ describe("L168 base : une entreprise ne lit ni ne modifie que la sienne", () => 
     // Session seule, sans visite notée.
     rows(companyMembers).push({ companyId: B, role: "EMPLOYEE", last: "2026-12-10 10:00:00" })
     expect((await loadSnapshots(B))[0]).toMatchObject({ activated: true, visitKnown: true, unsubscribed: false })
+  })
+
+  it("réservation ouverte : ni mode coupé, ni licence sans réservation en ligne", async () => {
+    rows(bookings).length = 0
+    expect((await loadSnapshots(A))[0].bookingOpen).toBe(true)
+    expect((await loadSnapshots(B))[0].bookingOpen).toBe(false)
+    Object.assign(rows(companies)[0], { bookingMode: "DISABLED" })
+    expect((await loadSnapshots(A))[0].bookingOpen).toBe(false)
   })
 
   it("activé par les données saisies, sans session ni visite", async () => {

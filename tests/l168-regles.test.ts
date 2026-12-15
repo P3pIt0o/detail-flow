@@ -22,6 +22,7 @@ export const snap = (over: Partial<Snapshot> = {}): Snapshot => ({
   firstServiceAt: day(29),
   hoursDone: true,
   bookingCount: 2,
+  bookingOpen: true,
   lastSeenAt: day(1),
   paused: false,
   unsubscribed: false,
@@ -105,6 +106,11 @@ describe("L168 corrections de revue", () => {
     const s = snap({ serviceCount: 0, bookingCount: 0, fillRequested: true })
     expect(dueRelance(s, MON)).toBeNull()
     expect(nextRelance(s, MON)).toBeNull()
+  })
+  it("réservation coupée : jamais « ta page est prête »", () => {
+    const s = snap({ bookingCount: 0, bookingOpen: false })
+    expect(currentBlocker(s, MON)).toBeNull()
+    expect(dueRelance(s, MON)).toBeNull()
   })
   it("aucune visite connue : jamais « pas revenu »", () => {
     expect(currentBlocker(snap({ visitKnown: false, lastSeenAt: day(30) }), MON)).toBeNull()

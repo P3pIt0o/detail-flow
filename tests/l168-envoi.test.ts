@@ -34,6 +34,7 @@ const company = (id: number, over: Partial<Snapshot> = {}): Snapshot => ({
   firstServiceAt: null,
   hoursDone: false,
   bookingCount: 0,
+  bookingOpen: true,
   lastSeenAt: MON,
   paused: false,
   unsubscribed: false,
