@@ -95,6 +95,8 @@ describe("L168 fiche", () => {
     // Maquette : le bandeau est juste sous le nom, avant le contact.
     expect(out.indexOf("remplir ses prestations")).toBeLessThan(out.indexOf("mailto:pro@garage.fr"))
     expect(await fiche({ serviceCount: 2 })).not.toContain("remplir ses prestations")
+    // Maquette : le bandeau n'a pas de date.
+    expect(out).toContain("Demande : remplir ses prestations</p>")
   })
   it("des réservations cochent les horaires ; envoi non configuré = suspendu", async () => {
     expect(await fiche({ hoursDone: false, bookingCount: 2 })).toContain("Horaires d&#x27;ouverture<span class=\"sr-only\"> : fait")
@@ -134,6 +136,11 @@ describe("L168 liste compacte", () => {
     expect(out).not.toContain("Sans blocage")
     // Maquette : onglets sans compteurs.
     expect(out).toContain(">À relancer</button>")
+  })
+  it("demande « remplir » : la ligne reste dans « À relancer », sans pastille hors maquette", () => {
+    const out = html([row({ fillRequested: true, blockerLabel: null })])
+    expect(out).toContain('href="/super-admin/clients/1"')
+    expect(out).not.toContain("À remplir")
   })
   it("rien à relancer : un message qui dit quoi faire", () => {
     expect(html([])).toContain("Aucune entreprise pour le moment")

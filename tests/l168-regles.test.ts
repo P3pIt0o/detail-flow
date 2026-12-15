@@ -86,6 +86,11 @@ describe("L168 blocage", () => {
       nextRelance(snap({ serviceCount: 0, bookingCount: 0, sends: [{ blocker: "services", rank: 1, dayKey: "2026-12-11" }] }), MON)?.dayKey,
     ).toBe("2026-12-18")
   })
+  it("prochaine relance : délai expiré après 10 h, ce jour-là ne compte pas", () => {
+    // Créé dimanche 13/12 à 15 h : pas éligible lundi à 10 h, mardi exclu, donc mercredi.
+    const s = snap({ serviceCount: 0, bookingCount: 0, createdAt: new Date("2026-12-13T14:00:00Z") })
+    expect(nextRelance(s, new Date("2026-12-14T07:00:00Z"))?.dayKey).toBe("2026-12-16")
+  })
 })
 
 describe("L168 corrections de revue", () => {

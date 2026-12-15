@@ -117,7 +117,10 @@ export function nextRelance(s: Snapshot, now: Date): { dayKey: string; rank: num
   if (!blocker || !rank) return null
   const today = parisClock(now)
   const last = lastSendDay(s)
-  let dayKey = [today.hour > RELANCE_HOUR ? addDays(today.dayKey, 1) : today.dayKey, parisClock(eligibleFrom(s, blocker)).dayKey, last ? addDays(last, MIN_DAYS_BETWEEN) : ""]
+  const from = parisClock(eligibleFrom(s, blocker))
+  // Éligible après l'envoi de 10 h : ce jour-là est passé.
+  const fromDay = from.hour >= RELANCE_HOUR ? addDays(from.dayKey, 1) : from.dayKey
+  let dayKey = [today.hour > RELANCE_HOUR ? addDays(today.dayKey, 1) : today.dayKey, fromDay, last ? addDays(last, MIN_DAYS_BETWEEN) : ""]
     .sort()
     .at(-1)!
   while (!RELANCE_WEEKDAYS.includes(new Date(`${dayKey}T12:00:00Z`).getUTCDay())) dayKey = addDays(dayKey, 1)

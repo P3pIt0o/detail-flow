@@ -192,11 +192,11 @@ describe("L168 corrections de revue", () => {
 
   it("pas revenu sans rien de neuf : message du rang 2, jamais « Il se passe des choses », puis rang 3", async () => {
     // Visite postérieure à toute nouveauté et aucune réservation depuis.
-    const { store, rows } = fakeStore([gone({ lastSeenAt: new Date("2027-01-01T09:00:00Z") })])
-    await run(store, new Date("2027-01-18T09:00:00Z"))
+    const { store, rows } = fakeStore([gone({ lastSeenAt: new Date("2099-01-01T09:00:00Z") })])
+    await run(store, new Date("2099-01-19T09:00:00Z"))
     expect(sent[0].subject).toBe("Ton espace t'attend")
     expect(rows.map((r) => r.rank)).toEqual([2])
-    await run(store, new Date("2027-01-25T09:00:00Z"))
+    await run(store, new Date("2099-01-26T09:00:00Z"))
     expect(sent[1].subject).toBe("Quelque chose te bloque ?")
   })
 

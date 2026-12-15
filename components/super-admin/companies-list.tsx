@@ -85,7 +85,6 @@ export function ClientsList({ rows, requests }: { rows: ClientRow[]; requests: R
                   </span>
                 </span>
                 <span className="flex shrink-0 flex-col items-end gap-1 text-right">
-                  {c.fillRequested && <span className="rounded-full bg-primary px-2 py-0.5 text-sm font-medium text-primary-foreground">À remplir</span>}
                   {c.blockerLabel && <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-sm font-medium text-amber-400">{c.blockerLabel}</span>}
                   {c.state && <span className="text-sm tabular-nums text-muted-foreground">{c.state}</span>}
                 </span>

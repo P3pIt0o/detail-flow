@@ -67,7 +67,7 @@ export default async function FicheClient({ params }: { params: Promise<{ id: st
         <h1 className="text-2xl font-semibold tracking-tight text-foreground">{company.name}</h1>
         {account?.fillRequestedAt && snapshot.serviceCount === 0 && (
           <p className="rounded-lg bg-primary/10 px-4 py-3 text-base font-semibold text-foreground" role="status">
-            Demande : remplir ses prestations ({date(account.fillRequestedAt)})
+            Demande : remplir ses prestations
           </p>
         )}
         <div className="flex flex-wrap items-center gap-x-4 text-sm text-muted-foreground">

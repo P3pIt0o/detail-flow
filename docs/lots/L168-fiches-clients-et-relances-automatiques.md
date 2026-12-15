@@ -76,6 +76,9 @@ aucun envoi, idempotence du cron, lien signé invalide ou expiré refusé, prén
 - Comme sur l'aperçu : onglets sans compteurs, « Gestion » dans la seconde colonne de la fiche.
 - Réservation en ligne coupée (mode « désactivé » ou licence sans réservation) : pas de blocage « Aucune réservation », donc aucun
   e-mail « ta page est prête ».
+- « Prochaine relance » : un délai qui expire à 10 h ou après reporte au jour d'envoi suivant.
+- Comme sur l'aperçu : pas de pastille « À remplir » dans la liste (le compte demandeur reste dans « À relancer ») ni de date sur
+  le bandeau de demande de la fiche.
 
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
