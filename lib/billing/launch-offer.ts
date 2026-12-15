@@ -166,13 +166,14 @@ export const LAUNCH_HIGHLIGHTS_MAX = 4
 
 /**
  * Vue de la fenêtre à partir de l'affichage calculé comme le Checkout (éligibilité réelle, L138).
- * `null` si l'affichage est indisponible/invérifiable ou si le prix de lancement n'est PAS applicable
+ * `null` si l'affichage est indisponible/invérifiable, sans Price mensuel, ou si le prix de lancement n'est PAS applicable
  * (prix mensuel non réduit) : on ne promet jamais un prix que le Checkout ne facturera pas.
  */
 export function buildLaunchOfferFromDisplay(
-  display: { monthlyPriceCents: number; yearlyPriceCents: number; yearlyAvailable: boolean } | null,
+  display: { monthlyPriceCents: number; yearlyPriceCents: number; monthlyAvailable?: boolean; yearlyAvailable: boolean } | null,
 ): LaunchOfferView | null {
-  if (!display) return null
+  // L89 : sans Price mensuel, l'offre est « Bientôt disponible ».
+  if (!display || display.monthlyAvailable === false) return null
   if (!(display.monthlyPriceCents < ALL_IN_REGULAR_MONTHLY_PRICE_CENTS)) return null
   return buildLaunchOfferView({
     monthlyCents: display.monthlyPriceCents,
