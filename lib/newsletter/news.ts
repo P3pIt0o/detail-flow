@@ -38,6 +38,20 @@ export const NEWS: readonly NewsItem[] = [
     kind: "new",
   },
   {
+    id: "L171",
+    date: "2026-12-13",
+    title: "Des photos dans la boutique",
+    body: "Les articles des marques partenaires de la boutique ont maintenant leur photo.",
+    kind: "improved",
+  },
+  {
+    id: "L175",
+    date: "2026-12-12",
+    title: "Formation DetailFlow",
+    body: "Un centre de formation gratuit avec un parcours de 90 jours, des calculateurs et des checklists, dans Plus › Formation.",
+    kind: "new",
+  },
+  {
     id: "L170",
     date: "2026-12-12",
     title: "Une page Partenaires",

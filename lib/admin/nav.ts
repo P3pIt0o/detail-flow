@@ -340,6 +340,9 @@ export function buildPlusGroups(opts: {
           : [{ href: "/admin/blog", label: "Blog", icon: "blog" as const }]),
         ...fromNav("/admin/offres"),
         ...settingsTab("reviews", "Avis clients", "reviews"),
+        // L175 : centre de formation gratuit, ouvert à tous les forfaits (aucune vérification de plan).
+        // L'adresse admin ne fait que rediriger vers /formation : « Plus » garde `?tenant=` et les sous-domaines.
+        { href: "/admin/formation", label: "Formation", icon: "blog" as const },
         // Un tenant au site 100 % personnalisé l'a déjà : pas de proposition en double.
         ...(opts.customSiteKey
           ? []
@@ -387,6 +390,7 @@ const PLUS_HINTS: Readonly<Record<string, string>> = {
   "/admin/boutique": "Les offres de nos partenaires",
   "/admin/referencement": "Être trouvé sur Google",
   "/admin/blog": "Écrire et publier des articles",
+  "/admin/formation": "Parcours de 90 jours, calculateurs, checklists",
   "/admin/campagnes": "Faire connaître vos prestations avec une publicité",
   "/admin/parametres?tab=reviews": "Demander et afficher des avis",
   "/admin/site-personnalise": "Un site à votre image, fait pour vous",

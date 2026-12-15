@@ -37,19 +37,26 @@ export type SiteDeps = {
   resolve: (host: string) => Promise<string[]>
   request: (url: URL, address: string) => Promise<PageResponse>
 }
+export type RequestOptions = { accept: string; maxBytes: number }
+export type RawResponse = { status: number; location: string | null; body: Buffer; truncated: boolean }
+/** Même lecture protégée, en octets (L171 : photos de la boutique). */
+export type NetDeps = {
+  resolve: SiteDeps["resolve"]
+  request: (url: URL, address: string, options: RequestOptions) => Promise<RawResponse>
+}
 
 const MAX_BYTES = 500_000
 const TIMEOUT_MS = 5_000
 const MAX_REDIRECTS = 3
 const CONTACT_PATHS = ["/contact", "/", "/contactez-nous"]
 
-function pinnedRequest(url: URL, address: string): Promise<PageResponse> {
+function pinnedRequest(url: URL, address: string, { accept, maxBytes }: RequestOptions): Promise<RawResponse> {
   return new Promise((done, fail) => {
     const req = httpsRequest(
       url,
       {
         agent: false,
-        headers: { accept: "text/html", "user-agent": "FlowContactReader/1.0" },
+        headers: { accept, "user-agent": "FlowContactReader/1.0" },
         signal: AbortSignal.timeout(TIMEOUT_MS),
         lookup: (_host, options, callback) => {
           const family = isIP(address)
@@ -60,16 +67,17 @@ function pinnedRequest(url: URL, address: string): Promise<PageResponse> {
       (res) => {
         const chunks: Buffer[] = []
         let size = 0
-        const finish = () => done({ status: res.statusCode ?? 0, location: res.headers.location ?? null, body: Buffer.concat(chunks).toString("utf8") })
+        const finish = (truncated: boolean) =>
+          done({ status: res.statusCode ?? 0, location: res.headers.location ?? null, body: Buffer.concat(chunks), truncated })
         res.on("data", (c: Buffer) => {
           chunks.push(c)
           size += c.length
-          if (size >= MAX_BYTES) {
-            finish()
+          if (size >= maxBytes) {
+            finish(true)
             req.destroy()
           }
         })
-        res.on("end", finish)
+        res.on("end", () => finish(false))
         res.on("error", fail)
       },
     )
@@ -78,9 +86,16 @@ function pinnedRequest(url: URL, address: string): Promise<PageResponse> {
   })
 }
 
+const resolveHost = async (host: string) => (await lookup(host, { all: true, verbatim: true })).map((a) => a.address)
+
+export const realNet: NetDeps = { resolve: resolveHost, request: pinnedRequest }
+
 const realDeps: SiteDeps = {
-  resolve: async (host) => (await lookup(host, { all: true, verbatim: true })).map((a) => a.address),
-  request: pinnedRequest,
+  resolve: resolveHost,
+  request: async (url, address) => {
+    const res = await pinnedRequest(url, address, { accept: "text/html", maxBytes: MAX_BYTES })
+    return { status: res.status, location: res.location, body: res.body.toString("utf8") }
+  },
 }
 
 function safeUrl(raw: string): URL | null {
@@ -94,26 +109,39 @@ function safeUrl(raw: string): URL | null {
   }
 }
 
-/** Contenu d'une page du site, ou null (adresse refusée, erreur, autre domaine). Ne lève jamais. */
-export async function readSitePage(raw: string, deps: SiteDeps = realDeps): Promise<string | null> {
+/**
+ * Réponse finale d'une adresse https publique, redirections suivies sur le même
+ * hôte seulement (`www.` ignoré) ; null sinon. Ne lève jamais.
+ */
+export async function followSameHost<R extends { status: number; location: string | null }>(
+  raw: string,
+  resolve: SiteDeps["resolve"],
+  request: (url: URL, address: string) => Promise<R>,
+): Promise<{ res: R; url: URL } | null> {
   const host = siteHost(raw)
   let url = safeUrl(raw)
   try {
     for (let i = 0; url && i <= MAX_REDIRECTS; i++) {
       if (siteHost(url.href) !== host) return null
-      const addresses = await deps.resolve(url.hostname)
+      const addresses = await resolve(url.hostname)
       if (addresses.length === 0 || !addresses.every(isPublicAddress)) return null
-      const res = await deps.request(url, addresses[0])
+      const res = await request(url, addresses[0])
       if (res.status >= 300 && res.status < 400 && res.location) {
         url = safeUrl(new URL(res.location, url).href)
         continue
       }
-      return res.status === 200 ? res.body.slice(0, MAX_BYTES) : null
+      return { res, url }
     }
   } catch {
     return null
   }
   return null
+}
+
+/** Contenu d'une page du site, ou null (adresse refusée, erreur, autre domaine). Ne lève jamais. */
+export async function readSitePage(raw: string, deps: SiteDeps = realDeps): Promise<string | null> {
+  const found = await followSameHost(raw, deps.resolve, deps.request)
+  return found?.res.status === 200 ? found.res.body.slice(0, MAX_BYTES) : null
 }
 
 /** Première adresse d'entreprise trouvée sur 3 pages au plus ; sinon null. */

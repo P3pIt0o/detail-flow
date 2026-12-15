@@ -41,11 +41,15 @@ export type NewsletterRenderInput = {
   /** Nom de l'entreprise du compte (« POUR : … »). */
   companyName?: string | null
   part?: { index: number; total: number }
+  /** L175 : ligne « Ta prochaine étape », seulement pour un destinataire qui a commencé la formation. */
+  formationStep?: FormationStepLine | null
   /** L169 : conseil de la semaine (« 01 ASTUCE TERRAIN », ticket 1/2 seulement). « Flow s'occupe de ça » : comptes seulement. */
   advice?: NewsletterItem | null
   /** L169 : « CODE PARTENAIRE » (comptes seulement, ticket 1/2). */
   offers?: NewsletterItem[]
 }
+
+export type FormationStepLine = { title: string; href: string }
 
 // À rebrancher sur lib/brand.ts après l'intégration de main (absent de cette branche).
 const BRAND = { name: siteConfig.brand.name, bg: "#0B1220", edge: "#03060D", accent: "#3B82FF" }
@@ -147,6 +151,10 @@ export function renderNewsletter(input: NewsletterRenderInput): { subject: strin
     ctaShort: "Voir",
   }))
 
+  // Lien limité aux pages de la formation.
+  const next = input.formationStep && /^\/formation(\/[a-z0-9-]+)*$/.test(input.formationStep.href) ? input.formationStep : null
+  const nextLabel = next ? `Ta prochaine étape : ${oneLine(next.title)}` : ""
+
   const SANS = "Helvetica,Arial,sans-serif"
   const INK = BRAND.bg
   const GREY = "#4B5563"
@@ -234,6 +242,10 @@ export function renderNewsletter(input: NewsletterRenderInput): { subject: strin
   const totRow = (label: string, value: string) =>
     `<tr><td style="padding:3px 0;font:12.5px ${MONO};color:${SOFT}">${label}</td><td align="right" style="padding:3px 0;font:12.5px ${MONO};color:${SOFT}">${value}</td></tr>`
 
+  const nextRow = next
+    ? `\n<tr><td style="padding:16px 0 0;font:14.5px/1.5 ${SANS};color:${INK}">${escapeHtml(nextLabel)} · <a href="${escapeHtml(`${base}${next.href}`)}" style="font-weight:700;color:${BLUE};text-decoration:none">Continuer →</a></td></tr>`
+    : ""
+
   const html = keepColorsInDarkMode(`<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><style>:root{color-scheme:light dark;supported-color-schemes:light dark}@media (max-width:480px){.cta{display:block!important}}</style><title>${escapeHtml(subject)}</title></head>
 <body style="margin:0;padding:0;background:${INK};color:${INK};font-family:${SANS}">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${INK}"><tr><td align="center" style="padding:26px 12px 30px">
@@ -255,7 +267,7 @@ ${totRow("Améliorations", String(upCount))}
 ${totRow("Prix des nouveautés", "Inclus")}
 <tr><td style="padding:10px 0 0;font:800 18px ${SANS};color:${INK}">Total</td><td align="right" style="padding:10px 0 0"><span style="background:${INK};color:#ffffff;padding:3px 10px;font:800 16px ${MONO}">0,00 €</span></td></tr>
 </table></td></tr>
-<tr><td style="padding:8px 0 0;font:12px/1.6 ${SANS};color:${SOFT}">${escapeHtml(pay)}</td></tr>` : ""}
+<tr><td style="padding:8px 0 0;font:12px/1.6 ${SANS};color:${SOFT}">${escapeHtml(pay)}</td></tr>` : ""}${nextRow}
 <tr><td style="padding:18px 0 6px"><a href="${escapeHtml(openUrl)}" style="display:block;text-align:center;background:${INK};color:#ffffff;font:700 15px ${SANS};padding:14px;border-radius:10px;text-decoration:none">${escapeHtml(openButton)}</a></td></tr>
 ${adviceFlow ? `<tr><td align="center" style="padding:16px 0 0;font:12px/1.9 ${MONO};letter-spacing:.1em;color:${INK}">FLOW VOUS FAIT GAGNER TANT DE TEMPS</td></tr>\n` : ""}<tr><td align="center" style="padding:16px 0 0;font:12px/1.9 ${MONO};letter-spacing:.14em;color:${SOFT}">MERCI DE TRAVAILLER AVEC NOUS<br>À MARDI PROCHAIN</td></tr>
 </table></td></tr></table></td></tr>
@@ -297,6 +309,7 @@ ${adviceFlow ? `<tr><td align="center" style="padding:16px 0 0;font:12px/1.9 ${M
     ]),
     "----------------------------------------",
     ...(input.items.length ? [`TOTAL : ${input.items.length} nouveauté${input.items.length > 1 ? "s" : ""}`, `${summary}.`, pay, ""] : []),
+    ...(next ? [`${nextLabel} → ${base}${next.href}`, ""] : []),
     `${openLabel} : ${openUrl}`,
     "",
     ...(adviceFlow ? ["FLOW VOUS FAIT GAGNER TANT DE TEMPS", ""] : []),

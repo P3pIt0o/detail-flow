@@ -173,12 +173,7 @@ export function Onboarding({ desiredPlan = null }: { desiredPlan?: DesiredPlan |
       })
     }
 
-    const { error: authError } = await authClient.signUp.email({
-      email: email.trim(),
-      password,
-      name: ownerName.trim() || companyName.trim(),
-      callbackURL,
-    })
+    const { error: authError } = await signUp()
     setLoading(false)
     if (authError) {
       setError(authError.message ?? "Impossible de créer le compte.")
@@ -187,13 +182,25 @@ export function Onboarding({ desiredPlan = null }: { desiredPlan?: DesiredPlan |
     setStep("verify")
   }
 
+  function signUp() {
+    return authClient.signUp.email({
+      email: email.trim(),
+      password,
+      name: ownerName.trim() || companyName.trim(),
+      callbackURL,
+    })
+  }
+
+  // Le navigateur ne sait pas (et ne doit pas savoir) si l'adresse existait : on redemande les deux envois.
+  // Adresse de la formation : le serveur renvoie le lien de mot de passe. Compte neuf : la confirmation.
   async function resend() {
     setResent(false)
-    const { error: e } = await authClient.sendVerificationEmail({
+    const { error: signUpError } = await signUp()
+    const { error: verificationError } = await authClient.sendVerificationEmail({
       email: email.trim(),
       callbackURL,
     })
-    if (!e) setResent(true)
+    if (!signUpError && !verificationError) setResent(true)
   }
 
   /* --------------------------------- Écrans -------------------------------- */
@@ -523,10 +530,12 @@ export function Onboarding({ desiredPlan = null }: { desiredPlan?: DesiredPlan |
               <div className="mb-5 flex size-14 items-center justify-center rounded-2xl bg-primary/10 text-primary">
                 <MailCheck className="size-7" aria-hidden="true" />
               </div>
-              <h1 className="text-balance text-2xl font-bold tracking-tight">Confirmez votre email</h1>
+              <h1 className="text-balance text-2xl font-bold tracking-tight">Consultez vos e-mails</h1>
               <p className="mx-auto mt-3 max-w-sm text-pretty text-sm leading-relaxed text-muted-foreground">
-                Un lien de confirmation a été envoyé à <span className="font-medium text-foreground">{email}</span>.
-                Cliquez dessus pour activer votre compte : nous finaliserons ensuite la création de votre espace.
+                Un e-mail a été envoyé à <span className="font-medium text-foreground">{email}</span>. Cliquez sur le
+                lien qu&apos;il contient pour continuer. Si vous utilisiez déjà cette adresse pour la formation, il sert à
+                créer votre mot de passe : celui saisi ici n&apos;est pas pris en compte, puis connectez-vous pour créer
+                votre espace.
               </p>
               <div className="mt-8 flex w-full max-w-xs flex-col gap-3">
                 <Button variant="secondary" onClick={resend} className="w-full">
@@ -538,7 +547,7 @@ export function Onboarding({ desiredPlan = null }: { desiredPlan?: DesiredPlan |
                   </p>
                 )}
                 <Link href="/admin/login" className="text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground">
-                  J&apos;ai déjà confirmé, me connecter
+                  J&apos;ai déjà un accès, me connecter
                 </Link>
               </div>
             </div>
