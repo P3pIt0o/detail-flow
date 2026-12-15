@@ -73,7 +73,7 @@ describe("L109 — actions super-admin", () => {
   it("chaque action et la page commencent par requireSuperAdmin()", () => {
     const src = readFileSync(join(process.cwd(), "app/super-admin/nouveautes/actions.ts"), "utf8")
     const bodies = src.split(/export async function /).slice(1)
-    expect(bodies).toHaveLength(4)
+    expect(bodies).toHaveLength(7)
     for (const b of bodies) expect(b.split("\n").slice(0, 6).join("\n")).toContain("await requireSuperAdmin()")
     const page = readFileSync(join(process.cwd(), "app/super-admin/nouveautes/page.tsx"), "utf8")
     expect(page).toContain("await requireSuperAdmin()")
