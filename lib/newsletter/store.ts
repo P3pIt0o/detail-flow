@@ -12,8 +12,16 @@ import {
   newsletterScheduledCampaigns,
   newsletterSettings,
   newsletterWebhookEvents,
+  platformWeeklyNews,
   user,
 } from "@/lib/db/schema"
+import { getRecentPlatformPost } from "@/lib/blog/platform"
+import {
+  WEEKLY_NEWS_STATUSES,
+  type WeeklyNewsInput,
+  type WeeklyNewsRecord,
+  type WeeklyNewsStatus,
+} from "@/lib/platform-content/weekly-news"
 import { canUseFeature } from "@/lib/licensing/enforce"
 import { listVisibleOffers } from "@/lib/shop/store"
 import { weekBounds, type CampaignKind, type CampaignRow, type NewsletterStore, type ScheduledCampaign } from "./campaign"
@@ -185,6 +193,10 @@ export const newsletterStore: NewsletterStore & WebhookStore = {
       return []
     }
   },
+
+  getReadyWeeklyNews,
+  markWeeklyNewsSent,
+  getRecentBlogPost: getRecentPlatformPost,
 
   async canUseFeature(companyId, key) {
     return canUseFeature(companyId, key).catch(() => false)
@@ -530,4 +542,89 @@ export async function countSendDaysSoFar(): Promise<number> {
     .from(newsletterDeliveries)
     .where(ne(newsletterDeliveries.status, "failed"))
   return row?.n ?? 0
+}
+
+/* L187 — « L'actu du detailing » : table de la plateforme (sans companyId), écrite par l'API de l'outil de contenu
+   (secret) et par le super-admin. Une seule actu « prete » par semaine ISO (index unique partiel). */
+
+const toWeeklyNews = (r: typeof platformWeeklyNews.$inferSelect): WeeklyNewsRecord => ({
+  id: r.id,
+  week: r.week,
+  title: r.title,
+  summary: r.summary,
+  sourceName: r.sourceName,
+  sourceUrl: r.sourceUrl,
+  tool: r.toolName && r.toolText && r.toolUrl ? { name: r.toolName, text: r.toolText, url: r.toolUrl } : null,
+  status: (WEEKLY_NEWS_STATUSES as readonly string[]).includes(r.status) ? (r.status as WeeklyNewsStatus) : "retiree",
+})
+
+export async function getReadyWeeklyNews(week: string): Promise<WeeklyNewsRecord | null> {
+  const [row] = await db
+    .select()
+    .from(platformWeeklyNews)
+    .where(and(eq(platformWeeklyNews.week, week), eq(platformWeeklyNews.status, "prete")))
+    .limit(1)
+  return row ? toWeeklyNews(row) : null
+}
+
+export async function listWeeklyNews(limit = 12): Promise<WeeklyNewsRecord[]> {
+  const rows = await db.select().from(platformWeeklyNews).orderBy(desc(platformWeeklyNews.week), desc(platformWeeklyNews.id)).limit(limit)
+  return rows.map(toWeeklyNews)
+}
+
+export async function markWeeklyNewsSent(id: number): Promise<void> {
+  await db
+    .update(platformWeeklyNews)
+    .set({ status: "envoyee", updatedAt: new Date() })
+    .where(and(eq(platformWeeklyNews.id, id), eq(platformWeeklyNews.status, "prete")))
+}
+
+/** « Retirer cette semaine » : seule une actu encore « prete » peut être retirée. */
+export async function retireWeeklyNews(id: number): Promise<boolean> {
+  const rows = await db
+    .update(platformWeeklyNews)
+    .set({ status: "retiree", updatedAt: new Date() })
+    .where(and(eq(platformWeeklyNews.id, id), eq(platformWeeklyNews.status, "prete")))
+    .returning({ id: platformWeeklyNews.id })
+  return rows.length > 0
+}
+
+export type SaveWeeklyNewsResult = { kind: "created" | "replaced"; id: number } | { kind: "sent" } | { kind: "retired" }
+
+/**
+ * Idempotent par semaine : remplace l'actu « prete » de la semaine. Semaine déjà envoyée : refus. Semaine retirée :
+ * l'API refuse (une relance de l'outil ne doit pas annuler un retrait), le super-admin peut en poser une autre.
+ */
+export async function saveWeeklyNews(input: WeeklyNewsInput, origin: "api" | "admin"): Promise<SaveWeeklyNewsResult> {
+  const values = {
+    title: input.title,
+    summary: input.summary,
+    sourceName: input.sourceName,
+    sourceUrl: input.sourceUrl,
+    toolName: input.tool?.name ?? null,
+    toolText: input.tool?.text ?? null,
+    toolUrl: input.tool?.url ?? null,
+  }
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const rows = await db.select().from(platformWeeklyNews).where(eq(platformWeeklyNews.week, input.week))
+    if (rows.some((r) => r.status === "envoyee")) return { kind: "sent" }
+    const ready = rows.find((r) => r.status === "prete")
+    if (ready) {
+      const updated = await db
+        .update(platformWeeklyNews)
+        .set({ ...values, updatedAt: new Date() })
+        .where(and(eq(platformWeeklyNews.id, ready.id), eq(platformWeeklyNews.status, "prete")))
+        .returning({ id: platformWeeklyNews.id })
+      if (updated[0]) return { kind: "replaced", id: updated[0].id }
+      continue
+    }
+    if (origin === "api" && rows.some((r) => r.status === "retiree")) return { kind: "retired" }
+    const inserted = await db
+      .insert(platformWeeklyNews)
+      .values({ week: input.week, ...values, status: "prete" })
+      .onConflictDoNothing()
+      .returning({ id: platformWeeklyNews.id })
+    if (inserted[0]) return { kind: "created", id: inserted[0].id }
+  }
+  return { kind: "sent" }
 }

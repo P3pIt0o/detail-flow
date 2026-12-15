@@ -11,8 +11,12 @@ import {
   createScheduledCampaign,
   findCampaignConflict,
   importNewsletterContacts,
+  retireWeeklyNews,
+  saveWeeklyNews,
   setNewsletterPaused,
 } from "@/lib/newsletter/store"
+import { unpublishPlatformPost } from "@/lib/blog/platform"
+import { currentWeekKey, nextWeekKey, validateWeeklyNews } from "@/lib/platform-content/weekly-news"
 
 /* L109 — Actions super-admin des nouveautés. TOUTES commencent par requireSuperAdmin(). */
 
@@ -92,6 +96,67 @@ export async function createCampaignAction(_prev: NewsletterActionState, formDat
   }
   revalidatePath("/super-admin/nouveautes")
   return { ok: true, message: "Campagne planifiée. Elle part ce jour-là entre 10 h et 18 h, aux comptes." }
+}
+
+/* L187 — « L'actu de la semaine » et « Blog DetailFlow ». Contenu de la plateforme (aucun companyId du navigateur :
+   les articles sont ceux de PLATFORM_BLOG_COMPANY_ID, lu dans l'environnement). */
+
+export async function saveWeeklyNewsAction(_prev: NewsletterActionState, formData: FormData): Promise<NewsletterActionState> {
+  await requireSuperAdmin()
+  const now = new Date()
+  const week = String(formData.get("week") ?? "")
+  // Semaine courante ou suivante seulement (le formulaire n'en propose pas d'autre).
+  if (week !== currentWeekKey(now) && week !== nextWeekKey(now)) return { ok: false, error: "Choisissez la semaine en cours ou la suivante." }
+  const toolName = String(formData.get("toolName") ?? "").trim()
+  const checked = validateWeeklyNews(
+    {
+      week,
+      title: formData.get("title"),
+      summary: formData.get("summary"),
+      sourceName: formData.get("sourceName"),
+      sourceUrl: formData.get("sourceUrl"),
+      tool: toolName ? { name: toolName, text: formData.get("toolText"), url: formData.get("toolUrl") } : undefined,
+    },
+    now,
+  )
+  if (!checked.ok) return { ok: false, error: checked.error }
+  try {
+    const saved = await saveWeeklyNews(checked.value, "admin")
+    if (saved.kind === "sent") return { ok: false, error: "L'actu de cette semaine est déjà partie dans un ticket." }
+    if (saved.kind === "retired") return { ok: false, error: "L'actu de cette semaine a été retirée." }
+  } catch {
+    return { ok: false, error: "Enregistrement impossible : la migration L187 est-elle appliquée ?" }
+  }
+  revalidatePath("/super-admin/nouveautes")
+  return { ok: true, message: "Actu enregistrée pour le prochain ticket de cette semaine." }
+}
+
+export async function retireWeeklyNewsAction(_prev: NewsletterActionState, formData: FormData): Promise<NewsletterActionState> {
+  await requireSuperAdmin()
+  const id = Number(formData.get("id"))
+  if (!Number.isInteger(id) || id <= 0) return { ok: false, error: "Actu introuvable." }
+  try {
+    if (!(await retireWeeklyNews(id))) return { ok: false, error: "Cette actu est déjà partie ou retirée." }
+  } catch {
+    return { ok: false, error: "Retrait impossible : la migration L187 est-elle appliquée ?" }
+  }
+  revalidatePath("/super-admin/nouveautes")
+  return { ok: true, message: "Actu retirée pour cette semaine." }
+}
+
+export async function unpublishBlogPostAction(_prev: NewsletterActionState, formData: FormData): Promise<NewsletterActionState> {
+  await requireSuperAdmin()
+  const id = Number(formData.get("id"))
+  if (!Number.isInteger(id) || id <= 0) return { ok: false, error: "Article introuvable." }
+  try {
+    // Filtré par l'entreprise de la plateforme : l'article d'un detailer n'est jamais touché.
+    if (!(await unpublishPlatformPost(id))) return { ok: false, error: "Article introuvable ou déjà en brouillon." }
+  } catch {
+    return { ok: false, error: "Dépublication impossible." }
+  }
+  revalidatePath("/super-admin/nouveautes")
+  revalidatePath("/blog")
+  return { ok: true, message: "Article dépublié (repassé en brouillon)." }
 }
 
 export async function cancelCampaignAction(_prev: NewsletterActionState, formData: FormData): Promise<NewsletterActionState> {

@@ -14,6 +14,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${base}/nouveautes`, changeFrequency: "weekly", priority: 0.6 },
     { url: `${base}/ticket`, changeFrequency: "weekly", priority: 0.6 },
     { url: `${base}/partenaires`, changeFrequency: "monthly", priority: 0.5 },
+    // L187 : l'index du blog ; chaque article y est lié (JSON-LD, fil d'Ariane).
+    { url: `${base}/blog`, changeFrequency: "weekly", priority: 0.6 },
     ...formationSitemapEntries(base),
   ]
 }

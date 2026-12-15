@@ -5,9 +5,22 @@
  */
 import { normalizeSlug } from "@/lib/tenant-shared"
 
-export const BLOG_STATUSES = ["draft", "published"] as const
+/** L187 : « scheduled » = publié automatiquement à `scheduledFor` (articles de la plateforme). */
+export const BLOG_STATUSES = ["draft", "scheduled", "published"] as const
 export type BlogStatus = (typeof BLOG_STATUSES)[number]
 export const isBlogStatus = (v: unknown): v is BlogStatus => BLOG_STATUSES.includes(v as BlogStatus)
+
+/** L187 : visible publiquement = publié, ou programmé dont l'heure est arrivée (avant même le passage du cron). */
+export function isPostLive(
+  post: { status: string; scheduledFor: Date | null | undefined },
+  now: Date,
+): boolean {
+  if (post.status === "published") return true
+  return post.status === "scheduled" && post.scheduledFor != null && post.scheduledFor.getTime() <= now.getTime()
+}
+
+/** L187 : bouton de fin d'article sur le blog de la plateforme (inscription existante). */
+export const PLATFORM_BLOG_CTA = { label: "Essayer DetailFlow", href: "/demarrer" } as const
 
 export const BLOG_TITLE_MAX = 140
 export const BLOG_BODY_MAX = 50_000

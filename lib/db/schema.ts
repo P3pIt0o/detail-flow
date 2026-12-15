@@ -572,6 +572,8 @@ export const blogPosts = pgTable(
     serviceId: integer("serviceId").references(() => services.id, { onDelete: "set null" }),
     status: text("status").notNull().default("draft"),
     publishedAt: timestamp("publishedAt"),
+    // L187 (scripts/l187-actu-blog-plateforme-migration.sql) : heure de publication d'un article « scheduled ».
+    scheduledFor: timestamp("scheduledFor"),
     createdAt: timestamp("createdAt").notNull().defaultNow(),
     updatedAt: timestamp("updatedAt").notNull().defaultNow(),
   },
@@ -1751,6 +1753,32 @@ export const newsletterScheduledCampaigns = pgTable("newsletter_scheduled_campai
   status: text("status").notNull().default("scheduled"),
   createdAt: timestamp("createdAt").notNull().defaultNow(),
 })
+
+/**
+ * L187 — « L'actu du detailing » du Ticket du mardi (table de la plateforme, sans companyId).
+ * `week` = semaine ISO « AAAA-Www ». status : prete | retiree | envoyee ; une seule « prete » par semaine.
+ */
+export const platformWeeklyNews = pgTable(
+  "platform_weekly_news",
+  {
+    id: serial("id").primaryKey(),
+    week: text("week").notNull(),
+    title: text("title").notNull(),
+    summary: text("summary").notNull(),
+    sourceName: text("sourceName").notNull(),
+    sourceUrl: text("sourceUrl").notNull(),
+    toolName: text("toolName"),
+    toolText: text("toolText"),
+    toolUrl: text("toolUrl"),
+    status: text("status").notNull().default("prete"),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    oneReadyPerWeek: uniqueIndex("platform_weekly_news_week_ready_key").on(t.week).where(sql`${t.status} = 'prete'`),
+    byWeek: index("platform_weekly_news_week_idx").on(t.week),
+  }),
+)
 
 /** Un envoi au maximum par campagne et par adresse. status : sending | sent | failed | complained. */
 export const newsletterDeliveries = pgTable(

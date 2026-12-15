@@ -16,6 +16,7 @@ import { ADVICE_PACK, adviceToItem, campaignToItem, pickAdvice, type AdviceEntry
 import { newsletterSubject } from "./template"
 import type { NewsletterConfig, NewsletterSender, NewsletterSendResult } from "./send"
 import { createUnsubscribeToken, normalizeEmail } from "./token"
+import { blogToItem, isoWeekKey, weeklyNewsToItem, type WeeklyNewsRecord } from "@/lib/platform-content/weekly-news"
 
 /** Paliers de montée en charge des PROSPECTS : destinataires max par jour d'envoi (1er, 2e, 3e, puis suivants). */
 export const RAMP = [20, 50, 100, 200] as const
@@ -90,6 +91,12 @@ export interface NewsletterStore {
   releaseScheduled?(id: number): Promise<void>
   /** Offres partenaires visibles avec un code ; vide si la boutique est indisponible. */
   listPartnerOffers?(dayKey: string): Promise<{ partnerName: string; name: string; promoCode: string; url: string }[]>
+  /** L187 : actu « prête » de la semaine ISO donnée (contenu de la plateforme, sans tenant) ; null si aucune. */
+  getReadyWeeklyNews?(week: string): Promise<WeeklyNewsRecord | null>
+  /** L187 : l'actu est passée dans la campagne du jour (statut « envoyee »). */
+  markWeeklyNewsSent?(id: number): Promise<void>
+  /** L187 : dernier article publié du blog de la plateforme dans les 7 derniers jours ; null si aucun. */
+  getRecentBlogPost?(now: Date): Promise<{ title: string; slug: string } | null>
   canUseFeature?(companyId: number, key: "flow" | "expense_management"): Promise<boolean>
   /** Envois collectifs (livraisons non échouées, hors campagne `excludeCampaignId`) par adresse, du lundi au dimanche. */
   weekSendCounts?(fromDay: string, toDay: string, excludeCampaignId: number): Promise<Map<string, number>>
@@ -373,15 +380,25 @@ export async function runNewsletterTick(deps: TickDeps): Promise<TickResult> {
             cta: n.cta,
           }))
           const offers = (await store.listPartnerOffers?.(clock.dayKey)) ?? []
+          // L187 : actu et bloc blog s'ajoutent au ticket régulier (jamais à eux seuls) ; une lecture en échec = pas de bloc.
+          const weekly = regular ? await optionalRead(() => store.getReadyWeeklyNews?.(isoWeekKey(clock.dayKey))) : null
+          const recentPost = regular ? await optionalRead(() => store.getRecentBlogPost?.(now)) : null
           // Contenu figé à la création : les passages suivants ne relisent ni le pack ni la boutique.
           campaign = await store.createCampaign({
             sendDate: clock.dayKey,
             subject: newsletterSubject(items),
             newsIds: fresh.all.map((n) => n.id),
-            items: [...(advice ? [adviceToItem(advice)] : []), ...offers.slice(0, MAX_PARTNER_OFFERS).map(offerToItem), ...items],
+            items: [
+              ...(advice ? [adviceToItem(advice)] : []),
+              ...(weekly ? [weeklyNewsToItem(weekly)] : []),
+              ...(recentPost ? [blogToItem(recentPost)] : []),
+              ...offers.slice(0, MAX_PARTNER_OFFERS).map(offerToItem),
+              ...items,
+            ],
             ...(advice ? { adviceId: advice.id } : {}),
           })
           created = Boolean(campaign)
+          if (campaign && weekly) await optionalRead(() => store.markWeeklyNewsSent?.(weekly.id))
           if (!campaign) nothing = { status: "skipped", reason: "campagne-du-jour-terminee" }
         }
       }
@@ -581,6 +598,16 @@ export async function runNewsletterTick(deps: TickDeps): Promise<TickResult> {
 
 const newsRows = (items: readonly NewsletterItem[]) => items.filter((i) => !i.block)
 
+/** L187 : lecture facultative (actu, blog) : en cas d'erreur (migration en retard), le ticket part sans le bloc. */
+async function optionalRead<T>(read: () => Promise<T> | undefined): Promise<T | null> {
+  try {
+    return (await read()) ?? null
+  } catch (error) {
+    console.error("[newsletter] contenu de la plateforme illisible", { code: (error as { code?: string })?.code ?? "unknown" })
+    return null
+  }
+}
+
 const offerToItem = (o: { partnerName: string; name: string; promoCode: string; url: string }): NewsletterItem => ({
   block: "partner",
   title: o.name,
@@ -620,6 +647,8 @@ function renderCampaignMessage(
     part: { index, total: parts.length },
     advice: advice && !who.flow ? { ...advice, flowTitle: undefined, flowBody: undefined } : advice,
     offers: campaign.items.filter((i) => i.block === "partner"),
+    weeklyNews: campaign.items.find((i) => i.block === "news") ?? null,
+    blogPost: campaign.items.find((i) => i.block === "blog") ?? null,
   })
 }
 

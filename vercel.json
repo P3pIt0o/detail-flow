@@ -27,6 +27,10 @@
     {
       "path": "/api/cron/platform-social",
       "schedule": "*/30 * * * *"
+    },
+    {
+      "path": "/api/cron/blog-scheduled",
+      "schedule": "0 * * * *"
     }
   ]
 }

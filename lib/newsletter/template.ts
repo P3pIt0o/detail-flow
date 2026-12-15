@@ -23,9 +23,14 @@ export type NewsletterItem = {
   feature?: "flow" | "expense_management"
   zeroMin?: boolean
   /** L169 : contenu figé hors nouveautés (absent = ligne de nouveauté). */
-  block?: "advice" | "partner"
+  block?: "advice" | "partner" | "news" | "blog"
   /** L169 : code d'une offre partenaire (`title` = produit, `body` = partenaire, `href` = lien). */
   code?: string
+  /** L187 : actu du detailing (`title`, `body` = résumé, `href` = lien externe) : source et « NOUVEL OUTIL » facultatif. */
+  sourceName?: string
+  toolName?: string
+  toolText?: string
+  toolHref?: string
 }
 
 export type NewsletterRenderInput = {
@@ -47,6 +52,10 @@ export type NewsletterRenderInput = {
   advice?: NewsletterItem | null
   /** L169 : « CODE PARTENAIRE » (comptes seulement, ticket 1/2). */
   offers?: NewsletterItem[]
+  /** L187 : « L'ACTU DU DETAILING » (comptes et prospects, ticket 1/2 seulement). Absent = pas de bloc. */
+  weeklyNews?: NewsletterItem | null
+  /** L187 : « SUR LE BLOG » (comptes et prospects, ticket 1/2 seulement). Absent = pas de bloc. */
+  blogPost?: NewsletterItem | null
 }
 
 export type FormationStepLine = { title: string; href: string }
@@ -65,6 +74,12 @@ export function escapeHtml(value: string): string {
 }
 
 const oneLine = (s: string) => s.replace(/[\r\n]+/g, " ").trim()
+
+/** L187 : seul un lien http(s) sort dans le ticket (jamais javascript:, data:…). */
+function httpUrl(raw: string | undefined): string | null {
+  const v = (raw ?? "").trim()
+  return /^https?:\/\/[^\s"'<>]+$/i.test(v) ? v : null
+}
 
 /** Un ticket jusqu'à 8 lignes ; au-delà, deux tickets « 1/2 » (8 lignes) et « 2/2 » (le reste). */
 export function ticketParts<T>(items: readonly T[]): T[][] {
@@ -122,9 +137,17 @@ export function renderNewsletter(input: NewsletterRenderInput): { subject: strin
   const advice = !part || part.index === 1 ? (input.advice ?? null) : null
   // L169 : les nouveautés sont numérotées après le conseil et les codes partenaires.
   const offers = account ? (input.offers ?? []) : []
-  const offset = (input.advice ? 1 : 0) + (offers.length ? 1 : 0)
-  const partners = !part || part.index === 1 ? offers : []
-  const partnerNum = input.advice ? "02" : "01"
+  // L187 : ordre fixe 01 astuce, actu, sur le blog, codes partenaires, nouveautés ; chaque bloc présent prend le numéro suivant.
+  const firstPart = !part || part.index === 1
+  const weekly = input.weeklyNews ?? null
+  const blogItem = input.blogPost ?? null
+  const hasAdvice = Boolean(input.advice)
+  const offset = (hasAdvice ? 1 : 0) + (weekly ? 1 : 0) + (blogItem ? 1 : 0) + (offers.length ? 1 : 0)
+  const partners = firstPart ? offers : []
+  const pad2 = (n: number) => String(n).padStart(2, "0")
+  const weeklyNum = pad2((hasAdvice ? 1 : 0) + 1)
+  const blogNum = pad2((hasAdvice ? 1 : 0) + (weekly ? 1 : 0) + 1)
+  const partnerNum = pad2((hasAdvice ? 1 : 0) + (weekly ? 1 : 0) + (blogItem ? 1 : 0) + 1)
   const newCount = input.items.filter((i) => i.kind !== "improved").length
   const upCount = input.items.length - newCount
   const summary = [
@@ -212,6 +235,41 @@ export function renderNewsletter(input: NewsletterRenderInput): { subject: strin
           : ""
       }`
     : ""
+  // L187 : liens de l'actu = http(s) seulement (sinon pas de lien) ; lien du blog = chemin du site.
+  const weeklyShown = firstPart ? weekly : null
+  const blogShown = firstPart ? blogItem : null
+  const newsUrl = weeklyShown ? httpUrl(weeklyShown.href) : null
+  const toolUrl = weeklyShown ? httpUrl(weeklyShown.toolHref) : null
+  const toolShown = Boolean(weeklyShown?.toolName && weeklyShown.toolText && toolUrl)
+  const blogUrl = blogShown?.href && blogShown.href.startsWith("/") && !blogShown.href.startsWith("//") ? `${base}${blogShown.href}` : null
+  const weeklyBlock = weeklyShown
+    ? `${sectionTitle(weeklyNum, "L'ACTU DU DETAILING")}
+<tr><td style="font:700 16.5px/1.3 ${SANS};color:${INK}">${escapeHtml(oneLine(weeklyShown.title))}</td></tr>
+<tr><td style="padding:4px 0 6px;font:14.5px/1.5 ${SANS};color:${GREY}">${escapeHtml(oneLine(weeklyShown.body))}</td></tr>
+<tr><td style="padding:0 0 12px;font:12.5px ${SANS};color:${SOFT}">Source : <span style="color:${INK};font-weight:600">${escapeHtml(oneLine(weeklyShown.sourceName ?? ""))}</span>${
+        newsUrl ? ` · <a href="${escapeHtml(newsUrl)}" style="font-weight:700;color:${BLUE};text-decoration:none">Lire l'article →</a>` : ""
+      }</td></tr>${
+        toolShown
+          ? `
+<tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${INK};border-radius:14px"><tr><td style="padding:16px 18px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+<tr><td style="font:700 11px ${MONO};letter-spacing:.1em;color:#7FB0FF">NOUVEL OUTIL</td></tr>
+<tr><td style="padding:8px 0 0;font:700 16px/1.3 ${SANS};color:#ffffff">${escapeHtml(oneLine(weeklyShown.toolName ?? ""))}</td></tr>
+<tr><td style="padding:6px 0 0;font:14.5px/1.5 ${SANS};color:#C8D4EA">${escapeHtml(oneLine(weeklyShown.toolText ?? ""))}</td></tr>
+<tr><td style="padding:10px 0 0"><a href="${escapeHtml(toolUrl ?? "")}" style="font:700 13px ${SANS};color:#7FB0FF;text-decoration:none">Découvrir →</a></td></tr>
+</table></td></tr></table></td></tr>`
+          : ""
+      }`
+    : ""
+  const blogBlock = blogShown
+    ? `${sectionTitle(blogNum, "SUR LE BLOG")}
+<tr><td style="font:700 16.5px/1.3 ${SANS};color:${INK}">${escapeHtml(oneLine(blogShown.title))}</td></tr>${
+        blogUrl
+          ? `
+<tr><td style="padding:6px 0 10px"><a href="${escapeHtml(blogUrl)}" style="font:700 13px ${SANS};color:${BLUE};text-decoration:none">Lire l'article →</a></td></tr>`
+          : ""
+      }`
+    : ""
   const partnerBlock = partners.length
     ? `${sectionTitle(partnerNum, "CODE PARTENAIRE")}${partners
         .map(
@@ -258,7 +316,7 @@ export function renderNewsletter(input: NewsletterRenderInput): { subject: strin
 <tr><td style="padding:16px 0 8px;font:800 26px/1.15 ${SANS};letter-spacing:-.5px;color:${INK}">${headline}</td></tr>
 ${input.items.length ? `<tr><td style="font:15px/1.5 ${SANS};color:${GREY}">Ce qui a changé dans votre espace : ${escapeHtml(summary)}.</td></tr>` : ""}
 ${cut}
-${adviceBlock}${partnerBlock}${newsTitle}${featuredBlock}
+${adviceBlock}${weeklyBlock}${blogBlock}${partnerBlock}${newsTitle}${featuredBlock}
 ${block}
 ${cut}
 ${input.items.length ? `<tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0">
@@ -294,6 +352,19 @@ ${adviceFlow ? `<tr><td align="center" style="padding:16px 0 0;font:12px/1.9 ${M
             : []),
           "",
         ]
+      : []),
+    ...(weeklyShown
+      ? [
+          `${weeklyNum} L'ACTU DU DETAILING`,
+          oneLine(weeklyShown.title),
+          oneLine(weeklyShown.body),
+          `Source : ${oneLine(weeklyShown.sourceName ?? "")}${newsUrl ? ` → Lire l'article : ${newsUrl}` : ""}`,
+          ...(toolShown ? ["", "NOUVEL OUTIL", oneLine(weeklyShown.toolName ?? ""), oneLine(weeklyShown.toolText ?? ""), `→ Découvrir : ${toolUrl}`] : []),
+          "",
+        ]
+      : []),
+    ...(blogShown
+      ? [`${blogNum} SUR LE BLOG`, oneLine(blogShown.title), ...(blogUrl ? [`→ Lire l'article : ${blogUrl}`] : []), ""]
       : []),
     ...(partners.length
       ? [`${partnerNum} CODE PARTENAIRE`, ...partners.map((o) => `${oneLine(o.body)} · ${oneLine(o.title)} : code ${oneLine(o.code ?? "")} (${o.href ?? ""})`), ""]

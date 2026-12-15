@@ -6,6 +6,7 @@ import { companies } from "@/lib/db/schema"
 import { getCompanyMemberContext } from "@/lib/admin"
 import { isOwnBlogImage } from "@/lib/blog/model"
 import { blogEnabledFor, isPublishedBlogImage } from "@/lib/blog/server"
+import { isPlatformLiveImage, platformBlogCompanyId } from "@/lib/blog/platform"
 
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -29,7 +30,11 @@ export async function GET(request: NextRequest) {
     return new NextResponse("Not found", { status: 404 })
   }
 
-  const published = (await blogEnabledFor(company)) && (await isPublishedBlogImage(company.id, pathname))
+  // L187 : l'entreprise de la plateforme publie aussi des articles programmés (visibles dès l'heure, avant le cron).
+  const isPlatform = platformBlogCompanyId() === company.id
+  const published =
+    (await blogEnabledFor(company)) &&
+    ((await isPublishedBlogImage(company.id, pathname)) || (isPlatform && (await isPlatformLiveImage(pathname))))
   if (!published) {
     const ctx = await getCompanyMemberContext()
     if (!ctx || ctx.tenant.id !== company.id) return new NextResponse("Not found", { status: 404 })

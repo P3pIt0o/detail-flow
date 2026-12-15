@@ -7,9 +7,14 @@ import { pickFreshNews } from "@/lib/newsletter/news"
 import { buildAudience } from "@/lib/newsletter/recipients"
 import { newsletterConfig } from "@/lib/newsletter/send"
 import { ADVICE_PACK, adviceStock, adviceToItem, pickAdvice } from "@/lib/newsletter/conseils"
+import { getRecentPlatformPost, listPlatformPosts, platformBlogCompanyId, postDisplayDate } from "@/lib/blog/platform"
+import { formatBlogDate } from "@/components/blog/blog-list"
+import { blogToItem, currentWeekKey, nextWeekKey, weeklyNewsToItem } from "@/lib/platform-content/weekly-news"
+import { PlatformContentCards, type PlatformContentData } from "@/components/super-admin/platform-content-cards"
 import {
   countSendDaysSoFar,
   listNewsletterJournal,
+  listWeeklyNews,
   listScheduledCampaigns,
   newsletterStore,
   readNewsletterSettings,
@@ -40,6 +45,30 @@ export default async function SuperAdminNewsletterPage() {
     scheduled: [],
   }
 
+  // L187 : actu de la semaine et articles de la plateforme (une migration en retard n'empêche pas le reste de la page).
+  const platform: PlatformContentData = {
+    migrationApplied: false,
+    blogConfigured: Boolean(platformBlogCompanyId()),
+    currentWeek: currentWeekKey(now),
+    nextWeek: nextWeekKey(now),
+    weekly: [],
+    posts: [],
+  }
+  try {
+    const [weekly, posts] = await Promise.all([listWeeklyNews(), listPlatformPosts()])
+    platform.migrationApplied = true
+    platform.weekly = weekly
+    platform.posts = posts.slice(0, 20).map((p) => ({
+      id: p.id,
+      title: p.title,
+      slug: p.slug,
+      status: p.status,
+      dateLabel: formatBlogDate(postDisplayDate(p)) || "Sans date",
+    }))
+  } catch {
+    // Migration L187 pas encore appliquée : la carte l'indique.
+  }
+
   if (settings.available) {
     try {
       const [audience, sentIds, journal, sendDays, adviceIds, scheduled] = await Promise.all([
@@ -57,6 +86,8 @@ export default async function SuperAdminNewsletterPage() {
         .map((o) => ({ block: "partner" as const, title: o.name, body: o.partnerName, code: o.promoCode, href: o.url }))
       const fresh = pickFreshNews(sentIds).shown
       const parts = ticketParts(fresh)
+      const weeklyReady = platform.weekly.find((n) => n.week === platform.currentWeek && n.status === "prete")
+      const recentPost = platform.migrationApplied ? await getRecentPlatformPost(now).catch(() => null) : null
       const preview =
         next || fresh.length
           ? parts.map(
@@ -70,6 +101,8 @@ export default async function SuperAdminNewsletterPage() {
                   part: { index: i + 1, total: parts.length },
                   advice: next ? adviceToItem(next) : null,
                   offers,
+                  weeklyNews: weeklyReady ? weeklyNewsToItem(weeklyReady) : null,
+                  blogPost: recentPost ? blogToItem(recentPost) : null,
                 }).html,
             )
           : []
@@ -121,6 +154,7 @@ export default async function SuperAdminNewsletterPage() {
         </p>
       </div>
       <NewsletterPanel data={data} />
+      <PlatformContentCards data={platform} />
     </div>
   )
 }
