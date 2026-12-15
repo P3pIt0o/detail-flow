@@ -57,6 +57,9 @@ export type NewsletterMessage = {
   idempotencyKey: string
   /** Choisit l'expéditeur : les prospects exigent NEWSLETTER_FROM (défaut : compte). */
   kind?: "account" | "prospect"
+  /** L168 (relances) : nom d'expéditeur et adresse de réponse propres à l'envoi. */
+  from?: string
+  replyTo?: string
 }
 
 /**
@@ -91,12 +94,12 @@ export const sendNewsletterEmail: NewsletterSender = async (message) => {
     client ??= new Resend(process.env.RESEND_API_KEY)
     const { data, error } = await client.emails.send(
       {
-        from,
+        from: message.from ?? from,
         to: message.to,
         subject: message.subject,
         html: message.html,
         text: message.text,
-        replyTo: legalConfig.email,
+        replyTo: message.replyTo ?? legalConfig.email,
         headers: unsubscribeHeaders(message.unsubscribeUrl),
       },
       { idempotencyKey: message.idempotencyKey },
