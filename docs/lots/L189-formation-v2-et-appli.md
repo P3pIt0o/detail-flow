@@ -43,3 +43,10 @@ Aperçu validé : `lots/apercus/L189-formation-v2.html` (+ `L189-telephone.png`,
 ## Revue UI/UX (avant inscription)
 Aperçu passé à l'outil : 7,9 → 9,6/10. Corrigé : textes < 14 px, contrastes 4,2–4,4:1 (gris éclairci), cible « Lire » < 44 px, libellé vague
 « Continuer » → « Continuer l'étape 2 ». Reste signalé : nombre de boutons pleins (garder un seul bouton principal par écran à l'implémentation).
+
+## Pour les clients
+Rien à annoncer.
+
+## Décidé par défaut (L189)
+- Thème sombre unique à l écran, impression claire ; vitrine masquée sous /formation par SiteNav/SiteFooter ; manifeste par route physique app/formation/manifest.webmanifest ; onglet « Bibliothèque » renommé « Conseils » ; pas de nouveau service worker.
+- Revue UX outillée refusée par la garde : revue faite à la main (contrastes couverts par les tests).
