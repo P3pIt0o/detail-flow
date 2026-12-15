@@ -115,6 +115,19 @@ export async function saveAnswer(userId: string, key: unknown, value: unknown): 
 }
 
 /**
+ * L179 — Célébration « une seule fois par compte » : vrai uniquement pour la demande qui crée le marqueur.
+ * `fete:*` n'est pas dans la liste blanche des réponses : le navigateur ne peut pas l'écrire, `getAnswers` l'ignore.
+ */
+export async function claimCelebration(userId: string, id: string): Promise<boolean> {
+  const rows = await db
+    .insert(formationAnswers)
+    .values({ userId, key: `fete:${id}`, value: true })
+    .onConflictDoNothing()
+    .returning({ id: formationAnswers.id })
+  return rows.length > 0
+}
+
+/**
  * Ticket hebdomadaire : prochaine étape des seules adresses qui ont commencé la formation. Seule lecture par
  * adresse : la liste vient de l'audience construite par le serveur (envoi programmé), jamais du navigateur.
  */

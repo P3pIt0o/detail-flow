@@ -2,6 +2,7 @@ import type { Metadata } from "next"
 import Link from "next/link"
 import { redirect } from "next/navigation"
 import { FormationShell, SegmentedBar } from "@/components/formation/shell"
+import { PathArt } from "@/components/formation/illustrations"
 import { PATHS, stepsOfPath } from "@/lib/formation/content"
 import { isPathUnlocked, pathProgress } from "@/lib/formation/progress"
 import { stepPath } from "@/lib/formation/seo"
@@ -18,7 +19,7 @@ export default async function Parcours() {
     <FormationShell active="parcours" signedIn>
       <h1 className="text-[28px] font-extrabold tracking-tight">Tes quatre parcours</h1>
       <p className="fm-muted mt-1 text-[16px]">Chaque parcours s&apos;ouvre à la fin du précédent.</p>
-      <div className="mt-6 flex flex-col gap-5">
+      <div className="fm-cascade mt-6 flex flex-col gap-5">
         {PATHS.map((p) => {
           const steps = stepsOfPath(p.id)
           const open = isPathUnlocked(p.id, done)
@@ -26,7 +27,10 @@ export default async function Parcours() {
           const prev = PATHS[p.number - 2]
           return (
             <section key={p.id} className="fm-card p-5" aria-labelledby={`p-${p.id}`}>
-              <p className="fm-muted text-sm">Parcours {p.number}</p>
+              <div className="flex items-center justify-between gap-3">
+                <p className="fm-muted text-sm">Parcours {p.number}</p>
+                <PathArt id={p.id} />
+              </div>
               <h2 id={`p-${p.id}`} className="text-xl font-bold">{p.title}</h2>
               <p className="fm-muted mt-1 text-[16px]">{p.subtitle}</p>
               {steps.length > 0 ? <div className="mt-4"><SegmentedBar done={prog.done} total={prog.total} label={`Progression du parcours ${p.title}`} /></div> : null}

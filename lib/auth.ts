@@ -95,14 +95,20 @@ export async function allowMagicLink(email: string, ip: string | null, query: Qu
   keys.push({ key: `email:${email.trim().toLowerCase()}`, ...MAGIC_LINK_LIMITS.email })
   try {
     await query(`DELETE FROM formation_link_requests WHERE "createdAt" < now() - interval '1 day'`, [])
+    // Insérer puis compter reste sûr en parallèle ; une demande refusée est retirée, elle ne prolonge pas le blocage.
+    const added: unknown[] = []
     for (const k of keys) {
       const hash = createHash("sha256").update(k.key).digest("hex")
-      await query(`INSERT INTO formation_link_requests ("keyHash") VALUES ($1)`, [hash])
+      const row = await query(`INSERT INTO formation_link_requests ("keyHash") VALUES ($1) RETURNING id`, [hash])
+      added.push(row.rows[0]?.id)
       const res = await query(
         `SELECT count(*)::int AS n FROM formation_link_requests WHERE "keyHash" = $1 AND "createdAt" > now() - make_interval(mins => $2)`,
         [hash, k.minutes],
       )
-      if (Number(res.rows[0]?.n ?? 0) > k.max) return false
+      if (Number(res.rows[0]?.n ?? 0) > k.max) {
+        await query(`DELETE FROM formation_link_requests WHERE id = ANY($1)`, [added])
+        return false
+      }
     }
     return true
   } catch (e) {

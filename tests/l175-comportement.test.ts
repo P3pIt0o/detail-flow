@@ -93,7 +93,8 @@ vi.mock("@/lib/db", () => {
       return Promise.resolve()
     },
   })
-  return { db: { select, insert, delete: remove }, pool: { query: async () => ({ rows: [] }) } }
+  const transaction = async (fn: (tx: unknown) => unknown) => fn({ select, insert, delete: remove })
+  return { db: { select, insert, delete: remove, transaction }, pool: { query: async () => ({ rows: [] }) } }
 })
 
 vi.mock("server-only", () => ({}))

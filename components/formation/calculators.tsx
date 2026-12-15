@@ -14,6 +14,7 @@ import {
 } from "@/lib/formation/calculators"
 import { saveAnswerAction } from "@/app/marketing/formation/actions"
 import { useSaveOnLeave } from "./save-on-leave"
+import { CountUp } from "./count-up"
 import type { Answers, CalculatorId } from "@/lib/formation/types"
 
 const COTISATIONS_URL = "https://entreprendre.service-public.gouv.fr/vosdroits/F36232"
@@ -124,7 +125,7 @@ function HourlyRate({ signedIn, answers }: { signedIn: boolean; answers: Answers
         {result ? (
           <>
             <p className="fm-muted text-sm">Ton taux horaire repère</p>
-            <p className="text-3xl font-extrabold">{formatEuroCents(result.rateCents)} <span className="text-base font-semibold">de l&apos;heure</span></p>
+            <p className="text-3xl font-extrabold"><CountUp cents={result.rateCents} /> <span className="text-base font-semibold">de l&apos;heure</span></p>
             <p className="fm-muted mt-2 text-sm">
               Sans les cotisations : {formatEuroCents(result.rateWithoutContributionCents)}, soit {formatEuroCents(result.gapCents)} de moins à chaque heure.
             </p>
@@ -180,7 +181,7 @@ function Ceramic({ signedIn, answers }: { signedIn: boolean; answers: Answers })
         {r ? (
           <>
             <p className="fm-muted text-sm">Prix de la céramique</p>
-            <p className="text-3xl font-extrabold">{formatEuroCents(r.totalCents)}</p>
+            <p className="text-3xl font-extrabold"><CountUp cents={r.totalCents} /></p>
             <p className="fm-muted mt-2 text-sm">Produit {formatEuroCents(r.productCents)} + main-d&apos;œuvre {formatEuroCents(r.laborCents)}</p>
           </>
         ) : (
@@ -237,7 +238,7 @@ function Travel({ signedIn, answers }: { signedIn: boolean; answers: Answers }) 
         {r ? (
           <>
             <p className="fm-muted text-sm">Frais de déplacement à facturer</p>
-            <p className="text-3xl font-extrabold">{formatEuroCents(r.totalCents)}</p>
+            <p className="text-3xl font-extrabold"><CountUp cents={r.totalCents} /></p>
             <p className="fm-muted mt-2 text-sm">{String(r.billedKm).replace(".", ",")} km facturés : {formatEuroCents(r.kmCents)}, temps de trajet : {formatEuroCents(r.timeCents)}</p>
           </>
         ) : (
