@@ -71,6 +71,7 @@ export async function handlePlatformContentPost(request: Request, now: Date = ne
       if (!checked.ok) return json(400, { error: checked.error })
       const saved = await saveWeeklyNews(checked.value, "api")
       if (saved.kind === "sent") return json(409, { error: "L'actu de cette semaine est déjà partie dans un ticket.", week: checked.value.week })
+      if (saved.kind === "ticket_gone") return json(409, { error: "Le ticket de cette semaine est déjà parti : visez la semaine suivante.", week: checked.value.week })
       if (saved.kind === "retired") return json(409, { error: "L'actu de cette semaine a été retirée par l'équipe.", week: checked.value.week })
       return json(200, { ok: true, type: "weekly_news", week: checked.value.week, status: "prete", replaced: saved.kind === "replaced" })
     }
@@ -96,7 +97,8 @@ export async function handlePlatformContentPost(request: Request, now: Date = ne
         if (!wanted || wanted !== normalizeSlug(wanted) || wanted.length > SLUG_MAX) return json(400, { error: "Adresse (slug) invalide." })
         slug = wanted
       }
-      const saved = await savePlatformPost({ slug, title, summary, body: markdown, coverImage, coverAlt, scheduledFor }, now)
+      const saved = await savePlatformPost({ slug, title, summary, body: markdown, category, coverImage, coverAlt, scheduledFor }, now)
+      if (saved.kind === "withdrawn") return json(409, { error: "Article dépublié par l'équipe : l'outil ne peut plus le reprogrammer.", slug: saved.slug })
       if (saved.kind === "unavailable") return json(503, { error: "Blog de la plateforme non configuré." })
       if (saved.kind === "published") return json(409, { error: "Article déjà publié : il n'est plus modifiable.", slug: saved.slug })
       return json(200, {

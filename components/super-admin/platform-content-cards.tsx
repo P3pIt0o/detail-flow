@@ -1,6 +1,6 @@
 "use client"
 
-import { startTransition, useActionState } from "react"
+import { startTransition, useActionState, useState } from "react"
 import Link from "next/link"
 import { Loader2 } from "lucide-react"
 import {
@@ -15,6 +15,8 @@ import {
 export type PlatformContentData = {
   migrationApplied: boolean
   blogConfigured: boolean
+  /** Slug de l'entreprise de la plateforme : son éditeur d'articles est ouvert sous ce tenant. */
+  blogTenant: string | null
   currentWeek: string
   nextWeek: string
   /** Actus récentes (la plus récente d'abord). */
@@ -58,8 +60,11 @@ function RetireButton({ id }: { id: number }) {
   )
 }
 
-function WeeklyNewsForm({ currentWeek, nextWeek }: { currentWeek: string; nextWeek: string }) {
+function WeeklyNewsForm({ currentWeek, nextWeek, weekly }: Pick<PlatformContentData, "currentWeek" | "nextWeek" | "weekly">) {
   const [state, action, pending] = useActionState(saveWeeklyNewsAction, null)
+  const [week, setWeek] = useState(currentWeek)
+  // Prérempli avec l'actu prête de la semaine choisie.
+  const ready = weekly.find((n) => n.week === week && n.status === "prete")
   return (
     <form
       action={action}
@@ -73,25 +78,27 @@ function WeeklyNewsForm({ currentWeek, nextWeek }: { currentWeek: string; nextWe
     >
       <label className="flex flex-col gap-1 text-sm">
         Semaine
-        <select name="week" className={field} defaultValue={currentWeek}>
+        <select name="week" className={field} value={week} onChange={(e) => setWeek(e.target.value)}>
           <option value={currentWeek}>En cours ({currentWeek})</option>
           <option value={nextWeek}>Suivante ({nextWeek})</option>
         </select>
       </label>
-      <input name="title" required maxLength={140} placeholder="Titre" className={field} aria-label="Titre de l'actu" />
-      <textarea name="summary" required maxLength={600} rows={3} placeholder="Résumé (2 à 3 phrases, écrit par nous)" className={field} aria-label="Résumé" />
-      <div className="grid gap-3 sm:grid-cols-2">
-        <input name="sourceName" required maxLength={80} placeholder="Nom de la source" className={field} aria-label="Nom de la source" />
-        <input name="sourceUrl" required placeholder="https://…" className={field} aria-label="Lien de l'article" />
-      </div>
-      <details className="text-sm">
-        <summary className="cursor-pointer">Nouvel outil (facultatif)</summary>
-        <div className="mt-2 flex flex-col gap-3">
-          <input name="toolName" maxLength={80} placeholder="Nom de l'outil" className={field} aria-label="Nom de l'outil" />
-          <input name="toolText" maxLength={200} placeholder="Une phrase" className={field} aria-label="Phrase sur l'outil" />
-          <input name="toolUrl" placeholder="https://…" className={field} aria-label="Lien de l'outil" />
+      <div key={week} className="flex flex-col gap-3">
+        <input name="title" required maxLength={140} defaultValue={ready?.title} placeholder="Titre" className={field} aria-label="Titre de l'actu" />
+        <textarea name="summary" required maxLength={600} rows={3} defaultValue={ready?.summary} placeholder="Résumé (2 à 3 phrases, écrit par nous)" className={field} aria-label="Résumé" />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <input name="sourceName" required maxLength={80} defaultValue={ready?.sourceName} placeholder="Nom de la source" className={field} aria-label="Nom de la source" />
+          <input name="sourceUrl" required defaultValue={ready?.sourceUrl} placeholder="https://…" className={field} aria-label="Lien de l'article" />
         </div>
-      </details>
+        <details className="text-sm" open={Boolean(ready?.tool)}>
+          <summary className="cursor-pointer">Nouvel outil (facultatif)</summary>
+          <div className="mt-2 flex flex-col gap-3">
+            <input name="toolName" maxLength={80} defaultValue={ready?.tool?.name} placeholder="Nom de l'outil" className={field} aria-label="Nom de l'outil" />
+            <input name="toolText" maxLength={200} defaultValue={ready?.tool?.text} placeholder="Une phrase" className={field} aria-label="Phrase sur l'outil" />
+            <input name="toolUrl" defaultValue={ready?.tool?.url} placeholder="https://…" className={field} aria-label="Lien de l'outil" />
+          </div>
+        </details>
+      </div>
       <div>
         <button
           type="submit"
@@ -107,13 +114,13 @@ function WeeklyNewsForm({ currentWeek, nextWeek }: { currentWeek: string; nextWe
   )
 }
 
-function UnpublishButton({ id }: { id: number }) {
+function UnpublishButton({ id, scheduled }: { id: number; scheduled: boolean }) {
   const [state, action, pending] = useActionState(unpublishBlogPostAction, null)
   return (
     <form action={action} className="inline">
       <input type="hidden" name="id" value={id} />
       <button type="submit" disabled={pending} className="text-sm underline underline-offset-2 disabled:opacity-50">
-        Dépublier
+        {scheduled ? "Annuler la programmation" : "Dépublier"}
       </button>
       <Feedback state={state} />
     </form>
@@ -121,6 +128,7 @@ function UnpublishButton({ id }: { id: number }) {
 }
 
 export function PlatformContentCards({ data }: { data: PlatformContentData }) {
+  const [editing, setEditing] = useState(false)
   if (!data.migrationApplied) {
     return (
       <div className={card}>
@@ -130,6 +138,7 @@ export function PlatformContentCards({ data }: { data: PlatformContentData }) {
     )
   }
   const ready = data.weekly.find((n) => n.week === data.currentWeek && n.status === "prete")
+  const sent = data.weekly.find((n) => n.week === data.currentWeek && n.status === "envoyee")
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       <section className={card} aria-labelledby="actu-titre">
@@ -149,11 +158,20 @@ export function PlatformContentCards({ data }: { data: PlatformContentData }) {
               <RetireButton id={ready.id} />
             </div>
           </div>
+        ) : sent ? (
+          <p className="mt-3 text-sm text-muted-foreground">Envoyée dans le ticket de cette semaine : {sent.title}</p>
         ) : (
-          <p className="mt-3 text-sm text-muted-foreground">Aucune actu prête pour la semaine en cours : le ticket part sans ce bloc.</p>
+          <p className="mt-3 text-sm text-muted-foreground">Aucune actu cette semaine, le ticket part sans ce bloc.</p>
         )}
-        <h3 className="mt-5 text-sm font-semibold">Changer ou ajouter</h3>
-        <WeeklyNewsForm currentWeek={data.currentWeek} nextWeek={data.nextWeek} />
+        <button
+          type="button"
+          aria-expanded={editing}
+          onClick={() => setEditing((v) => !v)}
+          className="mt-3 inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm font-medium"
+        >
+          Changer
+        </button>
+        {editing ? <WeeklyNewsForm currentWeek={data.currentWeek} nextWeek={data.nextWeek} weekly={data.weekly} /> : null}
         {data.weekly.length ? (
           <ul className="mt-5 flex flex-col gap-1 text-sm text-muted-foreground">
             {data.weekly.map((n) => (
@@ -184,10 +202,12 @@ export function PlatformContentCards({ data }: { data: PlatformContentData }) {
                       Voir
                     </Link>
                   ) : null}
-                  <Link href={`/admin/blog/${p.id}`} className="underline underline-offset-2">
-                    Voir / modifier
-                  </Link>
-                  {p.status !== "draft" ? <UnpublishButton id={p.id} /> : null}
+                  {data.blogTenant ? (
+                    <Link href={`/admin/blog/${p.id}?tenant=${encodeURIComponent(data.blogTenant)}`} className="underline underline-offset-2">
+                      Voir / modifier
+                    </Link>
+                  ) : null}
+                  {p.status !== "draft" ? <UnpublishButton id={p.id} scheduled={p.status === "scheduled"} /> : null}
                 </div>
               </li>
             ))}

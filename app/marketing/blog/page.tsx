@@ -33,7 +33,7 @@ export default async function PlatformBlogPage() {
     <div className="df-mkt min-h-screen bg-background font-sans text-foreground antialiased">
       <Container className="max-w-5xl py-12 sm:py-16">
         <Eyebrow>Blog</Eyebrow>
-        <h1 className="mt-2 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">Le blog DetailFlow</h1>
+        <h1 className="mt-2 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl">Blog DetailFlow</h1>
         <p className="mt-2 text-muted-foreground">{DESCRIPTION}</p>
         {posts.length === 0 ? (
           <p className="mt-10 text-muted-foreground">Les premiers articles arrivent bientôt.</p>
@@ -54,6 +54,7 @@ export default async function PlatformBlogPage() {
                       className="aspect-video w-full rounded-xl border border-border object-cover"
                     />
                   )}
+                  {p.category && <p className="font-mono text-xs font-semibold uppercase text-primary">{p.category}</p>}
                   <p className="font-mono text-xs text-muted-foreground">{formatBlogDate(postDisplayDate(p))}</p>
                   <h2 className="text-lg font-semibold text-foreground">
                     <Link href={`/blog/${p.slug}`} className="hover:underline">

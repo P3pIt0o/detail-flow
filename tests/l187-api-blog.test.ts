@@ -222,7 +222,7 @@ describe("L187 — article de blog par l'API", () => {
 describe("L187 — publication à l'heure et isolation", () => {
   const insert = (company: number, slug: string, status: string, scheduled: string | null, published: string | null = null) =>
     pg.exec(
-      `INSERT INTO "blogPosts" ("companyId","slug","title","status","scheduledFor","publishedAt") VALUES (${company},'${slug}','Titre ${slug}','${status}',${scheduled ? `'${scheduled}'` : "NULL"},${published ? `'${published}'` : "NULL"})`,
+      `INSERT INTO "blogPosts" ("companyId","slug","title","body","status","scheduledFor","publishedAt") VALUES (${company},'${slug}','Titre ${slug}','Texte','${status}',${scheduled ? `'${scheduled}'` : "NULL"},${published ? `'${published}'` : "NULL"})`,
     )
 
   it("avant l'heure : invisible ; à l'heure : visible avant même le cron ; le cron bascule et pose publishedAt", async () => {
@@ -284,9 +284,9 @@ describe("L187 — publication à l'heure et isolation", () => {
   })
 
   it("image : servie seulement si un article EN LIGNE de la plateforme la référence", async () => {
-    await pg.exec(`INSERT INTO "blogPosts" ("companyId","slug","title","status","scheduledFor","coverImage") VALUES
-      (1,'a','A','scheduled','${new Date(NOW.getTime() - HOUR).toISOString()}','blog/company-1-a.jpg'),
-      (1,'b','B','scheduled','${new Date(NOW.getTime() + HOUR).toISOString()}','blog/company-1-b.jpg')`)
+    await pg.exec(`INSERT INTO "blogPosts" ("companyId","slug","title","body","status","scheduledFor","coverImage") VALUES
+      (1,'a','A','Texte','scheduled','${new Date(NOW.getTime() - HOUR).toISOString()}','blog/company-1-a.jpg'),
+      (1,'b','B','Texte','scheduled','${new Date(NOW.getTime() + HOUR).toISOString()}','blog/company-1-b.jpg')`)
     expect(await isPlatformLiveImage("blog/company-1-a.jpg", NOW)).toBe(true)
     expect(await isPlatformLiveImage("blog/company-1-b.jpg", NOW)).toBe(false)
     expect(await isPlatformLiveImage("blog/company-2-a.jpg", NOW)).toBe(false)

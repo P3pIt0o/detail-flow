@@ -124,11 +124,12 @@ export async function saveWeeklyNewsAction(_prev: NewsletterActionState, formDat
     const saved = await saveWeeklyNews(checked.value, "admin")
     if (saved.kind === "sent") return { ok: false, error: "L'actu de cette semaine est déjà partie dans un ticket." }
     if (saved.kind === "retired") return { ok: false, error: "L'actu de cette semaine a été retirée." }
+    if (saved.kind === "ticket_gone") return { ok: false, error: "Le ticket de cette semaine est déjà parti : choisissez la semaine suivante." }
   } catch {
     return { ok: false, error: "Enregistrement impossible : la migration L187 est-elle appliquée ?" }
   }
   revalidatePath("/super-admin/nouveautes")
-  return { ok: true, message: "Actu enregistrée pour le prochain ticket de cette semaine." }
+  return { ok: true, message: "Actu enregistrée pour le ticket de la semaine choisie." }
 }
 
 export async function retireWeeklyNewsAction(_prev: NewsletterActionState, formData: FormData): Promise<NewsletterActionState> {

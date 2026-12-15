@@ -7,7 +7,7 @@ import "server-only"
 import { cache } from "react"
 import { headers } from "next/headers"
 import type { MetadataRoute } from "next"
-import { and, desc, eq, sql } from "drizzle-orm"
+import { and, desc, eq, getTableColumns, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { blogPosts, companies, services } from "@/lib/db/schema"
 import { getCurrentTenant, type Tenant } from "@/lib/tenant"
@@ -16,7 +16,10 @@ import { tenantCanonicalUrl, tenantSeoIdentity } from "@/lib/seo/tenant-url"
 import { tenantSlugForHost, type HostUrlOptions } from "@/lib/seo/host-sitemap"
 import { isOwnBlogImage } from "@/lib/blog/model"
 
-export type BlogPost = typeof blogPosts.$inferSelect
+export type BlogPost = Omit<typeof blogPosts.$inferSelect, "scheduledFor" | "category">
+
+// L187 : les blogs des detailers ne lisent pas les colonnes ajoutées pour la plateforme (migration en retard → ils restent lisibles).
+const { scheduledFor: _scheduledFor, category: _category, ...postColumns } = getTableColumns(blogPosts)
 
 /** Sites personnalisés sans blog (décision L56) : /blog y rend 404, entrée absente de « Plus ». */
 export const SITES_WITHOUT_BLOG: ReadonlySet<string> = new Set(["rozan", "cleanyzer"])
@@ -39,7 +42,7 @@ async function tolerant<T>(fallback: T, run: () => Promise<T>): Promise<T> {
 export async function listPublishedPosts(companyId: number): Promise<BlogPost[]> {
   return tolerant([], () =>
     db
-      .select()
+      .select(postColumns)
       .from(blogPosts)
       .where(and(eq(blogPosts.companyId, companyId), eq(blogPosts.status, "published")))
       .orderBy(desc(blogPosts.publishedAt), desc(blogPosts.id)),
@@ -49,7 +52,7 @@ export async function listPublishedPosts(companyId: number): Promise<BlogPost[]>
 export async function getPublishedPost(companyId: number, slug: string): Promise<BlogPost | null> {
   return tolerant(null, async () => {
     const [row] = await db
-      .select()
+      .select(postColumns)
       .from(blogPosts)
       .where(and(eq(blogPosts.companyId, companyId), eq(blogPosts.slug, slug), eq(blogPosts.status, "published")))
       .limit(1)
@@ -60,7 +63,7 @@ export async function getPublishedPost(companyId: number, slug: string): Promise
 /** Admin : article de CE tenant uniquement (un id d'un autre tenant → null). */
 export async function getOwnPost(companyId: number, id: number): Promise<BlogPost | null> {
   const [row] = await db
-    .select()
+    .select(postColumns)
     .from(blogPosts)
     .where(and(eq(blogPosts.companyId, companyId), eq(blogPosts.id, id)))
     .limit(1)
@@ -68,7 +71,7 @@ export async function getOwnPost(companyId: number, id: number): Promise<BlogPos
 }
 
 export async function listOwnPosts(companyId: number): Promise<BlogPost[]> {
-  return db.select().from(blogPosts).where(eq(blogPosts.companyId, companyId)).orderBy(desc(blogPosts.updatedAt))
+  return db.select(postColumns).from(blogPosts).where(eq(blogPosts.companyId, companyId)).orderBy(desc(blogPosts.updatedAt))
 }
 
 /** Prestations de CE tenant proposées comme « prestation liée » (admin). */

@@ -574,6 +574,7 @@ export const blogPosts = pgTable(
     publishedAt: timestamp("publishedAt"),
     // L187 (scripts/l187-actu-blog-plateforme-migration.sql) : heure de publication d'un article « scheduled ».
     scheduledFor: timestamp("scheduledFor"),
+    category: text("category"),
     createdAt: timestamp("createdAt").notNull().defaultNow(),
     updatedAt: timestamp("updatedAt").notNull().defaultNow(),
   },

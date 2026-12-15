@@ -17,6 +17,7 @@ import {
 } from "@/lib/db/schema"
 import { getRecentPlatformPost } from "@/lib/blog/platform"
 import {
+  isoWeekKey,
   WEEKLY_NEWS_STATUSES,
   type WeeklyNewsInput,
   type WeeklyNewsRecord,
@@ -589,7 +590,26 @@ export async function retireWeeklyNews(id: number): Promise<boolean> {
   return rows.length > 0
 }
 
-export type SaveWeeklyNewsResult = { kind: "created" | "replaced"; id: number } | { kind: "sent" } | { kind: "retired" }
+export type SaveWeeklyNewsResult =
+  | { kind: "created" | "replaced"; id: number }
+  | { kind: "sent" }
+  | { kind: "retired" }
+  | { kind: "ticket_gone" }
+
+/** Le ticket du mardi (ou d'après) de cette semaine est-il déjà créé ? Un premier envoi le lundi ne compte pas. */
+async function weekTicketGone(week: string): Promise<boolean> {
+  try {
+    const rows = await db
+      .select({ sendDate: newsletterCampaigns.sendDate })
+      .from(newsletterCampaigns)
+      .where(eq(newsletterCampaigns.kind, "nouveautes"))
+      .orderBy(desc(newsletterCampaigns.sendDate))
+      .limit(4)
+    return rows.some((r) => isoWeekKey(r.sendDate) === week && new Date(`${r.sendDate}T12:00:00Z`).getUTCDay() !== 1)
+  } catch {
+    return false // table des campagnes absente : aucun ticket n'a pu partir
+  }
+}
 
 /**
  * Idempotent par semaine : remplace l'actu « prete » de la semaine. Semaine déjà envoyée : refus. Semaine retirée :
@@ -608,6 +628,7 @@ export async function saveWeeklyNews(input: WeeklyNewsInput, origin: "api" | "ad
   for (let attempt = 0; attempt < 2; attempt++) {
     const rows = await db.select().from(platformWeeklyNews).where(eq(platformWeeklyNews.week, input.week))
     if (rows.some((r) => r.status === "envoyee")) return { kind: "sent" }
+    if (await weekTicketGone(input.week)) return { kind: "ticket_gone" }
     const ready = rows.find((r) => r.status === "prete")
     if (ready) {
       const updated = await db

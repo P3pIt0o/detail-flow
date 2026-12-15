@@ -256,7 +256,7 @@ export function renderNewsletter(input: NewsletterRenderInput): { subject: strin
 <tr><td style="font:700 11px ${MONO};letter-spacing:.1em;color:#7FB0FF">NOUVEL OUTIL</td></tr>
 <tr><td style="padding:8px 0 0;font:700 16px/1.3 ${SANS};color:#ffffff">${escapeHtml(oneLine(weeklyShown.toolName ?? ""))}</td></tr>
 <tr><td style="padding:6px 0 0;font:14.5px/1.5 ${SANS};color:#C8D4EA">${escapeHtml(oneLine(weeklyShown.toolText ?? ""))}</td></tr>
-<tr><td style="padding:10px 0 0"><a href="${escapeHtml(toolUrl ?? "")}" style="font:700 13px ${SANS};color:#7FB0FF;text-decoration:none">Découvrir →</a></td></tr>
+<tr><td style="padding:10px 0 0"><a href="${escapeHtml(toolUrl ?? "")}" style="font:700 13px ${SANS};color:#7FB0FF;text-decoration:none">Voir l'outil →</a></td></tr>
 </table></td></tr></table></td></tr>`
           : ""
       }`
@@ -266,7 +266,7 @@ export function renderNewsletter(input: NewsletterRenderInput): { subject: strin
 <tr><td style="font:700 16.5px/1.3 ${SANS};color:${INK}">${escapeHtml(oneLine(blogShown.title))}</td></tr>${
         blogUrl
           ? `
-<tr><td style="padding:6px 0 10px"><a href="${escapeHtml(blogUrl)}" style="font:700 13px ${SANS};color:${BLUE};text-decoration:none">Lire l'article →</a></td></tr>`
+<tr><td style="padding:6px 0 10px"><a href="${escapeHtml(blogUrl)}" style="font:700 13px ${SANS};color:${BLUE};text-decoration:none">Lire sur le blog →</a></td></tr>`
           : ""
       }`
     : ""
@@ -359,12 +359,12 @@ ${adviceFlow ? `<tr><td align="center" style="padding:16px 0 0;font:12px/1.9 ${M
           oneLine(weeklyShown.title),
           oneLine(weeklyShown.body),
           `Source : ${oneLine(weeklyShown.sourceName ?? "")}${newsUrl ? ` → Lire l'article : ${newsUrl}` : ""}`,
-          ...(toolShown ? ["", "NOUVEL OUTIL", oneLine(weeklyShown.toolName ?? ""), oneLine(weeklyShown.toolText ?? ""), `→ Découvrir : ${toolUrl}`] : []),
+          ...(toolShown ? ["", "NOUVEL OUTIL", oneLine(weeklyShown.toolName ?? ""), oneLine(weeklyShown.toolText ?? ""), `→ Voir l'outil : ${toolUrl}`] : []),
           "",
         ]
       : []),
     ...(blogShown
-      ? [`${blogNum} SUR LE BLOG`, oneLine(blogShown.title), ...(blogUrl ? [`→ Lire l'article : ${blogUrl}`] : []), ""]
+      ? [`${blogNum} SUR LE BLOG`, oneLine(blogShown.title), ...(blogUrl ? [`→ Lire sur le blog : ${blogUrl}`] : []), ""]
       : []),
     ...(partners.length
       ? [`${partnerNum} CODE PARTENAIRE`, ...partners.map((o) => `${oneLine(o.body)} · ${oneLine(o.title)} : code ${oneLine(o.code ?? "")} (${o.href ?? ""})`), ""]

@@ -10,7 +10,9 @@
 -- SÛRETÉ : aucun UPDATE, aucun DROP, aucun RENAME, aucun changement de type.
 -- IDEMPOTENT : rejouable sans effet de bord.
 -- NE PAS exécuter automatiquement : branche Neon de dev d'abord (Preview), puis
--- production après fusion (branche de sauvegarde Neon créée juste avant).
+-- production AVANT la fusion (branche de sauvegarde Neon créée juste avant).
+-- Additive : l'ancien code fonctionne avec ces colonnes, pas l'inverse.
+-- 3. "blogPosts"."category" : étiquette d'un article de la plateforme (nullable).
 -- ============================================================================
 
 CREATE TABLE IF NOT EXISTS "platform_weekly_news" (
@@ -35,3 +37,4 @@ CREATE INDEX IF NOT EXISTS "platform_weekly_news_week_idx"
   ON "platform_weekly_news" ("week");
 
 ALTER TABLE "blogPosts" ADD COLUMN IF NOT EXISTS "scheduledFor" timestamp;
+ALTER TABLE "blogPosts" ADD COLUMN IF NOT EXISTS "category" text;

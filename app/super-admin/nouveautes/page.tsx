@@ -7,8 +7,7 @@ import { pickFreshNews } from "@/lib/newsletter/news"
 import { buildAudience } from "@/lib/newsletter/recipients"
 import { newsletterConfig } from "@/lib/newsletter/send"
 import { ADVICE_PACK, adviceStock, adviceToItem, pickAdvice } from "@/lib/newsletter/conseils"
-import { getRecentPlatformPost, listPlatformPosts, platformBlogCompanyId, postDisplayDate } from "@/lib/blog/platform"
-import { formatBlogDate } from "@/components/blog/blog-list"
+import { getPlatformBlogIdentity, getRecentPlatformPost, listPlatformPosts, platformBlogCompanyId, postDisplayDate } from "@/lib/blog/platform"
 import { blogToItem, currentWeekKey, nextWeekKey, weeklyNewsToItem } from "@/lib/platform-content/weekly-news"
 import { PlatformContentCards, type PlatformContentData } from "@/components/super-admin/platform-content-cards"
 import {
@@ -22,6 +21,12 @@ import {
 import { NewsletterPanel, type NewsletterPanelData } from "@/components/super-admin/newsletter-panel"
 
 export const dynamic = "force-dynamic"
+
+/** Date et heure de Paris d'un article (« mar. 16/12 07:00 »). */
+const dateTimeLabel = (d: Date | null) =>
+  d
+    ? new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(d)
+    : "Sans date"
 
 export default async function SuperAdminNewsletterPage() {
   await requireSuperAdmin()
@@ -49,6 +54,7 @@ export default async function SuperAdminNewsletterPage() {
   const platform: PlatformContentData = {
     migrationApplied: false,
     blogConfigured: Boolean(platformBlogCompanyId()),
+    blogTenant: (await getPlatformBlogIdentity())?.slug ?? null,
     currentWeek: currentWeekKey(now),
     nextWeek: nextWeekKey(now),
     weekly: [],
@@ -63,7 +69,7 @@ export default async function SuperAdminNewsletterPage() {
       title: p.title,
       slug: p.slug,
       status: p.status,
-      dateLabel: formatBlogDate(postDisplayDate(p)) || "Sans date",
+      dateLabel: dateTimeLabel(postDisplayDate(p)),
     }))
   } catch {
     // Migration L187 pas encore appliquée : la carte l'indique.

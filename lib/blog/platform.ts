@@ -6,7 +6,7 @@
  * Les lectures PUBLIQUES tolèrent l'absence de colonne / table (migration en retard → aucun 500).
  */
 import "server-only"
-import { and, desc, eq, lte, ne, or, sql } from "drizzle-orm"
+import { and, desc, eq, isNull, lte, ne, or, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { blogPosts, companies } from "@/lib/db/schema"
 import { isOwnBlogImage, isPostLive } from "@/lib/blog/model"
@@ -30,9 +30,12 @@ async function tolerant<T>(fallback: T, run: () => Promise<T>): Promise<T> {
   }
 }
 
+/** Un article programmé vidé de son texte (depuis l'éditeur) n'est jamais mis en ligne. */
+const hasText = sql`btrim(${blogPosts.body}, E' \n\r\t') <> ''`
+
 /** Publié, ou programmé dont l'heure est arrivée (visible avant même le passage du cron). */
 const liveCondition = (now: Date) =>
-  or(eq(blogPosts.status, "published"), and(eq(blogPosts.status, "scheduled"), lte(blogPosts.scheduledFor, now)))
+  or(eq(blogPosts.status, "published"), and(eq(blogPosts.status, "scheduled"), lte(blogPosts.scheduledFor, now), hasText))
 
 const publicationDate = sql`coalesce(${blogPosts.publishedAt}, ${blogPosts.scheduledFor})`
 
@@ -123,6 +126,7 @@ export type PlatformPostInput = {
   title: string
   summary: string
   body: string
+  category: string
   coverImage: string | null
   coverAlt: string
   scheduledFor: Date
@@ -131,6 +135,7 @@ export type PlatformPostInput = {
 export type SavePostResult =
   | { kind: "created" | "updated"; id: number; slug: string }
   | { kind: "published"; slug: string }
+  | { kind: "withdrawn"; slug: string }
   | { kind: "unavailable" }
 
 /**
@@ -148,19 +153,29 @@ export async function savePlatformPost(input: PlatformPostInput, now: Date = new
       .limit(1)
     if (existing) {
       if (isPostLive(existing, now) || existing.publishedAt) return { kind: "published", slug: input.slug }
+      // Brouillon qui garde une heure programmée = dépublié par l'équipe : l'outil ne le remet pas en ligne.
+      if (existing.status === "draft" && existing.scheduledFor) return { kind: "withdrawn", slug: input.slug }
       const rows = await db
         .update(blogPosts)
         .set({
           title: input.title,
           summary: input.summary,
           body: input.body,
+          category: input.category,
           coverImage: input.coverImage,
           coverAlt: input.coverAlt,
           status: "scheduled",
           scheduledFor: input.scheduledFor,
           updatedAt: now,
         })
-        .where(and(eq(blogPosts.companyId, companyId), eq(blogPosts.id, existing.id), ne(blogPosts.status, "published")))
+        .where(
+          and(
+            eq(blogPosts.companyId, companyId),
+            eq(blogPosts.id, existing.id),
+            ne(blogPosts.status, "published"),
+            or(ne(blogPosts.status, "draft"), isNull(blogPosts.scheduledFor)),
+          ),
+        )
         .returning({ id: blogPosts.id })
       if (rows[0]) return { kind: "updated", id: rows[0].id, slug: input.slug }
       continue
@@ -173,6 +188,7 @@ export async function savePlatformPost(input: PlatformPostInput, now: Date = new
         title: input.title,
         summary: input.summary,
         body: input.body,
+        category: input.category,
         coverImage: input.coverImage,
         coverAlt: input.coverAlt,
         status: "scheduled",
@@ -192,7 +208,7 @@ export async function publishDuePlatformPosts(now: Date): Promise<number> {
   const rows = await db
     .update(blogPosts)
     .set({ status: "published", publishedAt: sql`${blogPosts.scheduledFor}`, updatedAt: now })
-    .where(and(eq(blogPosts.companyId, companyId), eq(blogPosts.status, "scheduled"), lte(blogPosts.scheduledFor, now)))
+    .where(and(eq(blogPosts.companyId, companyId), eq(blogPosts.status, "scheduled"), lte(blogPosts.scheduledFor, now), hasText))
     .returning({ id: blogPosts.id })
   return rows.length
 }

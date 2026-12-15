@@ -80,6 +80,7 @@ export default async function PlatformBlogPostPage({ params }: Params) {
         </nav>
         <article>
           <header className="mb-8">
+            {post.category && <p className="mb-2 font-mono text-xs font-semibold uppercase text-primary">{post.category}</p>}
             <h1 className="text-3xl font-semibold tracking-tight text-balance text-foreground sm:text-4xl">{post.title}</h1>
             <p className="mt-2 font-mono text-xs text-muted-foreground">{formatBlogDate(date)}</p>
           </header>
@@ -98,7 +99,7 @@ export default async function PlatformBlogPostPage({ params }: Params) {
           <BlogBody body={post.body} imageUrl={(p) => (isOwnBlogImage(p, identity.id) ? blogImageSrc(identity.slug, p) : null)} />
         </article>
         <aside className="mt-12 rounded-2xl border border-border bg-card p-6 text-center">
-          <p className="font-semibold text-foreground">Prêt à simplifier la gestion de votre centre ?</p>
+          <p className="font-semibold text-foreground">Prêt à gagner du temps sur votre activité ?</p>
           <Link
             href={PLATFORM_BLOG_CTA.href}
             className="mt-4 inline-flex min-h-11 items-center rounded-full bg-primary px-6 text-sm font-semibold text-primary-foreground"
