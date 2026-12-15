@@ -247,6 +247,7 @@ export async function revokePartnerAccess(partnerId: number, userId: string): Pr
 
 // L'envoi ne lève jamais (réponse de connexion identique pour toute adresse) :
 // l'échec est noté ici pour que le super-admin en soit averti.
+// shortcut: état en mémoire du processus (même requête que l'invitation), à passer en base si l'envoi devient asynchrone.
 const failedLinks = new Set<string>()
 export function markLinkFailed(email: string): void {
   failedLinks.add(email)

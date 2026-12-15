@@ -8,7 +8,8 @@ const partner = vi.hoisted(() => ({ find: vi.fn() }))
 vi.mock("server-only", () => ({}))
 vi.mock("@/lib/email/send", () => ({ sendEmail }))
 // L175 : limite d'envoi comptée en base (simulée comme dans les tests L175, toujours autorisée).
-vi.mock("@/lib/db", () => ({ db: {}, pool: { query: async () => ({ rows: [{ n: 1 }] }) } }))
+const limit = vi.hoisted(() => ({ n: 1 }))
+vi.mock("@/lib/db", () => ({ db: {}, pool: { query: async () => ({ rows: [{ n: limit.n }] }) } }))
 // `lib/auth` construit aussi `auth` sur le pool : on ne l'initialise pas, seuls les tests ci-dessous créent un vrai flux.
 vi.mock("better-auth", async (importOriginal) => {
   const real = await importOriginal<typeof import("better-auth")>()
@@ -48,6 +49,7 @@ const link = () => sendEmail.mock.calls.at(-1)![0].html.match(/href="([^"]+magic
 
 beforeEach(() => {
   vi.clearAllMocks()
+  limit.n = 1
   sendEmail.mockResolvedValue({ ok: true, id: "simulé" })
   partner.find.mockImplementation(async (email: string) =>
     email === EMAIL ? { partnerName: "Marque A", name: "Camille" } : null,
@@ -102,6 +104,18 @@ describe("L172 — lien de connexion", () => {
     expect((await ask(auth, EMAIL)).status).toBe(200)
     expect(markLinkFailed).toHaveBeenCalledWith(EMAIL)
     spy.mockRestore()
+  })
+
+  it("limite d'envoi atteinte : aucun e-mail, invitation signalée comme non envoyée (partenaire seulement)", async () => {
+    const { auth } = makeAuth()
+    limit.n = 99
+    expect((await ask(auth, EMAIL)).status).toBe(200)
+    expect(sendEmail).not.toHaveBeenCalled()
+    expect(markLinkFailed).toHaveBeenCalledWith(EMAIL)
+
+    vi.mocked(markLinkFailed).mockClear()
+    await ask(auth, EMAIL, "/formation")
+    expect(markLinkFailed).not.toHaveBeenCalled()
   })
 
   it("aiguillage : /formation n'envoie jamais l'e-mail partenaire, /partenaire jamais celui de la formation", async () => {

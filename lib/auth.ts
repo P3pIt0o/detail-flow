@@ -283,8 +283,12 @@ export const authOptions = {
       sendMagicLink: async ({ email, url }, ctx) => {
         const h = ctx?.headers ?? ctx?.request?.headers
         const ip = clientIp(h)
-        if (!(await allowMagicLink(email, ip))) return
         const link = pinMagicLinkOrigin(url)
+        if (!(await allowMagicLink(email, ip))) {
+          // L172 : limite atteinte → l'invitation du super-admin doit être signalée « non envoyée ».
+          if (isPartnerSpaceLink(link)) markLinkFailed(email.toLowerCase())
+          return
+        }
         // L172 : lien demandé depuis l'espace partenaire → e-mail partenaire, envoyé aux seuls comptes partenaires.
         if (isPartnerSpaceLink(link)) await sendPartnerLink({ email, url: link })
         else await sendMagicLinkEmail({ email, url: link })
