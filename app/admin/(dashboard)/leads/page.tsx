@@ -1,7 +1,7 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { requireCompanyMember } from "@/lib/admin"
-import { canUseFeature } from "@/lib/licensing/enforce"
+import { getLeadsAccess, LEADS_READ_ONLY_MESSAGE } from "@/lib/leads/access"
 import { businessToday } from "@/lib/analytics/periods"
 import {
   addDaysYmd,
@@ -60,7 +60,8 @@ export default async function LeadsPage({
 }) {
   const ctx = await requireCompanyMember()
   const companyId = ctx.tenant.id
-  const allowed = await canUseFeature(companyId, "leads_crm")
+  const access = await getLeadsAccess(companyId)
+  const canWrite = access === "full"
 
   const header = (
     <header className="flex flex-wrap items-start justify-between gap-3">
@@ -70,11 +71,11 @@ export default async function LeadsPage({
           Suivez vos prospects de la première demande jusqu&apos;au client.
         </p>
       </div>
-      {allowed ? <NewLeadDialog /> : null}
+      {canWrite ? <NewLeadDialog /> : null}
     </header>
   )
 
-  if (!allowed) {
+  if (access === "locked") {
     return (
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-4 sm:p-6">
         {header}
@@ -165,6 +166,17 @@ export default async function LeadsPage({
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 p-4 sm:p-6">
       {header}
+      {canWrite ? null : (
+        <div role="note" className="flex flex-col items-start gap-2 rounded-xl border border-border bg-muted p-4">
+          <p className="text-sm leading-relaxed text-foreground">{LEADS_READ_ONLY_MESSAGE}</p>
+          <Link
+            href={withTenant("/admin/abonnement", tenant)}
+            className="inline-flex min-h-11 items-center rounded-lg border border-border bg-background px-4 text-sm font-medium text-foreground hover:bg-muted"
+          >
+            Voir mon abonnement
+          </Link>
+        </div>
+      )}
       <LeadsKpis kpis={kpis} tenant={tenant} />
       <LeadsFilters />
 
@@ -183,9 +195,7 @@ export default async function LeadsPage({
               <p className="max-w-sm text-sm text-muted-foreground text-pretty">
                 Ajoutez un prospect manuellement ou recevez vos demandes depuis votre site.
               </p>
-              <div className="pt-1">
-                <NewLeadDialog />
-              </div>
+              <div className="pt-1">{canWrite ? <NewLeadDialog /> : null}</div>
             </>
           )}
         </div>

@@ -17,6 +17,7 @@ import { OFFRE_UNIQUE } from "@/lib/pricing/offer-mode"
 import { monthlyIncludedSms } from "@/lib/sms/config"
 import { SUBSCRIPTION_TRIAL_DAYS, describeSubscriptionPlan, isCompanyTrialEligible } from "@/lib/billing/subscription-core"
 import { createPgSubscriptionStore } from "@/lib/billing/subscription-server"
+import { loadPausedSubscriptionPrice, type SubscriptionResumeDeps } from "@/lib/billing/subscription-portal"
 import { parseDesiredPlan } from "@/lib/pricing/desired-plan"
 import {
   ALL_IN_OFFER_NAME,
@@ -30,6 +31,7 @@ import {
   SaasAllInOfferCard,
   SaasCheckoutButton,
   SaasPortalButton,
+  SaasResumeButton,
 } from "@/components/admin/saas-billing/billing-buttons"
 
 export const metadata: Metadata = { title: "Mon abonnement DetailFlow", robots: { index: false, follow: false } }
@@ -66,6 +68,12 @@ export default async function SaasBillingPage({
         )
       : null
   const contact = ALL_IN_PLAN.contactNote
+  const paused = company?.subscriptionStatus === "paused"
+  // Montant affiché avant le prélèvement ; sans lui, pas de bouton de reprise.
+  const resumePrice =
+    paused && isOwner && company
+      ? await loadPausedSubscriptionPrice(company, () => getStripe() as unknown as SubscriptionResumeDeps["stripe"])
+      : null
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-8">
@@ -111,7 +119,7 @@ export default async function SaasBillingPage({
               ))}
             </div>
           </div>
-          {company.currentPeriodEnd ? (
+          {company.currentPeriodEnd && !paused ? (
             <dl className="flex flex-col gap-1 text-sm">
               <dt className="text-muted-foreground">{describeSaasPeriodEndLabel(company)}</dt>
               <dd className="font-medium">
@@ -125,9 +133,30 @@ export default async function SaasBillingPage({
               de paiement, votre espace reviendra à Essentiel.
             </p>
           ) : null}
+          {paused ? (
+            <p role="note" className="text-sm leading-relaxed text-foreground">
+              Votre essai gratuit est terminé.
+              {isOwner
+                ? " Ajoutez un moyen de paiement avec « Gérer ma facturation », puis reprenez votre abonnement. Le paiement de la première période est prélevé immédiatement."
+                : null}
+            </p>
+          ) : null}
           {isOwner ? (
             <div className="flex flex-col gap-2 border-t border-border pt-5">
-              <SaasPortalButton />
+              {resumePrice ? (
+                <p className="text-sm font-medium tabular-nums">
+                  Tarif de votre abonnement : {euros(resumePrice.amountCents)}
+                  {resumePrice.interval === "year" ? " par an" : " par mois"}
+                </p>
+              ) : paused ? (
+                <p role="alert" className="text-sm leading-relaxed text-destructive">
+                  Impossible de vérifier votre tarif pour le moment. Réessayez dans un instant.
+                </p>
+              ) : null}
+              <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-start">
+                {resumePrice ? <SaasResumeButton /> : null}
+                <SaasPortalButton />
+              </div>
               <p className="text-sm leading-relaxed text-muted-foreground">
                 Moyen de paiement, factures et résiliation, via l&apos;espace sécurisé Stripe.
               </p>
@@ -164,6 +193,7 @@ export default async function SaasBillingPage({
                 yearlyPriceCents={allIn.yearlyPriceCents}
                 yearlyAvailable={allIn.yearlyAvailable}
                 isOwner={isOwner}
+                available={allIn.monthlyAvailable}
                 highlights={[
                   trialEligible ? `${SUBSCRIPTION_TRIAL_DAYS} jours gratuits, sans carte bancaire` : "Essai gratuit déjà utilisé",
                   INDEPENDANT_ZERO_COMMISSION_HIGHLIGHT,
@@ -171,7 +201,7 @@ export default async function SaasBillingPage({
                 ]}
               />
               )}
-              {trialEligible ? (
+              {trialEligible && allIn?.monthlyAvailable ? (
                 <p className="text-xs leading-relaxed text-muted-foreground">
                   Ajoutez un moyen de paiement avant la fin de l&apos;essai pour continuer sur {ALL_IN_OFFER_NAME}. Sinon,
                   retour à Essentiel.
