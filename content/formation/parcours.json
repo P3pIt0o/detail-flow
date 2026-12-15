@@ -1,0 +1,87 @@
+{
+  "paths": [
+    {
+      "id": "demarrer",
+      "number": 1,
+      "title": "Démarrer",
+      "subtitle": "Avant ton premier client : statut, assurance, matériel, prix, formules et page de réservation."
+    },
+    {
+      "id": "lancer",
+      "number": 2,
+      "title": "Lancer",
+      "subtitle": "Tes 90 premiers jours : premiers clients, premiers avis, les pros, et de quoi garder le cap."
+    },
+    {
+      "id": "developper",
+      "number": 3,
+      "title": "Développer",
+      "subtitle": "Panier moyen, flottes, prestations complémentaires et basse saison.",
+      "upcoming": ["Augmenter ton panier moyen", "Les flottes et les clients pros récurrents", "Les prestations complémentaires", "Passer la basse saison"]
+    },
+    {
+      "id": "structurer",
+      "number": 4,
+      "title": "Structurer",
+      "subtitle": "Local ou atelier, premier salarié ou sous-traitant, déléguer.",
+      "upcoming": ["Un local ou un atelier", "Ton premier salarié ou sous-traitant", "Déléguer sans perdre la qualité"]
+    }
+  ],
+  "bientot": ["Kit commercial", "Manuel technique", "Ce qui marche ailleurs"],
+  "outils": [
+    { "id": "taux-horaire", "title": "Taux horaire réel", "kind": "calculateur", "summary": "Ce que ton heure doit rapporter pour te verser le revenu voulu.", "ready": true },
+    { "id": "ceramique", "title": "Prix d'une céramique", "kind": "calculateur", "summary": "Produit et main-d'œuvre, au centime.", "ready": true },
+    { "id": "deplacement", "title": "Frais de déplacement", "kind": "calculateur", "summary": "Kilomètres et temps de trajet à facturer.", "ready": true },
+    { "id": "etat-des-lieux", "title": "État des lieux du véhicule", "kind": "checklist", "summary": "À remplir avec le client avant de toucher la voiture.", "ready": true },
+    { "id": "interieur", "title": "Intérieur complet", "kind": "checklist", "summary": "L'ordre qui fait gagner du temps.", "ready": true },
+    { "id": "exterieur", "title": "Extérieur", "kind": "checklist", "summary": "Du lavage au contrôle final.", "ready": true },
+    { "id": "dilutions", "title": "Fiche dilutions", "kind": "modele", "summary": "Tes dilutions, produit par produit.", "ready": false },
+    { "id": "cgv", "title": "Modèle de conditions de vente", "kind": "modele", "summary": "Acompte, annulation, rétractation.", "ready": false }
+  ],
+  "checklists": [
+    {
+      "id": "etat-des-lieux",
+      "title": "État des lieux du véhicule",
+      "intro": "À faire avec le client, photos à l'appui, avant la première intervention.",
+      "items": [
+        { "key": "plaque", "label": "Plaque et modèle notés" },
+        { "key": "kilometrage", "label": "Kilométrage relevé" },
+        { "key": "photos-4", "label": "Photos des quatre côtés" },
+        { "key": "photos-defauts", "label": "Rayures, impacts et défauts existants photographiés" },
+        { "key": "interieur", "label": "Intérieur photographié (sièges, moquettes, ciel de toit)" },
+        { "key": "objets", "label": "Objets de valeur laissés dans le véhicule notés" },
+        { "key": "signature", "label": "État des lieux relu et signé par le client" }
+      ]
+    },
+    {
+      "id": "interieur",
+      "title": "Intérieur complet",
+      "intro": "Toujours du haut vers le bas, du plus sec au plus humide.",
+      "items": [
+        { "key": "vider", "label": "Véhicule vidé, tapis sortis" },
+        { "key": "souffler", "label": "Habitacle soufflé pour décoller la poussière" },
+        { "key": "aspirer", "label": "Première aspiration à sec : sièges et moquettes" },
+        { "key": "plastiques", "label": "Plastiques et tableau de bord nettoyés" },
+        { "key": "taches", "label": "Taches traitées selon la matière" },
+        { "key": "vitres", "label": "Vitres intérieures nettoyées" },
+        { "key": "finition", "label": "Aspiration de finition et tapis remis" },
+        { "key": "controle", "label": "Contrôle final à la lampe" }
+      ]
+    },
+    {
+      "id": "exterieur",
+      "title": "Extérieur",
+      "intro": "Une méthode qui limite les rayures de lavage.",
+      "items": [
+        { "key": "jantes", "label": "Jantes et passages de roues d'abord" },
+        { "key": "prelavage", "label": "Prélavage pour décoller le plus gros" },
+        { "key": "lavage", "label": "Lavage à deux seaux, du haut vers le bas" },
+        { "key": "rincage", "label": "Rinçage complet" },
+        { "key": "sechage", "label": "Séchage avec une microfibre propre" },
+        { "key": "vitres", "label": "Vitres extérieures" },
+        { "key": "protection", "label": "Protection appliquée selon la prestation" },
+        { "key": "controle", "label": "Contrôle final à la lampe, photos après" }
+      ]
+    }
+  ]
+}

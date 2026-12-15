@@ -332,3 +332,37 @@ html.df-bv2-bar [data-df-whatsapp] a {
   .clz-rev-track { animation: none; width: auto; flex-wrap: wrap; justify-content: center; }
   .clz-rev-card[aria-hidden="true"] { display: none; }
 }
+
+/* L175 — Centre de formation DetailFlow (/formation). Téléphone : clair par défaut (lecture en plein soleil), sombre si le
+   téléphone l'est. Ordinateur : fond marine (aperçu). `screen` seulement : l'impression des checklists reste claire. */
+.fm { --fm-bg: #f6f8fc; --fm-card: #ffffff; --fm-ink: #0b1220; --fm-muted: #4b5563; --fm-line: #d5dce6; --fm-blue: #1a5fe0; --fm-ok: #14803c; --fm-danger: #b42318; background: var(--fm-bg); color: var(--fm-ink); }
+@media screen and (prefers-color-scheme: dark), screen and (min-width: 1024px) {
+  .fm { --fm-bg: #0b1220; --fm-card: #121b2e; --fm-ink: #f1f5fb; --fm-muted: #9fb0ce; --fm-line: #28344d; --fm-blue: #5b9bff; --fm-ok: #4ade80; --fm-danger: #f97066; }
+}
+.fm-card { background: var(--fm-card); border: 1px solid var(--fm-line); border-radius: 1rem; }
+.fm-line { border-color: var(--fm-line); }
+.fm-muted { color: var(--fm-muted); }
+.fm-btn { display: inline-flex; min-height: 48px; align-items: center; justify-content: center; gap: .5rem; border-radius: .875rem; background: #1f6bff; color: #fff; padding: 0 1.25rem; font-weight: 700; font-size: 1rem; }
+.fm-btn-sec { background: transparent; color: var(--fm-blue); border: 2px solid var(--fm-blue); }
+.fm-btn:focus-visible, .fm-link:focus-visible, .fm-field:focus-visible { outline: 3px solid var(--fm-blue); outline-offset: 2px; }
+.fm-field { min-height: 48px; width: 100%; border-radius: .75rem; border: 1px solid var(--fm-line); background: var(--fm-card); color: var(--fm-ink); padding: 0 .75rem; font-size: 1rem; }
+.fm-seg { display: flex; gap: 4px; }
+.fm-seg > span { height: 8px; flex: 1; border-radius: 4px; background: var(--fm-line); overflow: hidden; }
+.fm-seg > span > i { display: block; height: 100%; width: 0; background: var(--fm-blue); transition: width 300ms ease; }
+.fm-seg > span[data-done="true"] > i { width: 100%; animation: fm-fill 300ms ease; }
+@keyframes fm-fill { from { width: 0; } }
+/* Téléphone : aucun texte sous 16 px. */
+@media (max-width: 1023px) { .fm .text-xs, .fm .text-sm, .fm .text-\[15px\] { font-size: 16px; } }
+.fm-tick { width: 24px; height: 24px; flex: none; border: 2px solid var(--fm-line); border-radius: 7px; display: grid; place-items: center; transition: background 150ms, border-color 150ms; }
+.fm-tick svg { width: 16px; height: 16px; stroke: #fff; stroke-width: 3; fill: none; stroke-dasharray: 24; stroke-dashoffset: 24; transition: stroke-dashoffset 200ms ease; }
+input:checked + .fm-tick { background: var(--fm-blue); border-color: var(--fm-blue); }
+input:checked + .fm-tick svg { stroke-dashoffset: 0; }
+input:focus-visible + .fm-tick { outline: 3px solid var(--fm-blue); outline-offset: 2px; }
+.fm-result { transition: opacity 150ms ease; }
+.fm-bottombar { position: fixed; inset: auto 0 0 0; z-index: 40; background: var(--fm-card); border-top: 1px solid var(--fm-line); padding-bottom: env(safe-area-inset-bottom); }
+.fm-sticky-cta { position: sticky; bottom: calc(64px + env(safe-area-inset-bottom)); z-index: 30; }
+@media (min-width: 1024px) { .fm-bottombar { position: static; border: 0; background: transparent; } .fm-sticky-cta { position: static; } }
+@media (prefers-reduced-motion: reduce) {
+  .fm-seg > span > i, .fm-tick, .fm-tick svg, .fm-result { transition: none; }
+  .fm-seg > span[data-done="true"] > i { animation: none; }
+}
