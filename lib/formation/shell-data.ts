@@ -22,7 +22,8 @@ export const FORMATION_MANIFEST = {
   short_name: "Formation",
   description: "Le centre de formation gratuit des detailers : parcours, outils et conseils.",
   start_url: "/formation",
-  scope: "/formation/",
+  // Sans barre finale : « /formation » doit être DANS la portée (sinon Chromium retombe sur « / » et couvre tout le site).
+  scope: "/formation",
   display: "standalone",
   orientation: "any",
   background_color: "#070B16",

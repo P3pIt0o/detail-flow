@@ -51,7 +51,7 @@ export default async function EtapePage({ params }: { params: Promise<{ key: str
   const open = isPathUnlocked(step.path, done)
   if (!open) {
     return (
-      <FormationShell active="parcours" signedIn>
+      <FormationShell active="parcours" signedIn done={done}>
         <h1 className="text-[26px] font-extrabold tracking-tight">{step.title}</h1>
         <p className="fm-muted mt-3 text-[16px]">Cette étape s&apos;ouvre à la fin du parcours précédent.</p>
         <Link href="/formation/parcours" className="fm-btn mt-5">Voir les parcours</Link>
@@ -74,7 +74,7 @@ export default async function EtapePage({ params }: { params: Promise<{ key: str
   const myChecks = [...checks].filter((c) => c.startsWith(`${step.key}/`)).map((c) => c.slice(step.key.length + 1))
 
   return (
-    <FormationShell active="parcours" signedIn>
+    <FormationShell active="parcours" signedIn done={done}>
       <p className="fm-muted text-sm">Étape {num.n} sur {num.total}{step.jour ? ` · vers le jour ${step.jour}` : ""} · {step.minutes} min de lecture</p>
       <h1 className="mt-1 text-[28px] font-extrabold leading-tight tracking-tight lg:text-4xl">{step.title}</h1>
       {/* Une seule ligne de Flow par écran : l'étape « premier client » a la sienne. */}

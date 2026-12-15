@@ -381,3 +381,12 @@ input:focus-visible + .fm-tick { outline: 3px solid var(--fm-blue); outline-offs
   .fm-sticky-cta { position: static; }
 }
 @media print { .fm-side, .fm-top, .fm-bottombar { display: none; } }
+/* L189 — sommaire de la barre latérale, icônes de la barre du bas, cartes à bord coloré. */
+.fm-tabs a { flex-direction: column; gap: 2px; font-size: 14px; }
+.fm-step { display: flex; min-height: 44px; align-items: center; gap: .5rem; padding: 0 .875rem; border-radius: .5rem; font-size: 15px; color: var(--fm-muted); }
+.fm-step[data-current="true"] { color: var(--fm-ink); background: var(--fm-bg); border: 1px solid var(--fm-blue); font-weight: 700; }
+.fm-box { display: inline-flex; flex: none; width: 18px; height: 18px; align-items: center; justify-content: center; border: 1.5px solid var(--fm-line); border-radius: 4px; font-size: 12px; line-height: 1; }
+.fm-box[data-done="true"] { background: var(--fm-ok); border-color: var(--fm-ok); color: #07210f; font-weight: 800; }
+.fm-desk-links { align-items: center; gap: .75rem; flex-wrap: wrap; }
+.fm-chip { display: inline-flex; min-height: 48px; align-items: center; padding: 0 1rem; border: 1px solid var(--fm-line); border-radius: 999px; font-weight: 600; background: var(--fm-card); }
+.fm-tile { display: flex; flex-direction: column; gap: 2px; min-height: 64px; justify-content: center; padding: .75rem 1rem; background: var(--fm-card); border: 1px solid var(--fm-line); border-left-width: 4px; border-radius: 1rem; }

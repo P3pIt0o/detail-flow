@@ -16,7 +16,7 @@ export default async function Parcours() {
   if (!user) redirect("/formation/connexion")
   const done = await listDoneSteps(user.id)
   return (
-    <FormationShell active="parcours" signedIn>
+    <FormationShell active="parcours" signedIn done={done}>
       <h1 className="text-[28px] font-extrabold tracking-tight">Tes quatre parcours</h1>
       <p className="fm-muted mt-1 text-[16px]">Chaque parcours s&apos;ouvre à la fin du précédent.</p>
       <div className="fm-cascade mt-6 flex flex-col gap-5">

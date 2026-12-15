@@ -13,7 +13,7 @@ const read = (p: string) => readFileSync(p, "utf8")
 describe("L189 — manifeste de l'appli Formation", () => {
   it("limité à /formation, installable, sombre", async () => {
     const m = await (GET().json() as Promise<typeof FORMATION_MANIFEST>)
-    expect(m).toMatchObject({ id: "/formation", scope: "/formation/", start_url: "/formation", display: "standalone", theme_color: "#070B16", background_color: "#070B16" })
+    expect(m).toMatchObject({ id: "/formation", scope: "/formation", start_url: "/formation", display: "standalone", theme_color: "#070B16", background_color: "#070B16" })
     expect(m.icons.map((i) => i.sizes + i.purpose)).toEqual(expect.arrayContaining(["192x192any", "512x512any", "512x512maskable"]))
     expect(JSON.stringify(m)).not.toContain("/admin")
   })
@@ -21,6 +21,9 @@ describe("L189 — manifeste de l'appli Formation", () => {
     expect(read("middleware.ts")).toContain("|.*\\\\.).*")
     expect(read("middleware.ts")).not.toContain("webmanifest")
     expect(read("app/marketing/formation/layout.tsx")).toContain('manifest: "/formation/manifest.webmanifest"')
+  })
+  it("start_url est DANS la portée (sinon Chromium élargit la portée à tout le site)", () => {
+    expect(FORMATION_MANIFEST.start_url.startsWith(FORMATION_MANIFEST.scope)).toBe(true)
   })
   it("l'appli admin et son service worker sont inchangés", () => {
     const a = adminManifest()
@@ -42,6 +45,14 @@ describe("L189 — vitrine masquée seulement sous /formation", () => {
 
 describe("L189 — cadre, recherche, installation", () => {
   it("quatre onglets", () => expect(TABS.map((t) => t.label)).toEqual(["Accueil", "Parcours", "Outils", "Conseils"]))
+  it("barre latérale : sommaire, case par étape faite, étape en cours, « Bientôt », liens du haut, icônes", () => {
+    const shell = read("components/formation/shell.tsx")
+    for (const t of ["nextStep(done)", 'data-done={isDone', 'aria-current={s.key === current ? "step"', "Bientôt", "Mon dossier", "Mes 90 premiers jours", "detailflow.fr", "<TabIcon"]) expect(shell).toContain(t)
+  })
+  it("accueil : bouton « Continuer l'étape N » et cartes à bord coloré avec nombres calculés", () => {
+    const home = read("app/marketing/formation/page.tsx")
+    for (const t of ["Continuer l&apos;étape {num.n}", "fm-tile", "TOOLS.filter((t) => t.ready).length", "libraryItems().length", 'id="dossier"']) expect(home).toContain(t)
+  })
   it("recherche : accents et casse ignorés, vide = rien", () => {
     const e = searchEntries()
     expect(e.length).toBeGreaterThan(0)
