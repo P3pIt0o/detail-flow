@@ -17,6 +17,7 @@ import {
   BILLING_PLANS,
   getAllInPriceConfig,
   isAllInYearlyConfigured,
+  isValidStripePriceId,
   resolveAllInIntervalForPriceId,
   type BillingInterval,
 } from "./config"
@@ -35,7 +36,12 @@ import {
   type SubscriptionPlan,
   type SubscriptionReturnState,
 } from "./subscription-core"
-import { createSubscriptionPortalSession, type SubscriptionPortalDeps } from "./subscription-portal"
+import {
+  createSubscriptionPortalSession,
+  resumePausedSubscription,
+  type SubscriptionPortalDeps,
+  type SubscriptionResumeDeps,
+} from "./subscription-portal"
 import { withTenant } from "../tenant-link"
 
 /**
@@ -152,6 +158,15 @@ export async function openSaasAdminPortal(
   )
 }
 
+/** L89 — reprend l'abonnement en pause du tenant serveur. */
+export async function resumeSaasAdminSubscription(
+  input: { member: SaasAdminMember },
+  deps: SubscriptionResumeDeps,
+): Promise<{ invoiceUrl?: string }> {
+  assertOwner(input.member)
+  return resumePausedSubscription({ companyId: input.member.tenant.id, role: input.member.role }, deps)
+}
+
 /* ------------------------------- Affichage -------------------------------- */
 
 export function getFreePlanDisplay() {
@@ -188,6 +203,8 @@ export function getAllInOfferDisplay(
   return {
     name: ALL_IN_OFFER_NAME,
     monthlyPriceCents: getAllInPriceConfig("month", launch).unitAmount,
+    // L89 : sans Price mensuel configuré, l'offre s'affiche « Bientôt disponible ».
+    monthlyAvailable: isValidStripePriceId(env[getAllInPriceConfig("month", launch).stripePriceEnv]?.trim()),
     yearlyPriceCents: getAllInPriceConfig("year", launch).unitAmount,
     yearlyAvailable: isAllInYearlyConfigured(env, launch),
   }
