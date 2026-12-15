@@ -348,21 +348,16 @@ html.df-bv2-bar [data-df-whatsapp] a {
 .fm-field { min-height: 48px; width: 100%; border-radius: .75rem; border: 1px solid var(--fm-line); background: var(--fm-card); color: var(--fm-ink); padding: 0 .75rem; font-size: 1rem; }
 .fm-seg { display: flex; gap: 4px; }
 .fm-seg > span { height: 8px; flex: 1; border-radius: 4px; background: var(--fm-line); overflow: hidden; }
-.fm-seg > span > i { display: block; height: 100%; width: 0; background: var(--fm-blue); transition: width 300ms ease; }
-.fm-seg > span[data-done="true"] > i { width: 100%; animation: fm-fill 300ms ease; }
-@keyframes fm-fill { from { width: 0; } }
+.fm-seg > span > i { display: block; height: 100%; width: 0; background: var(--fm-blue); }
+.fm-seg > span[data-done="true"] > i { width: 100%; }
+/* Animations : uniquement dans `components/formation/motion.css` (L179). */
 /* Téléphone : aucun texte sous 16 px. */
 @media (max-width: 1023px) { .fm .text-xs, .fm .text-sm, .fm .text-\[15px\] { font-size: 16px; } }
-.fm-tick { width: 24px; height: 24px; flex: none; border: 2px solid var(--fm-line); border-radius: 7px; display: grid; place-items: center; transition: background 150ms, border-color 150ms; }
-.fm-tick svg { width: 16px; height: 16px; stroke: #fff; stroke-width: 3; fill: none; stroke-dasharray: 24; stroke-dashoffset: 24; transition: stroke-dashoffset 200ms ease; }
+.fm-tick { width: 24px; height: 24px; flex: none; border: 2px solid var(--fm-line); border-radius: 7px; display: grid; place-items: center; }
+.fm-tick svg { width: 16px; height: 16px; stroke: #fff; stroke-width: 3; fill: none; stroke-dasharray: 24; stroke-dashoffset: 24; }
 input:checked + .fm-tick { background: var(--fm-blue); border-color: var(--fm-blue); }
 input:checked + .fm-tick svg { stroke-dashoffset: 0; }
 input:focus-visible + .fm-tick { outline: 3px solid var(--fm-blue); outline-offset: 2px; }
-.fm-result { transition: opacity 150ms ease; }
 .fm-bottombar { position: fixed; inset: auto 0 0 0; z-index: 40; background: var(--fm-card); border-top: 1px solid var(--fm-line); padding-bottom: env(safe-area-inset-bottom); }
 .fm-sticky-cta { position: sticky; bottom: calc(64px + env(safe-area-inset-bottom)); z-index: 30; }
 @media (min-width: 1024px) { .fm-bottombar { position: static; border: 0; background: transparent; } .fm-sticky-cta { position: static; } }
-@media (prefers-reduced-motion: reduce) {
-  .fm-seg > span > i, .fm-tick, .fm-tick svg, .fm-result { transition: none; }
-  .fm-seg > span[data-done="true"] > i { animation: none; }
-}

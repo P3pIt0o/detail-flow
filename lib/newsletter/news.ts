@@ -38,6 +38,13 @@ export const NEWS: readonly NewsItem[] = [
     kind: "new",
   },
   {
+    id: "L179",
+    date: "2026-12-13",
+    title: "Formation : votre premier client",
+    body: "Formation DetailFlow : une étape « premier client » qui suit votre façon de démarcher, et une formation plus agréable à suivre.",
+    kind: "improved",
+  },
+  {
     id: "L184",
     date: "2026-12-13",
     title: "Les prix de votre site sur mesure, à votre main",

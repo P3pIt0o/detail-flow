@@ -4,13 +4,13 @@ import { useRef, useState, useTransition } from "react"
 import { saveAnswerAction } from "@/app/marketing/formation/actions"
 import { formulasToKeep, readFormulaRow } from "@/lib/formation/calculators"
 import { useSaveOnLeave } from "./save-on-leave"
+import { FirstClient } from "./first-client"
 import type { Answers, Formula } from "@/lib/formation/types"
 
-const OPTIONS: Record<string, { key: "statut" | "assurance" | "page-reservation" | "premier-client"; label: string; options: Array<[string, string]> }> = {
+const OPTIONS: Record<string, { key: "statut" | "assurance" | "page-reservation";label: string; options: Array<[string, string]> }> = {
   statut: { key: "statut", label: "Ton statut", options: [["micro", "Micro-entreprise"], ["societe", "Société"], ["autre", "Autre statut"], ["pas-encore", "Pas encore choisi"]] },
   obligations: { key: "assurance", label: "Ton assurance", options: [["oui", "En place"], ["en-cours", "En cours"], ["non", "Pas encore"]] },
   "page-reservation": { key: "page-reservation", label: "Ta page de réservation", options: [["oui", "Ouverte"], ["non", "Pas encore"]] },
-  "premiers-clients": { key: "premier-client", label: "Ton premier client", options: [["oui", "J'ai eu mon premier client"], ["non", "Pas encore"]] },
 }
 
 function SaveLine({ state }: { state: "idle" | "ok" | "ko" }) {
@@ -141,7 +141,8 @@ function Formules({ answers }: { answers: Answers }) {
 }
 
 /** Réponse à enregistrer pour une étape (statut, assurance, matériel, formules, page de réservation, premier client). */
-export function AnswerForm({ stepKey, answers }: { stepKey: string; answers: Answers }) {
+export function AnswerForm({ stepKey, answers, prospects = false }: { stepKey: string; answers: Answers; prospects?: boolean }) {
+  if (stepKey === "premiers-clients") return <FirstClient answers={answers} prospects={prospects} />
   if (stepKey === "materiel") return <TextAnswer answers={answers} answerKey="materiel" />
   if (stepKey === "chiffres") return <TextAnswer answers={answers} answerKey="objectifs" />
   if (stepKey === "formules") return <Formules answers={answers} />

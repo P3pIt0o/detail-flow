@@ -8,7 +8,7 @@ import { headers } from "next/headers"
 import { auth } from "@/lib/auth"
 import { fallbackOrigin } from "./seo"
 
-type LinkBody = { email: string; name: string; callbackURL: string }
+type LinkBody = { email: string; name: string; callbackURL: string; errorCallbackURL?: string }
 type LinkAuth = {
   api: { signInMagicLink: (input: { body: LinkBody; headers: Headers }) => Promise<unknown> }
   handler: (request: Request) => Promise<Response>

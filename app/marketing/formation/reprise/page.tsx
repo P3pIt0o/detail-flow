@@ -52,6 +52,7 @@ export default async function Reprise({ searchParams }: { searchParams: Promise<
           ) : null}
           {proposal.hourlyRateCents !== null ? <p className="mt-1 text-[16px]">Taux horaire de référence : {formatEuroCents(proposal.hourlyRateCents)}</p> : null}
           {proposal.travelFeeCents !== null ? <p className="mt-1 text-[16px]">Frais de déplacement : {formatEuroCents(proposal.travelFeeCents)}</p> : null}
+          {proposal.demarchage ? <p className="mt-3 text-[16px]">Pour mémoire, ta façon de démarcher : {proposal.demarchage}.</p> : null}
           {proposal.resume ? <p className="mt-3 text-[16px]">Tu en étais à l&apos;étape {proposal.resume.n} : {proposal.resume.title}.</p> : null}
           {proposal.services.length ? (
             <form action={confirmFlowImportAction} className="mt-4">

@@ -88,10 +88,11 @@ describe("L175 — écrans (seconde relecture)", () => {
     expect(d.find((l) => l.id === "client")!.done).toBe(false)
   })
   it("texte de 16 px sur téléphone, barre animée coupée si mouvement réduit", () => {
-    const css = read("app/globals.css")
-    expect(css).toMatch(/max-width: 1023px\) \{ \.fm \.text-xs/)
-    expect(css).toMatch(/@keyframes fm-fill/)
-    expect(css).toMatch(/> i \{ animation: none; \}/)
+    expect(read("app/globals.css")).toMatch(/max-width: 1023px\) \{ \.fm \.text-xs/)
+    // L179 : l'animation vit dans motion.css, sous `no-preference` seulement (détail dans l179-animations).
+    const motion = read("components/formation/motion.css")
+    expect(motion).toMatch(/@keyframes fm-fill/)
+    expect(motion).toMatch(/prefers-reduced-motion: no-preference\) \{[\s\S]*> i \{ animation: fm-fill/)
   })
   it("« Continuer » fixé en bas sur l'accueil, liste des ressources et thème marine", () => {
     const home = read("app/marketing/formation/page.tsx")
