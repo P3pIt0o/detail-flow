@@ -20,8 +20,9 @@ vi.mock("@/lib/db", async () => {
     if (!state.rows.has(name)) state.rows.set(name, [])
     return state.rows.get(name)!
   }
-  return {
-    db: {
+  const db: Record<string, unknown> = {
+      // L179 : la reprise par Flow passe dans une transaction ; la base simulée l'exécute sur elle-même.
+      transaction: async (fn: (tx: unknown) => unknown) => fn(db),
       select: () => ({
         from: (t: never) => ({
           where: (cond: Cond) => {
@@ -40,8 +41,8 @@ vi.mock("@/lib/db", async () => {
           },
         }),
       }),
-    },
   }
+  return { db }
 })
 
 import { confirmFlowImport } from "@/lib/formation/flow-import"
