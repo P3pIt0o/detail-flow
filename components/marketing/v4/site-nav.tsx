@@ -5,6 +5,11 @@ import { usePathname } from "next/navigation"
 import { useEffect, useState } from "react"
 import { Menu, X } from "lucide-react"
 import { cn } from "@/lib/utils"
+
+/** Vrai pour /formation et ses sous-pages (aussi sous la réécriture interne /marketing/formation), jamais ailleurs. */
+export function isFormationPath(pathname: string | null | undefined): boolean {
+  return !!pathname && /^\/(marketing\/)?formation(\/|$)/.test(pathname)
+}
 import { DetailFlowMark } from "./primitives"
 
 export const MARKETING_NAV = [
@@ -20,7 +25,8 @@ export function SiteNav() {
   const [open, setOpen] = useState(false)
   // 14/12 : hors de l'accueil (formation, concours…), la barre reste pleine (lisible sur un fond sombre)
   // et les ancres renvoient vers les sections de l'accueil.
-  const home = usePathname() === "/"
+  const pathname = usePathname()
+  const home = pathname === "/"
   const lien = (href: string) => (home || !href.startsWith("#") ? href : `/${href}`)
 
   useEffect(() => {
@@ -40,6 +46,9 @@ export function SiteNav() {
       document.body.style.overflow = ""
     }
   }, [open])
+
+  // L189 : /formation est une appli à part, sans l'en-tête de la vitrine.
+  if (isFormationPath(pathname)) return null
 
   return (
     <header className="pointer-events-none fixed inset-x-0 top-0 z-50 px-3 pt-2 sm:pt-3">

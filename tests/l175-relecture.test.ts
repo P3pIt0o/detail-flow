@@ -88,7 +88,7 @@ describe("L175 — écrans (seconde relecture)", () => {
     expect(d.find((l) => l.id === "client")!.done).toBe(false)
   })
   it("texte de 16 px sur téléphone, barre animée coupée si mouvement réduit", () => {
-    expect(read("app/globals.css")).toMatch(/max-width: 1023px\) \{ \.fm \.text-xs/)
+    expect(read("app/globals.css")).toMatch(/max-width: 899px\) \{ \.fm \.text-xs/)
     // L179 : l'animation vit dans motion.css, sous `no-preference` seulement (détail dans l179-animations).
     const motion = read("components/formation/motion.css")
     expect(motion).toMatch(/@keyframes fm-fill/)
@@ -96,9 +96,9 @@ describe("L175 — écrans (seconde relecture)", () => {
   })
   it("« Continuer » fixé en bas sur l'accueil, liste des ressources et thème marine", () => {
     const home = read("app/marketing/formation/page.tsx")
-    expect(home).toMatch(/fm-sticky-cta[^"]*lg:hidden/)
+    expect(home).toMatch(/fm-sticky-cta[^"]*min-\[900px\]:hidden/)
     for (const t of ["Tes outils", "Bibliothèque", "COMING_SOON"]) expect(home).toContain(t)
-    expect(read("app/globals.css")).toMatch(/min-width: 1024px\) \{\n\s*\.fm \{ --fm-bg: #0b1220/)
+    expect(read("app/globals.css")).toMatch(/\.fm \{ --fm-bg: #070b16/)
   })
   it("un seul style principal : les « Garder » sont secondaires", () => {
     for (const p of ["components/formation/calculators.tsx", "components/formation/answer-form.tsx"]) {

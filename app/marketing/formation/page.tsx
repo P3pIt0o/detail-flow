@@ -5,7 +5,7 @@ import { FormationShell, SegmentedBar } from "@/components/formation/shell"
 import { DrawnCheck, PathArt } from "@/components/formation/illustrations"
 import { getCompanyMemberContext } from "@/lib/admin"
 import { loadFlowProposal } from "@/lib/formation/flow-import"
-import { COMING_SOON, PATHS, STEPS, TOOLS, stepsOfPath } from "@/lib/formation/content"
+import { COMING_SOON, PATHS, STEPS, TOOLS, libraryItems, stepsOfPath } from "@/lib/formation/content"
 import { buildDossier, completedPaths, homeHeadline, isPathUnlocked, nextStep, pathProgress, stepNumber } from "@/lib/formation/progress"
 import { stepPath } from "@/lib/formation/seo"
 import { getFormationUser } from "@/lib/formation/session"
@@ -45,13 +45,14 @@ export default async function FormationHome({ searchParams }: { searchParams?: P
   const badges = completedPaths(done)
   const first = user.name.split(" ")[0]
   const demarrer = pathProgress("demarrer", done)
+  const parcours2 = PATHS[1]
   const won = answers["premier-client"] === "oui"
   // Proposition de Flow : seulement pour un membre d'entreprise, entreprise lue dans la session.
   // `getCompanyMemberContext` renvoie null (ni 404 ni redirection) sans espace ou si l'entreprise est archivée.
   const ctx = await getCompanyMemberContext()
   const proposal = ctx ? await loadFlowProposal(user.id, ctx.tenant.id) : null
   return (
-    <FormationShell active="accueil" signedIn>
+    <FormationShell active="accueil" signedIn done={done}>
       <TicketNotice etat={ticket} />
       <p className="fm-muted text-sm">Bonjour {first}</p>
       <h1 className="mt-1 text-[28px] font-extrabold leading-tight tracking-tight lg:text-4xl"><span className="fm-reflet">{homeHeadline(done, won)}</span></h1>
@@ -70,15 +71,15 @@ export default async function FormationHome({ searchParams }: { searchParams?: P
       {/* Téléphone : dossier juste après la prochaine étape. Ordinateur : colonne de droite. */}
       <div className="mt-6 grid gap-5 lg:grid-cols-[1.4fr_1fr] lg:grid-rows-[auto_auto_1fr]">
           {next && num ? (
-            <section className="fm-card p-5" aria-labelledby="next-title">
-              <p className="fm-muted text-sm">Ta prochaine étape · {next.minutes} min de lecture</p>
+            <section className="fm-hero p-5 sm:p-6" aria-labelledby="next-title">
+              <p className="text-sm font-semibold" style={{ color: "var(--fm-blue)" }}>Parcours en cours · {next.minutes} min de lecture</p>
               <h2 id="next-title" className="mt-1 text-xl font-bold">{next.title}</h2>
               <p className="mt-2 text-[16px] leading-relaxed"><span className="font-semibold">Ce que tu sauras faire : </span>{next.sauras}</p>
               <div className="mt-4">
                 <SegmentedBar done={pathProgress(next.path, done).done} total={num.total} label="Progression du parcours" />
               </div>
-              <div className="mt-5 hidden lg:block">
-                <Link href={stepPath(next.key)} className="fm-btn">Continuer</Link>
+              <div className="mt-5 hidden min-[900px]:block">
+                <Link href={stepPath(next.key)} className="fm-btn">Continuer l&apos;étape {num.n}</Link>
               </div>
             </section>
           ) : (
@@ -88,7 +89,7 @@ export default async function FormationHome({ searchParams }: { searchParams?: P
             </section>
           )}
 
-          <aside className="fm-card h-fit p-5 lg:col-start-2 lg:row-start-1 lg:row-span-3" aria-labelledby="dossier-title">
+          <aside className="fm-card h-fit scroll-mt-20 p-5 lg:col-start-2 lg:row-start-1 lg:row-span-3" id="dossier" aria-labelledby="dossier-title">
             <h2 id="dossier-title" className="text-lg font-bold">Ton dossier d&apos;entreprise</h2>
             <p className="fm-muted mt-1 text-sm">{demarrer.done} sur {demarrer.total} étapes de départ faites</p>
             <ul className="fm-cascade mt-3 divide-y fm-line">
@@ -135,18 +136,22 @@ export default async function FormationHome({ searchParams }: { searchParams?: P
           </section>
 
           <nav aria-label="Ressources" className="lg:col-start-1">
-            <ul className="divide-y fm-line border-y fm-line">
-              {[{ href: "/formation/outils", title: "Tes outils" }, { href: "/formation/bibliotheque", title: "Bibliothèque" }].map((r) => (
+            <ul className="grid gap-3 sm:grid-cols-2">
+              {[
+                { href: "/formation/parcours", title: parcours2 ? `Parcours ${parcours2.number} · ${parcours2.title}` : "Parcours", detail: parcours2 ? `${pathProgress(parcours2.id, done).done} sur ${pathProgress(parcours2.id, done).total} étapes` : "", color: "#5aa2ff" },
+                { href: "/formation/outils", title: "Tes outils", detail: `${TOOLS.filter((t) => t.ready).length} outils prêts`, color: "#4ade80" },
+                { href: "/formation/bibliotheque", title: "Bibliothèque", detail: `${libraryItems().length} conseils`, color: "#f5b942" },
+              ].map((r) => (
                 <li key={r.href}>
-                  <Link href={r.href} className="fm-link flex min-h-12 items-center justify-between gap-3 py-2 text-[16px]">
-                    <span>{r.title}</span>
-                    <span className="text-sm" style={{ color: "var(--fm-blue)" }}>Prêt</span>
+                  <Link href={r.href} className="fm-link fm-tile" style={{ borderLeftColor: r.color }}>
+                    <span className="text-[16px] font-bold">{r.title}</span>
+                    <span className="fm-muted text-sm">{r.detail}</span>
                   </Link>
                 </li>
               ))}
               {COMING_SOON.map((title) => (
-                <li key={title} className="flex min-h-12 items-center justify-between gap-3 py-2 text-[16px]">
-                  <span>{title}</span>
+                <li key={title} className="fm-tile" style={{ borderLeftColor: "#9fb0ce" }}>
+                  <span className="text-[16px] font-bold">{title}</span>
                   <span className="fm-muted text-sm">Bientôt</span>
                 </li>
               ))}
@@ -155,8 +160,8 @@ export default async function FormationHome({ searchParams }: { searchParams?: P
       </div>
       {/* Téléphone : « Continuer » toujours au même endroit, en bas. */}
       {next ? (
-        <div className="fm-sticky-cta mt-6 py-3 lg:hidden" style={{ background: "linear-gradient(transparent, var(--fm-bg) 30%)" }}>
-          <Link href={stepPath(next.key)} className="fm-btn w-full">Continuer</Link>
+        <div className="fm-sticky-cta mt-6 py-3 min-[900px]:hidden" style={{ background: "linear-gradient(transparent, var(--fm-bg) 30%)" }}>
+          <Link href={stepPath(next.key)} className="fm-btn w-full">Continuer{num ? ` l'étape ${num.n}` : ""}</Link>
         </div>
       ) : null}
     </FormationShell>
