@@ -19,7 +19,7 @@ type Props = {
   limit: number | null
 }
 
-const ROLE_LABEL: Record<string, string> = { OWNER: "Propriétaire", ADMIN: "Gérant", EMPLOYEE: "Collaborateur" }
+const ROLE_LABEL: Record<string, string> = { OWNER: "Gérant", ADMIN: "Gérant", EMPLOYEE: "Collaborateur" }
 
 export function TeamPanel({ members, invitations, currentUserId, canInvite, limit }: Props) {
   const [state, action, pending] = useActionState<TeamActionState, FormData>(inviteMemberAction, null)
@@ -32,11 +32,6 @@ export function TeamPanel({ members, invitations, currentUserId, canInvite, limi
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold">Inviter un collaborateur</h2>
-          {limit !== null ? (
-            <span className="rounded-full bg-muted px-2.5 py-0.5 text-sm font-medium text-foreground">
-              {used} / {limit} places
-            </span>
-          ) : null}
         </div>
         {canInvite ? (
           <>
@@ -60,7 +55,7 @@ export function TeamPanel({ members, invitations, currentUserId, canInvite, limi
             </form>
             <p className="text-sm text-muted-foreground">
               {full
-                ? "Toutes les places sont prises : retirez un membre ou annulez une invitation pour inviter."
+                ? "Limite de votre licence atteinte. Retirez un membre ou annulez une invitation pour inviter."
                 : "Le lien envoyé est valable 7 jours et ne sert qu'une fois."}
             </p>
           </>
@@ -77,7 +72,14 @@ export function TeamPanel({ members, invitations, currentUserId, canInvite, limi
       </section>
 
       <section className="space-y-3">
-        <h2 className="text-lg font-semibold">Membres</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold">Membres</h2>
+          {limit !== null ? (
+            <span className="rounded-full bg-muted px-2.5 py-0.5 text-sm font-medium text-foreground">
+              {used} / {limit} places
+            </span>
+          ) : null}
+        </div>
         <ul className="divide-y rounded-lg border">
           {members.map((m) => (
             <li key={m.userId} className="flex items-center justify-between gap-3 p-3">
