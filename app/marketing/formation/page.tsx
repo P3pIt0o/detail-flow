@@ -89,7 +89,7 @@ export default async function FormationHome({ searchParams }: { searchParams?: P
             </section>
           )}
 
-          <aside id="dossier" className="fm-card h-fit scroll-mt-20 p-5 lg:col-start-2 lg:row-start-1 lg:row-span-3" aria-labelledby="dossier-title">
+          <aside className="fm-card h-fit scroll-mt-20 p-5 lg:col-start-2 lg:row-start-1 lg:row-span-3" id="dossier" aria-labelledby="dossier-title">
             <h2 id="dossier-title" className="text-lg font-bold">Ton dossier d&apos;entreprise</h2>
             <p className="fm-muted mt-1 text-sm">{demarrer.done} sur {demarrer.total} étapes de départ faites</p>
             <ul className="fm-cascade mt-3 divide-y fm-line">
