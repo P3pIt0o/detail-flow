@@ -17,6 +17,7 @@ const props = {
   connected: true,
   collecting: false,
   fullPayment: true,
+  offersFull: false,
   cardAllowed: true,
   paymentsHref: "/admin/parametres?tab=payments",
 }
@@ -39,6 +40,20 @@ describe("L185 — paiement intégral : l'effet est annoncé avant l'enregistrem
     const html = render({ initialChoice: "none" })
     expect(html).toContain("continuent de payer la totalité en ligne")
     expect(html).not.toContain('name="confirmLeaveFull"')
+  })
+
+  it.each([
+    ["transfer", "ils paieront l’acompte par virement ou Wero"],
+    ["none", "ils ne pourront plus payer la totalité en ligne"],
+  ] as const)("« au choix » actif, choix %s : effet annoncé et case à cocher", (initialChoice, effect) => {
+    const html = render({ initialChoice, fullPayment: false, offersFull: true })
+    expect(html).toContain("peuvent aujourd’hui payer la totalité en ligne")
+    expect(html).toContain(effect)
+    expect(html).toContain('name="confirmLeaveFull"')
+  })
+
+  it("« au choix » gardé par « Par carte » : aucun message", () => {
+    expect(render({ fullPayment: false, offersFull: true })).not.toContain('name="confirmLeaveFull"')
   })
 
   it("sans paiement intégral, aucun de ces messages", () => {

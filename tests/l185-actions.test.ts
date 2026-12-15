@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   paymentsEnabled: false,
   paymentMode: "deposit",
   ready: true,
+  stored: null as string | null,
   booking: null as null | { id: number; companyId: number; status: string; depositCents: number },
   writes: [] as { table: string; set: Record<string, unknown>; params: unknown[] }[],
   raw: [] as { sql: string; params: unknown[] }[],
@@ -61,7 +62,7 @@ vi.mock("@/lib/db", async () => {
     execute: async (q: SQL) => {
       const built = new PgDialect().sqlToQuery(q)
       h.raw.push(built)
-      return { rows: built.sql.includes("information_schema") ? [{ ready: h.ready, row: {} }] : [] }
+      return { rows: built.sql.includes("information_schema") ? [{ ready: h.ready, row: { depositMode: h.stored } }] : [] }
     },
     transaction: async (fn: (tx: unknown) => Promise<unknown>) => fn(db),
   }
@@ -93,6 +94,7 @@ beforeEach(() => {
     paymentsEnabled: false,
     paymentMode: "deposit",
     ready: true,
+    stored: null,
     booking: null,
   })
   h.writes.length = 0
@@ -171,8 +173,31 @@ describe("L185 — enregistrer le choix d'acompte", () => {
   it.each(["deposit", "choice", "full"])("pas d'acompte (mode %s) : cartes cadeaux et abonnements restent actifs", async (mode) => {
     h.paymentsEnabled = true
     h.paymentMode = mode
-    expect(await saveDepositChoice({ ...base, choice: "none" })).toEqual({ ok: true })
+    expect(await saveDepositChoice({ ...base, choice: "none", confirmLeaveFull: true })).toEqual({ ok: true })
     expect(companies()).toHaveLength(0)
+  })
+  it.each(["transfer", "none"] as const)(
+    "« au choix » actif : « %s » retire le paiement de la totalité, confirmation exigée",
+    async (choice) => {
+      h.paymentsEnabled = true
+      h.paymentMode = "choice"
+      const r = await saveDepositChoice({ ...base, choice })
+      expect(r.error).toContain("Confirmez")
+      expect(h.writes).toHaveLength(0)
+      expect(columnWrites()).toHaveLength(0)
+      expect(await saveDepositChoice({ ...base, choice, confirmLeaveFull: true })).toEqual({ ok: true })
+    },
+  )
+  it("« au choix » gardé par « Par carte » : rien à confirmer", async () => {
+    h.paymentsEnabled = true
+    h.paymentMode = "choice"
+    expect(await saveDepositChoice({ ...base, choice: "card" })).toEqual({ ok: true })
+  })
+  it.each(["full", "choice"])("virement déjà enregistré (mode %s) : rien à reconfirmer", async (mode) => {
+    h.paymentsEnabled = true
+    h.paymentMode = mode
+    h.stored = "transfer"
+    expect(await saveDepositChoice(base)).toEqual({ ok: true })
   })
   it("sans migration : refus propre, rien n'est écrit", async () => {
     h.ready = false

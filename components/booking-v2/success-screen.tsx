@@ -120,11 +120,24 @@ export function SuccessScreen({ reference, tenant, tunnel, token }: Props) {
       {awaitingDeposit && summary && !summary.transfer && (
         <div className="mt-3 flex w-full items-start gap-3 rounded-2xl border border-primary/40 bg-primary/10 p-4 text-left">
           <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
-          <p className="text-[13px] leading-relaxed text-foreground">
-            <span className="font-semibold">Acompte de {formatPriceCompact(summary.depositCents)} à régler</span> pour
-            confirmer définitivement votre créneau. Si l&apos;email n&apos;indique pas comment payer,
-            {" "}le professionnel vous contactera pour le règlement.
-          </p>
+          <div className="min-w-0 text-sm leading-relaxed text-foreground">
+            <p>
+              <span className="font-semibold">Acompte de {formatPriceCompact(summary.depositCents)} à régler</span> pour
+              confirmer définitivement votre créneau.
+              {!summary.legacy && (
+                <>
+                  {" "}Si l&apos;email n&apos;indique pas comment payer,
+                  {" "}le professionnel vous contactera pour le règlement.
+                </>
+              )}
+            </p>
+            {summary.legacy && summary.legacy.methods.length > 0 && (
+              <p className="mt-2">Moyens de paiement acceptés : {summary.legacy.methods.join(" · ")}</p>
+            )}
+            {summary.legacy?.instructions && (
+              <p className="mt-2 whitespace-pre-line break-words">{summary.legacy.instructions}</p>
+            )}
+          </div>
         </div>
       )}
 

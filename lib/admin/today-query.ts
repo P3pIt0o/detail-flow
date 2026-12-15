@@ -80,6 +80,16 @@ function lapsedClients(cid: number, today: string): SQL {
   where c.client_key <> '' and c.last_done <= ${addDaysYmd(today, -RELAUNCH_AFTER_DAYS)}::date and not c.has_upcoming`
 }
 
+/** L185 — acomptes attendus dont la date limite est passée (bornés à l'entreprise). */
+export function lateDepositCountSql(companyId: number, today: string): SQL {
+  return sql`(
+      select count(*)::int from bookings bk
+      where bk."companyId" = ${companyId} and bk.status = 'pending_deposit' and bk.date >= ${today}::date
+        and coalesce(to_jsonb(bk)->>'depositStatus', '') <> 'received'
+        and (to_jsonb(bk)->>'depositDueAt')::timestamp < (now() at time zone 'UTC')
+    )`
+}
+
 /** Les clients comptés par l'accueil, au format du tableau Clients. `companyId` résolu côté serveur par l'appelant. */
 export async function loadLapsedClients(companyId: number, o: Pick<Options, "timezone" | "now">) {
   const today = todayInTimezone(safeTimezone(o.timezone), o.now)
@@ -258,12 +268,7 @@ function buildQuery(cid: number, today: string, tz: string, o: Options, withOpti
       select ${oldestCreation} from bookings
       where "companyId" = ${cid} and status = 'pending_deposit' and date >= ${today}::date
     ),
-    'lateDepositCount', (
-      select count(*)::int from bookings bk
-      where bk."companyId" = ${cid} and bk.status = 'pending_deposit' and bk.date >= ${today}::date
-        and coalesce(to_jsonb(bk)->>'depositStatus', '') <> 'received'
-        and (to_jsonb(bk)->>'depositDueAt')::timestamp < (now() at time zone 'UTC')
-    ),
+    'lateDepositCount', ${lateDepositCountSql(cid, today)},
     'requests', (
       select jsonb_build_object(
         'newCount', count(*) filter (where status = 'new'),

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 /**
@@ -12,9 +13,17 @@ const h = vi.hoisted(() => ({
   choice: null as string | null,
   mode: "deposit",
   emails: 0,
+  booking: null as Record<string, unknown> | null,
 }))
 
-const depositRows = async () => ({ rows: [{ ready: true, row: { depositMode: h.choice } }] })
+const depositRows = async () => ({
+  rows: [
+    {
+      ready: true,
+      row: { depositMode: h.choice, depositMethods: "transfer,wero", depositInstructions: "Virement sur FR00 ancien" },
+    },
+  ],
+})
 
 vi.mock("@/lib/calendar-sync/store", () => ({ getExternalBusyForDate: async () => ({ fullDay: false, ranges: [] }) }))
 vi.mock("@/lib/db/schema", () => ({ bookings: {}, bookingItems: {}, bookingItemOptions: {} }))
@@ -33,7 +42,8 @@ vi.mock("@/lib/booking/queries", () => ({
   getSettings: async () => ({ vacationMode: false, bufferMin: 30, maxVehiclesPerDay: 10 }),
   getActiveBookingsForDate: async () => [],
   countVehiclesForDate: async () => 0,
-  getBookingByReference: async () => null,
+  getBookingByReference: async (_ref: string, companyId: number) =>
+    h.booking && h.booking.companyId === companyId ? { booking: h.booking, items: [] } : null,
   getServices: async () => [],
   getOptions: async () => [],
   getServicePrices: async () => [],
@@ -76,7 +86,7 @@ vi.mock("@/lib/payments/queries", () => ({
 vi.mock("@/lib/licensing/enforce", () => ({ canUseFeature: async () => true }))
 vi.mock("@/lib/booking/rate-limit", () => ({ isBookingRateLimited: async () => false, isPromoRateLimited: async () => false, BOOKING_RATE_LIMITED_MESSAGE: "Trop de demandes." }))
 
-import { createBookingAction } from "@/app/(site)/reservation/actions"
+import { createBookingAction, getBookingSummaryAction } from "@/app/(site)/reservation/actions"
 import { resolveTenantPaymentPlan } from "@/lib/booking/page-data"
 import { resolvePaymentPlan } from "@/lib/booking/v2"
 
@@ -122,5 +132,52 @@ describe("L185 — paiement en ligne à la réservation selon le choix d'acompte
     expect(await resolveTenantPaymentPlan(settings)).toEqual(
       resolvePaymentPlan({ paymentsReady: online, mode: online ? mode : "none", ...settings }),
     )
+  })
+})
+
+describe("L185 — écran final sans IBAN : les anciennes instructions, au seul porteur du jeton", () => {
+  const BOOKING = {
+    id: 7,
+    companyId: 1,
+    reference: "DF-20270310-4821",
+    manageToken: "jeton-secret",
+    status: "pending_deposit",
+    totalCents: 3000,
+    depositCents: 900,
+  }
+  const summary = (token?: string) => getBookingSummaryAction(BOOKING.reference, token)
+
+  beforeEach(() => {
+    h.booking = { ...BOOKING }
+    h.choice = null
+  })
+
+  it.each([null, "transfer"])("choix %s : moyens et texte affichés", async (choice) => {
+    h.choice = choice
+    expect((await summary("jeton-secret"))?.legacy).toEqual({
+      methods: ["Virement bancaire (IBAN)", "Wero"],
+      instructions: "Virement sur FR00 ancien",
+    })
+  })
+
+  it("sans jeton ou avec un faux jeton : rien", async () => {
+    expect((await summary())?.legacy).toBeNull()
+    expect((await summary("faux"))?.legacy).toBeNull()
+  })
+
+  it("« Par carte » : les anciennes consignes restent masquées", async () => {
+    h.choice = "card"
+    expect((await summary("jeton-secret"))?.legacy).toBeNull()
+  })
+
+  it("réservation d'une autre entreprise : introuvable", async () => {
+    h.booking = { ...BOOKING, companyId: 2 }
+    expect(await summary("jeton-secret")).toBeNull()
+  })
+
+  it("l'écran final les affiche", () => {
+    const screen = readFileSync("components/booking-v2/success-screen.tsx", "utf8")
+    expect(screen).toContain("summary.legacy.instructions")
+    expect(screen).toContain("summary.legacy.methods")
   })
 })

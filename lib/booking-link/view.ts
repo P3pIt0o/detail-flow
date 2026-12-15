@@ -264,7 +264,7 @@ export function linkPracticalInfo(input: {
   if (online) out.push({ label: "Paiement en ligne", lines: [online] })
   if (mode === "transfer") {
     out.push({ label: "Acompte", lines: [input.depositWero?.trim() ? "Virement bancaire, Wero" : "Virement bancaire"] })
-  } else if (mode !== "none" && input.paymentPlan === "offline_deposit") {
+  } else if (!mode && input.paymentPlan === "offline_deposit") {
     const methods = parseDepositMethods(input.depositMethods).filter(
       (m) => m !== DEPOSIT_METHOD_LABELS.stripe && m !== DEPOSIT_METHOD_LABELS.other,
     )

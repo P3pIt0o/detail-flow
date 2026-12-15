@@ -43,7 +43,13 @@ function storedLocationLabels(raw: unknown) {
 }
 import { PlanningSettings } from "@/components/admin/settings/planning-settings"
 import { DepositSettings } from "@/components/admin/settings/deposit-settings"
-import { bookingPaymentMode, depositModeNotice, readDepositSettings, resolveDepositChoice } from "@/lib/booking/deposit"
+import {
+  bookingPaymentMode,
+  depositModeNotice,
+  effectivePaymentMode,
+  readDepositSettings,
+  resolveDepositChoice,
+} from "@/lib/booking/deposit"
 import { HoursSettings } from "@/components/admin/settings/hours-settings"
 import { TimeOffSettings } from "@/components/admin/settings/timeoff-settings"
 import { InvoicingSettings } from "@/components/admin/settings/invoicing-settings"
@@ -734,7 +740,13 @@ export default async function ParametresPage({
                             canOnlinePayments &&
                             paymentConfig.paymentsEnabled &&
                             paymentConfig.chargesEnabled &&
-                            paymentConfig.paymentMode === "full"
+                            effectivePaymentMode(depositSettings.mode, paymentConfig.paymentMode) === "full"
+                          }
+                          offersFull={
+                            canOnlinePayments &&
+                            paymentConfig.paymentsEnabled &&
+                            paymentConfig.chargesEnabled &&
+                            effectivePaymentMode(depositSettings.mode, paymentConfig.paymentMode) === "choice"
                           }
                           cardAllowed={canOnlinePayments}
                           paymentsHref={withTenant("/admin/parametres?tab=payments", tenantParam ?? null)}

@@ -56,6 +56,10 @@ describe("L185 page lien : ligne d'acompte", () => {
     ])
   })
 
+  it("par carte sans encaissement possible : les anciennes cases ne reviennent pas", () => {
+    expect(linkPracticalInfo({ ...base, depositMethods: "transfer,wero", depositMode: "card" })).toEqual([])
+  })
+
   it("aucun choix enregistré : les anciennes cases restent lues", () => {
     expect(linkPracticalInfo({ ...base, depositMethods: "transfer,wero", depositMode: null })).toEqual([
       { label: "Acompte", lines: ["Virement bancaire (IBAN), Wero"] },

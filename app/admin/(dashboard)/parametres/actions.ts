@@ -4,12 +4,14 @@ import { revalidatePath } from "next/cache"
 import { and, eq, gte, lte, inArray, sql } from "drizzle-orm"
 import {
   depositDelay,
+  effectivePaymentMode,
   isDepositChoice,
   isValidIban,
   normalizeIban,
   readDepositSettings,
   type DepositChoice,
 } from "@/lib/booking/deposit"
+import type { PaymentMode } from "@/lib/payments/mode"
 import { getCompanyPaymentConfig } from "@/lib/payments/queries"
 import { canUseFeature, FEATURE_LOCKED_MESSAGE } from "@/lib/licensing/enforce"
 import { db } from "@/lib/db"
@@ -411,7 +413,8 @@ export async function saveDepositChoice(input: {
   }
 
   await ensureSettingsRow(tenant.id)
-  if (!(await readDepositSettings(db, tenant.id)).ready) {
+  const current = await readDepositSettings(db, tenant.id)
+  if (!current.ready) {
     return { ok: false, error: "Ce réglage n'est pas encore disponible. Réessayez plus tard." }
   }
   if (choice === "card" && !(await canUseFeature(tenant.id, "online_payments"))) {
@@ -421,14 +424,15 @@ export async function saveDepositChoice(input: {
   if (choice === "card" && !(payments?.stripeChargesEnabled && payments.stripeAccountId)) {
     return { ok: false, error: "Reliez d'abord votre compte de paiement pour encaisser par carte." }
   }
-  const collectsFull = Boolean(
-    payments?.paymentsEnabled &&
-      payments.paymentMode === "full" &&
-      payments.stripeChargesEnabled &&
-      payments.stripeAccountId,
-  )
-  // « Pas d'acompte » laisse le paiement intégral en place : rien à confirmer.
-  if (choice !== "none" && collectsFull && !input.confirmLeaveFull && (await canUseFeature(tenant.id, "online_payments"))) {
+  // Ce que la réservation encaisse aujourd'hui, choix d'acompte déjà enregistré compris.
+  const live =
+    payments?.paymentsEnabled && payments.stripeChargesEnabled && payments.stripeAccountId
+      ? effectivePaymentMode(current.mode, payments.paymentMode as PaymentMode)
+      : "none"
+  // Le client perd le paiement de la totalité : « au choix » le garde avec « Par carte »,
+  // l'intégral le garde avec « Pas d'acompte ».
+  const losesFull = (live === "full" && choice !== "none") || (live === "choice" && choice !== "card")
+  if (losesFull && !input.confirmLeaveFull && (await canUseFeature(tenant.id, "online_payments"))) {
     return { ok: false, error: "Confirmez l'arrêt du paiement intégral avant d'enregistrer." }
   }
   const online =

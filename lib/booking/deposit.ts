@@ -12,6 +12,7 @@
 
 import { sql, type SQL } from "drizzle-orm"
 import { formatPrice } from "@/lib/format"
+import { parseDepositMethods } from "@/lib/booking/types"
 import type { PaymentMode } from "@/lib/payments/mode"
 
 export type DepositChoice = "card" | "transfer" | "none"
@@ -181,7 +182,31 @@ export async function bookingPaymentMode(db: SqlExecutor, companyId: number, mod
     (s) => s.mode,
     () => null,
   )
+  return effectivePaymentMode(choice, mode)
+}
+
+/** Même règle, pour un choix déjà lu. */
+export function effectivePaymentMode(choice: DepositChoice | null, mode: PaymentMode): PaymentMode {
   return choice === "transfer" || (choice === "none" && mode !== "full") ? "none" : mode
+}
+
+/**
+ * Anciennes cases et texte libre à montrer au porteur du jeton quand aucun IBAN n'est
+ * saisi. Même règle que `legacyDepositInfo` : rien dès que « Par carte » est enregistré.
+ */
+export async function loadLegacyDeposit(
+  db: SqlExecutor,
+  companyId: number,
+): Promise<{ methods: string[]; instructions: string } | null> {
+  const [result] = await rows<{ row: Record<string, unknown> | null }>(
+    db,
+    sql`select (select to_jsonb(s) from settings s where s."companyId" = ${companyId} limit 1) as row`,
+  )
+  const row = result?.row ?? {}
+  if (row.depositMode === "card") return null
+  const methods = parseDepositMethods(typeof row.depositMethods === "string" ? row.depositMethods : null)
+  const instructions = typeof row.depositInstructions === "string" ? row.depositInstructions.trim() : ""
+  return methods.length || instructions ? { methods, instructions } : null
 }
 
 /**

@@ -60,6 +60,7 @@ import { randomBytes } from "crypto"
 import { recordCampaignBooking } from "@/lib/ad-campaigns/store"
 import {
   bookingPaymentMode,
+  loadLegacyDeposit,
   loadTransferInstructions,
   startTransferDeposit,
   type TransferInstructions,
@@ -327,6 +328,8 @@ export type BookingSummary = {
   items: { serviceName: string; vehicleTypeName: string; vehicle: string; options: string[] }[]
   /** L185 — coordonnées de virement : seulement avec le jeton secret de la réservation. */
   transfer: TransferInstructions | null
+  /** L185 — anciennes instructions tant qu'aucun IBAN n'est saisi (avec le jeton). */
+  legacy: { methods: string[]; instructions: string } | null
   /** L185 — réservation pour laquelle proposer « J'ai une carte cadeau » (avec le jeton). */
   giftCardBookingId: number | null
 }
@@ -352,8 +355,14 @@ export async function getBookingSummaryAction(reference: string, token?: string)
           timeZone: tenant.timezone,
         }).catch(() => null)
       : null
+  // Ancien texte libre : il peut contenir un IBAN, même protection par jeton.
+  const legacy =
+    !transfer && token && token === booking.manageToken && booking.status === "pending_deposit" && booking.depositCents > 0
+      ? await loadLegacyDeposit(db, tenant.id).catch(() => null)
+      : null
   return {
     transfer,
+    legacy,
     giftCardBookingId:
       typeof token === "string" && token === booking.manageToken
         ? await giftCardOnlyBookingId(tenant.id, booking)

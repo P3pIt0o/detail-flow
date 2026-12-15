@@ -38,6 +38,8 @@ type Props = {
   collecting: boolean
   /** La totalité est aujourd'hui encaissée en ligne à la réservation. */
   fullPayment?: boolean
+  /** Le client peut aujourd'hui choisir de payer la totalité en ligne (« au choix »). */
+  offersFull?: boolean
   cardAllowed: boolean
   paymentsHref: string
   /** Ancien texte libre, encore envoyé aux clients tant qu'aucun IBAN n'est enregistré. */
@@ -68,7 +70,9 @@ export function DepositSettings(props: Props) {
   const cardInactive =
     choice === "card" && props.initialChoice === "card" && !cardBlocked && !props.collecting && !props.fullPayment
   const [confirmFull, setConfirmFull] = useState(false)
-  const leavesFull = Boolean(props.fullPayment) && choice !== "none" && !cardBlocked
+  // « Au choix » reste proposé avec « Par carte » : seuls les deux autres choix le retirent.
+  const losesOption = Boolean(props.offersFull) && choice !== "card"
+  const leavesFull = (Boolean(props.fullPayment) && choice !== "none" && !cardBlocked) || losesOption
 
   function save() {
     setMsg(null)
@@ -146,17 +150,22 @@ export function DepositSettings(props: Props) {
           ))}
         </fieldset>
 
-        {props.fullPayment && !cardBlocked && (
+        {((props.fullPayment && !cardBlocked) || losesOption) && (
           <div className="space-y-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-foreground">
-            {choice === "none" ? (
+            {!leavesFull ? (
               <p>Vos clients continuent de payer la totalité en ligne.</p>
             ) : (
               <>
                 <p>
-                  Vos clients paient aujourd&rsquo;hui la totalité en ligne. En enregistrant,{" "}
+                  {losesOption
+                    ? "Vos clients peuvent aujourd’hui payer la totalité en ligne."
+                    : "Vos clients paient aujourd’hui la totalité en ligne."}{" "}
+                  En enregistrant,{" "}
                   {choice === "card"
                     ? "ils ne paieront plus que l’acompte."
-                    : "le paiement en ligne à la réservation s’arrête : ils paieront l’acompte par virement ou Wero."}
+                    : choice === "transfer"
+                      ? "le paiement en ligne à la réservation s’arrête : ils paieront l’acompte par virement ou Wero."
+                      : "le paiement en ligne à la réservation s’arrête : ils ne pourront plus payer la totalité en ligne."}
                 </p>
                 <label className="flex min-h-11 cursor-pointer items-center gap-3 font-medium">
                   <input
