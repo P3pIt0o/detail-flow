@@ -103,7 +103,9 @@ describe("L168 corrections de revue", () => {
   it("relance horaires : dit ce que la page propose, sans prétendre qu'on ne peut pas réserver", () => {
     const links = { fillUrl: "", prestationsUrl: "", hoursUrl: "", pageUrl: "", adminUrl: "", unsubscribeUrl: "" }
     const { text } = buildRelanceEmail({ blocker: "hours", rank: 1, firstName: null, links })
-    expect(text).toContain("ta page propose pour l'instant du lundi au samedi, de 9 h à 18 h")
+    // Aucun horaire affirmé : le pro a pu fermer tous les jours.
+    expect(text).toContain("Vérifie tes horaires, ceux de ta page de réservation")
+    expect(text).not.toContain("9 h à 18 h")
     expect(text).not.toContain("ne peuvent pas")
     expect(BLOCKER_LABELS.hours).toBe("Horaires à vérifier")
   })
