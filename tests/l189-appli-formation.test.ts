@@ -62,13 +62,17 @@ describe("L189 — cadre, recherche, installation", () => {
     expect(filterEntries(e, first.toUpperCase()).map((x) => x.href)).toContain(e[0].href)
     expect(filterEntries([{ kind: "Outil", title: "Céramique", href: "/x" }], "CERAMIQUE")).toHaveLength(1)
   })
+  it("barre latérale : libellés de l'aperçu validé", () => {
+    expect(TABS.filter((t) => "sideLabel" in t).map((t) => (t as { sideLabel: string }).sideLabel)).toEqual(["Tes outils", "Bibliothèque"])
+  })
   it("installation : masquée si installée ou refusée ; iPhone en 3 étapes", () => {
     const base = { standalone: false, dismissed: false, ios: false, hasPrompt: false }
     expect(installMode({ ...base, standalone: true })).toBeNull()
     expect(installMode({ ...base, dismissed: true })).toBeNull()
     expect(installMode({ ...base, ios: true })).toBe("ios")
     expect(installMode({ ...base, hasPrompt: true })).toBe("native")
-    expect(installMode(base)).toBe("menu")
+    expect(installMode(base)).toBeNull()
+    expect(installMode({ ...base, chromium: true })).toBe("menu")
   })
   it("thème sombre unique à l'écran, impression claire", () => {
     const css = read("app/globals.css")

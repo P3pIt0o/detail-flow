@@ -49,4 +49,5 @@ Rien à annoncer.
 
 ## Décidé par défaut (L189)
 - Thème sombre unique à l écran, impression claire ; vitrine masquée sous /formation par SiteNav/SiteFooter ; manifeste par route physique app/formation/manifest.webmanifest ; onglet « Bibliothèque » renommé « Conseils » ; pas de nouveau service worker.
-- Revue UX outillée refusée par la garde : revue faite à la main (contrastes couverts par les tests).
+- Écart assumé : `scope: "/formation"` (sans barre finale) car `start_url: "/formation"` doit être dans la portée, sinon les navigateurs ignorent le manifeste.
+- Revue UX outillée refusée par la garde : revue faite à la main, SANS capture ni test de contraste ; la vérification visuelle (390 px clair/sombre, 1440 px) et l'installabilité réelle restent à faire par le développeur.

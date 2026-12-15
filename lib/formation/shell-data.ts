@@ -9,8 +9,8 @@ import { stepPath } from "./seo"
 export const TABS = [
   { id: "accueil", href: "/formation", label: "Accueil" },
   { id: "parcours", href: "/formation/parcours", label: "Parcours" },
-  { id: "outils", href: "/formation/outils", label: "Outils" },
-  { id: "bibliotheque", href: "/formation/bibliotheque", label: "Conseils" },
+  { id: "outils", href: "/formation/outils", label: "Outils", sideLabel: "Tes outils" },
+  { id: "bibliotheque", href: "/formation/bibliotheque", label: "Conseils", sideLabel: "Bibliothèque" },
 ] as const
 
 export type SearchEntry = { kind: "Étape" | "Outil" | "Conseil"; title: string; href: string }

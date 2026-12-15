@@ -47,7 +47,7 @@ function Summary({ done }: { done: ReadonlySet<string> }) {
   const current = nextStep(done)?.key
   const [first, ...others] = PATHS
   return (
-    <div className="flex flex-col gap-1" aria-label="Sommaire">
+    <div className="flex flex-col gap-1" role="group" aria-label="Sommaire">
       <p className="fm-muted px-3.5 pt-2 text-xs font-bold uppercase tracking-wide">Parcours {first.number} · {first.title}</p>
       <ol className="flex flex-col">
         {stepsOfPath(first.id).map((s) => {
@@ -97,7 +97,7 @@ export async function FormationShell({ active, signedIn, done, children }: { act
               <Summary done={doneKeys} />
               {TABS.filter((t) => t.id !== "accueil").map((t) => (
                 <Link key={t.id} href={t.href} aria-current={active === t.id ? "page" : undefined} className="fm-link fm-nav">
-                  {t.label}
+                  {"sideLabel" in t ? t.sideLabel : t.label}
                 </Link>
               ))}
             </nav>
