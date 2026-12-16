@@ -215,6 +215,23 @@ describe("L190 sitemap d'un pro", () => {
     for (const u of locs) expect(u.startsWith(ROOT) && u.includes("tenant=rozancleaningservice"), u).toBe(true)
   })
 
+  it("site sur mesure : aussi ses pages communes, sans doublon", async () => {
+    h.tables.companies.push(company(3, "rozancleaningservice", { customSiteKey: "rozan" }))
+    h.formulas.add(3)
+    const { locs } = await call("pro-rozancleaningservice.xml")
+    for (const p of ["/prestations", "/contact", "/avis", "/formules"])
+      expect(locs).toContain(`${ROOT}${p}?tenant=rozancleaningservice`)
+    expect(new Set(locs).size).toBe(locs.length)
+  })
+
+  it("site sur mesure sans le droit website ni page publiée : absent", async () => {
+    h.tables.companies.push(company(3, "rozancleaningservice", { customSiteKey: "rozan" }))
+    h.website[3] = false
+    h.page[3] = { isPublished: false, seoIndexable: true }
+    expect((await call("index.xml")).locs.join()).not.toContain("rozan")
+    expect((await call("pro-rozancleaningservice.xml")).res.status).toBe(404)
+  })
+
   it.each(["pro-inconnu.xml", "pro-.xml", "pro-GARAGE-A.xml", "autre.xml", "pro-detailflow.xml"])("%s → 404", async (f) => {
     expect((await call(f)).res.status).toBe(404)
   })

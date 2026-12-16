@@ -73,6 +73,13 @@ const buildJsonLd = (now: Date) => ({
         name: plan.name,
         price: (plan.monthlyPriceCents / 100).toFixed(2),
         priceCurrency: "EUR",
+        priceSpecification: {
+          "@type": "UnitPriceSpecification",
+          price: (plan.monthlyPriceCents / 100).toFixed(2),
+          priceCurrency: "EUR",
+          unitCode: "MON",
+          valueAddedTaxIncluded: false,
+        },
         url,
       })),
     },

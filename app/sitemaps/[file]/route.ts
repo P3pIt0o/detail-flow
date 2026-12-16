@@ -23,7 +23,10 @@ export async function GET(request: Request, { params }: { params: Promise<{ file
   const { file } = await params
 
   if (file === "index.xml") {
-    const slugs = await listPlatformSitemapSlugs().catch(() => [])
+    const slugs = await listPlatformSitemapSlugs().catch((error) => {
+      console.error("[sitemap] index servi sans les pros", error)
+      return []
+    })
     const locs = [`${BASE}/marketing/sitemap.xml`, ...slugs.map((s) => `${BASE}/sitemaps/pro-${s}.xml`)]
     return xml("sitemapindex", locs.map((l) => `  <sitemap><loc>${escapeXml(l)}</loc></sitemap>`))
   }

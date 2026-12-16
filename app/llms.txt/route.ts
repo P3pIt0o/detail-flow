@@ -1,6 +1,6 @@
 import { getSupportContacts, siteConfig } from "@/config/site"
 import { INSTAGRAM_URL, PLATFORM_BRAND_NAME } from "@/lib/brand"
-import { getCommercialPlansAt, type CommercialPlan } from "@/lib/pricing/plans"
+import { getCommercialPlansAt, isLaunchPeriod, LAUNCH_PRICE_COPY, type CommercialPlan }from "@/lib/pricing/plans"
 import { isPlatformSeoHost } from "@/lib/seo/host-sitemap"
 
 /**
@@ -25,6 +25,11 @@ export async function GET(request: Request): Promise<Response> {
   const host = request.headers.get("x-forwarded-host") ?? request.headers.get("host") ?? new URL(request.url).host
   if (!isPlatformSeoHost(host)) return new Response("Not found", { status: 404 })
   const email = getSupportContacts().email
+  const now = new Date()
+  // Un prix de lancement répété après sa fin serait faux : on annonce sa limite et la suite.
+  const launch = isLaunchPeriod(now)
+    ? [`${LAUNCH_PRICE_COPY.guarantee}, ${LAUNCH_PRICE_COPY.condition}.`, `${LAUNCH_PRICE_COPY.next}.`, ""]
+    : []
 
   const text = [
     `# ${PLATFORM_BRAND_NAME}`,
@@ -37,7 +42,8 @@ export async function GET(request: Request): Promise<Response> {
     "",
     "Prix hors taxes.",
     "",
-    ...getCommercialPlansAt(new Date()).flatMap(planSection),
+    ...launch,
+    ...getCommercialPlansAt(now).flatMap(planSection),
     "## Liens",
     "",
     `- [Accueil](${BASE})`,

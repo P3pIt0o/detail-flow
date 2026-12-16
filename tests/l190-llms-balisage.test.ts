@@ -6,7 +6,7 @@ vi.mock("@/lib/marketing/maintenance", () => ({ MARKETING_MAINTENANCE_ENABLED: f
 
 import { GET } from "@/app/llms.txt/route"
 import MarketingPage from "@/app/marketing/page"
-import { getCommercialPlansAt, LAUNCH_PRICE_ENDS_AT } from "@/lib/pricing/plans"
+import { getCommercialPlansAt, LAUNCH_PRICE_COPY, LAUNCH_PRICE_ENDS_AT }from "@/lib/pricing/plans"
 import { INSTAGRAM_URL } from "@/lib/brand"
 import { siteConfig } from "@/config/site"
 
@@ -38,6 +38,20 @@ describe("L190 llms.txt", () => {
     }
   })
 
+  it("pendant le lancement seulement : date limite et prix suivant annoncés", async () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date(LAUNCH_PRICE_ENDS_AT.getTime() - 1000))
+      const during = (await get("detailflow.fr")).text
+      expect(during).toContain(LAUNCH_PRICE_COPY.guarantee)
+      expect(during).toContain(LAUNCH_PRICE_COPY.next)
+      vi.setSystemTime(new Date(LAUNCH_PRICE_ENDS_AT.getTime() + 1000))
+      expect((await get("detailflow.fr")).text).not.toContain(LAUNCH_PRICE_COPY.guarantee)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it("404 sur le domaine d'un pro", async () => {
     for (const host of ["www.spiritacs.com", "garage-a.detailflow.fr"]) {
       expect((await get(host)).res.status, host).toBe(404)
@@ -59,6 +73,16 @@ describe("L190 balisage de l'accueil", () => {
       getCommercialPlansAt(new Date()).map((p) => (p.monthlyPriceCents / 100).toFixed(2)),
     )
     expect(offers.every((o) => o.priceCurrency === "EUR")).toBe(true)
+    // Prix mensuel hors taxes : jamais lisible comme un paiement unique TTC.
+    for (const o of app.offers as Array<{ price: string; priceSpecification: unknown }>) {
+      expect(o.priceSpecification).toEqual({
+        "@type": "UnitPriceSpecification",
+        price: o.price,
+        priceCurrency: "EUR",
+        unitCode: "MON",
+        valueAddedTaxIncluded: false,
+      })
+    }
     expect(JSON.stringify(graph)).not.toMatch(/aggregateRating|"review"/)
   })
 })

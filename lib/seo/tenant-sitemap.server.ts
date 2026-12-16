@@ -107,7 +107,7 @@ async function isListedOnPlatform(company: PlatformPro): Promise<boolean> {
   if (!isValidSlug(company.slug) || tenantOfficialHost(company.slug)) return false
   if (customDomainsEnabled() && (await getActiveDomainForCompany(company.id, new Date()))) return false
 
-  if (company.customSiteKey?.trim()) return true
+  // Sites sur mesure compris : sans le droit `website`, leurs pages répondent 404.
   const ctx = await loadLicenseContext(company.id)
   if (!ctx) return false
   const now = new Date()
@@ -131,7 +131,14 @@ async function isListedOnPlatform(company: PlatformPro): Promise<boolean> {
 /** Slugs des pros listés dans l'index. Base indisponible → erreur (l'index garde sa partie statique). */
 export async function listPlatformSitemapSlugs(): Promise<string[]> {
   const rows: PlatformPro[] = await db.select(platformProColumns).from(companies).where(eq(companies.noindex, false))
-  const listed = await Promise.all(rows.map((c) => isListedOnPlatform(c).catch(() => false)))
+  const listed = await Promise.all(
+    rows.map((c) =>
+      isListedOnPlatform(c).catch((error) => {
+        console.error(`[sitemap] pro ${c.id} écarté de l'index`, error)
+        return false
+      }),
+    ),
+  )
   return rows
     .filter((_, i) => listed[i])
     .map((c) => c.slug)
@@ -158,9 +165,16 @@ export async function platformProSitemapEntries(slug: string): Promise<MetadataR
   ])
 
   const catalog = getPublicSiteCatalog(company.customSiteKey)
-  const pages = catalog
+  const common = [
+    ...STANDARD_SITE_SITEMAP_PATHS,
+    { path: "/avis", priority: 0.5 },
+    ...(formulas ? [{ path: "/formules", priority: 0.6 }] : []),
+  ]
+  // Site sur mesure : son catalogue, complété des pages communes qu'il ne déclare pas.
+  const own = catalog
     ? listSitemapPaths(catalog).filter(({ path }) => path !== "/blog" && path !== "/cartes-cadeaux")
-    : [...STANDARD_SITE_SITEMAP_PATHS, { path: "/avis", priority: 0.5 }, ...(formulas ? [{ path: "/formules", priority: 0.6 }] : [])]
+    : []
+  const pages = [...own, ...common.filter((c) => !own.some((o) => o.path === c.path))]
   const extras = [
     ...(giftCards ? [{ path: "/cartes-cadeaux", priority: 0.5 }] : []),
     ...(posts.length ? [{ path: "/blog", priority: 0.6 }] : []),
