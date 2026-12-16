@@ -26,7 +26,7 @@ Aucun emoji, aucune mention d'IA, aucun texte copié d'une autre formation. Chaq
 Tests : chaque fichier de contenu est valide (titre, résumé, sections), chaque lien de source répond en https.
 
 ## Pour les clients
-Rien à annoncer.
+- Formation DetailFlow : scripts de vente prêts à copier, méthodes américaines adaptées et manuel technique par prestation.
 
 ## Décisions du 11/12/2026, 11 h 30
 Rédiger aussi en entier les parcours **3. Développer** et **4. Structurer** définis dans L175 (même format d'étape : texte court, outil, cases à cocher,
@@ -79,3 +79,6 @@ vérifié avec liens, catalogue des kits. Ce lot écrit les **contenus texte** (
   dilutions, microfibres, contrôle final, hiver) + santé et sécurité (EPI, FDS, dos, genoux).
 - Tout point légal porte le lien officiel et « Vérifié le 11/12/2026 » ; les points marqués ⚠ dans le plan sont écrits avec prudence
   (« à confirmer auprès de la CMA / de votre commune »).
+
+## Délégation de Clément (26/11)
+Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
