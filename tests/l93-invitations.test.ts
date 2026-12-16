@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { readFileSync } from "node:fs"
+import type { SQL } from "drizzle-orm"
+import { PgDialect } from "drizzle-orm/pg-core"
 
 /** L93 — invitations (base simulée : les cas BDD réels sont à lancer par le développeur). */
 const s = vi.hoisted(() => ({
@@ -13,6 +15,7 @@ const s = vi.hoisted(() => ({
   pushRemoved: [] as [number, string][],
   txInserted: [] as Record<string, unknown>[],
   txSelects: [] as unknown[][],
+  wheres: [] as unknown[],
 }))
 
 vi.mock("server-only", () => ({}))
@@ -57,7 +60,7 @@ vi.mock("@/lib/db", () => {
     db: {
       select: sel,
       insert: () => ({ values: async (v: Record<string, unknown>) => void s.inserted.push(v) }),
-      delete: () => ({ where: () => ({ returning: async () => s.deleteRows }) }),
+      delete: () => ({ where: (w: unknown) => (s.wheres.push(w), { returning: async () => s.deleteRows }) }),
       transaction: async (fn: (t: typeof tx) => unknown) => fn(tx),
     },
   }
@@ -77,6 +80,7 @@ beforeEach(() => {
     pushRemoved: [],
     txInserted: [],
     txSelects: [],
+    wheres: [],
   })
 })
 
@@ -226,6 +230,16 @@ describe("L93 — annuler / retirer (filtre tenant)", () => {
     s.deleteRows = [{ id: 1 }]
     expect(await removeMember(7, "u2")).toEqual({ ok: true })
     expect(s.pushRemoved).toEqual([[7, "u2"]])
+  })
+
+  it("tenant B visant les données du tenant A : la requête envoyée reste bornée au companyId de B", async () => {
+    await cancelInvitation(8, 999)
+    await removeMember(8, "u-de-A")
+    const [cancel, remove] = s.wheres.map((w) => new PgDialect().sqlToQuery(w as SQL))
+    expect(cancel.sql).toMatch(/"companyId" = \$2 and "team_invitations"\."usedAt" is null/)
+    expect(cancel.params).toEqual([999, 8])
+    expect(remove.sql).toMatch(/"companyId" = \$1 and .*"userId" = \$2 and .*"role" = \$3/)
+    expect(remove.params).toEqual([8, "u-de-A", "EMPLOYEE"])
   })
 
   it("retrait d'un OWNER / membre d'un autre tenant (aucune ligne supprimée) : refus, notifications intactes", async () => {

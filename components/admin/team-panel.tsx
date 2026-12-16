@@ -83,7 +83,7 @@ export function TeamPanel({ members, invitations, currentUserId, canInvite, limi
         <ul className="divide-y rounded-lg border">
           {members.map((m) => (
             <li key={m.userId} className="flex items-center justify-between gap-3 p-3">
-              <div>
+              <div className="min-w-0 break-words">
                 <p className="font-medium">{m.name || m.email}</p>
                 <p className="text-sm text-muted-foreground">
                   {m.email} · {ROLE_LABEL[m.role] ?? m.role}
@@ -97,7 +97,7 @@ export function TeamPanel({ members, invitations, currentUserId, canInvite, limi
                   }}
                 >
                   <input type="hidden" name="userId" value={m.userId} />
-                  <Button type="submit" variant="outline" size="sm">
+                  <Button type="submit" variant="outline" size="sm" className="min-h-11">
                     Retirer
                   </Button>
                 </form>
@@ -113,7 +113,7 @@ export function TeamPanel({ members, invitations, currentUserId, canInvite, limi
           <ul className="divide-y rounded-lg border">
             {invitations.map((i) => (
               <li key={i.id} className="flex items-center justify-between gap-3 p-3">
-                <div>
+                <div className="min-w-0 flex-1 break-words">
                   <p className="font-medium">{i.email}</p>
                   <p className="text-sm text-muted-foreground">
                     Invitation envoyée —{" "}
@@ -126,7 +126,7 @@ export function TeamPanel({ members, invitations, currentUserId, canInvite, limi
                 <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">En attente</span>
                 <form action={cancelInvitationAction}>
                   <input type="hidden" name="id" value={i.id} />
-                  <Button type="submit" variant="outline" size="sm">
+                  <Button type="submit" variant="outline" size="sm" className="min-h-11">
                     Annuler
                   </Button>
                 </form>
