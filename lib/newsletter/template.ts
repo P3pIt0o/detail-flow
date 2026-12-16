@@ -246,9 +246,12 @@ export function renderNewsletter(input: NewsletterRenderInput): { subject: strin
     ? `${sectionTitle(weeklyNum, "L'ACTU DU DETAILING")}
 <tr><td style="font:700 16.5px/1.3 ${SANS};color:${INK}">${escapeHtml(oneLine(weeklyShown.title))}</td></tr>
 <tr><td style="padding:4px 0 6px;font:14.5px/1.5 ${SANS};color:${GREY}">${escapeHtml(oneLine(weeklyShown.body))}</td></tr>
-<tr><td style="padding:0 0 12px;font:12.5px ${SANS};color:${SOFT}">Source : <span style="color:${INK};font-weight:600">${escapeHtml(oneLine(weeklyShown.sourceName ?? ""))}</span>${
-        newsUrl ? ` · <a href="${escapeHtml(newsUrl)}" style="font-weight:700;color:${BLUE};text-decoration:none">Lire l'article →</a>` : ""
-      }</td></tr>${
+<tr><td style="padding:0 0 ${newsUrl ? "4px" : "12px"};font:12.5px ${SANS};color:${SOFT}">Source : <span style="color:${INK};font-weight:600">${escapeHtml(oneLine(weeklyShown.sourceName ?? ""))}</span></td></tr>${
+        newsUrl
+          ? `
+<tr><td style="padding:0 0 12px"><a href="${escapeHtml(newsUrl)}" style="font:700 12.5px ${SANS};color:${BLUE};text-decoration:none">Lire l'article →</a></td></tr>`
+          : ""
+      }${
         toolShown
           ? `
 <tr><td><table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${INK};border-radius:14px"><tr><td style="padding:16px 18px">
@@ -358,7 +361,8 @@ ${adviceFlow ? `<tr><td align="center" style="padding:16px 0 0;font:12px/1.9 ${M
           `${weeklyNum} L'ACTU DU DETAILING`,
           oneLine(weeklyShown.title),
           oneLine(weeklyShown.body),
-          `Source : ${oneLine(weeklyShown.sourceName ?? "")}${newsUrl ? ` → Lire l'article : ${newsUrl}` : ""}`,
+          `Source : ${oneLine(weeklyShown.sourceName ?? "")}`,
+          ...(newsUrl ? [`→ Lire l'article : ${newsUrl}`] : []),
           ...(toolShown ? ["", "NOUVEL OUTIL", oneLine(weeklyShown.toolName ?? ""), oneLine(weeklyShown.toolText ?? ""), `→ Voir l'outil : ${toolUrl}`] : []),
           "",
         ]

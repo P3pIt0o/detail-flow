@@ -19,6 +19,8 @@ export type PlatformContentData = {
   blogTenant: string | null
   currentWeek: string
   nextWeek: string
+  /** Le ticket de la semaine en cours est déjà parti : la carte montre l'actu du suivant. */
+  currentTicketGone?: boolean
   /** Actus récentes (la plus récente d'abord). */
   weekly: {
     id: number
@@ -47,22 +49,27 @@ function Feedback({ state }: { state: NewsletterActionState }) {
   )
 }
 
-function RetireButton({ id }: { id: number }) {
+function RetireButton({ id, label }: { id: number; label: string }) {
   const [state, action, pending] = useActionState(retireWeeklyNewsAction, null)
   return (
     <form action={action} className="inline">
       <input type="hidden" name="id" value={id} />
       <button type="submit" disabled={pending} className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm font-medium disabled:opacity-50">
-        Retirer cette semaine
+        {label}
       </button>
       <Feedback state={state} />
     </form>
   )
 }
 
-export function WeeklyNewsForm({ currentWeek, nextWeek, weekly }: Pick<PlatformContentData, "currentWeek" | "nextWeek" | "weekly">) {
+export function WeeklyNewsForm({
+  currentWeek,
+  nextWeek,
+  weekly,
+  initialWeek,
+}: Pick<PlatformContentData, "currentWeek" | "nextWeek" | "weekly"> & { initialWeek?: string }) {
   const [state, action, pending] = useActionState(saveWeeklyNewsAction, null)
-  const [week, setWeek] = useState(currentWeek)
+  const [week, setWeek] = useState(initialWeek ?? currentWeek)
   // Prérempli avec l'actu prête de la semaine choisie.
   const ready = weekly.find((n) => n.week === week && n.status === "prete")
   return (
@@ -200,8 +207,12 @@ export function PlatformContentCards({ data }: { data: PlatformContentData }) {
       </div>
     )
   }
-  const ready = data.weekly.find((n) => n.week === data.currentWeek && n.status === "prete")
-  const sent = data.weekly.find((n) => n.week === data.currentWeek && n.status === "envoyee")
+  // Actu du prochain ticket à partir : la semaine suivante une fois celui de cette semaine parti.
+  const sentThisWeek = data.weekly.some((n) => n.week === data.currentWeek && n.status === "envoyee")
+  const gone = data.currentTicketGone || sentThisWeek
+  const targetWeek = gone ? data.nextWeek : data.currentWeek
+  const ready = data.weekly.find((n) => n.week === targetWeek && n.status === "prete")
+  const sent =data.weekly.find((n) => n.week === data.currentWeek && n.status === "envoyee")
   return (
     <div className="flex flex-col gap-6">
       <section className={card} aria-labelledby="actu-titre">
@@ -211,6 +222,7 @@ export function PlatformContentCards({ data }: { data: PlatformContentData }) {
           </h2>
           {ready ? <span className="rounded bg-primary/10 px-2 py-0.5 font-mono text-xs font-semibold text-primary">PRÊTE</span> : null}
         </div>
+        {sent ? <p className="mt-3 text-sm text-muted-foreground">Envoyée dans le ticket de cette semaine : {sent.title}</p> : null}
         {ready ? (
           <div className="mt-3 text-sm">
             <p className="font-medium">{ready.title}</p>
@@ -221,10 +233,10 @@ export function PlatformContentCards({ data }: { data: PlatformContentData }) {
               </a>
             </p>
           </div>
-        ) : sent ? (
-          <p className="mt-3 text-sm text-muted-foreground">Envoyée dans le ticket de cette semaine : {sent.title}</p>
         ) : (
-          <p className="mt-3 text-sm text-muted-foreground">Aucune actu cette semaine, le ticket part sans ce bloc.</p>
+          <p className="mt-3 text-sm text-muted-foreground">
+            {gone ? "Aucune actu pour le prochain ticket, il partira sans ce bloc." : "Aucune actu cette semaine, le ticket part sans ce bloc."}
+          </p>
         )}
         <div className="mt-3 flex flex-wrap items-start gap-3">
           <button
@@ -235,9 +247,9 @@ export function PlatformContentCards({ data }: { data: PlatformContentData }) {
           >
             Changer
           </button>
-          {ready ? <RetireButton id={ready.id} /> : null}
+          {ready ? <RetireButton key={ready.id} id={ready.id} label={gone ? "Retirer" : "Retirer cette semaine"} /> : null}
         </div>
-        {editing ? <WeeklyNewsForm currentWeek={data.currentWeek} nextWeek={data.nextWeek} weekly={data.weekly} /> : null}
+        {editing ? <WeeklyNewsForm currentWeek={data.currentWeek} nextWeek={data.nextWeek} weekly={data.weekly} initialWeek={targetWeek} /> : null}
         {data.weekly.length ? (
           <details className="mt-5 text-sm text-muted-foreground">
             <summary className="cursor-pointer">Historique</summary>

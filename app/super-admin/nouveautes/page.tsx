@@ -15,6 +15,7 @@ import {
   countSendDaysSoFar,
   listNewsletterJournal,
   listWeeklyNews,
+  weekTicketGone,
   listScheduledCampaigns,
   newsletterStore,
   readNewsletterSettings,
@@ -61,6 +62,7 @@ export default async function SuperAdminNewsletterPage() {
     const [weekly, posts] = await Promise.all([listWeeklyNews(), listPlatformPosts()])
     platform.migrationApplied = true
     platform.weekly = weekly
+    platform.currentTicketGone = weekly.some((n) => n.week === platform.currentWeek && n.status === "envoyee") || (await weekTicketGone(platform.currentWeek))
     platform.posts = posts.slice(0, 20).map((p) => ({
       id: p.id,
       title: p.title,
@@ -89,7 +91,8 @@ export default async function SuperAdminNewsletterPage() {
         .map((o) => ({ block: "partner" as const, title: o.name, body: o.partnerName, code: o.promoCode, href: o.url }))
       const fresh = pickFreshNews(sentIds).shown
       const parts = ticketParts(fresh)
-      const weeklyReady = platform.weekly.find((n) => n.week === platform.currentWeek && n.status === "prete")
+      const targetWeek = platform.currentTicketGone ? platform.nextWeek : platform.currentWeek
+      const weeklyReady = platform.weekly.find((n) => n.week === targetWeek && n.status === "prete")
       const recentPost = platform.migrationApplied ? await getRecentPlatformPost(now).catch(() => null) : null
       const preview =
         next || fresh.length

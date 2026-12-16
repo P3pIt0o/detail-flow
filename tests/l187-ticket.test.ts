@@ -66,6 +66,12 @@ describe("L187 — rendu du Ticket", () => {
     expect(html).toContain('href="https://www.detailflow.fr/blog/reussir-son-premier-devis"')
   })
 
+  it("« Lire l'article » est sur sa propre ligne, sous la source (HTML et texte)", () => {
+    const { html, text } = render({ weeklyNews: NEWS_NO_TOOL })
+    expect(html).toMatch(/Source : <span[^>]*>Source<\/span>(<\/span>)?<\/td><\/tr>\s*<tr><td[^>]*>(<span[^>]*>)?<a href="https:\/\/exemple\.fr\/a"[^>]*>Lire l'article →<\/a>/)
+    expect(text).toContain("Source : Source\n→ Lire l'article : https://exemple.fr/a")
+  })
+
   it("comptes ET prospects reçoivent l'actu et le blog", () => {
     for (const kind of ["account", "prospect"] as const) {
       const { text } = render({ kind, source: "liste", weeklyNews: NEWS, blogPost: BLOG })

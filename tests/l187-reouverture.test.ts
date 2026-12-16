@@ -211,6 +211,23 @@ describe("L187 — cartes super-admin conformes à l'aperçu", () => {
     expect(out).not.toMatch(/<details[^>]*open[^>]*><summary[^>]*>Historique/)
   })
 
+  it("ticket de la semaine parti : l'actu du prochain ticket est affichée, PRÊTE et retirable", () => {
+    const next = { ...actu, id: 2, week: "2026-W52", title: "Actu du prochain ticket" }
+    const out = renderToStaticMarkup(createElement(PlatformContentCards, { data: { ...data, currentTicketGone: true, weekly: [next] } }))
+    expect(out).toContain(">PRÊTE<")
+    expect(out).toContain(">Actu du prochain ticket</p>")
+    expect(out).toContain('name="id" value="2"')
+    expect(out).not.toContain("le ticket part sans ce bloc")
+  })
+
+  it("ticket parti et rien de prêt ensuite : la carte parle du prochain ticket", () => {
+    const sent = { ...actu, status: "envoyee" }
+    const out = renderToStaticMarkup(createElement(PlatformContentCards, { data: { ...data, currentTicketGone: true, weekly: [sent] } }))
+    expect(out).toContain("Envoyée dans le ticket de cette semaine")
+    expect(out).toContain("Aucune actu pour le prochain ticket")
+    expect(out).not.toContain(">PRÊTE<")
+  })
+
   it("« Changer » : le formulaire est prérempli avec l'actu prête", () => {
     const out = renderToStaticMarkup(
       createElement(WeeklyNewsForm, { currentWeek: "2026-W51", nextWeek: "2026-W52", weekly: [actu] }),

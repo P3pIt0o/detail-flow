@@ -597,7 +597,7 @@ export type SaveWeeklyNewsResult =
   | { kind: "ticket_gone" }
 
 /** Le ticket du mardi (ou d'après) de cette semaine est-il déjà créé ? Un premier envoi le lundi ne compte pas. */
-async function weekTicketGone(week: string): Promise<boolean> {
+export async function weekTicketGone(week: string): Promise<boolean> {
   try {
     const rows = await db
       .select({ sendDate: newsletterCampaigns.sendDate })
