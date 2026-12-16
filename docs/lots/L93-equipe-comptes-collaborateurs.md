@@ -3,7 +3,7 @@
 Risque : critique (authentification, tenants, rôles). Fonction annoncée « Prochainement » dans Équipe.
 
 ## À faire
-- Feature gated `team_members` (ENTERPRISE uniquement), contrôle serveur.
+- Feature gated `team_members` (ENTERPRISE, et anciens PRO/BUSINESS : voir « Décisions prises par délégation »), contrôle serveur.
 - Le gérant invite un collaborateur par e-mail (Better Auth, lien d'invitation à durée limitée, à usage unique) ; rôles simples : **Gérant** (tout),
   **Collaborateur** (son agenda, ses rendez-vous, fiches clients en lecture, fin de visite et encaissement ; pas de réglages, abonnement, factures globales
   ni statistiques de l'entreprise). Retirer un collaborateur coupe son accès immédiatement.
