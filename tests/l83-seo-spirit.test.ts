@@ -131,10 +131,9 @@ describe("L83 textes", () => {
 })
 
 describe("L83 sitemap", () => {
-  it("Spirit : aucun lastmod ; les autres sitemaps gardent le leur", () => {
-    for (const e of sitemapEntriesForHost("spiritacs.com")) expect(e.lastModified, e.url).toBeUndefined()
-    for (const h of ["cleanyzer.fr", "www.detailflow.fr"]) {
-      for (const e of sitemapEntriesForHost(h)) expect(e.lastModified, `${h} ${e.url}`).toBeDefined()
+  it("aucun faux lastmod sur les pages statiques (L190)", () => {
+    for (const h of ["spiritacs.com", "cleanyzer.fr", "www.detailflow.fr"]) {
+      for (const e of sitemapEntriesForHost(h)) expect(e.lastModified, `${h} ${e.url}`).toBeUndefined()
     }
   })
   it("description d'accueil sans promesse « gratuit »", () => {

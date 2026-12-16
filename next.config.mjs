@@ -44,6 +44,21 @@ const nextConfig = {
       { source: "/abonnement-entretien/retour", headers: privateHeaders },
     ]
   },
+  /**
+   * L190 : sur la plateforme seulement, `/sitemap.xml` sert l'index (vitrine + pros).
+   * `beforeFiles` : passe avant `app/sitemap.ts`. Les domaines des pros ne sont pas concernés.
+   */
+  async rewrites() {
+    return {
+      beforeFiles: [
+        {
+          source: "/sitemap.xml",
+          has: [{ type: "host", value: "(www\\.)?detailflow\\.fr" }],
+          destination: "/sitemaps/index.xml",
+        },
+      ],
+    }
+  },
   async redirects() {
     return [
       {
