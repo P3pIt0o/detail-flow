@@ -47,7 +47,17 @@ const buttonVariants = cva(
 )
 
 /** L'appelant impose déjà 44 px ou plus : rien à ajouter. */
-const ALREADY_TALL = /(?:^|\s)(?:h|size)-1[1-9](?:\s|$)/
+const ALREADY_TALL = /(?:^|\s)(?:min-h|h|size)-1[1-9](?:\s|$)/
+/** ... sauf s'il redescend sous 44 px à partir d'une largeur d'écran (tablette). */
+const SHRINKS_LATER = /(?:^|\s)(?:sm|md|lg|xl):(?:h|size)-(?:[1-9]|10)(?:\s|$)/
+/** Bouton superposé au contenu (croix de fermeture) : l'agrandir masquerait ce qu'il recouvre. */
+const OVERLAY = /(?:^|\s)absolute(?:\s|$)/
+
+/** Faut-il ajouter le minimum tactile à la hauteur demandée par l'appelant ? */
+function needsTouchHeight(className: unknown) {
+  if (typeof className !== "string") return true
+  return !ALREADY_TALL.test(className) || SHRINKS_LATER.test(className)
+}
 
 function Button({
   className,
@@ -63,7 +73,7 @@ function Button({
           variant,
           size,
           className,
-          touch: !(typeof className === "string" && ALREADY_TALL.test(className)),
+          touch: needsTouchHeight(className) && !(typeof className === "string" && OVERLAY.test(className)),
         }),
       )}
       {...props}
@@ -71,4 +81,4 @@ function Button({
   )
 }
 
-export { Button, buttonVariants }
+export { Button, buttonVariants, needsTouchHeight }

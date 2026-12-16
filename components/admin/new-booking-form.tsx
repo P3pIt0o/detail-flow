@@ -441,7 +441,7 @@ export function NewBookingForm(props: {
               <span>{formatPrice(preview.normalCents)}</span>
             </div>
             {preview.applied.map((a) => (
-              <div key={a.name} className="flex justify-between text-emerald-600">
+              <div key={a.name} className="flex justify-between text-emerald-700 dark:text-emerald-400">
                 <span>{a.name}</span>
                 <span>−{formatPrice(a.discountCents)}</span>
               </div>
@@ -453,7 +453,7 @@ export function NewBookingForm(props: {
               </div>
             )}
             {preview.warnings.length > 0 && (
-              <ul className="mt-2 list-disc pl-5 text-amber-600">
+              <ul className="mt-2 list-disc pl-5 text-amber-700 dark:text-amber-400">
                 {preview.warnings.map((w) => (
                   <li key={w}>{w}</li>
                 ))}

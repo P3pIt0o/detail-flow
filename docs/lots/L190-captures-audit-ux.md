@@ -10,7 +10,9 @@ Risque : faible (interface seulement, données de démonstration en local).
 3. Corriger les points « Reste à faire » de l'audit, en priorité :
    - réservation publique : boutons sous 44 px, « Continuer » grisé sans explication ;
    - demandes : lien « Ouvrir » et état vide sans lien ;
-   - paiement : petits liens et « Paiement indisponible » sans action.
+   - paiement : petits liens et « Paiement indisponible » sans action ;
+   - prestations : un prix laissé vide est enregistré à 0 € sans message ;
+   - fenêtres : croix de fermeture sous 44 px (à agrandir en réservant la place dans le titre).
 
 ## Hors périmètre
 Prix, droits de formule, logique métier. Le chiffre d'affaires de la semaine (parcours 8) demande une décision
