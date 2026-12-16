@@ -138,7 +138,7 @@ export async function getOptions(companyId?: number) {
     .select()
     .from(options)
     .where(and(eq(options.companyId, cid), eq(options.visible, true)))
-    .orderBy(asc(options.sortOrder))
+    .orderBy(asc(options.sortOrder), asc(options.id))
 }
 
 /**

@@ -65,6 +65,9 @@ export type LinkServiceCard = {
   description: string | null
   durationLabel: string | null
   popular: boolean
+  /** L195 : badge « Mise en avant » (les badges prédéfinis n'ont pas de libellé en base). */
+  highlightKind: string | null
+  highlightLabel: string | null
   /** L157 : éléments inclus tirés de la description (✓ / + / lignes). */
   includes: string[]
   /** L157 : mentions « Non compris » écrites dans la description. */
@@ -109,6 +112,8 @@ export function buildLinkServiceCards(
       description: s.description?.trim() || null,
       durationLabel: range.minDuration > 0 ? formatDuration(range.minDuration) : null,
       popular: s.popular,
+      highlightKind: s.highlightKind ?? null,
+      highlightLabel: s.highlightLabel ?? null,
       ...splitDescription(s.description),
       priceFrom: formatPriceCompact(range.minCents),
       durationMin: range.minDuration,

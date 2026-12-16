@@ -1,6 +1,9 @@
 import { ChevronDown, ChevronLeft } from "lucide-react"
 import { tunnelHref } from "@/lib/booking-link/tunnel"
 import type { LinkServiceCard } from "@/lib/booking-link/view"
+import { resolveHighlightLabel } from "@/lib/services/highlight"
+import { cn } from "@/lib/utils"
+import { ServiceHighlightBadge } from "@/components/service-highlight-badge"
 import { BookingLinkIdentity } from "./booking-link-home"
 
 /**
@@ -22,6 +25,7 @@ export function BookingLinkService({
   service: LinkServiceCard
   placeLabel: string | null
 }) {
+  const hasBadge = resolveHighlightLabel(service.highlightKind, service.highlightLabel) != null
   return (
     <div className="mx-auto w-full max-w-lg px-4 pt-4">
       <a
@@ -34,7 +38,12 @@ export function BookingLinkService({
       <div className="mt-3">
         <BookingLinkIdentity name={name} logoSrc={logoSrc} size="sm" />
       </div>
-      <h1 className="mt-4 text-balance text-3xl font-bold leading-tight text-foreground">{service.name}</h1>
+      {hasBadge && (
+        <div className="mt-4">
+          <ServiceHighlightBadge kind={service.highlightKind} label={service.highlightLabel} className="text-sm" />
+        </div>
+      )}
+      <h1 className={cn(hasBadge ? "mt-2" : "mt-4", "text-balance text-3xl font-bold leading-tight text-foreground")}>{service.name}</h1>
       <p className="mt-1 text-lg font-semibold text-foreground">{service.priceLabel}</p>
       <p className="text-sm text-muted-foreground">{[service.durationLabel, placeLabel].filter(Boolean).join(" · ")}</p>
       {service.description && (

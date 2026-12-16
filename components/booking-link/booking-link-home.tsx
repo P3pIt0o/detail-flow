@@ -5,6 +5,8 @@ import { cn } from "@/lib/utils"
 import { BOOKING_POWERED_BY } from "@/lib/brand"
 import { tunnelHref } from "@/lib/booking-link/tunnel"
 import { summarizeIncludes } from "@/lib/booking-link/includes"
+import { resolveHighlightLabel } from "@/lib/services/highlight"
+import { ServiceHighlightBadge } from "@/components/service-highlight-badge"
 import {
   featuredSlotCard,
   linkExclusions,
@@ -135,6 +137,7 @@ function ServiceCard({ service: s, slug, embed, preview, featured, cta }: {
   cta: ReactNode
 }) {
   const { visible, hidden } = summarizeIncludes(s.includes)
+  const hasBadge = resolveHighlightLabel(s.highlightKind, s.highlightLabel) != null
   const ctaClass = cn(
     "mt-4 flex min-h-12 w-full items-center justify-center rounded-xl border px-4 text-center text-base font-bold transition-opacity hover:opacity-90",
     featured ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-primary",
@@ -151,8 +154,9 @@ function ServiceCard({ service: s, slug, embed, preview, featured, cta }: {
           {s.priceFrom}
         </span>
       </div>
-      {(s.durationLabel || s.popular) && (
-        <div className="mt-2 flex flex-wrap gap-2">
+      {(hasBadge || s.durationLabel || s.popular) && (
+        <div className="mt-2 flex flex-wrap items-center gap-2">
+          <ServiceHighlightBadge kind={s.highlightKind} label={s.highlightLabel} className="text-sm" />
           {s.durationLabel && (
             <span className="inline-flex rounded-full bg-muted px-2.5 py-0.5 text-xs font-semibold text-muted-foreground">{s.durationLabel}</span>
           )}
