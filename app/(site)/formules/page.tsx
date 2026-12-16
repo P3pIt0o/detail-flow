@@ -3,7 +3,7 @@ import Link from "next/link"
 import { headers } from "next/headers"
 import { notFound } from "next/navigation"
 import { db } from "@/lib/db"
-import { buildCleanyzerPageMetadata } from "@/lib/seo/tenant-seo.server"
+import { buildCleanyzerPageMetadata, tenantCanonical } from "@/lib/seo/tenant-seo.server"
 import { resolvePublicRequestTenant } from "@/lib/tenant"
 import { loadPublicOffer } from "@/lib/customer-subscriptions/public-offer"
 import { PublicPlans } from "@/components/subscriptions/public-plans"
@@ -16,7 +16,9 @@ const legacyMetadata: Metadata = {
 }
 
 export async function generateMetadata(): Promise<Metadata> {
-  return buildCleanyzerPageMetadata({ path: "/formules", title: "Formules d'entretien", legacy: legacyMetadata })
+  const meta = await buildCleanyzerPageMetadata({ path: "/formules", title: "Formules d'entretien", legacy: legacyMetadata })
+  // L190 : canonique propre à chaque pro (même adresse que dans le sitemap).
+  return { ...meta, alternates: { canonical: await tenantCanonical("/formules") } }
 }
 
 export const dynamic = "force-dynamic"
