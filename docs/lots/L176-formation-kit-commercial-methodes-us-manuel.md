@@ -26,7 +26,11 @@ Aucun emoji, aucune mention d'IA, aucun texte copié d'une autre formation. Chaq
 Tests : chaque fichier de contenu est valide (titre, résumé, sections), chaque lien de source répond en https.
 
 ## Pour les clients
-- Formation DetailFlow : scripts de vente prêts à copier, méthodes américaines adaptées et manuel technique par prestation.
+Rien à annoncer.
+
+## Annonce reportée
+Ce lot ajoute les textes, mais aucune page ne les affiche encore. À annoncer (ici et dans `lib/newsletter/news.ts`) avec le lot qui les rendra visibles :
+« Formation DetailFlow : scripts de vente prêts à copier, méthodes américaines adaptées et manuel technique par prestation. »
 
 ## Décisions du 11/12/2026, 11 h 30
 Rédiger aussi en entier les parcours **3. Développer** et **4. Structurer** définis dans L175 (même format d'étape : texte court, outil, cases à cocher,
