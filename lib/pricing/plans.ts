@@ -238,6 +238,8 @@ export const LEGACY_COMMERCIAL_PLANS: readonly CommercialPlan[] = [
       "Rappels & demandes d'avis automatiques",
       "Statistiques de base",
       "20 SMS crédités chaque mois · packs supplémentaires disponibles",
+      // L121 — adossé à la FeatureKey `pro_prospecting` (PLAN_MATRIX.PRO).
+      "Prospection pro",
     ],
     // Toutes garanties true dans PLAN_MATRIX.PRO.
     includedFeatures: [
@@ -248,6 +250,7 @@ export const LEGACY_COMMERCIAL_PLANS: readonly CommercialPlan[] = [
       "business_stats",
       "expense_management",
       "profitability_analysis",
+      "pro_prospecting",
     ],
     upcomingFeatures: [],
     availability: "self_serve",

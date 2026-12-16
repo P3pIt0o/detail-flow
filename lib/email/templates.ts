@@ -839,6 +839,73 @@ export function resetPasswordEmail(opts: { url: string; name?: string | null; bu
   }
 }
 
+/* ----------------- Lien de connexion — espace partenaire (L172) --------------- */
+
+export function partnerLinkEmail(opts: { url: string; name?: string | null; partnerName: string; businessName: string }) {
+  const greeting = opts.name ? `Bonjour ${esc(opts.name)},` : "Bonjour,"
+  return {
+    subject: "Votre lien de connexion à l'espace partenaire DetailFlow",
+    html: layout({
+      businessName: opts.businessName,
+      heading: "Votre espace partenaire",
+      bodyHtml: `
+        <p style="font-size:14px;line-height:1.6;color:${MUTED};margin:0 0 16px;">
+          ${greeting} consultez les articles de ${esc(opts.partnerName)} dans la boutique ${esc(opts.businessName)} et leurs résultats.
+        </p>
+        <div style="text-align:center;margin:24px 0;">
+          <a href="${esc(opts.url)}" style="display:inline-block;background:${BRAND};color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:14px 28px;border-radius:10px;">
+            Ouvrir mon espace
+          </a>
+        </div>
+        <p style="font-size:14px;line-height:1.6;color:${MUTED};margin:0;">
+          Ce lien est valable 15 minutes et ne sert qu&apos;une fois. Ensuite, demandez-en un nouveau sur la page
+          de connexion de l&apos;espace partenaire avec cette adresse e-mail.
+        </p>`,
+    }),
+  }
+}
+
+/* ------------- Lien de connexion (centre de formation, L175) ------------- */
+
+export function magicLinkEmail(opts: { url: string; businessName: string; ticketUrl?: string }) {
+  const ticket = opts.ticketUrl
+    ? `
+        <p style="font-size:14px;line-height:1.6;color:${MUTED};margin:0 0 12px;">
+          Tu as demandé à recevoir le Ticket DetailFlow chaque semaine. Confirme avec ce bouton, sinon tu ne seras pas inscrit.
+        </p>
+        <div style="text-align:center;margin:0 0 24px;">
+          <a href="${esc(opts.ticketUrl)}" style="display:inline-block;border:1px solid ${BRAND};color:${BRAND};text-decoration:none;font-weight:600;font-size:15px;padding:11px 27px;border-radius:10px;">
+            Confirmer mon inscription au Ticket
+          </a>
+        </div>`
+    : ""
+  return {
+    subject: "Ton lien de connexion à la formation DetailFlow",
+    html: layout({
+      businessName: opts.businessName,
+      heading: "Ton lien de connexion",
+      bodyHtml: `
+        <p style="font-size:14px;line-height:1.6;color:${MUTED};margin:0 0 16px;">
+          Bonjour, voici ton lien pour ouvrir la formation DetailFlow. Il fonctionne une seule fois.
+        </p>
+        <div style="text-align:center;margin:24px 0;">
+          <a href="${esc(opts.url)}" style="display:inline-block;background:${BRAND};color:#ffffff;text-decoration:none;font-weight:600;font-size:15px;padding:12px 28px;border-radius:10px;">
+            Ouvrir la formation
+          </a>
+        </div>${ticket}
+        <p style="font-size:13px;line-height:1.6;color:${MUTED};margin:0 0 8px;">
+          Si le bouton ne fonctionne pas, copie-colle ce lien dans ton navigateur :
+        </p>
+        <p style="font-size:12px;line-height:1.5;color:${BRAND};word-break:break-all;margin:0;">
+          ${esc(opts.url)}
+        </p>
+        <p style="font-size:13px;line-height:1.6;color:${MUTED};margin:20px 0 0;">
+          Ce lien expire dans 15 minutes. Si tu n&apos;as rien demandé, ignore simplement cet e-mail.
+        </p>`,
+    }),
+  }
+}
+
 /* ------------ Invitation propriétaire (compte créé depuis l'admin) ------------ */
 
 export function ownerInvitationEmail(opts: {

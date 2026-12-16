@@ -11,9 +11,12 @@ import {
 } from "@/lib/shop/store"
 import { shopToday } from "@/lib/shop/types"
 import { PartnersSection, ProductsSection } from "@/components/super-admin/shop-forms"
+import { listPartnerAccesses, type PartnerAccessRow } from "@/lib/shop/partner"
 
 export const metadata: Metadata = { title: "Boutique partenaires — Super-admin" }
 export const dynamic = "force-dynamic"
+/** L171 — la récupération des photos (action serveur de cette page) peut dépasser 40 s. */
+export const maxDuration = 60
 
 /**
  * L111 — catalogue de la boutique (partenaires, produits) et statistiques de
@@ -31,6 +34,16 @@ export default async function SuperAdminShopPage() {
   } catch (e) {
     if (!isMissingShopTable(e)) throw e
     missing = true
+  }
+
+  // L172 : migration distincte, le reste de la page fonctionne sans elle.
+  let accesses: PartnerAccessRow[] | null = null
+  if (!missing) {
+    try {
+      accesses = await listPartnerAccesses()
+    } catch (e) {
+      if (!isMissingShopTable(e)) throw e
+    }
   }
 
   return (
@@ -53,7 +66,16 @@ export default async function SuperAdminShopPage() {
             <h2 id="sa-shop-partners" className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
               Partenaires
             </h2>
-            <PartnersSection partners={partners} />
+            {accesses === null ? (
+              <p role="alert" className="text-sm text-muted-foreground">
+                Appliquez la migration <code>scripts/l172-acces-partenaires-migration.sql</code> pour donner des accès.
+              </p>
+            ) : null}
+            <PartnersSection
+              partners={partners}
+              accesses={accesses}
+              missingPhotoPartnerIds={products.filter((p) => p.active && !p.imagePathname).map((p) => p.partnerId)}
+            />
           </section>
 
           <section className="flex flex-col gap-2" aria-labelledby="sa-shop-products">

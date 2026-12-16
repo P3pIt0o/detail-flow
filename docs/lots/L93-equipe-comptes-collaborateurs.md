@@ -19,3 +19,6 @@ Si une décision métier manque, ne t arrête pas : prends l option la plus logi
 ## Décisions prises par délégation
 - **Droit `team_members`** : ENTERPRISE (et FOUNDER), comme écrit plus haut. Les anciens PRO / BUSINESS ne l'ont pas : exception à la règle « offre unique » (L138), à relire par Clément.
 - **Collaborateur à l'ouverture** : redirigé vers l'agenda (pas de tableau de bord réduit), pas d'invite aux notifications.
+
+## Pour les clients
+Rien à annoncer.

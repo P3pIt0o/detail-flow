@@ -7,6 +7,17 @@ export const MEDIA_ROOT = "flow-social/"
 
 const MEDIA_RX = /^flow-social\/company-(\d+)-[A-Za-z0-9._-]{1,200}$/
 
+/** L182 — médias de la plateforme (aucune entreprise) : préfixe et extensions imposés. */
+const PLATFORM_RX = /^flow-social\/platform-[A-Za-z0-9._-]{1,200}\.(jpg|jpeg|mp4|mov)$/i
+
+export function isPlatformMediaPath(pathname: string): boolean {
+  return typeof pathname === "string" && !pathname.includes("..") && PLATFORM_RX.test(pathname)
+}
+
+export function isVideoPath(pathname: string): boolean {
+  return /\.(mp4|mov)$/i.test(pathname)
+}
+
 /** Préfixe imposé aux photos d'une entreprise. */
 export function mediaPrefix(companyId: number): string {
   return `${MEDIA_ROOT}company-${companyId}-`

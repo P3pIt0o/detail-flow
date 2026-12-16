@@ -33,7 +33,7 @@ describe("Cleanyzer — page rénovation des optiques", () => {
     expect(CLZ_OPTIQUES_SLUG).toBe("renovation-optiques-phares-annecy")
     expect(page?.kind).toBe("optiques")
     expect(CLZ_SERVICE_PAGES.filter((p) => p.slug === CLZ_OPTIQUES_SLUG)).toHaveLength(1)
-    expect(read("app/(site)/prestations/[service]/page.tsx")).toContain("getClzServicePage(slug)")
+    expect(read("app/(site)/prestations/[service]/page.tsx")).toContain("getClzServicePage(slug, prices)")
   })
 
   it("H1 et métadonnées uniques par rapport aux autres prestations", () => {

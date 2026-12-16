@@ -14,6 +14,7 @@ import {
 } from "@/lib/booking/slot-times"
 import { geocodeAddress } from "@/lib/booking/travel"
 import { setShareDefault } from "@/lib/visits/store"
+import { recordHoursSaved } from "@/lib/relances/store"
 import { DEPOSIT_METHODS, type DepositMethod } from "@/lib/booking/types"
 import { getCountryProfile, SUPPORTED_COUNTRIES } from "@/lib/billing/country-profiles"
 
@@ -455,6 +456,8 @@ export async function saveBusinessHours(
     if (!isUndefinedColumnError(err)) throw err
     fixedUnavailable = prepared.some((d) => d.fixedStartTimes !== null)
   }
+  // L168 : le pro a enregistré ses horaires (même identiques aux horaires par défaut). Ne lève jamais.
+  await recordHoursSaved(tenant.id)
   revalidate()
   if (fixedUnavailable) {
     // Les horaires sont bien enregistrés : succès avec avertissement (affiché en orange).

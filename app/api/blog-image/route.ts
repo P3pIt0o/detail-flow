@@ -38,7 +38,7 @@ export async function GET(request: NextRequest) {
   const result = await get(pathname, { access: "private", ifNoneMatch: request.headers.get("if-none-match") ?? undefined })
   if (!result) return new NextResponse("Not found", { status: 404 })
 
-  const cacheControl = published ? "public, max-age=300, must-revalidate" : "private, no-store"
+  const cacheControl = published ? "public, max-age=60, must-revalidate" : "private, no-store"
   if (result.statusCode === 304) {
     return new NextResponse(null, {
       status: 304,

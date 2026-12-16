@@ -8,6 +8,8 @@ import { canUseCampaignFeature } from "@/lib/campaigns/store"
 import { RELAUNCH_AFTER_DAYS } from "@/lib/admin/today"
 import { loadLapsedClients } from "@/lib/admin/today-query"
 import { withTenant } from "@/lib/tenant-link"
+import { ClientsTabs } from "@/components/admin/prospection/clients-tabs"
+import { prospectsTabVisible } from "@/lib/prospection/page-access"
 import { ClientsTable } from "@/components/admin/clients-table"
 import { buttonVariants } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -24,6 +26,7 @@ export default async function ClientsPage({
   // L93 — fiches clients en lecture seule pour le Collaborateur.
   const canManage = isSuperAdmin || role !== "EMPLOYEE"
   const { tenant, relance } = await searchParams
+  const showProspects = await prospectsTabVisible(company.id, role, isSuperAdmin).catch(() => false)
   const lapsedOnly = relance === "1"
   // L93 — la liste « à relancer » vient de l'Accueil, fermé au Collaborateur : gérant seulement.
   if (lapsedOnly) await requireCompanyMember()
@@ -39,6 +42,9 @@ export default async function ClientsPage({
 
   return (
     <div className="space-y-6 pb-24 lg:pb-0">
+      {showProspects ? (
+        <ClientsTabs active="clients" clientsHref={withTenant("/admin/clients", tenant ?? null)} prospectsHref={withTenant("/admin/clients/prospects", tenant ?? null)} />
+      ) : null}
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold text-foreground">{lapsedOnly ? "Clients à relancer" : "Clients"}</h1>

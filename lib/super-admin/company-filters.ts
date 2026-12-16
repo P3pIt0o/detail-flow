@@ -16,12 +16,14 @@ export type FilterableCompany = {
 
 export type CompanyFilter = "all" | "new" | "no-booking" | "paid" | "lifetime"
 
-export const COMPANY_FILTERS: Array<{ key: CompanyFilter; label: string }> = [
-  { key: "all", label: "Toutes" },
-  { key: "new", label: "Nouvelles" },
-  { key: "no-booking", label: "Sans réservation" },
-  { key: "paid", label: "Payantes" },
-  { key: "lifetime", label: "Lifetime" },
+/** L168 : onglets de la liste compacte (« Demandes » = demandes bêta). */
+export type ClientTab = "relance" | "all" | "paid" | "requests"
+
+export const CLIENT_TABS: Array<{ key: ClientTab; label: string }> = [
+  { key: "relance", label: "À relancer" },
+  { key: "all", label: "Tous" },
+  { key: "paid", label: "Payants" },
+  { key: "requests", label: "Demandes" },
 ]
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -68,15 +70,33 @@ function normalize(s: string): string {
   return s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim()
 }
 
+type Searchable = { name: string; slug: string; ownerEmail: string | null; city?: string | null }
+
+/** Recherche par nom, adresse de page, e-mail ou ville, sans accents. */
+function matchesQuery(c: Searchable, query: string): boolean {
+  const q = normalize(query)
+  return !q || normalize(`${c.name} ${c.slug} ${c.ownerEmail ?? ""} ${c.city ?? ""}`).includes(q)
+}
+
+export function filterClients<
+  T extends Searchable & Pick<FilterableCompany, "billingMode" | "subscriptionStatus"> & { status: string; blockerLabel: string | null; fillRequested: boolean },
+>(list: T[], tab: ClientTab, query: string): T[] {
+  return list.filter((c) => {
+    if (!matchesQuery(c, query)) return false
+    if (tab === "paid") return isPaidCompany(c)
+    if (tab !== "relance") return true
+    return (c.blockerLabel !== null || c.fillRequested) && c.status !== "SUSPENDED" && c.status !== "ARCHIVED"
+  })
+}
+
 export function filterCompanies<T extends FilterableCompany>(
   list: T[],
   filter: CompanyFilter,
   query: string,
   now: number = Date.now(),
 ): T[] {
-  const q = normalize(query)
   return list.filter((c) => {
-    if (q && !normalize(`${c.name} ${c.slug} ${c.ownerEmail ?? ""}`).includes(q)) return false
+    if (!matchesQuery(c, query)) return false
     switch (filter) {
       case "new":
         return isNewCompany(c, now)

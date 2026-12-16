@@ -93,6 +93,8 @@ export const FEATURE_REGISTRY: Record<FeatureKey, FeatureDefinition> = {
   e_invoicing: { key: "e_invoicing", label: "Facture électronique", generation: "LIFETIME_V1" },
   // L93 — comptes collaborateurs (offre Équipe).
   team_members: { key: "team_members", label: "Comptes collaborateurs", generation: "LIFETIME_V1" },
+  // L121 — prospection de clients pros.
+  pro_prospecting: { key: "pro_prospecting", label: "Prospection pro", generation: "LIFETIME_V1" },
 }
 
 /* -------------------------- Registre des limites ------------------------- */
@@ -200,6 +202,8 @@ export const BUSINESS_FEATURES: readonly FeatureKey[] = [
   "flow",
   // L92 — domaine personnalisé : Performance (BUSINESS) et Équipe (ENTERPRISE, par héritage).
   "custom_domain",
+  // L121 — prospection pro : offres payantes (hérité par ENTERPRISE).
+  "pro_prospecting",
 ]
 
 /**
@@ -301,6 +305,8 @@ const LEGACY_PLAN_MATRIX: Record<LicensePlan, { features: Record<FeatureKey, boo
       // Module SMS : 20 SMS crédités/mois (SMS_MONTHLY_INCLUDED_BY_PLAN) + packs.
       sms: true,
       flow: true,
+      // L121 — prospection pro (offre payante). FREE et ESSENTIAL : non.
+      pro_prospecting: true,
     },
     limits: {
       maxCustomers: null,

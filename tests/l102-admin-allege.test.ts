@@ -194,8 +194,9 @@ describe("L102 — profil Cleanyzer", () => {
 })
 
 describe("L102 — les autres tenants ne changent pas (tenant B ≠ A)", () => {
-  it("profil vide pour standard, Spirit, Rozan, JustClean et clés piégées", () => {
-    for (const key of [...OTHERS, undefined, "", "CLEANYZER", "toString", "__proto__", "constructor"]) {
+  // L161 : Spirit a désormais son profil (voir `l161-spirit-admin.test.ts`).
+  it("profil vide pour standard, Rozan, JustClean et clés piégées", () => {
+    for (const key of [...OTHERS.filter((k) => k !== "spirit-acs"), undefined, "", "CLEANYZER", "toString", "__proto__", "constructor"]) {
       const profile = getCustomSiteAdminProfile(key)
       expect(profile.hiddenRoutes).toEqual([])
       expect(profile.hiddenSettingsTabs).toEqual([])
@@ -207,7 +208,7 @@ describe("L102 — les autres tenants ne changent pas (tenant B ≠ A)", () => {
 
   it("menu, onglets et étapes inchangés", () => {
     for (const key of OTHERS) {
-      for (const route of HIDDEN_ROUTES) expect(isAdminRouteHidden(key, route)).toBe(false)
+      if (key !== "spirit-acs") for (const route of HIDDEN_ROUTES) expect(isAdminRouteHidden(key, route)).toBe(false)
       expect(computeOnboardingSteps(signals, key)).toEqual(computeOnboardingSteps(signals))
       expect(computeOnboardingSteps(signals, key).total).toBe(6)
     }

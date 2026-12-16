@@ -15,16 +15,13 @@ import {
   VEHICLES,
   formulasFor,
   optionsFor,
+  formulaPriceLabel,
   TEXTILE_BASE,
   TEXTILE_ITEMS,
   TEXTILE_SUPPLEMENTS,
   type CleaningKind,
   type Formula,
 } from "./content"
-
-function priceCell(p: number | null) {
-  return p == null ? "Sur mesure" : `${p} €`
-}
 
 export function FormulaCard({ f, reserveHref = `${CLZ_PREVIEW_BASE}/reservation` }: { f: Formula; reserveHref?: string }) {
   const isCustom = Object.values(f.prices).every((p) => p == null)
@@ -41,8 +38,11 @@ export function FormulaCard({ f, reserveHref = `${CLZ_PREVIEW_BASE}/reservation`
       <dl className="mt-5 space-y-1.5 border-t border-[var(--clz-line)] pt-4">
         {VEHICLES.map((v) => (
           <div key={v.key} className="flex items-center justify-between text-sm">
-            <dt className="text-[var(--clz-muted)]">{v.label}</dt>
-            <dd className="font-semibold text-[var(--clz-fg)]">{priceCell(f.prices[v.key])}</dd>
+            <dt className="text-[var(--clz-muted)]">
+              {v.label}
+              {f.notes?.[v.key] && <span className="block text-xs">{f.notes[v.key]}</span>}
+            </dt>
+            <dd className="font-semibold text-[var(--clz-fg)]">{formulaPriceLabel(f, v.key, "Sur mesure")}</dd>
           </div>
         ))}
       </dl>
@@ -65,10 +65,11 @@ export function AutoPrestationView({ kind }: { kind: CleaningKind }) {
   const minPrice = Math.min(
     ...formulas.flatMap((f) => Object.values(f.prices).filter((p): p is number => p != null)),
   )
+  const citadine = (key: string) => formulas.find((f) => f.key === key)!.prices.citadine
   const answer =
     kind === "interieur"
-      ? "Le nettoyage intérieur démarre à 50 € (Éco citadine). La formule Premium débute à 80 € et l'Excellence à 115 €. Toutes les formules sont réalisées à domicile, autour d'Annecy."
-      : "Le nettoyage extérieur démarre à 30 € (Éco citadine). La formule Excellence débute à 50 €. Prestation réalisée à votre domicile, autour d'Annecy."
+      ? `Le nettoyage intérieur démarre à ${citadine("eco")} € (Éco citadine). La formule Premium débute à ${citadine("premium")} € et l'Excellence à ${citadine("excellence")} €. Toutes les formules sont réalisées à domicile, autour d'Annecy.`
+      : `Le nettoyage extérieur démarre à ${citadine("eco")} € (Éco citadine). La formule Excellence débute à ${citadine("excellence")} €. Prestation réalisée à votre domicile, autour d'Annecy.`
 
   return (
     <CleanyzerShell navItems={CLZ_NAV_ITEMS} active="Prestations">
@@ -125,6 +126,7 @@ export function AutoPrestationView({ kind }: { kind: CleaningKind }) {
 }
 
 export function TextilePrestationView() {
+  const tarif = (key: string) => TEXTILE_ITEMS.find((t) => t.key === key)!.priceLabel
   return (
     <CleanyzerShell navItems={CLZ_NAV_ITEMS} active="Prestations">
       <PageHero
@@ -137,7 +139,7 @@ export function TextilePrestationView() {
       <section className="mx-auto max-w-6xl px-4 py-14 md:px-6 md:py-20">
         <DirectAnswer
           question="Combien coûte le nettoyage d'un canapé à Annecy ?"
-          answer="Un canapé 2/3 places est à 80 €, un canapé 3/4 places (avec ou sans méridienne) à 110 €, et un canapé 5 places et plus à partir de 150 €. Matelas, tapis et moquette sont établis sur devis."
+          answer={`Un canapé 2/3 places est à ${tarif("canape-2-3")}, un canapé 3/4 places (avec ou sans méridienne) à ${tarif("canape-3-4")}, et un canapé 5 places et plus ${tarif("canape-5")}. Matelas, tapis et moquette sont établis sur devis.`}
         />
 
         <div className="mt-10 grid gap-10 lg:grid-cols-[1.1fr_1fr]">

@@ -13,12 +13,14 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
   const h = await headers()
   const host = h.get("x-forwarded-host") ?? h.get("host")
   const domain = customDomainsEnabled() ? customDomainHost(host, process.env.NEXT_PUBLIC_ROOT_DOMAIN) : null
+  const main = domain ? `https://${domain}/sitemap.xml` : robotsSitemapUrlForHost(host)
+  // L190 : sur la plateforme, `/sitemap.xml` est un index (il contient la vitrine) → une seule déclaration.
   return {
     rules: {
       userAgent: "*",
       allow: "/",
       disallow: ["/admin", "/compte", "/api"],
     },
-    sitemap: domain ? `https://${domain}/sitemap.xml` : robotsSitemapUrlForHost(host),
+    sitemap: main,
   }
 }

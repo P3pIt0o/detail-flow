@@ -1,0 +1,101 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><style>
+*{box-sizing:border-box;margin:0}
+body{background:#E9EDF3;font-family:Inter,sans-serif;padding:28px;color:#E6ECF7}
+.row{display:flex;gap:28px;align-items:flex-start;width:max-content}
+.lab{font-size:13px;font-weight:700;color:#3A4558;margin:0 0 10px 4px}.lab small{display:block;font-weight:400;color:#6B778C;font-size:12px;margin-top:2px}
+.desk{width:1240px;background:#0B1220;border-radius:16px;overflow:hidden;border:1px solid #1C2840}
+.top{display:flex;align-items:center;gap:28px;padding:18px 32px;border-bottom:1px solid #172238;font-size:14px;color:#8C9AB5}
+.logo{font-weight:800;font-size:19px;color:#fff}.logo span{color:#3B82FF}
+.top .on{color:#fff;font-weight:700}
+.top .me{margin-left:auto;display:flex;gap:10px;align-items:center}.av{width:32px;height:32px;border-radius:50%;background:#14203A;color:#7FB0FF;font-weight:800;font-size:12px;display:flex;align-items:center;justify-content:center}
+.hero{padding:40px 32px 28px;display:grid;grid-template-columns:1fr 420px;gap:48px;border-bottom:1px solid #172238}
+.k{font-size:13px;color:#7FB0FF;font-weight:700}
+h1{font-family:"Inter Display",Inter;font-weight:900;font-size:44px;line-height:1.05;letter-spacing:-1px;margin-top:10px;color:#fff}
+.lead{font-size:16px;line-height:1.6;color:#A9B7D0;margin-top:14px;max-width:560px}
+.next{background:#101A2E;border:1px solid #22304D;border-radius:14px;padding:22px}
+.next .k{color:#5FD3A0}
+.next h3{font-size:20px;color:#fff;margin:8px 0 6px}.next p{font-size:14px;color:#A9B7D0;line-height:1.5}
+.btn{display:inline-block;background:#3B82FF;color:#fff;font-weight:700;font-size:15px;padding:12px 18px;border-radius:10px;margin-top:16px}
+.prog{height:6px;background:#1C2840;border-radius:9px;margin-top:16px}.prog i{display:block;height:6px;width:23%;background:#5FD3A0;border-radius:9px}
+.pt{font-size:12px;color:#7F8FAD;margin-top:6px}
+.cols{display:grid;grid-template-columns:380px 1fr;gap:0}
+.path{padding:26px 32px;border-right:1px solid #172238}
+.h2{font-size:13px;font-weight:700;color:#8C9AB5;margin-bottom:12px}
+.st{display:grid;grid-template-columns:30px 1fr auto;gap:12px;align-items:center;padding:11px 0;border-bottom:1px solid #141F33;font-size:14.5px;color:#DCE6F7}
+.n{width:26px;height:26px;border-radius:50%;border:1.5px solid #2A3A5C;font-size:12px;display:flex;align-items:center;justify-content:center;color:#8C9AB5;font-weight:700}
+.st.done .n{background:#0E3324;border-color:#1F6B4B;color:#5FD3A0}.st.cur{color:#fff;font-weight:700}.st.cur .n{border-color:#3B82FF;color:#fff;background:#13284F}
+.st em{font-style:normal;font-size:12px;color:#7F8FAD}
+.lib{padding:26px 32px}
+.sec{display:grid;grid-template-columns:200px 1fr;gap:24px;padding:16px 0;border-bottom:1px solid #141F33}
+.sec h4{font-size:16px;color:#fff}.sec h4 small{display:block;font-weight:400;font-size:12.5px;color:#7F8FAD;margin-top:4px;line-height:1.4}
+.it{display:flex;flex-wrap:wrap;gap:8px}
+.it span{font-size:13px;color:#DCE6F7;border:1px solid #22304D;border-radius:8px;padding:7px 10px}
+.it span b{color:#5AA2FF;font-weight:700}
+.us{background:#13284F;border-color:#2E5BB8!important}
+/* phone */
+.ph{width:390px;background:#0B1220;border-radius:28px;overflow:hidden;border:1px solid #1C2840;min-height:880px;position:relative}
+.pb{padding:18px 20px 0;font-size:14px;color:#7FB0FF}
+.ph h2{font-family:"Inter Display",Inter;font-weight:900;font-size:27px;line-height:1.1;color:#fff;padding:10px 20px 4px}
+.meta{font-size:13px;color:#7F8FAD;padding:0 20px 14px;border-bottom:1px solid #172238}
+.txt{padding:16px 20px;font-size:15px;line-height:1.6;color:#C8D4EA}
+.calc{margin:0 20px;border:1px solid #22304D;border-radius:14px;padding:16px}
+.calc .k{color:#F5C451}
+.f{display:flex;justify-content:space-between;align-items:center;padding:9px 0;border-bottom:1px solid #172238;font-size:14.5px}
+.f b{background:#101A2E;border:1px solid #2A3A5C;border-radius:8px;padding:6px 10px;font-weight:600;color:#fff}
+.res{display:flex;justify-content:space-between;align-items:baseline;margin-top:12px}
+.res span{font-size:14px;color:#A9B7D0}.res strong{font-size:30px;font-weight:900;color:#5AA2FF}
+.ex{font-size:11px;color:#8A5A00;background:#FFF1CC;padding:2px 6px;border-radius:5px;font-weight:700;margin-left:6px}
+.chk{padding:16px 20px 0}
+.c{display:flex;gap:10px;font-size:14.5px;padding:8px 0;color:#DCE6F7}.c i{width:20px;height:20px;border:1.5px solid #3B5A94;border-radius:5px;flex:none;margin-top:1px}
+.c.ok i{background:#3B82FF;border-color:#3B82FF}
+.bar{position:absolute;bottom:0;left:0;right:0;padding:14px 20px 20px;border-top:1px solid #1C2840;background:#0B1220}
+.bar .btn{display:block;text-align:center;margin:0;min-height:48px;line-height:24px}
+</style></head><body>
+<div class="row">
+<div><p class="lab">1. Formation DetailFlow — accueil (ordinateur)<small>Gratuit pour tous, inscription avec un e-mail. À gauche le parcours, à droite toutes les ressources.</small></p>
+<div class="desk">
+ <div class="top"><span class="logo">Detail<span>Flow</span> Formation</span><span class="on">Accueil</span><span>Mon parcours</span><span>Boîte à outils</span><span>Méthodes US</span><span>Bibliothèque</span><span class="me">Gratuit <span class="av">KM</span></span></div>
+ <div class="hero">
+  <div><div class="k">Centre de formation des detailers</div><h1>Tout pour faire tourner ton entreprise de detailing.</h1><p class="lead">Des fiches, des calculateurs, des scripts et un plan de 90 jours. Les méthodes qui marchent sur le terrain, en France et aux États-Unis. Gratuit, pour tous les detailers.</p></div>
+  <div class="next"><div class="k">Ta prochaine étape</div><h3>Fixer ton taux horaire réel</h3><p>Le calculateur part de tes charges et de tes heures facturables. 8 minutes.</p><span class="btn">Continuer</span><div class="prog"><i></i></div><div class="pt">Parcours « Lancer » : 3 étapes sur 13</div></div>
+ </div>
+ <div class="cols">
+  <div class="path"><div class="h2">Mon parcours : Lancer (90 jours)</div>
+   <div class="st done"><span class="n">✓</span><span>Choisir son statut</span><em>J1</em></div>
+   <div class="st done"><span class="n">✓</span><span>Le matériel pour démarrer</span><em>J3</em></div>
+   <div class="st done"><span class="n">✓</span><span>Assurance et obligations</span><em>J5</em></div>
+   <div class="st cur"><span class="n">4</span><span>Fixer son taux horaire réel</span><em>J7</em></div>
+   <div class="st"><span class="n">5</span><span>Construire 3 formules</span><em>J10</em></div>
+   <div class="st"><span class="n">6</span><span>Sa page de réservation</span><em>J12</em></div>
+   <div class="st"><span class="n">7</span><span>Les 10 premiers clients</span><em>J20</em></div>
+   <div class="st"><span class="n">8</span><span>Avis Google : la machine</span><em>J30</em></div>
+   <div class="st"><span class="n">9</span><span>Les clients pros</span><em>J45</em></div>
+   <div class="st"><span class="n">10</span><span>L'abonnement d'entretien</span><em>J60</em></div>
+   <div class="st"><span class="n">…</span><span>3 étapes de plus</span><em>J90</em></div>
+  </div>
+  <div class="lib">
+   <div class="sec"><h4>Boîte à outils<small>À ouvrir sur le chantier</small></h4><div class="it"><span><b>Calculateur</b> taux horaire</span><span><b>Calculateur</b> prix céramique</span><span><b>Calculateur</b> frais de déplacement</span><span><b>Checklist</b> état des lieux véhicule</span><span><b>Checklist</b> intérieur complet</span><span><b>Fiche</b> dilutions</span><span><b>Modèle</b> conditions de vente</span></div></div>
+   <div class="sec"><h4>Kit commercial<small>Les mots qui font signer</small></h4><div class="it"><span><b>Script</b> appel garage</span><span><b>Script</b> réponse « c'est cher »</span><span><b>Message</b> relance devis</span><span><b>Message</b> demande d'avis</span><span><b>Modèle</b> devis flotte</span></div></div>
+   <div class="sec"><h4>Méthodes US<small>Ce qui marche aux États-Unis, adapté ici</small></h4><div class="it"><span class="us">Formules bon / mieux / meilleur</span><span class="us">Abonnement d'entretien mensuel</span><span class="us">Vendre la céramique à l'inspection</span><span class="us">Comptes flottes</span><span class="us">Le cycle des avis</span></div></div>
+   <div class="sec"><h4>Manuel technique<small>Par prestation, étape par étape</small></h4><div class="it"><span>Intérieur</span><span>Extérieur</span><span>Polissage</span><span>Céramique</span><span>Cuir</span><span>Odeurs</span><span>Phares</span></div></div>
+   <div class="sec"><h4>Bibliothèque<small>Astuces terrain, chaque semaine</small></h4><div class="it"><span>29 astuces terrain</span><span>Archives du Ticket</span><span>Questions fréquentes</span></div></div>
+  </div>
+ </div>
+</div></div>
+
+<div><p class="lab">2. Une étape du parcours (téléphone)<small>Une étape = une action concrète, un outil, une case à cocher.</small></p>
+<div class="ph">
+ <div class="pb">‹ Mon parcours · étape 4 sur 13</div>
+ <h2>Fixer ton taux horaire réel</h2>
+ <div class="meta">8 min · calculateur inclus</div>
+ <div class="txt">Ton prix ne se calcule pas sur la concurrence, mais sur tes charges et sur les heures que tu factures vraiment : trajets, devis et nettoyage du matériel ne se facturent pas.</div>
+ <div class="calc"><div class="k">Calculateur <span class="ex">exemple</span></div>
+  <div class="f"><span>Charges du mois</span><b>1 450 €</b></div>
+  <div class="f"><span>Revenu voulu</span><b>2 200 €</b></div>
+  <div class="f"><span>Heures facturées / mois</span><b>90 h</b></div>
+  <div class="res"><span>Ton taux horaire minimum</span><strong>40,56 €</strong></div></div>
+ <div class="chk"><div class="c ok"><i></i>J'ai calculé mon taux horaire</div><div class="c"><i></i>J'ai vérifié mes 3 prix avec ce taux</div><div class="c"><i></i>J'ai mis mes prix à jour sur ma page</div></div>
+ <div class="bar"><span class="btn">Étape suivante : construire 3 formules</span></div>
+</div></div>
+</div>
+</body></html>

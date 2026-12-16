@@ -175,7 +175,7 @@ async function syncSubscription(
       })
       return { canceledDuplicate: subscription.id }
     case "apply": {
-      const patch = buildSubscriptionStatePatch(subscription, deps.env ?? process.env)
+      const patch = buildSubscriptionStatePatch(subscription, deps.env ?? process.env, new Date(), company.subscriptionPriceId)
       const applied = await deps.store.applySubscriptionState(company.id, subscription.id, patch)
       if (!applied) {
         throw new SubscriptionError("APPLY_CONFLICT", `État du tenant ${company.id} modifié en parallèle.`, true)
@@ -252,6 +252,11 @@ async function handleInvoiceCreated(eventInvoice: Stripe.Invoice, deps: Subscrip
     const existing = extractInvoiceDiscountCouponIds(invoice)
     if (expected && existing.length === 1 && existing[0] === expected) {
       return { loyalty: "already_applied", discountBps, couponId: expected }
+    }
+    // L88 : un prorata déjà finalisé n'est plus modifiable ; un 500 ferait boucler Stripe.
+    if (eventInvoice.billing_reason === "subscription_update") {
+      console.warn(`[billing-subscription] facture ${invoice.id} de prorata déjà finalisée : remise fidélité non appliquée.`)
+      return { loyalty: "none", reason: "subscription_update", discountBps: 0 }
     }
     throw new SubscriptionError(
       "INVOICE_NOT_DRAFT",

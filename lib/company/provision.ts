@@ -34,6 +34,7 @@ import { SELF_SERVICE_LICENSE_PLAN } from "@/lib/pricing/plans"
 import { isCanonicalIntent } from "@/lib/onboarding/intent"
 import { isBookingDistributionMode } from "@/lib/admin/primary-action"
 import { bookingDistributionColumnExists } from "@/lib/company/booking-distribution"
+import { findPartnerByEmail, getPartnerAccess } from "@/lib/shop/partner"
 
 /* -------------------------------------------------------------------------- */
 /*  Provisionnement d'une entreprise (tenant) — cœur du "créer en < 2 min".    */
@@ -71,6 +72,9 @@ export type ProvisionResult = {
   ownerCreated: boolean
 }
 
+const PARTNER_ACCOUNT_REFUSED =
+  "Cette adresse est un accès partenaire : utilisez une autre adresse e-mail pour créer une entreprise."
+
 /** Horaires par défaut : lun-sam 9h-18h, dimanche fermé. */
 const DEFAULT_HOURS = [0, 1, 2, 3, 4, 5, 6].map((dayOfWeek) => ({
   dayOfWeek,
@@ -91,6 +95,8 @@ function generateTempPassword(): string {
  * super-admin se porte garant). Renvoie l'id + le mot de passe temporaire.
  *
  * Si un compte existe déjà pour cet email, on le réutilise (pas de doublon).
+ * S'il n'a pas de mot de passe (créé par le lien de la formation), on lui en
+ * crée un : `created` vaut alors vrai pour que l'invitation parte.
  */
 async function ensureOwnerAccount(
   email: string,
@@ -105,7 +111,12 @@ async function ensureOwnerAccount(
     .limit(1)
 
   if (existing) {
-    return { userId: existing.id, tempPassword: "", created: false }
+    const [credential] = await db
+      .select({ id: accountTable.id })
+      .from(accountTable)
+      .where(and(eq(accountTable.userId, existing.id), eq(accountTable.providerId, "credential")))
+      .limit(1)
+    if (credential) return { userId: existing.id, tempPassword: "", created: false }
   }
 
   const tempPassword = generateTempPassword()
@@ -113,13 +124,15 @@ async function ensureOwnerAccount(
   const ctx = await auth.$context
   const hashed = await ctx.password.hash(tempPassword)
 
-  const userId = randomUUID()
-  await db.insert(userTable).values({
-    id: userId,
-    name: name.trim(),
-    email: normalizedEmail,
-    emailVerified: true, // vouché par le super-admin
-  })
+  const userId = existing?.id ?? randomUUID()
+  if (!existing) {
+    await db.insert(userTable).values({
+      id: userId,
+      name: name.trim(),
+      email: normalizedEmail,
+      emailVerified: true, // vouché par le super-admin
+    })
+  }
   await db.insert(accountTable).values({
     id: randomUUID(),
     accountId: userId,
@@ -150,6 +163,8 @@ export async function provisionCompany(input: ProvisionInput): Promise<Provision
     .where(eq(companies.slug, slug))
     .limit(1)
   if (slugTaken) throw new Error(`Le slug "${slug}" est déjà utilisé.`)
+  // L172 : un accès partenaire ne reçoit jamais d'entreprise.
+  if (await findPartnerByEmail(input.ownerEmail)) throw new Error(PARTNER_ACCOUNT_REFUSED)
 
   const betaDays = input.betaDays ?? 30
   const now = new Date()
@@ -356,6 +371,9 @@ export async function provisionCompanyForUser(
   const distributionValue = isBookingDistributionMode(input.bookingDistributionMode)
     ? input.bookingDistributionMode
     : null
+
+  // L172 : un accès partenaire ne crée jamais d'entreprise.
+  if (await getPartnerAccess(input.userId)) throw new Error(PARTNER_ACCOUNT_REFUSED)
 
   // 0) IDEMPOTENCE : l'utilisateur a-t-il déjà une entreprise ? Si oui, la
   //    renvoyer telle quelle (retry / double soumission → aucun doublon).

@@ -643,7 +643,7 @@ export function getRozanLocalPage(slug: string): RozanLocalPageContent | null {
  * Rozan n'a pas encore communiqué sa grille tarifaire définitive. Les montants
  * ci-dessous sont des VALEURS INDICATIVES destinées UNIQUEMENT à faire vivre le
  * parcours de réservation (sélection → total → acompte). Ils sont :
- *   - centralisés ici (aucun montant codé en dur dans les composants) ;
+ *   - centralisés dans `prices.ts` (aucun montant codé en dur dans les composants) ;
  *   - signalés à l'utilisateur comme « indicatifs, non contractuels » tant que
  *     `ROZAN_PRICING_IS_DEMO` vaut `true` ;
  *   - remplaçables par les vrais tarifs (et, à terme, administrables par tenant)
@@ -666,13 +666,11 @@ export const ROZAN_DEPOSIT: { type: "percentage" | "fixed"; value: number } = {
   value: 30,
 }
 
-/** Élément tarifé (variante de taille/type, formule, ou option). */
+/** Élément tarifé (variante de taille/type, formule, ou option). Montants : `prices.ts`. */
 export type RozanPriceItem = {
   id: string
   label: string
   description?: string
-  /** Prix indicatif en centimes (évite les flottants). `null` = à configurer. */
-  amount: number | null
 }
 
 /**
@@ -681,41 +679,41 @@ export type RozanPriceItem = {
  * - `mode: "quote"`   : sur devis (ex. surface très variable) — pas d'acompte,
  *   on recueille la demande et Rozan chiffre ensuite.
  */
-export type RozanBookingConfig = {
+export type RozanBookingConfig<Item = RozanPriceItem> = {
   slug: RozanServiceSlug
   mode: "booking" | "quote"
   /** Sélecteur principal qui porte le prix de base (ex. type de véhicule). */
   variantLabel: string
-  variants: RozanPriceItem[]
+  variants: Item[]
   /** Formules optionnelles (surcoût additionné), ex. Intérieur / Extérieur / Complet. */
   formulaLabel?: string
-  formulas?: RozanPriceItem[]
+  formulas?: Item[]
   /** Options cumulables. */
-  options: RozanPriceItem[]
+  options: Item[]
 }
 
-// Montants indicatifs (démo) exprimés en centimes. À remplacer par les vrais tarifs.
+// Montants indicatifs (démo) dans `prices.ts`, modifiables par le detailer (L184).
 export const ROZAN_BOOKING: Record<RozanServiceSlug, RozanBookingConfig> = {
   "nettoyage-voiture": {
     slug: "nettoyage-voiture",
     mode: "booking",
     variantLabel: "Type de véhicule",
     variants: [
-      { id: "citadine", label: "Citadine", amount: 6000 },
-      { id: "berline", label: "Berline / break", amount: 8000 },
-      { id: "suv", label: "SUV / 4x4", amount: 9500 },
-      { id: "utilitaire", label: "Monospace / utilitaire", amount: 11000 },
+      { id: "citadine", label: "Citadine" },
+      { id: "berline", label: "Berline / break" },
+      { id: "suv", label: "SUV / 4x4" },
+      { id: "utilitaire", label: "Monospace / utilitaire" },
     ],
     formulaLabel: "Formule",
     formulas: [
-      { id: "interieur", label: "Intérieur", description: "Sièges, textiles, plastiques, vitres", amount: 0 },
-      { id: "exterieur", label: "Extérieur", description: "Carrosserie, jantes, finitions", amount: 3000 },
-      { id: "complet", label: "Complet", description: "Intérieur + extérieur", amount: 5000 },
+      { id: "interieur", label: "Intérieur", description: "Sièges, textiles, plastiques, vitres" },
+      { id: "exterieur", label: "Extérieur", description: "Carrosserie, jantes, finitions" },
+      { id: "complet", label: "Complet", description: "Intérieur + extérieur" },
     ],
     options: [
-      { id: "odeurs", label: "Traitement anti-odeurs", amount: 2000 },
-      { id: "cuir", label: "Soin cuir", amount: 2500 },
-      { id: "poils", label: "Poils d'animaux", amount: 1500 },
+      { id: "odeurs", label: "Traitement anti-odeurs" },
+      { id: "cuir", label: "Soin cuir" },
+      { id: "poils", label: "Poils d'animaux" },
     ],
   },
   "nettoyage-canape": {
@@ -723,15 +721,15 @@ export const ROZAN_BOOKING: Record<RozanServiceSlug, RozanBookingConfig> = {
     mode: "booking",
     variantLabel: "Taille du canapé",
     variants: [
-      { id: "2p", label: "2 places", amount: 6000 },
-      { id: "3p", label: "3 places", amount: 8000 },
-      { id: "angle", label: "Canapé d'angle", amount: 11000 },
-      { id: "fauteuils", label: "Canapé + fauteuils", amount: 13000 },
+      { id: "2p", label: "2 places" },
+      { id: "3p", label: "3 places" },
+      { id: "angle", label: "Canapé d'angle" },
+      { id: "fauteuils", label: "Canapé + fauteuils" },
     ],
     options: [
-      { id: "taches", label: "Détachage renforcé", amount: 2000 },
-      { id: "odeurs", label: "Traitement anti-odeurs", amount: 2000 },
-      { id: "protection", label: "Protection anti-taches", amount: 2500 },
+      { id: "taches", label: "Détachage renforcé" },
+      { id: "odeurs", label: "Traitement anti-odeurs" },
+      { id: "protection", label: "Protection anti-taches" },
     ],
   },
   "nettoyage-matelas": {
@@ -739,13 +737,13 @@ export const ROZAN_BOOKING: Record<RozanServiceSlug, RozanBookingConfig> = {
     mode: "booking",
     variantLabel: "Taille du matelas",
     variants: [
-      { id: "1p", label: "1 place (90)", amount: 5000 },
-      { id: "2p", label: "2 places (140)", amount: 6500 },
-      { id: "queen", label: "Queen / King (160+)", amount: 8000 },
+      { id: "1p", label: "1 place (90)" },
+      { id: "2p", label: "2 places (140)" },
+      { id: "queen", label: "Queen / King (160+)" },
     ],
     options: [
-      { id: "acariens", label: "Traitement anti-acariens", amount: 2000 },
-      { id: "faces", label: "Nettoyage des deux faces", amount: 2500 },
+      { id: "acariens", label: "Traitement anti-acariens" },
+      { id: "faces", label: "Nettoyage des deux faces" },
     ],
   },
   "nettoyage-tapis-moquette": {
@@ -753,27 +751,15 @@ export const ROZAN_BOOKING: Record<RozanServiceSlug, RozanBookingConfig> = {
     mode: "booking",
     variantLabel: "Surface",
     variants: [
-      { id: "petit", label: "Petit tapis (jusqu'à 3 m²)", amount: 4000 },
-      { id: "moyen", label: "Tapis moyen (3 à 6 m²)", amount: 6000 },
-      { id: "grand", label: "Grand tapis / moquette (6 m²+)", amount: 9000 },
+      { id: "petit", label: "Petit tapis (jusqu'à 3 m²)" },
+      { id: "moyen", label: "Tapis moyen (3 à 6 m²)" },
+      { id: "grand", label: "Grand tapis / moquette (6 m²+)" },
     ],
     options: [
-      { id: "taches", label: "Détachage renforcé", amount: 2000 },
-      { id: "protection", label: "Protection anti-taches", amount: 2500 },
+      { id: "taches", label: "Détachage renforcé" },
+      { id: "protection", label: "Protection anti-taches" },
     ],
   },
-}
-
-export function getRozanBooking(slug: RozanServiceSlug): RozanBookingConfig {
-  return ROZAN_BOOKING[slug]
-}
-
-/** Prix de départ (variante la moins chère) d'une prestation réservable, en centimes. */
-export function getRozanStartingPrice(slug: RozanServiceSlug): number | null {
-  const cfg = ROZAN_BOOKING[slug]
-  if (cfg.mode !== "booking") return null
-  const amounts = cfg.variants.map((v) => v.amount).filter((a): a is number => a !== null)
-  return amounts.length ? Math.min(...amounts) : null
 }
 
 /** Formatage monétaire centralisé (centimes → chaîne localisée). */

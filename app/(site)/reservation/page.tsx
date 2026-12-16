@@ -16,6 +16,7 @@ import {
 } from "@/lib/booking/queries"
 import { BookingV2 } from "@/components/booking-v2/booking-v2"
 import { headers } from "next/headers"
+import { buildCleanyzerPageMetadata } from "@/lib/seo/tenant-seo.server"
 import { publicSiteHref } from "@/lib/public-site-links"
 import { resolvePublicRequestTenant, resolveRequestTenant } from "@/lib/tenant"
 import { isOnlineBookingOpen } from "@/lib/booking/online-booking-access"
@@ -47,10 +48,14 @@ async function resolveTenantPaymentPlan(settings: { depositType: string; deposit
   })
 }
 
-export const metadata: Metadata = {
+const legacyMetadata: Metadata = {
   title: "Réservation en ligne",
   description:
     "Réservez votre prestation de detailing en quelques clics : choix du service, du véhicule, des options, de la date et du créneau.",
+}
+
+export async function generateMetadata(): Promise<Metadata> {
+  return buildCleanyzerPageMetadata({ path: "/reservation", title: "Réservation en ligne", legacy: legacyMetadata })
 }
 
 // Données de référence en direct de la base : toujours à jour.

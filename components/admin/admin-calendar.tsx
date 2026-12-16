@@ -198,9 +198,10 @@ export function AdminCalendar({
           byDate={byDate}
           onOpenDay={setAnchor}
           onSelect={setSelected}
+          canManage={canManage}
         />
       ) : (
-        <WeekView days={period} today={today} byDate={byDate} agenda={agenda} onSelect={setSelected} />
+        <WeekView days={period} today={today} byDate={byDate} agenda={agenda} onSelect={setSelected} canManage={canManage} />
       )}
 
       <BookingDetailDialog canManage={canManage} booking={selected} open={selected !== null} onOpenChange={(v) => !v && setSelected(null)} />
@@ -218,6 +219,7 @@ function DayView({
   byDate,
   onOpenDay,
   onSelect,
+  canManage,
 }: {
   date: string
   today: string
@@ -226,6 +228,8 @@ function DayView({
   byDate: Map<string, CalendarBooking[]>
   onOpenDay: (iso: string) => void
   onSelect: (b: CalendarBooking) => void
+  /** L93 — faux pour le Collaborateur : un créneau libre n'ouvre pas « Nouveau RDV ». */
+  canManage: boolean
 }) {
   const week = Array.from({ length: 7 }, (_, i) => addDaysIso(mondayOf(date), i))
   const timeline = dayTimeline(bookings, day?.slots ?? [])
@@ -276,13 +280,15 @@ function DayView({
                 <div className="min-w-0 flex-1">
                   <EventChip booking={e.booking} onSelect={onSelect} />
                 </div>
-              ) : (
+              ) : canManage ? (
                 <Link
                   href={slotHref(date, e.time)}
                   className="flex min-h-10 flex-1 items-center justify-center rounded-lg border border-dashed border-primary/40 text-sm font-medium text-primary hover:bg-primary/5"
                 >
                   + {e.time}
                 </Link>
+              ) : (
+                <span className="flex-1 text-center text-sm text-muted-foreground">Libre</span>
               )}
             </div>
           ))}
@@ -300,12 +306,14 @@ function WeekView({
   byDate,
   agenda,
   onSelect,
+  canManage,
 }: {
   days: string[]
   today: string
   byDate: Map<string, CalendarBooking[]>
   agenda: AgendaData | null
   onSelect: (b: CalendarBooking) => void
+  canManage: boolean
 }) {
   return (
     <>
@@ -357,7 +365,9 @@ function WeekView({
               {dayBookings.map((b) => (
                 <EventChip key={b.id} booking={b} onSelect={onSelect} compact />
               ))}
-              {(day?.slots ?? []).map((t) => (
+              {(day?.slots ?? []).map((t) => !canManage ? (
+                <span key={t} className="px-1 py-0.5 text-center text-xs text-muted-foreground">Libre {t}</span>
+              ) : (
                 <Link key={t} href={slotHref(iso, t)} className="rounded px-1 py-0.5 text-center text-xs font-medium text-primary hover:bg-primary/10">
                   + {t}
                 </Link>

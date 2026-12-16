@@ -4,10 +4,14 @@ import { Gift } from "lucide-react"
 import { resolvePublicRequestTenant } from "@/lib/tenant"
 import { getCompanyPaymentConfig } from "@/lib/payments/queries"
 import { getGiftCardSettings } from "@/lib/gift-cards/queries"
+import { tenantCanonical } from "@/lib/seo/tenant-seo.server"
 import { GIFT_CUSTOM_MAX_CENTS, GIFT_CUSTOM_MIN_CENTS } from "@/lib/gift-cards/logic"
 import { GiftCardPurchaseForm } from "@/components/gift-cards/purchase-form"
 
-export const metadata: Metadata = { title: "Offrir une carte cadeau" }
+// L190 : canonique propre à chaque pro (même adresse que dans le sitemap).
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: "Offrir une carte cadeau", alternates: { canonical: await tenantCanonical("/cartes-cadeaux") } }
+}
 export const dynamic = "force-dynamic"
 
 /** L74 — Page publique d'achat. Réglages et droit d'encaisser relus côté serveur. */

@@ -1,0 +1,196 @@
+[
+  {
+    "key": "premiers-clients",
+    "path": "lancer",
+    "title": "Trouver tes 10 premiers clients",
+    "minutes": 6,
+    "jour": 1,
+    "intro": "Des canaux gratuits pour décrocher tes dix premiers clients, un par un, sans budget publicité.",
+    "sauras": "Contacter tes dix premiers clients avec un message simple et un lien de réservation.",
+    "probleme": "Trouver des clients est un frein fréquent quand on débute. Beaucoup attendent que ça vienne seul au lieu d'aller le chercher.",
+    "methode": [
+      "Commence par ton entourage : famille, amis, collègues, voisins. Propose-leur un tarif de lancement clair, avec une date limite.",
+      "Crée ta fiche Google et publie tes premiers avant/après avec l'accord du propriétaire.",
+      "Va dans les groupes locaux de ta ville et réponds aux questions avant de proposer tes services.",
+      "Dépose des cartes chez les commerces voisins qui ont des clients avec des voitures.",
+      "Garde un tableau simple : nom, date du premier contact, relance, résultat. Relance une fois après quelques jours."
+    ],
+    "outil": { "kind": "texte", "text": "Indique ci-dessous si tu as eu ton premier client : c'est le jalon qui compte." },
+    "preuve": "Tu as réalisé une prestation payée pour un client que tu n'avais jamais rencontré.",
+    "checks": [
+      { "key": "entourage", "label": "J'ai contacté mon entourage" },
+      { "key": "google", "label": "J'ai créé ma fiche Google" },
+      { "key": "groupes", "label": "J'ai rejoint des groupes locaux" }    ],
+    "daf": {
+      "text": "Envoie ton lien de réservation à chaque contact, tes clients réservent seuls. Il est dans Plus › Mon lien de réservation.",
+      "label": "Ouvrir Mon lien de réservation",
+      "href": "/admin/mon-lien"
+    }
+  },
+  {
+    "key": "avis-google",
+    "path": "lancer",
+    "title": "Obtenir des avis Google, honnêtement",
+    "minutes": 4,
+    "jour": 15,
+    "intro": "Demander un avis après chaque prestation, sans rien offrir en échange, comme la règle l'impose.",
+    "sauras": "Demander un avis au bon moment et de la bonne façon.",
+    "probleme": "Beaucoup échangent des avis entre professionnels ou offrent une réduction contre un avis. C'est interdit, et Google peut supprimer les avis.",
+    "methode": [
+      "Demande l'avis le jour même, quand le client est content de la voiture.",
+      "Envoie un lien direct vers ta fiche Google, par message ou en carte à laisser dans le véhicule.",
+      "Ne propose aucune contrepartie : ni réduction, ni cadeau, ni échange d'avis.",
+      "Réponds à chaque avis, y compris aux moins bons, avec calme et en restant concret."
+    ],
+    "outil": { "kind": "texte", "text": "Écris sur ton carnet ton message de demande d'avis et teste-le sur un client." },
+    "preuve": "Tu as reçu tes trois premiers avis, sans contrepartie.",
+    "checks": [
+      { "key": "lien", "label": "J'ai mon lien d'avis Google" },
+      { "key": "message", "label": "J'ai écrit mon message de demande" },
+      { "key": "trois", "label": "J'ai reçu trois avis" }
+    ],
+    "daf": {
+      "text": "Avec une offre payante DetailFlow, les demandes d'avis peuvent partir après chaque rendez-vous : Plus › Avis clients.",
+      "label": "Ouvrir les avis clients",
+      "href": "/admin/parametres?tab=reviews"
+    }
+  },
+  {
+    "key": "clients-pros",
+    "path": "lancer",
+    "title": "Démarcher les professionnels",
+    "minutes": 7,
+    "jour": 25,
+    "intro": "Concessions, loueurs, garages, flottes : comment les approcher, quoi dire et comment le faire dans les règles.",
+    "sauras": "Rédiger un premier message à un professionnel et savoir le relancer.",
+    "probleme": "Les professionnels représentent du volume régulier, mais un message trop vague ou trop insistant reste sans réponse. Et la prospection a des règles.",
+    "methode": [
+      "Liste trente cibles autour de toi : concessions, loueurs, garages, taxis et VTC, auto-écoles, entreprises avec des véhicules.",
+      "Écris une accroche d'une phrase par cible : le problème que tu règles pour eux, pas ton histoire.",
+      "Un e-mail de prospection à un professionnel est autorisé s'il est lié à son métier, avec ton identité et un moyen simple de ne plus en recevoir.",
+      "Pour les particuliers, le démarchage téléphonique sans accord est interdit : ne l'utilise pas.",
+      "Propose un essai sur un véhicule, puis un accord écrit avant tout travail régulier."
+    ],
+    "outil": { "kind": "texte", "text": "Écris sur ton carnet ta liste de trente cibles et ta première accroche." },
+    "preuve": "Tu as envoyé dix messages à des professionnels et tu as obtenu un rendez-vous ou un essai.",
+    "checks": [
+      { "key": "liste", "label": "J'ai ma liste de cibles" },
+      { "key": "accroche", "label": "J'ai écrit mon accroche" },
+      { "key": "envoi", "label": "J'ai envoyé mes premiers messages" }
+    ],
+    "daf": {
+      "text": "Prépare un devis pour chaque professionnel intéressé : Plus › Devis & factures. L'offre gratuite permet 10 devis par mois.",
+      "label": "Ouvrir Devis & factures",
+      "href": "/admin/factures"
+    },
+    "sources": [
+      { "label": "Prospection commerciale par SMS et e-mail (CNIL)", "url": "https://www.cnil.fr/fr/la-prospection-commerciale-par-sms-mms" },
+      { "label": "Démarchage téléphonique : ce qui change (service-public.gouv.fr)", "url": "https://www.service-public.gouv.fr/particuliers/actualites/A19003" }
+    ]
+  },
+  {
+    "key": "abonnement-entretien",
+    "path": "lancer",
+    "title": "Proposer un abonnement d'entretien",
+    "minutes": 5,
+    "jour": 45,
+    "intro": "Transformer un client unique en client régulier avec une formule d'entretien simple.",
+    "sauras": "Construire une offre d'entretien récurrente avec ses conditions.",
+    "probleme": "Un client satisfait revient rarement de lui-même : sans proposition, il oublie. Une formule d'entretien lui donne une raison de revenir.",
+    "methode": [
+      "Choisis une prestation courte que tu peux refaire régulièrement : lavage complet, entretien intérieur.",
+      "Fixe la fréquence, le prix et les conditions de résiliation, par écrit.",
+      "Propose-la à la fin de la première prestation, quand le résultat est sous les yeux du client.",
+      "Calcule ce qu'un client régulier te rapporte sur un an : c'est la vraie valeur d'un abonné."
+    ],
+    "outil": { "kind": "texte", "text": "Écris sur ton carnet ton offre d'entretien : prestation, fréquence, prix, résiliation." },
+    "preuve": "Tu as proposé ton offre à cinq clients et au moins un a accepté.",
+    "checks": [
+      { "key": "offre", "label": "Mon offre d'entretien est écrite" },
+      { "key": "conditions", "label": "Mes conditions de résiliation sont claires" },
+      { "key": "proposee", "label": "Je l'ai proposée à cinq clients" }
+    ],
+    "daf": {
+      "text": "Retrouve les formules d'entretien de tes clients dans Plus › Abonnements clients. L'offre gratuite permet 2 abonnements actifs.",
+      "label": "Ouvrir Abonnements clients",
+      "href": "/admin/abonnements-clients"
+    }
+  },
+  {
+    "key": "ceramique",
+    "path": "lancer",
+    "title": "Chiffrer une céramique",
+    "minutes": 5,
+    "jour": 55,
+    "intro": "Le prix d'un traitement céramique, au centime, et les conditions pour bien l'appliquer.",
+    "sauras": "Calculer le prix d'un traitement céramique à partir de tes coûts réels.",
+    "probleme": "La céramique est une prestation longue : mal chiffrée, elle bloque ta journée pour un prix trop bas. Mal appliquée, elle devient un litige.",
+    "methode": [
+      "Compte le coût du produit réellement utilisé, pas du flacon entier.",
+      "Compte le temps : préparation, polissage éventuel, application, contrôle. Multiplie par ton taux horaire.",
+      "Respecte les conditions du fabricant : intérieur ou à l'abri, humidité, lumière.",
+      "Annonce au client ce que la céramique fait et ne fait pas, et remets-lui les consignes d'entretien par écrit."
+    ],
+    "outil": { "kind": "calculateur", "id": "ceramique" },
+    "preuve": "Tu as un prix céramique qui couvre le produit et ton temps, et une fiche d'entretien à remettre au client.",
+    "checks": [
+      { "key": "prix", "label": "J'ai calculé mon prix céramique" },
+      { "key": "conditions", "label": "Je connais les conditions d'application du fabricant" },
+      { "key": "fiche", "label": "J'ai une fiche d'entretien pour le client" }
+    ]
+  },
+  {
+    "key": "fideliser",
+    "path": "lancer",
+    "title": "Faire revenir tes clients",
+    "minutes": 4,
+    "jour": 70,
+    "intro": "Relances, cartes cadeaux, rappels d'entretien : de quoi faire revenir un client sans le harceler.",
+    "sauras": "Mettre en place une relance simple et une carte cadeau.",
+    "probleme": "Les detailers perdent des clients non par insatisfaction, mais parce qu'ils ne reprennent jamais contact.",
+    "methode": [
+      "Note la date de chaque prestation et rappelle le client quand l'entretien est utile.",
+      "Une relance courte et utile vaut mieux qu'un message de promotion.",
+      "Propose une carte cadeau : elle amène de nouveaux clients et se vend toute l'année.",
+      "Remercie le client après la prestation : un mot sincère suffit."
+    ],
+    "outil": { "kind": "texte", "text": "Écris sur ton carnet ton message de relance à envoyer après trois mois." },
+    "preuve": "Tu as relancé dix anciens clients et tu as obtenu au moins un nouveau rendez-vous.",
+    "checks": [
+      { "key": "message", "label": "J'ai écrit mon message de relance" },
+      { "key": "relances", "label": "J'ai relancé dix anciens clients" }
+    ],
+    "daf": {
+      "text": "Flow prépare tes rappels d'entretien et tes messages aux clients absents : Plus › Flow › Réglages. Tes cartes cadeaux sont dans Plus › Cartes cadeaux.",
+      "label": "Ouvrir les réglages de Flow",
+      "href": "/admin/flow/reglages"
+    }
+  },
+  {
+    "key": "chiffres",
+    "path": "lancer",
+    "title": "Suivre tes chiffres",
+    "minutes": 5,
+    "jour": 90,
+    "intro": "Quatre chiffres à regarder chaque mois pour savoir si ton activité te rapporte vraiment.",
+    "sauras": "Suivre chaque mois ton chiffre d'affaires, ton panier moyen, ton nombre de clients et tes heures.",
+    "probleme": "Sans chiffres, on a l'impression de bien travailler et on ne sait pas si on gagne sa vie. Les mauvaises surprises arrivent à la déclaration.",
+    "methode": [
+      "Chaque fin de mois, note : chiffre d'affaires, nombre de prestations, panier moyen, heures facturées.",
+      "Compare ton revenu avec ce que tu avais prévu dans ton calcul de taux horaire.",
+      "Garde de côté les cotisations au fur et à mesure de tes encaissements.",
+      "Repère la prestation qui rapporte le plus à l'heure : vends-la davantage."
+    ],
+    "outil": { "kind": "texte", "text": "Note sur ton carnet tes quatre chiffres du mois en cours, puis écris tes objectifs ci-dessous." },
+    "preuve": "Tu as ton premier relevé mensuel et tu sais quelle prestation te rapporte le plus à l'heure.",
+    "checks": [
+      { "key": "releve", "label": "J'ai fait mon premier relevé mensuel" },
+      { "key": "cotisations", "label": "Je mets mes cotisations de côté" }
+    ],
+    "daf": {
+      "text": "Avec une offre payante DetailFlow, retrouve les statistiques de ton activité dans Plus › Statistiques.",
+      "label": "Ouvrir les statistiques",
+      "href": "/admin/analyse"
+    }
+  }
+]

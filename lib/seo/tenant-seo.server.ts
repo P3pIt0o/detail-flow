@@ -230,8 +230,28 @@ export async function buildTenantMetadata(args: {
     imageUrl,
     imageAlt: share ? share.ogAlt : seo.siteName,
     icons: share ? { icon: share.icon, apple: share.icon } : undefined,
-    neutralizePlatformTags: Boolean(seo.isSpirit),
+    neutralizePlatformTags: Boolean(seo.isSpirit || seo.customSiteKey === "cleanyzer"),
     robots: isPrepublicationSite(seo.customSiteKey) ? PREPUBLICATION_ROBOTS : args.robots,
+  })
+}
+
+/**
+ * L67 : métadonnées d'une sous-page. Sur l'hôte Cleanyzer uniquement, titre/description/partage
+ * portent le nom du tenant (jamais « DetailFlow ») ; pour tout le reste, `legacy` est renvoyé tel quel.
+ */
+export async function buildCleanyzerPageMetadata(args: {
+  path: string
+  title: string
+  legacy: Metadata
+  robots?: Metadata["robots"]
+}): Promise<Metadata> {
+  const seo = await resolveTenantSeo()
+  if (seo.customSiteKey !== "cleanyzer") return args.legacy
+  return buildTenantMetadata({
+    path: args.path,
+    title: `${args.title} | ${seo.siteName}`,
+    description: `${seo.siteName} — ${args.title}`,
+    robots: args.robots,
   })
 }
 

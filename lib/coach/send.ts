@@ -21,6 +21,7 @@ import { canUseFeature } from "@/lib/licensing/enforce"
 import { isAdminRouteHidden } from "@/lib/admin/custom-site-admin-profile"
 import { findCategoryByTab } from "@/lib/admin/settings-nav"
 import { resolveDashboardIntent } from "@/lib/onboarding/intent"
+import { relanceExpectedToday } from "@/lib/relances/run"
 import { findTip, getCoachLibrary } from "./library"
 import { buildCoachEmail, buildCoachPush, unsubscribeHeaders } from "./messages"
 import { addDaysYmd, NO_SIGNALS, selectTip } from "./select"
@@ -223,6 +224,10 @@ export async function runCoachPass(
       const daily = await ensureDailyTip({ companyId: r.companyId, userId: r.userId, role: r.role, prefs, timezone: r.timezone, now, write: true })
       if (!daily?.entry || daily.entry.sentAt || daily.entry.feedback) continue
       const entry = daily.entry
+      // L168 : le jour d'une relance, le conseil passe en notification seule, jamais en e-mail.
+      // Seul le gérant reçoit les relances : les employés gardent leur conseil.
+      const relanceDay = r.role === "OWNER" && (await relanceExpectedToday(r.companyId, now).catch(() => false))
+      if (relanceDay && r.channel === "email") continue
       if (attempts >= maxSends) {
         capped = true
         break
@@ -246,7 +251,7 @@ export async function runCoachPass(
           if (results.some((x) => x.status === "fulfilled" && x.value)) via = "push"
         }
       }
-      if (!via) {
+      if (!via && !relanceDay) {
         const unsubscribeUrl = buildCoachUnsubscribeUrl(r.companyId, r.userId)
         const base = resolvePublicBaseUrl()
         if (unsubscribeUrl && base && isValidNotificationEmail(r.email)) {

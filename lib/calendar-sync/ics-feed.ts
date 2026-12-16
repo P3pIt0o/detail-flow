@@ -41,7 +41,7 @@ export function feedGoogleUrl(httpsUrl: string): string {
   return `https://calendar.google.com/calendar/r?cid=${encodeURIComponent(feedIphoneUrl(httpsUrl))}`
 }
 
-function esc(s: string): string {
+export function esc(s: string): string {
   // Saisie publique (nom, adresse) : un `\r` seul ne doit pas ouvrir une nouvelle ligne.
   return s
     .replace(/\\/g, "\\\\")
@@ -52,7 +52,7 @@ function esc(s: string): string {
 }
 
 /** Repli à 75 octets, CRLF. */
-function fold(line: string): string {
+export function fold(line: string): string {
   const enc = new TextEncoder()
   if (enc.encode(line).length <= 75) return line
   const out: string[] = []
@@ -73,11 +73,11 @@ function fold(line: string): string {
   return out.join("\r\n ")
 }
 
-function utcStamp(ms: number): string {
+export function utcStamp(ms: number): string {
   return new Date(ms).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "")
 }
 
-function toMs(date: string, time: string, tz: string): number | null {
+export function toMs(date: string, time: string, tz: string): number | null {
   const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date)
   const t = /^(\d{2}):(\d{2})$/.exec(time)
   if (!d || !t) return null

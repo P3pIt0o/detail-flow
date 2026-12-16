@@ -9,6 +9,7 @@ const s = vi.hoisted(() => ({ role: "OWNER", feature: true }))
 vi.mock("server-only", () => ({}))
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: () => {}, push: () => {} }),
+  useSearchParams: () => new URLSearchParams(),
   notFound: () => {
     throw new Error("NOT_FOUND")
   },
@@ -83,6 +84,7 @@ import InvitationPage from "@/app/admin/invitation/[token]/page"
 import ReservationPage from "@/app/admin/(dashboard)/reservations/[id]/page"
 import { TeamPanel } from "@/components/admin/team-panel"
 import { ClientProfileView } from "@/components/admin/client-profile-view"
+import { AdminCalendar, AgendaProvider } from "@/components/admin/admin-calendar"
 
 const html = (el: unknown) => renderToStaticMarkup(el as ReactElement)
 
@@ -155,5 +157,26 @@ describe("L93 — Collaborateur : aucune action ni facture menant à un 404", ()
     expect(view(true)).toContain("/admin/clients/1/modifier")
     expect(view(false)).not.toContain("/admin/factures/")
     expect(view(false)).not.toContain("/modifier")
+    expect(view(true)).toContain("Prendre rendez-vous")
+    expect(view(false)).not.toContain("Prendre rendez-vous")
+    expect(view(false)).not.toContain("/admin/reservations/nouveau")
+  })
+})
+
+describe("L93 — agenda : un créneau libre n'ouvre « Nouveau RDV » que pour le gérant", () => {
+  const agenda = { today: "2026-01-05", from: "2026-01-01", to: "2026-01-31", days: { "2026-01-05": { slots: ["09:00"] } }, myAvailability: null }
+  // Sans jour demandé : vue semaine ; avec : vue jour.
+  const view = (canManage: boolean, initialDate: string | null) =>
+    html(
+      createElement(AgendaProvider, {
+        value: agenda as never,
+        children: createElement(AdminCalendar, { bookings: [], canManage, initialDate }),
+      }),
+    )
+
+  it.each([null, "2026-01-05"])("jour demandé : %s", (day) => {
+    expect(view(true, day)).toContain("/admin/reservations/nouveau")
+    expect(view(false, day)).not.toContain("/admin/reservations/nouveau")
+    expect(view(false, day)).toContain("Libre")
   })
 })

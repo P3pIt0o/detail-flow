@@ -1,6 +1,7 @@
 import { marketing } from "@/config/marketing"
 import { siteConfig } from "@/config/site"
-import { BRAND_ASSETS } from "@/lib/brand"
+import { BRAND_ASSETS, INSTAGRAM_URL } from "@/lib/brand"
+import { getCommercialPlansAt } from "@/lib/pricing/plans"
 import { MARKETING_MAINTENANCE_ENABLED } from "@/lib/marketing/maintenance"
 import { MaintenanceScreen } from "@/components/marketing/maintenance-screen"
 import { Hero } from "@/components/marketing/v4/hero"
@@ -46,6 +47,7 @@ const buildJsonLd = (now: Date) => ({
       url,
       description: marketing.brand.tagline,
       logo: `${url}${BRAND_ASSETS.logo512}`,
+      sameAs: [INSTAGRAM_URL],
     },
     {
       "@type": "WebSite",
@@ -65,6 +67,21 @@ const buildJsonLd = (now: Date) => ({
       description:
         "DetailFlow est un logiciel de gestion pour les professionnels du detailing automobile : site internet, réservation en ligne, planning, clients et véhicules, acomptes, facturation et avoirs.",
       publisher: { "@id": `${url}/#organization` },
+      // L190 : prix lus dans `plans.ts` à la date du jour (mensuels, hors taxes). Ni note ni avis.
+      offers: getCommercialPlansAt(now).map((plan) => ({
+        "@type": "Offer",
+        name: plan.name,
+        price: (plan.monthlyPriceCents / 100).toFixed(2),
+        priceCurrency: "EUR",
+        priceSpecification: {
+          "@type": "UnitPriceSpecification",
+          price: (plan.monthlyPriceCents / 100).toFixed(2),
+          priceCurrency: "EUR",
+          unitCode: "MON",
+          valueAddedTaxIncluded: false,
+        },
+        url,
+      })),
     },
     {
       "@type": "FAQPage",

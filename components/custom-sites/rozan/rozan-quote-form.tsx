@@ -20,9 +20,9 @@
  *     branchée au système existant (`custom_requests`), avec upload photos
  *     robuste (compression, grant signé, progression, retry).
  *
- * Aucun montant n'est codé en dur ici : tout provient de `content.ts`
- * (`ROZAN_BOOKING`, `ROZAN_DEPOSIT`) et les prix sont signalés « indicatifs »
- * tant que `ROZAN_PRICING_IS_DEMO` vaut `true`.
+ * Aucun montant n'est codé en dur ici : les prix viennent de `prices.ts`
+ * (modifiables par le detailer, L184), l'acompte de `content.ts`. Les prix sont
+ * signalés « indicatifs » tant que `ROZAN_PRICING_IS_DEMO` vaut `true`.
  */
 
 import { useMemo, useRef, useState, type ChangeEvent } from "react"
@@ -41,21 +41,21 @@ import {
 } from "lucide-react"
 import {
   ROZAN_SERVICES,
-  getRozanBooking,
   formatRozanPrice,
   computeRozanDeposit,
   ROZAN_DEPOSIT,
   ROZAN_PRICING_IS_DEMO,
   type RozanServiceSlug,
-  type RozanPriceItem,
 } from "./content"
+import { getRozanBooking, rozanPriceLabel, type RozanPricedItem } from "./prices"
+import type { SitePrices } from "@/lib/custom-sites/prices"
 
 type Photo = { id: string; name: string; url: string; size: number }
 
 const inputClass =
   "h-12 w-full rounded-xl border border-[color:var(--rozan-line)] bg-[var(--rozan-surface)] px-4 text-[var(--rozan-fg)] outline-none transition-colors focus:border-[var(--rozan-accent)] focus:ring-2 focus:ring-[color:var(--rozan-accent-soft)]"
 
-export function RozanQuoteForm() {
+export function RozanQuoteForm({ prices }: { prices?: SitePrices }) {
   const [step, setStep] = useState(0)
   const [service, setService] = useState<RozanServiceSlug | null>(null)
   const [variantId, setVariantId] = useState<string | null>(null)
@@ -70,7 +70,7 @@ export function RozanQuoteForm() {
   const fileInput = useRef<HTMLInputElement>(null)
 
   const activeServices = useMemo(() => ROZAN_SERVICES.filter((s) => s.active), [])
-  const booking = service ? getRozanBooking(service) : null
+  const booking = useMemo(() => (service ? getRozanBooking(service, prices) : null), [service, prices])
   const isQuoteMode = booking?.mode === "quote"
   const serviceLabel = activeServices.find((s) => s.slug === service)?.label ?? ""
 
@@ -83,8 +83,8 @@ export function RozanQuoteForm() {
 
   // Éléments sélectionnés + total (centimes). null = un prix reste à configurer.
   const { selected, total, hasNullPrice } = useMemo(() => {
-    if (!booking) return { selected: [] as RozanPriceItem[], total: 0, hasNullPrice: false }
-    const chosen: RozanPriceItem[] = []
+    if (!booking) return { selected: [] as RozanPricedItem[], total: 0, hasNullPrice: false }
+    const chosen: RozanPricedItem[] = []
     const variant = booking.variants.find((v) => v.id === variantId)
     if (variant) chosen.push(variant)
     const formula = booking.formulas?.find((f) => f.id === formulaId)
@@ -97,6 +97,8 @@ export function RozanQuoteForm() {
 
   const priceKnown = !isQuoteMode && !hasNullPrice && total > 0
   const deposit = priceKnown ? computeRozanDeposit(total) : 0
+  const from = selected.some((c) => c.from) ? "à partir de " : ""
+  const totalText = `${from}${formatRozanPrice(total)}`
 
   const canNext = useMemo(() => {
     switch (stepKey) {
@@ -290,7 +292,7 @@ export function RozanQuoteForm() {
               />
             </label>
 
-            <TotalBar total={total} priceKnown={priceKnown} isQuoteMode={isQuoteMode} />
+            <TotalBar totalText={totalText} priceKnown={priceKnown} isQuoteMode={isQuoteMode} />
           </div>
         )}
 
@@ -408,7 +410,7 @@ export function RozanQuoteForm() {
                 <Row
                   key={it.id}
                   label={it.label}
-                  value={it.amount === null ? "Sur devis" : it.amount === 0 ? "Inclus" : `+ ${formatRozanPrice(it.amount)}`}
+                  value={rozanPriceLabel(it)}
                 />
               ))}
               <Row label="Photos" value={photos.length > 0 ? `${photos.length} photo(s)` : "Aucune"} />
@@ -418,7 +420,7 @@ export function RozanQuoteForm() {
               <Row label="Téléphone" value={contact.phone || "—"} />
               <Row label="E-mail" value={contact.email || "—"} />
             </dl>
-            <TotalBar total={total} priceKnown={priceKnown} isQuoteMode={isQuoteMode} className="mt-5" />
+            <TotalBar totalText={totalText} priceKnown={priceKnown} isQuoteMode={isQuoteMode} className="mt-5" />
           </div>
         )}
 
@@ -434,7 +436,7 @@ export function RozanQuoteForm() {
             <div className="mt-5 rounded-2xl border border-[color:var(--rozan-line)] bg-[var(--rozan-surface-2)] p-5">
               <div className="flex items-center justify-between text-sm text-[var(--rozan-muted)]">
                 <span>Total estimé</span>
-                <span className="font-medium text-[var(--rozan-fg)]">{priceKnown ? formatRozanPrice(total) : "Sur devis"}</span>
+                <span className="font-medium text-[var(--rozan-fg)]">{priceKnown ? totalText : "Sur devis"}</span>
               </div>
               <div className="mt-3 flex items-center justify-between border-t border-[color:var(--rozan-line)] pt-3">
                 <span className="rozan-title text-base text-[var(--rozan-fg)]">
@@ -446,7 +448,7 @@ export function RozanQuoteForm() {
               </div>
               <div className="mt-3 flex items-center justify-between text-sm text-[var(--rozan-muted)]">
                 <span>Solde après intervention</span>
-                <span>{priceKnown ? formatRozanPrice(Math.max(0, total - deposit)) : "—"}</span>
+                <span>{priceKnown ? `${from}${formatRozanPrice(Math.max(0, total - deposit))}` : "—"}</span>
               </div>
             </div>
 
@@ -514,12 +516,12 @@ export function RozanQuoteForm() {
 
 /** Barre de total réutilisée (config + récap). */
 function TotalBar({
-  total,
+  totalText,
   priceKnown,
   isQuoteMode,
   className = "",
 }: {
-  total: number
+  totalText: string
   priceKnown: boolean
   isQuoteMode: boolean
   className?: string
@@ -531,7 +533,7 @@ function TotalBar({
           {isQuoteMode ? "Tarif" : "Total estimé"}
         </span>
         <span className="rozan-title text-xl text-[var(--rozan-fg)]">
-          {isQuoteMode ? "Sur devis" : priceKnown ? formatRozanPrice(total) : "Sur devis"}
+          {isQuoteMode || !priceKnown ? "Sur devis" : totalText}
         </span>
       </div>
       {ROZAN_PRICING_IS_DEMO && !isQuoteMode && (
@@ -558,19 +560,12 @@ function PriceChoice({
   onSelect,
   showBase = false,
 }: {
-  item: RozanPriceItem
+  item: RozanPricedItem
   selected: boolean
   type: "radio" | "checkbox"
   onSelect: () => void
   showBase?: boolean
 }) {
-  const priceText =
-    item.amount === null
-      ? "Sur devis"
-      : item.amount === 0
-        ? "Inclus"
-        : `${showBase ? "" : "+ "}${formatRozanPrice(item.amount)}`
-
   return (
     <button
       type="button"
@@ -585,7 +580,8 @@ function PriceChoice({
       <span className="min-w-0">
         <span className="block text-sm font-semibold text-[var(--rozan-fg)]">{item.label}</span>
         {item.description && <span className="mt-0.5 block text-xs leading-snug text-[var(--rozan-muted)]">{item.description}</span>}
-        <span className="mt-1 block text-sm font-medium text-[var(--rozan-accent)]">{priceText}</span>
+        <span className="mt-1 block text-sm font-medium text-[var(--rozan-accent)]">{rozanPriceLabel(item, showBase)}</span>
+        {item.note && <span className="mt-0.5 block text-xs leading-snug text-[var(--rozan-muted)]">{item.note}</span>}
       </span>
       <span
         className={`mt-0.5 inline-flex size-5 flex-none items-center justify-center border transition-colors ${

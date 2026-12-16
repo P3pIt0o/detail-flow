@@ -42,3 +42,6 @@ l'interrupteur est désactivé ; lien signé expiré refusé ; dédoublonnage de
 
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
+
+## Pour les clients
+Les photos de chaque véhicule restent dans la fiche du client, et vous pouvez lui envoyer l'avant/après en un toucher.

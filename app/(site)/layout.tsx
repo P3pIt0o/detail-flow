@@ -26,8 +26,9 @@ import { SPIRIT_LOCAL_BUSINESS_OPTIONS } from "@/components/custom-sites/spirit-
 import {
   CLZ_HOME_META,
   CLZ_AREA_SERVED,
-  CLZ_PRICE_RANGE,
+  buildClzSeo,
 } from "@/components/custom-sites/cleanyzer/seo-content"
+import { getPublicSitePrices } from "@/lib/custom-sites/prices.server"
 
 /**
  * MÉTADONNÉES DE PARTAGE PAR TENANT (Open Graph / Twitter / SEO).
@@ -110,6 +111,8 @@ export async function generateMetadata(): Promise<Metadata> {
   // Métadonnées centralisées : canonique tenant-aware (conserve ?tenant=),
   // Open Graph + Twitter, image OG et favicon Spirit le cas échéant.
   const metadata = await buildTenantMetadata({ path: "/", title, description, robots })
+  // L67 : sous-pages Cleanyzer « X | Cleanyzer » (le gabarit racine ajoute « | DetailFlow »).
+  if (isCleanyzer) metadata.title = { default: title, template: `%s | ${name}` }
   return seoSettings.googleSiteVerification
     ? { ...metadata, verification: { google: seoSettings.googleSiteVerification } }
     : metadata
@@ -187,7 +190,11 @@ export default async function SiteLayout({ children }: { children: React.ReactNo
   const localBusinessJsonLd = tenant
     ? await buildTenantLocalBusiness(
         isCleanyzer
-          ? { areaServed: CLZ_AREA_SERVED, priceRange: CLZ_PRICE_RANGE, withStableId: true }
+          ? {
+              areaServed: CLZ_AREA_SERVED,
+              priceRange: buildClzSeo(await getPublicSitePrices("cleanyzer")).priceRange || undefined,
+              withStableId: true,
+            }
           : isSpirit
             ? SPIRIT_LOCAL_BUSINESS_OPTIONS
             : undefined,

@@ -12,6 +12,10 @@ const nextConfig = {
     /** L110 : bibliothèque du conseil du jour, lue sur disque (accueil et envoi du matin). */
     "/admin": ["./content/conseils/**"],
     "/api/cron/notifications": ["./content/conseils/**"],
+    /** L178 : textes et polices des kits PDF, lus sur disque (route PDF et listes des kits). */
+    "/api/formation/kits/**": ["./content/formation/**", "./public/facturx-assets/**"],
+    "/marketing/formation": ["./content/formation/**"],
+    "/marketing/formation/**": ["./content/formation/**"],
   },
   typescript: {
     ignoreBuildErrors: true,
@@ -39,6 +43,21 @@ const nextConfig = {
       { source: "/abonnements/:path*", headers: privateHeaders },
       { source: "/abonnement-entretien/retour", headers: privateHeaders },
     ]
+  },
+  /**
+   * L190 : sur la plateforme seulement, `/sitemap.xml` sert l'index (vitrine + pros).
+   * `beforeFiles` : passe avant `app/sitemap.ts`. Les domaines des pros ne sont pas concernés.
+   */
+  async rewrites() {
+    return {
+      beforeFiles: [
+        {
+          source: "/sitemap.xml",
+          has: [{ type: "host", value: "(www\\.)?detailflow\\.fr" }],
+          destination: "/sitemaps/index.xml",
+        },
+      ],
+    }
   },
   async redirects() {
     return [

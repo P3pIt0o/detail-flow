@@ -89,7 +89,9 @@ describe("L83 métadonnées via buildTenantMetadata", () => {
     expect(JSON.stringify(spirit)).not.toMatch(/detailflow/i)
     tenantRef.tenant = mkTenant("cleanyzer", "cleanyzer")
     const clean = await buildTenantMetadata({ path: "/", title: "T", description: "D" })
-    expect("manifest" in clean).toBe(false)
+    // L67 : Cleanyzer est neutralisé comme Spirit (plus de mention DetailFlow).
+    expect(clean.manifest).toBeNull()
+    expect(JSON.stringify(clean)).not.toMatch(/detailflow/i)
     tenantRef.tenant = null
     const none = await buildTenantMetadata({ path: "/", title: "T", description: "D" })
     expect("manifest" in none).toBe(false)
@@ -129,10 +131,9 @@ describe("L83 textes", () => {
 })
 
 describe("L83 sitemap", () => {
-  it("Spirit : aucun lastmod ; les autres sitemaps gardent le leur", () => {
-    for (const e of sitemapEntriesForHost("spiritacs.com")) expect(e.lastModified, e.url).toBeUndefined()
-    for (const h of ["cleanyzer.fr", "www.detailflow.fr"]) {
-      for (const e of sitemapEntriesForHost(h)) expect(e.lastModified, `${h} ${e.url}`).toBeDefined()
+  it("aucun faux lastmod sur les pages statiques (L190)", () => {
+    for (const h of ["spiritacs.com", "cleanyzer.fr", "www.detailflow.fr"]) {
+      for (const e of sitemapEntriesForHost(h)) expect(e.lastModified, `${h} ${e.url}`).toBeUndefined()
     }
   })
   it("description d'accueil sans promesse « gratuit »", () => {

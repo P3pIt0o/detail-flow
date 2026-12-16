@@ -469,7 +469,9 @@ describe("SEO — sitemap tenant-aware", async () => {
       const ok =
         u.startsWith("https://www.spiritacs.com") ||
         /[?&]tenant=rozancleaningservice/.test(u) ||
-        /^https:\/\/www\.cleanyzer\.fr\//.test(u)
+        /^https:\/\/www\.cleanyzer\.fr\//.test(u) ||
+        // L175 : le centre de formation est une page de DetailFlow, pas un site client.
+        /^https:\/\/www\.detailflow\.fr\/formation(\/|$)/.test(u)
       expect(ok, `URL tenant ambiguë: ${u}`).toBe(true)
     }
   })
@@ -641,7 +643,7 @@ describe("L85 — pages zone et ville : textes", async () => {
   })
 
   it("pages ville : FAQ affichée sans JSON-LD FAQPage ; bouton « Réserver une prestation » vers /#demande-devis", async () => {
-    expect(read(`${SPIRIT}/city-page.tsx`)).toMatch(/<SpiritFaq entries=\{SPIRIT_FAQ\} withJsonLd=\{false\}/)
+    expect(read(`${SPIRIT}/city-page.tsx`)).toMatch(/<SpiritFaq entries=\{buildSpiritFaq\(prices\)\} withJsonLd=\{false\}/)
     const z = await import("@/components/custom-sites/spirit-acs/zone-page")
     expect(z.SPIRIT_BOOK_LABEL).toBe("Réserver une prestation")
     expect(z.SPIRIT_BOOK_PATH).toBe("/#demande-devis")

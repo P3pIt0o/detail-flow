@@ -55,8 +55,11 @@ export const FEATURE_KEYS = [
   "custom_domain",
   // L112 — facture électronique. Droit réservé à l'offre payante.
   "e_invoicing",
-  // L93 — comptes collaborateurs (offre Équipe : ENTERPRISE, et anciens PRO/BUSINESS en OFFRE_UNIQUE (règle L138) ; FOUNDER par génération).
+  // L93 — comptes collaborateurs : ENTERPRISE (FOUNDER par génération). Les anciens PRO/BUSINESS ne l'ont pas (fiche L93).
   "team_members",
+  // L121 — prospection de clients pros (recherche, suivi, relance après devis).
+  // Offres payantes : PRO, BUSINESS, ENTERPRISE (FOUNDER dérivé).
+  "pro_prospecting",
 ] as const
 export type FeatureKey = (typeof FEATURE_KEYS)[number]
 

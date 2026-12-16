@@ -1720,6 +1720,107 @@ export const platformSettings = pgTable("platform_settings", {
   updatedAt: timestamp("updatedAt").notNull().defaultNow(),
 })
 
+/* -------------------------------------------------------------------------- */
+/*  L109 — « Les nouveautés DetailFlow » par e-mail (tables de PLATEFORME,     */
+/*  sans companyId, accessibles au seul super-admin et aux tâches serveur).    */
+/*  Migration : scripts/l109-newsletter-migration.sql                         */
+/* -------------------------------------------------------------------------- */
+
+/** Prospects importés en CSV depuis le super-admin. E-mail en minuscules. */
+export const newsletterContacts = pgTable("newsletter_contacts", {
+  id: serial("id").primaryKey(),
+  email: text("email").notNull().unique(),
+  firstName: text("firstName"),
+  company: text("company"),
+  // Code pays ISO à 2 lettres (FR, CH…) ; null = inconnu (aucun envoi).
+  country: text("country"),
+  consent: boolean("consent").notNull().default(false),
+  source: text("source"),
+  createdAt: timestamp("createdAt").notNull().defaultNow(),
+  updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+})
+
+/** Adresses à ne plus jamais contacter : unsubscribed | bounced | complained. Survit aux réimports. */
+export const newsletterBlocklist = pgTable("newsletter_blocklist", {
+  email: text("email").primaryKey(),
+  reason: text("reason").notNull(),
+  createdAt: timestamp("createdAt").notNull().defaultNow(),
+})
+
+/** Une campagne au maximum par date d'envoi (heure de Paris). status : sending | done. */
+export const newsletterCampaigns = pgTable("newsletter_campaigns", {
+  id: serial("id").primaryKey(),
+  sendDate: date("sendDate", { mode: "string" }).notNull().unique(),
+  subject: text("subject").notNull(),
+  // Toutes les nouveautés marquées envoyées par cette campagne.
+  newsIds: jsonb("newsIds").notNull(),
+  // Nouveautés affichées dans l'e-mail (figées à la création).
+  items: jsonb("items").notNull(),
+  status: text("status").notNull().default("sending"),
+  createdAt: timestamp("createdAt").notNull().defaultNow(),
+  completedAt: timestamp("completedAt"),
+  // L169 (scripts/l169-conseils-campagnes-migration.sql) : nouveautes (mardi) | conseil (jeudi) | campagne.
+  kind: text("kind").notNull().default("nouveautes"),
+  // Conseil : identifiant du pack ; campagne : « S<id> » de newsletter_scheduled_campaigns.
+  adviceId: text("adviceId"),
+})
+
+/** L169 — Campagnes saisies par le super-admin, envoyées une seule fois à `sendOn`. status : scheduled | sent | cancelled. */
+export const newsletterScheduledCampaigns = pgTable("newsletter_scheduled_campaigns", {
+  id: serial("id").primaryKey(),
+  subject: text("subject").notNull(),
+  body: text("body").notNull(),
+  ctaLabel: text("ctaLabel").notNull(),
+  ctaHref: text("ctaHref").notNull(),
+  sendOn: date("sendOn", { mode: "string" }).notNull(),
+  status: text("status").notNull().default("scheduled"),
+  createdAt: timestamp("createdAt").notNull().defaultNow(),
+})
+
+/** Un envoi au maximum par campagne et par adresse. status : sending | sent | failed | complained. */
+export const newsletterDeliveries = pgTable(
+  "newsletter_deliveries",
+  {
+    id: serial("id").primaryKey(),
+    campaignId: integer("campaignId")
+      .notNull()
+      .references(() => newsletterCampaigns.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    // Jour d'envoi (heure de Paris) : sert aux paliers de montée en charge.
+    dayKey: date("dayKey", { mode: "string" }).notNull(),
+    status: text("status").notNull().default("sending"),
+    messageId: text("messageId"),
+    // Ticket « 2/2 » (migration scripts/l109-newsletter-tickets-migration.sql) : réservé puis identifiant Resend.
+    part2SentAt: timestamp("part2SentAt"),
+    part2MessageId: text("part2MessageId"),
+    openedAt: timestamp("openedAt"),
+    unsubscribedAt: timestamp("unsubscribedAt"),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    uniqCampaignEmail: unique("newsletter_deliveries_campaign_email_unique").on(t.campaignId, t.email),
+    byDay: index("newsletter_deliveries_dayKey_idx").on(t.dayKey),
+    byMessage: index("newsletter_deliveries_messageId_idx").on(t.messageId),
+    byEmail: index("newsletter_deliveries_email_idx").on(t.email),
+  }),
+)
+
+/** Réglage unique (id = 1). Envois SUSPENDUS par défaut jusqu'au clic « Activer ». */
+export const newsletterSettings = pgTable("newsletter_settings", {
+  id: integer("id").primaryKey().default(1),
+  paused: boolean("paused").notNull().default(true),
+  pausedReason: text("pausedReason"),
+  updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+})
+
+/** Événements webhook Resend déjà traités (identifiant svix-id) : rejouer = sans effet. */
+export const newsletterWebhookEvents = pgTable("newsletter_webhook_events", {
+  id: text("id").primaryKey(),
+  type: text("type").notNull(),
+  createdAt: timestamp("createdAt").notNull().defaultNow(),
+})
+
 /**
  * Un paiement en ligne rattaché à une réservation. Le taux de commission
  * réellement appliqué est FIGÉ ici au moment de la transaction (jamais
@@ -2814,6 +2915,57 @@ export const flowSocialPosts = pgTable(
   }),
 )
 
+/** L182 — comptes Instagram de la PLATEFORME (aucun tenant : super-admin seulement), un par emplacement. */
+export const platformSocialAccounts = pgTable(
+  "platform_social_accounts",
+  {
+    id: serial("id").primaryKey(),
+    slot: text("slot").notNull(),
+    providerUserId: text("providerUserId").notNull(),
+    username: text("username").notNull(),
+    tokenCiphertext: text("tokenCiphertext").notNull(),
+    expiresAt: timestamp("expiresAt", { withTimezone: true }),
+    lastRefreshAt: timestamp("lastRefreshAt", { withTimezone: true }),
+    connectedByUserId: text("connectedByUserId"),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    bySlot: uniqueIndex("platform_social_accounts_slot_idx").on(t.slot),
+  }),
+)
+
+/** L182 — file de publication de la plateforme. Mêmes statuts que `flow_social_posts`. */
+export const platformSocialPosts = pgTable(
+  "platform_social_posts",
+  {
+    id: serial("id").primaryKey(),
+    slot: text("slot").notNull(),
+    kind: text("kind").notNull(),
+    status: text("status").notNull().default("scheduled"),
+    caption: text("caption").notNull().default(""),
+    mediaPaths: jsonb("mediaPaths").$type<string[]>().notNull().default([]),
+    taggedUsername: text("taggedUsername"),
+    idempotencyKey: text("idempotencyKey").notNull(),
+    scheduledAt: timestamp("scheduledAt", { withTimezone: true }).notNull(),
+    attempts: integer("attempts").notNull().default(0),
+    nextAttemptAt: timestamp("nextAttemptAt", { withTimezone: true }),
+    lockedAt: timestamp("lockedAt", { withTimezone: true }),
+    containerId: text("containerId"),
+    publishedAt: timestamp("publishedAt", { withTimezone: true }),
+    providerMediaId: text("providerMediaId"),
+    permalink: text("permalink"),
+    lastErrorCode: text("lastErrorCode"),
+    createdByUserId: text("createdByUserId"),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    byKey: uniqueIndex("platform_social_posts_idempotencyKey_idx").on(t.idempotencyKey),
+    byDue: index("platform_social_posts_status_scheduledAt_idx").on(t.status, t.scheduledAt),
+  }),
+)
+
 /* -------------------------------------------------------------------------- */
 /*  L128 — Flow fait le point (scripts/flow-appels-migration.sql)             */
 /* -------------------------------------------------------------------------- */
@@ -3114,6 +3266,81 @@ export const flowVisitDurations = pgTable(
   },
   (t) => ({
     byCompanyBooking: uniqueIndex("flow_visit_durations_companyId_bookingId_idx").on(t.companyId, t.bookingId),
+  }),
+)
+
+/**
+ * L121 — prospects pros suivis par une entreprise (étapes, relance unique après devis).
+ * Migration : scripts/l121-prospection-migration.sql. Accès en SQL paramétré
+ * (lib/prospection/store.ts), toujours filtré par companyId.
+ */
+export const prospects = pgTable(
+  "prospects",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    target: text("target"),
+    siret: text("siret"),
+    address: text("address"),
+    contactName: text("contact_name"),
+    phone: text("phone"),
+    email: text("email"),
+    // to_contact | contacted | interested | quote_sent | client
+    stage: text("stage").notNull().default("to_contact"),
+    note: text("note"),
+    nextAction: text("next_action"),
+    nextActionDate: date("next_action_date"),
+    followupEnabled: boolean("followup_enabled").notNull().default(false),
+    followupDelayDays: integer("followup_delay_days").notNull().default(7),
+    followupMessage: text("followup_message"),
+    quoteSentAt: timestamp("quote_sent_at"),
+    followupDueAt: timestamp("followup_due_at"),
+    // null | pending | sending | sent | failed | cancelled
+    followupStatus: text("followup_status"),
+    followupReason: text("followup_reason"),
+    followupSentAt: timestamp("followup_sent_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompanyStage: index("prospects_company_stage_idx").on(t.companyId, t.stage),
+    byFollowupDue: index("prospects_followup_due_idx").on(t.followupStatus, t.followupDueAt),
+  }),
+)
+
+/** L121 — adresses qui ne veulent plus de relance (gardées même si la fiche est supprimée). */
+export const prospectOptOuts = pgTable(
+  "prospect_opt_outs",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    email: text("email").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompanyEmail: uniqueIndex("prospect_opt_outs_company_email_idx").on(t.companyId, t.email),
+  }),
+)
+
+/** L121 — recherches de pros : compteur (limite par heure) et résultats gardés 24 h. */
+export const prospectSearches = pgTable(
+  "prospect_searches",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    queryKey: text("query_key").notNull(),
+    results: jsonb("results"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byCompanyCreated: index("prospect_searches_company_created_idx").on(t.companyId, t.createdAt),
   }),
 )
 
@@ -3717,3 +3944,149 @@ export const giftCardIncidents = pgTable(
     sessionKey: uniqueIndex("gift_card_incidents_session_key").on(t.companyId, t.externalPaymentId),
   }),
 )
+
+/* -------------------------------------------------------------------------- */
+/*  L175 — Centre de formation : données PAR UTILISATEUR (jamais par entreprise) */
+/*  Migration : scripts/l175-formation-migration.sql. Toute requête filtre     */
+/*  `userId` pris de la session serveur, jamais du navigateur.                  */
+/* -------------------------------------------------------------------------- */
+
+export const formationProgress = pgTable(
+  "formation_progress",
+  {
+    id: serial("id").primaryKey(),
+    userId: text("userId")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    stepKey: text("stepKey").notNull(),
+    doneAt: timestamp("doneAt").notNull().defaultNow(),
+  },
+  (t) => ({ userStep: uniqueIndex("formation_progress_user_step_key").on(t.userId, t.stepKey) }),
+)
+
+export const formationChecks = pgTable(
+  "formation_checks",
+  {
+    id: serial("id").primaryKey(),
+    userId: text("userId")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    stepKey: text("stepKey").notNull(),
+    itemKey: text("itemKey").notNull(),
+    checkedAt: timestamp("checkedAt").notNull().defaultNow(),
+  },
+  (t) => ({ userItem: uniqueIndex("formation_checks_user_step_item_key").on(t.userId, t.stepKey, t.itemKey) }),
+)
+
+export const formationAnswers = pgTable(
+  "formation_answers",
+  {
+    id: serial("id").primaryKey(),
+    userId: text("userId")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    value: jsonb("value").notNull(),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  },
+  (t) => ({ userKey: uniqueIndex("formation_answers_user_key_key").on(t.userId, t.key) }),
+)
+
+export const formationImports = pgTable(
+  "formation_imports",
+  {
+    id: serial("id").primaryKey(),
+    userId: text("userId")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    importedAt: timestamp("importedAt").notNull().defaultNow(),
+  },
+  (t) => ({ userCompany: uniqueIndex("formation_imports_user_company_key").on(t.userId, t.companyId) }),
+)
+
+/** L175 — anti-abus des liens de connexion : empreintes seulement, purgées après un jour. */
+export const formationLinkRequests = pgTable(
+  "formation_link_requests",
+  {
+    id: serial("id").primaryKey(),
+    keyHash: text("keyHash").notNull(),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+  },
+  (t) => ({ keyIdx: index("formation_link_requests_key_idx").on(t.keyHash, t.createdAt) }),
+)
+
+// L184 — prix modifiés par le detailer d'un site sur mesure (sans ligne : valeur du code).
+export const customSitePrices = pgTable(
+  "custom_site_prices",
+  {
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    cle: text("cle").notNull(),
+    priceCents: integer("priceCents"),
+    // exact | a_partir_de | sur_devis
+    priceKind: text("priceKind").notNull().default("exact"),
+    note: text("note").notNull().default(""),
+    updatedAt: timestamp("updatedAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    pk: primaryKey({ name: "custom_site_prices_pkey", columns: [t.companyId, t.cle] }),
+  }),
+)
+
+/** L172 — accès à l'espace partenaire (scripts/l172-acces-partenaires-migration.sql). Un compte = une marque. */
+export const shopPartnerAccess = pgTable(
+  "shop_partner_access",
+  {
+    userId: text("user_id")
+      .primaryKey()
+      .references(() => user.id, { onDelete: "cascade" }),
+    partnerId: integer("partner_id")
+      .notNull()
+      .references(() => shopPartners.id),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => ({
+    byPartner: index("shop_partner_access_partner_idx").on(t.partnerId),
+  }),
+)
+
+// L168 — relances automatiques : un envoi par entreprise, blocage et numéro de rappel (idempotence).
+export const relanceSends = pgTable(
+  "relance_sends",
+  {
+    id: serial("id").primaryKey(),
+    companyId: integer("companyId")
+      .notNull()
+      .references(() => companies.id, { onDelete: "cascade" }),
+    blocker: text("blocker").notNull(),
+    rank: integer("rank").notNull(),
+    email: text("email").notNull(),
+    subject: text("subject").notNull(),
+    dayKey: date("dayKey", { mode: "string" }).notNull(),
+    // sending | sent | failed | complained
+    status: text("status").notNull().default("sending"),
+    messageId: text("messageId"),
+    openedAt: timestamp("openedAt"),
+    createdAt: timestamp("createdAt").notNull().defaultNow(),
+  },
+  (t) => ({
+    uniq: unique("relance_sends_company_blocker_rank_unique").on(t.companyId, t.blocker, t.rank),
+    byDay: index("relance_sends_dayKey_idx").on(t.dayKey),
+    byMessage: index("relance_sends_messageId_idx").on(t.messageId),
+  }),
+)
+
+// L168 — par entreprise : pause, demande « remplir pour moi », dernière visite, horaires enregistrés.
+export const relanceAccounts = pgTable("relance_accounts", {
+  companyId: integer("companyId")
+    .primaryKey()
+    .references(() => companies.id, { onDelete: "cascade" }),
+  paused: boolean("paused").notNull().default(false),
+  fillRequestedAt: timestamp("fillRequestedAt"),
+  lastVisitAt: timestamp("lastVisitAt"),
+  hoursSavedAt: timestamp("hoursSavedAt"),
+})

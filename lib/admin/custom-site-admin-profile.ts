@@ -56,8 +56,22 @@ const CLEANYZER_PROFILE: CustomSiteAdminProfile = {
   hideStandardSiteContent: true,
 }
 
+// L161 : seuls les écrans sans aucun réglage pour Spirit. En cas de doute, on garde.
+// Ses autres masquages (menu, onglets) restent dans `nav.ts` et `settings-nav.ts`.
+const SPIRIT_ACS_PROFILE: CustomSiteAdminProfile = {
+  ...EMPTY_PROFILE,
+  hiddenRoutes: [
+    { route: "/admin/page-publique", reason: "Son site est sur mesure : l'écran n'affiche qu'un message, aucun réglage." },
+    { route: "/admin/ma-reservation", reason: "Parcours devis sans réservation en ligne : l'écran n'affiche qu'un message." },
+    { route: "/admin/site-personnalise", reason: "Il a déjà son site sur mesure." },
+  ],
+}
+
 // `Map` : une clé comme « constructor » ne remonte jamais un objet hérité.
-const PROFILES = new Map<string, CustomSiteAdminProfile>([["cleanyzer", CLEANYZER_PROFILE]])
+const PROFILES = new Map<string, CustomSiteAdminProfile>([
+  ["cleanyzer", CLEANYZER_PROFILE],
+  ["spirit-acs", SPIRIT_ACS_PROFILE],
+])
 
 export function getCustomSiteAdminProfile(customSiteKey: string | null | undefined): CustomSiteAdminProfile {
   return PROFILES.get(customSiteKey ?? "") ?? EMPTY_PROFILE
