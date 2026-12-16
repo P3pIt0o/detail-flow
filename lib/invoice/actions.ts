@@ -29,6 +29,9 @@ import {
   clients,
 } from "@/lib/db/schema"
 import { requireCompanyMember } from "@/lib/admin"
+import { ALL_ROLES } from "@/lib/team/permissions"
+import { todayInTimezone } from "@/lib/admin/queries"
+import { isPaymentMethod } from "@/lib/visits/rules"
 import { computeInvoice, type InvoiceLineKind } from "@/lib/invoice/calc"
 import { getBookingGiftSummary } from "@/lib/gift-cards/queries"
 import { invoiceGiftSettlementCents } from "@/lib/gift-cards/logic"
@@ -232,10 +235,22 @@ async function bookingCustomerAddress(
 /*  Création d'une facture depuis une réservation terminée                    */
 /* -------------------------------------------------------------------------- */
 
+/** L93 — la facture du Collaborateur se limite à une réservation TERMINÉE de l'entreprise. */
+async function isCompletedVisit(bookingId: number | null, companyId: number): Promise<boolean> {
+  if (bookingId == null) return false
+  const [row] = await db
+    .select({ status: bookings.status })
+    .from(bookings)
+    .where(and(eq(bookings.id, bookingId), eq(bookings.companyId, companyId)))
+    .limit(1)
+  return row?.status === "completed"
+}
+
 export async function createInvoiceFromBooking(
   bookingId: number,
 ): Promise<ActionResult<{ invoiceId: number; existed: boolean }>> {
-  const { tenant } = await requireCompanyMember()
+  // L93 — ouvert au Collaborateur : la réservation est vérifiée « terminée » et du tenant ci-dessous.
+  const { tenant } = await requireCompanyMember(ALL_ROLES)
   const companyId = tenant.id
 
   // Réservation : doit appartenir à l'entreprise courante.
@@ -754,8 +769,9 @@ export async function saveInvoiceDraft(input: SaveDraftInput): Promise<ActionRes
 /* -------------------------------------------------------------------------- */
 
 export async function issueInvoice(invoiceId: number): Promise<ActionResult<{ number: string }>> {
-  const { tenant } = await requireCompanyMember()
+  const { tenant, role, isSuperAdmin } = await requireCompanyMember(ALL_ROLES)
   const companyId = tenant.id
+  const visitOnly = role === "EMPLOYEE" && !isSuperAdmin
 
   const [company] = await db
     .select({ country: companiesTable.country })
@@ -777,6 +793,9 @@ export async function issueInvoice(invoiceId: number): Promise<ActionResult<{ nu
       return { ok: false, error: "Ce document est un avoir : utilisez « Émettre l'avoir »." } as const
     }
     if (inv.status !== "draft") return { ok: false, error: "Cette facture est déjà émise." } as const
+    if (visitOnly && !(await isCompletedVisit(inv.bookingId, companyId))) {
+      return { ok: false, error: "Action réservée au gérant." } as const
+    }
 
     const itemsCount = await tx
       .select({ n: sql<number>`count(*)` })
@@ -936,7 +955,8 @@ export async function addInvoicePayment(input: {
   paidAt: string
   note?: string | null
 }): Promise<ActionResult> {
-  const { tenant } = await requireCompanyMember()
+  const { tenant, role, isSuperAdmin } = await requireCompanyMember(ALL_ROLES)
+  const visitOnly = role === "EMPLOYEE" && !isSuperAdmin
 
   const inv = await loadOwnedInvoice(input.invoiceId, tenant.id)
   if (!inv) return { ok: false, error: "Facture introuvable." }
@@ -949,19 +969,27 @@ export async function addInvoicePayment(input: {
   if (inv.status === "cancelled") return { ok: false, error: "Facture annulée." }
   const amountCents = Math.round(input.amountCents)
   if (!(amountCents > 0)) return { ok: false, error: "Le montant doit être positif." }
+  // L93 — Collaborateur : encaissement d'une visite terminée seulement ; date et note fixées par le serveur.
+  if (visitOnly && !(isPaymentMethod(input.method) && (await isCompletedVisit(inv.bookingId, tenant.id)))) {
+    return { ok: false, error: "Action réservée au gérant." }
+  }
+  const paidAt = visitOnly ? todayInTimezone(tenant.timezone) : input.paidAt
+  const note = visitOnly ? null : input.note?.trim() || null
 
   // L107 : paiement, écriture du journal et solde dans UNE transaction.
   const settled = await db.transaction(async (tx) => {
     const locked = await lockOwnedInvoice(tx, input.invoiceId, tenant.id)
     if (!locked || locked.status === "draft" || locked.status === "cancelled") return null
+    // Solde relu sous verrou : deux encaissements simultanés ne le dépassent pas.
+    if (visitOnly && amountCents > locked.balanceCents) return null
     const [payment] = await tx
       .insert(invoicePayments)
       .values({
         invoiceId: input.invoiceId,
         amountCents,
         method: input.method,
-        paidAt: input.paidAt,
-        note: input.note?.trim() || null,
+        paidAt,
+        note,
       })
       .returning({ id: invoicePayments.id })
     await appendPaymentToJournal(tx, {
@@ -972,7 +1000,7 @@ export async function addInvoicePayment(input: {
       amountCents,
       currencyCode: locked.currencyCode,
       method: input.method,
-      paidAt: input.paidAt,
+      paidAt,
     })
     const result = await recalcInvoice(input.invoiceId, tx)
     // Passage automatique en "payée" si soldée.

@@ -5,6 +5,7 @@ import { and, eq } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { bookings } from "@/lib/db/schema"
 import { requireCompanyMember } from "@/lib/admin"
+import { ALL_ROLES } from "@/lib/team/permissions"
 import { sendStatusChangeEmail } from "@/lib/email/notifications"
 import { stampBookingCompletedAt, clearBookingCompletedAt } from "@/lib/notifications/completion"
 import type { BookingStatus } from "@/lib/booking/status"
@@ -29,7 +30,9 @@ export async function updateBookingStatus(
   bookingId: number,
   next: BookingStatus,
 ): Promise<ActionResult> {
-  const { tenant } = await requireCompanyMember()
+  const { tenant, role, isSuperAdmin } = await requireCompanyMember(ALL_ROLES)
+  // L93 — le Collaborateur ne fait que terminer une visite.
+  if (role === "EMPLOYEE" && !isSuperAdmin && next !== "completed") return { ok: false, error: "Action réservée au gérant." }
 
   // Lecture scopée entreprise : une réservation d'un autre tenant est invisible.
   const rows = await db

@@ -22,10 +22,13 @@ export function BookingDetailDialog({
   booking,
   open,
   onOpenChange,
+  canManage = true,
 }: {
   booking: CalendarBooking | null
   open: boolean
   onOpenChange: (v: boolean) => void
+  /** L93 : faux pour le Collaborateur (seule la fin de visite est proposée, pas de facture). */
+  canManage?: boolean
 }) {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -58,6 +61,7 @@ export function BookingDetailDialog({
           <BookingStatusActions
             bookingId={booking.id}
             status={booking.status}
+            onlyCompleted={!canManage}
             onDone={() => {
               onOpenChange(false)
               router.refresh()
@@ -65,7 +69,7 @@ export function BookingDetailDialog({
           />
         </div>
 
-        {booking.status === "completed" && (
+        {canManage && booking.status === "completed" && (
           <div className="pt-1">
             <InvoiceButton
               bookingId={booking.id}

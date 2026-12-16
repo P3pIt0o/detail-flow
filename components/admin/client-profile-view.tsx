@@ -58,10 +58,13 @@ export function ClientProfileView({
   profile,
   tenantParam,
   tenantSlug,
+  canManage = true,
 }: {
   profile: ClientProfile
   tenantParam: string | null
   tenantSlug: string
+  /** L93 — faux pour le Collaborateur : lecture seule, sans factures. */
+  canManage?: boolean
 }) {
   const typeLabel = profile.customerType ? CUSTOMER_TYPE_LABEL[profile.customerType] : "À confirmer"
   const lastVisit = profile.timeline.find((e) => e.kind === "completed")
@@ -103,7 +106,7 @@ export function ClientProfileView({
             {profile.address && <p className="text-pretty">{profile.address}</p>}
           </div>
         </div>
-        {profile.hasManualRecord && profile.clientId != null && (
+        {canManage && profile.hasManualRecord && profile.clientId != null && (
           <Link
             href={withTenant(`/admin/clients/${profile.clientId}/modifier`, tenantParam)}
             className="inline-flex h-9 w-fit items-center gap-1.5 rounded-lg border border-border bg-secondary px-3 text-sm font-medium text-secondary-foreground transition-colors hover:bg-secondary/80"
@@ -117,12 +120,15 @@ export function ClientProfileView({
       {/* Actions rapides (uniquement selon les coordonnées disponibles) */}
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
         <BookingContactActions phone={profile.phone} address={profile.address} email={profile.email} whatsapp />
-        <Link
-          href={withTenant(newBookingPath(profile.clientId, profile.anchorBookingId ?? undefined), tenantParam)}
-          className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
-        >
-          <CalendarPlus className="size-4" aria-hidden="true" /> Prendre rendez-vous
-        </Link>
+        {/* L93 — la création d'un rendez-vous est réservée au gérant. */}
+        {canManage && (
+          <Link
+            href={withTenant(newBookingPath(profile.clientId, profile.anchorBookingId ?? undefined), tenantParam)}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90"
+          >
+            <CalendarPlus className="size-4" aria-hidden="true" /> Prendre rendez-vous
+          </Link>
+        )}
       </div>
 
       {profile.needsReview && (
@@ -138,7 +144,7 @@ export function ClientProfileView({
         <section className="space-y-2 rounded-xl border border-border bg-card p-4">
           <div className="flex items-center justify-between gap-3">
             <h2 className="text-base font-semibold text-foreground">Dernière visite</h2>
-            {lastVisit.href && (
+            {lastVisit.href && (canManage || lastVisit.href.startsWith("/admin/reservations")) && (
               <Link
                 href={withTenant(lastVisit.href, tenantParam)}
                 className="inline-flex min-h-11 items-center px-2 text-sm font-medium text-primary hover:underline"
@@ -200,14 +206,19 @@ export function ClientProfileView({
             ) : (
               <ol className="space-y-3">
                 {profile.timeline.map((e) => (
-                  <TimelineRow key={e.key} entry={e} tenantParam={tenantParam} tenantSlug={tenantSlug} />
+                  <TimelineRow
+                    key={e.key}
+                    entry={canManage || e.href?.startsWith("/admin/reservations") ? e : { ...e, href: null }}
+                    tenantParam={tenantParam}
+                    tenantSlug={tenantSlug}
+                  />
                 ))}
               </ol>
             )}
           </section>
 
           {/* Documents (factures & avoirs liés aux réservations reconnues) */}
-          <section className="rounded-xl border border-border bg-card p-5">
+          {canManage && <section className="rounded-xl border border-border bg-card p-5">
             <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
               Factures & avoirs
             </h2>
@@ -236,7 +247,7 @@ export function ClientProfileView({
                 ))}
               </ul>
             )}
-          </section>
+          </section>}
 
           {/* Photos des demandes associées (routes/autorisations existantes) */}
           {profile.photos.length > 0 && <QuoteAttachmentsGallery tenantSlug={tenantSlug} attachments={profile.photos} />}

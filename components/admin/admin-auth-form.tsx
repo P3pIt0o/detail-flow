@@ -17,9 +17,12 @@ import { siteConfig } from "@/config/site"
  *   L'email doit ensuite être confirmé via le lien reçu.
  * - mode "login"  : connexion d'un administrateur existant.
  */
-export function AdminAuthForm({ mode, notice }: { mode: "signup" | "login"; notice?: string }) {
+export function AdminAuthForm({ mode, notice, suite }: { mode: "signup" | "login"; notice?: string; suite?: string }) {
   const router = useRouter()
   const isSignup = mode === "signup"
+  // `suite` est validée par la page (safeInviteSuite) : lien d'invitation uniquement.
+  const destination = suite ?? "/admin"
+  const query = suite ? `?suite=${encodeURIComponent(suite)}` : ""
 
   const [name, setName] = useState("")
   const [email, setEmail] = useState("")
@@ -50,7 +53,7 @@ export function AdminAuthForm({ mode, notice }: { mode: "signup" | "login"; noti
         email,
         password,
         name,
-        callbackURL: "/admin",
+        callbackURL: destination,
       })
       setLoading(false)
       if (error) {
@@ -73,7 +76,7 @@ export function AdminAuthForm({ mode, notice }: { mode: "signup" | "login"; noti
       setError("Email ou mot de passe incorrect.")
       return
     }
-    router.push("/admin")
+    router.push(destination)
     router.refresh()
   }
 
@@ -82,7 +85,7 @@ export function AdminAuthForm({ mode, notice }: { mode: "signup" | "login"; noti
     setError(null)
     const { error } = await authClient.sendVerificationEmail({
       email: targetEmail,
-      callbackURL: "/admin",
+      callbackURL: destination,
     })
     if (error) {
       setError("Impossible de renvoyer l'email pour le moment.")
@@ -109,7 +112,7 @@ export function AdminAuthForm({ mode, notice }: { mode: "signup" | "login"; noti
             </p>
           )}
           <Link
-            href="/admin/login"
+            href={`/admin/login${query}`}
             className="text-center text-sm text-muted-foreground underline underline-offset-4 hover:text-foreground"
           >
             Retour à la connexion
@@ -225,14 +228,14 @@ export function AdminAuthForm({ mode, notice }: { mode: "signup" | "login"; noti
         {isSignup ? (
           <>
             Vous avez déjà un compte ?{" "}
-            <Link href="/admin/login" className="text-foreground underline underline-offset-4">
+            <Link href={`/admin/login${query}`} className="text-foreground underline underline-offset-4">
               Se connecter
             </Link>
           </>
         ) : (
           <>
             Pas encore de compte ?{" "}
-            <Link href="/admin/signup" className="text-foreground underline underline-offset-4">
+            <Link href={`/admin/signup${query}`} className="text-foreground underline underline-offset-4">
               Créer un compte
             </Link>
           </>

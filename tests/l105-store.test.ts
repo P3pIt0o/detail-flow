@@ -28,6 +28,7 @@ vi.mock("@/lib/db", () => ({
 vi.mock("@/lib/admin", () => ({
   requireCompanyMember: async () => ({ tenant: { id: h.tenantId }, role: h.role, user: { id: "u1" }, isSuperAdmin: false }),
   getCompanyMemberContext: async () => ({ tenant: { id: h.tenantId }, role: h.role }),
+  ALL_ROLES: ["OWNER", "ADMIN", "EMPLOYEE"],
 }))
 vi.mock("@vercel/blob", () => ({
   del: async (p: string) => {

@@ -273,6 +273,15 @@ export function buildMainNav(): MainNavItem[] {
   ]
 }
 
+/** L93 — menu du Collaborateur : uniquement ce que `lib/team/permissions.ts` lui ouvre. */
+export function buildEmployeeMainNav(): MainNavItem[] {
+  return [
+    { href: "/admin/calendrier", label: "Agenda", icon: "calendar" },
+    { href: "/admin/reservations", label: "Rendez-vous", icon: "today" },
+    { href: "/admin/clients", label: "Clients", icon: "clients" },
+  ]
+}
+
 /** Rubriques de la page « Plus » (reprises telles quelles par le menu ordinateur). */
 export function buildPlusGroups(opts: {
   intent: OnboardingIntentValue | null
@@ -286,6 +295,8 @@ export function buildPlusGroups(opts: {
   flow?: boolean
   /** L111 : au moins une offre partenaire visible (lu côté serveur). Défaut : non (pas d'entrée sans catalogue). */
   shop?: boolean
+  /** L93 : droit `team_members` lu côté serveur. Défaut : non (pas d'entrée « Équipe »). */
+  team?: boolean
 }): PlusGroup[] {
   const byHref = new Map(buildAdminNav(opts).map((i) => [i.href, i] as const))
   const fromNav = (href: string, label?: string, hint?: string): PlusItem[] => {
@@ -361,6 +372,8 @@ export function buildPlusGroups(opts: {
         ...fromNav("/admin/mon-agenda", "Mon agenda"),
         ...fromNav("/admin/parametres", "Tous les réglages"),
         ...fromNav("/admin/abonnement"),
+        // L93 — « Équipe » : droit `team_members` lu côté serveur (la page revérifie).
+        ...(opts.team ? [{ href: "/admin/equipe", label: "Équipe", icon: "clients" as const }] : []),
       ],
     },
   ]

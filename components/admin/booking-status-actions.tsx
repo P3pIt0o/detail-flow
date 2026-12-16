@@ -27,15 +27,18 @@ export function BookingStatusActions({
   bookingId,
   status,
   onDone,
+  onlyCompleted = false,
 }: {
   bookingId: number
   status: string
   onDone?: () => void
+  /** L93 : le Collaborateur ne peut que terminer la visite. */
+  onlyCompleted?: boolean
 }) {
   const [pending, startTransition] = useTransition()
   const [error, setError] = useState<string | null>(null)
   const [ask, confirmDialog] = useConfirm()
-  const transitions = TRANSITIONS[status as BookingStatus] ?? []
+  const transitions = (TRANSITIONS[status as BookingStatus] ?? []).filter((t) => !onlyCompleted || t.to === "completed")
 
   if (transitions.length === 0) {
     return <p className="text-sm text-muted-foreground">Aucune action disponible.</p>

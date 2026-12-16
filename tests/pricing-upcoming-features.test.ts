@@ -49,8 +49,9 @@ describe("L13 — A1 : fonctions futures séparées des droits", () => {
     const hash = createHash("sha256").update(JSON.stringify(PLAN_MATRIX)).digest("hex")
     // L112/L138 : PRO, BUSINESS et ENTERPRISE reçoivent tous les droits ; maxTeamMembers ajouté.
     // L90 + L100 : droits `client_campaigns` et `ad_campaigns` dans la matrice.
+    // L93 : droit `team_members` dans la matrice (ENTERPRISE et FOUNDER seulement).
     // L121 : droit `pro_prospecting` (PRO, BUSINESS, ENTERPRISE, FOUNDER ; FREE et ESSENTIAL : non).
-    expect(hash).toBe("09ab5548e53e0fcb9432ec430e64844b13ffaa5f1ce5485e61bcd24b99788d0e")
+    expect(hash).toBe("13949beaf63a0dea6702a983b17afbcb855cc6cfabfedcb9fd9746d4dfca62e8")
   })
 })
 

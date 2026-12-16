@@ -1,5 +1,6 @@
 import type { Metadata } from "next"
-import { requireAdmin } from "@/lib/admin"
+import { requireCompanyMember } from "@/lib/admin"
+import { ALL_ROLES } from "@/lib/team/permissions"
 import { getAllBookings } from "@/lib/admin/queries"
 import { ReservationsTable } from "@/components/admin/reservations-table"
 
@@ -7,8 +8,8 @@ export const metadata: Metadata = { title: "Réservations" }
 export const dynamic = "force-dynamic"
 
 export default async function ReservationsPage() {
-  await requireAdmin()
-  const bookings = await getAllBookings()
+  const { tenant } = await requireCompanyMember(ALL_ROLES)
+  const bookings = await getAllBookings(tenant.id)
 
   const rows = bookings.map((b) => ({
     id: b.id,

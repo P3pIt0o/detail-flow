@@ -34,6 +34,17 @@ export async function isCompanyMember(companyId: number, userId: string): Promis
   return rows.length > 0
 }
 
+/** L93 : un membre retiré ne reçoit plus les notifications de CE tenant (table absente : rien à faire). */
+export async function removeUserSubscriptions(companyId: number, userId: string): Promise<void> {
+  try {
+    await db
+      .delete(pushSubscriptions)
+      .where(and(eq(pushSubscriptions.companyId, companyId), eq(pushSubscriptions.userId, userId)))
+  } catch (err) {
+    if (!isMissingPushTable(err)) throw err
+  }
+}
+
 export async function saveSubscription(input: {
   companyId: number
   userId: string

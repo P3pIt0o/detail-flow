@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import { requireCompanyMember } from "@/lib/admin"
+import { ALL_ROLES } from "@/lib/team/permissions"
 import { getClientProfileByBookingId } from "@/lib/admin/client-profile"
 import { ClientProfileView } from "@/components/admin/client-profile-view"
 
@@ -22,7 +23,8 @@ export default async function ClientReservationFichePage({
   params: Promise<{ bookingId: string }>
   searchParams: Promise<{ tenant?: string }>
 }) {
-  const { tenant } = await requireCompanyMember()
+  // L93 — lecture de fiche client ouverte au Collaborateur (la liste y mène).
+  const { tenant, role, isSuperAdmin } = await requireCompanyMember(ALL_ROLES)
   const { bookingId } = await params
   const { tenant: tenantParam } = await searchParams
   const numId = Number(bookingId)
@@ -31,5 +33,12 @@ export default async function ClientReservationFichePage({
   const profile = await getClientProfileByBookingId(numId, tenant.id)
   if (!profile) notFound()
 
-  return <ClientProfileView profile={profile} tenantParam={tenantParam ?? null} tenantSlug={tenant.slug} />
+  return (
+    <ClientProfileView
+      profile={profile}
+      tenantParam={tenantParam ?? null}
+      tenantSlug={tenant.slug}
+      canManage={isSuperAdmin || role !== "EMPLOYEE"}
+    />
+  )
 }
