@@ -25,3 +25,8 @@ Rien à annoncer avant les corrections ; ensuite, une nouveauté « Plus simple 
 
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
+
+## Décision de Clément (16/12 01:06) — tranchée par Apollon par délégation
+Option A : faites un audit statique du code pour les 10 parcours. Lisez les composants et les pages, et vérifiez les cibles de moins de 44 px, les contrastes calculables, les textes ambigus, le nombre de touchers, les états vides et les messages d'erreur. Corrigez seulement ce qui est rapide (textes, tailles, ordre des boutons). Écrivez `docs/ux/audit-13-12.md` avec la mention « audit statique, sans captures » (pas de planche HTML, pas de captures avant/après). Notez sous « Décisions prises par délégation » que les mesures de temps d'attente et les chevauchements visuels restent à confirmer par Clément avec des captures, puis proposez une fiche de lot « à valider » pour ces captures.
+
+Je n'ai relu que la fiche : `.lot-state/L188.plan.md` n'existe pas et je n'ai pas ouvert les autres fichiers de `.lot-state/`. Le risque de l'option A est de manquer des défauts qui ne se voient qu'à l'écran.
