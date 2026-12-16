@@ -112,6 +112,12 @@ const paris = (date: Date, options: Intl.DateTimeFormatOptions) =>
 export const parisScheduledLabel = (date: Date) =>
   `${paris(date, { day: "2-digit", month: "2-digit", year: "numeric" })} à ${paris(date, { hour: "2-digit", minute: "2-digit" })}`
 
+/** L187 : « Mardi 1 décembre 2026 » (heure de Paris), pour la liste publique du blog de la plateforme. */
+export const parisLongDayLabel = (date: Date) => {
+  const label = paris(date, { weekday: "long", day: "numeric", month: "long", year: "numeric" })
+  return label.charAt(0).toUpperCase() + label.slice(1)
+}
+
 /** L187 : « mar. 22/12 07:00 » (heure de Paris), pour la liste des articles de la plateforme. */
 export const parisDayTimeLabel = (date: Date) =>
   paris(date, { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })

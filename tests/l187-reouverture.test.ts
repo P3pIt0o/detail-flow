@@ -159,6 +159,17 @@ describe("L187 — article programmé dans l'admin", () => {
 })
 
 describe("L187 — textes et catégorie du blog public", () => {
+  it("liste : catégorie, titre, puis date avec le jour (heure de Paris)", async () => {
+    await insert(1, 1, "en-ligne", "published")
+    // 23:30 UTC le lundi = mardi 00:30 à Paris.
+    await pg.exec(`UPDATE "blogPosts" SET "publishedAt" = '2026-11-30 23:30:00' WHERE "id" = 1`)
+    const out = await html(PlatformBlogPage())
+    const [category, title, date] = [">Conseil<", ">Titre<", "Mardi 1 décembre 2026"].map((t) => out.indexOf(t))
+    expect(category).toBeGreaterThan(-1)
+    expect(title).toBeGreaterThan(category)
+    expect(date).toBeGreaterThan(title)
+  })
+
   it("catégorie dans la liste et l'article, texte validé de l'encart final", async () => {
     await insert(1, 1, "en-ligne", "published")
     expect(await html(PlatformBlogPage())).toContain(">Conseil<")

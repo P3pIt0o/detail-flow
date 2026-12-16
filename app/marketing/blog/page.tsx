@@ -4,8 +4,7 @@ import Image from "next/image"
 import { notFound } from "next/navigation"
 import { Container, Eyebrow } from "@/components/marketing/v4/primitives"
 import { getPlatformBlogIdentity, listPlatformLivePosts, platformBlogCompanyId, postDisplayDate } from "@/lib/blog/platform"
-import { blogImageSrc, resolveSummary } from "@/lib/blog/model"
-import { formatBlogDate } from "@/components/blog/blog-list"
+import { blogImageSrc, parisLongDayLabel, resolveSummary } from "@/lib/blog/model"
 
 /**
  * L187 — Blog de DetailFlow (detailflow.fr/blog). Lit directement les articles de `PLATFORM_BLOG_COMPANY_ID` :
@@ -39,7 +38,9 @@ export default async function PlatformBlogPage() {
           <p className="mt-10 text-muted-foreground">Les premiers articles arrivent bientôt.</p>
         ) : (
           <ul className="mt-10 grid gap-8 md:grid-cols-2 lg:grid-cols-3">
-            {posts.map((p) => (
+            {posts.map((p) => {
+              const date = postDisplayDate(p)
+              return (
               <li key={p.id}>
                 <article className="space-y-3">
                   {p.coverImage && (
@@ -55,16 +56,17 @@ export default async function PlatformBlogPage() {
                     />
                   )}
                   {p.category && <p className="font-mono text-xs font-semibold uppercase text-primary">{p.category}</p>}
-                  <p className="font-mono text-xs text-muted-foreground">{formatBlogDate(postDisplayDate(p))}</p>
                   <h2 className="text-lg font-semibold text-foreground">
                     <Link href={`/blog/${p.slug}`} className="hover:underline">
                       {p.title}
                     </Link>
                   </h2>
+                  {date && <p className="font-mono text-xs text-muted-foreground">{parisLongDayLabel(date)}</p>}
                   <p className="text-[15px] leading-relaxed text-muted-foreground">{resolveSummary(p.summary, p.body)}</p>
                 </article>
               </li>
-            ))}
+              )
+            })}
           </ul>
         )}
       </Container>
