@@ -1,8 +1,10 @@
 import type React from "react"
 import { requireCompanyMember } from "@/lib/admin"
+import { ALL_ROLES } from "@/lib/team/permissions"
 import { AdminShell } from "@/components/admin/admin-shell"
-import { buildMainNav, buildPlusGroups, canExportData, showFlow } from "@/lib/admin/nav"
+import { buildEmployeeMainNav, buildMainNav, buildPlusGroups, canExportData, showFlow } from "@/lib/admin/nav"
 import { canUseFeature } from "@/lib/licensing/enforce"
+import { hasEmployees } from "@/lib/team/invitations"
 import { getFlowProfile } from "@/lib/flow/server"
 import { resolvePublicLink } from "@/lib/admin/public-link"
 import { getCustomSiteAdminProfile } from "@/lib/admin/custom-site-admin-profile"
@@ -45,7 +47,9 @@ export const metadata = {
  * Les pages /admin/login et /admin/setup sont hors de ce groupe (non protégées).
  */
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
-  const ctx = await requireCompanyMember()
+  // L93 : le Collaborateur entre ici (menu réduit) ; chaque page refuse par défaut s'il n'y est pas admis.
+  const ctx = await requireCompanyMember(ALL_ROLES)
+  const isEmployee = ctx.role === "EMPLOYEE" && !ctx.isSuperAdmin
 
   // Parcours résolu CÔTÉ SERVEUR : détermine l'entrée « web » du menu (Ma
   // réservation / Mon site / Page publique). customSiteKey non nul → null →
@@ -73,9 +77,11 @@ export default async function DashboardLayout({ children }: { children: React.Re
     flow: canFlow,
     // L111 : « Boutique » seulement s'il existe une offre visible (ne lève jamais : table absente → false).
     shop: await hasVisibleOffers(shopToday()),
+    // L93 : « Équipe » avec le droit, ou tant qu'il reste un collaborateur à pouvoir retirer.
+    team: (await canUseFeature(ctx.tenant.id, "team_members")) || (await hasEmployees(ctx.tenant.id)),
   }
-  const mainNav = buildMainNav()
-  const groups = buildPlusGroups(navOpts)
+  const mainNav = isEmployee ? buildEmployeeMainNav() : buildMainNav()
+  const groups = isEmployee ? [] : buildPlusGroups(navOpts)
 
   // Meilleur lien PUBLIC réel (jamais d'URL technique) résolu côté serveur.
   const publicLink = resolvePublicLink({
@@ -92,7 +98,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   // L102 : site sur mesure sans bouton de partage ; « Voir mon site » ouvre son
   // domaine, y compris en mode widget.
   const { hideShareActions } = getCustomSiteAdminProfile(ctx.tenant.customSiteKey)
-  if (!hideShareActions && resolveDashboardPrimaryMode(bookingDistributionMode) === "widget") {
+  if (!hideShareActions && !isEmployee && resolveDashboardPrimaryMode(bookingDistributionMode) === "widget") {
     widgetAction = buildWidgetPrimaryAction({
       slug: ctx.tenant.slug,
       active: isBookingLinkAccessible(ctx.tenant.status, await getPublicationFlags(ctx.tenant.id)),
@@ -112,7 +118,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   let launchOffer: LaunchOfferView | null = null
   try {
     const now = new Date()
-    if (OFFRE_UNIQUE && isLaunchPeriod(now) && canSubscribePush) {
+    if (OFFRE_UNIQUE && isLaunchPeriod(now) && canSubscribePush && !isEmployee) {
       // Jamais une entreprise que le Checkout refuserait (abonnée, Lifetime, Fondateur).
       const company = await findLaunchOfferCompany(ctx.tenant.id, createPgSubscriptionStore())
       if (company) {
@@ -143,11 +149,11 @@ export default async function DashboardLayout({ children }: { children: React.Re
       isSuperAdmin={ctx.isSuperAdmin}
       mainNav={mainNav}
       groups={groups}
-      hideShareActions={hideShareActions}
+      hideShareActions={hideShareActions || isEmployee}
       pushPublicKey={getVapidPublicKey()}
-      canSubscribePush={canSubscribePush}
+      canSubscribePush={canSubscribePush && !isEmployee}
       flowHelp={
-        canFlow
+        canFlow && !isEmployee
           ? {
               spontaneous: flowProfile?.helpEnabled ?? true,
               companyName: ctx.tenant.name || "",

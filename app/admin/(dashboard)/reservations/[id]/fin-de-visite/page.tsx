@@ -4,6 +4,7 @@ import { and, eq, inArray, sql } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { invoices, payments, settings } from "@/lib/db/schema"
 import { requireCompanyMember } from "@/lib/admin"
+import { ALL_ROLES } from "@/lib/team/permissions"
 import { getBookingDetail } from "@/lib/admin/queries"
 import { COLLECTED_STATUSES } from "@/lib/admin/financials"
 import { displayPersonName, firstNameOf } from "@/lib/admin/person-name"
@@ -35,7 +36,8 @@ export default async function FinishVisitPage({
   params: Promise<{ id: string }>
   searchParams: Promise<{ tenant?: string }>
 }) {
-  const { tenant: company } = await requireCompanyMember()
+  const { tenant: company, role, isSuperAdmin } = await requireCompanyMember(ALL_ROLES)
+  const canManage = isSuperAdmin || role !== "EMPLOYEE"
   const companyId = company.id
   const { id } = await params
   const { tenant } = await searchParams
@@ -130,6 +132,7 @@ export default async function FinishVisitPage({
 
   return (
     <VisitFlow
+      canManage={canManage}
       bookingId={booking.id}
       companyId={companyId}
       tenant={tenant ?? null}

@@ -5,6 +5,7 @@ import { and, eq } from "drizzle-orm"
 import { db } from "@/lib/db"
 import { blogPosts } from "@/lib/db/schema"
 import { requireCompanyMember } from "@/lib/admin"
+import { ALL_ROLES } from "@/lib/team/permissions"
 import { blogEnabledFor, serviceBelongsToCompany } from "@/lib/blog/server"
 import {
   BLOG_EDIT_PUBLISHED_DENIED,
@@ -31,7 +32,7 @@ export type BlogActionResult = { ok: true; id: number } | { ok: false; error: st
  * à publier, dépublier, supprimer ou modifier un article publié.
  */
 async function guard(): Promise<{ companyId: number; canManage: boolean } | { error: string }> {
-  const { tenant, role, isSuperAdmin } = await requireCompanyMember()
+  const { tenant, role, isSuperAdmin } = await requireCompanyMember(ALL_ROLES)
   if (!(await blogEnabledFor(tenant))) return { error: "Le blog n'est pas disponible sur votre site." }
   return { companyId: tenant.id, canManage: canManageBlog(role, isSuperAdmin) }
 }

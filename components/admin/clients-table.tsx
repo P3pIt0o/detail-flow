@@ -40,12 +40,15 @@ export function ClientsTable({
   clients,
   newHref,
   emptyText = "Aucun client pour le moment.",
+  canManage = true,
 }: {
   clients: Client[]
   /** Lien « Ajouter un client » de l'état vide (déjà porteur de `?tenant=`). */
   newHref?: string
   /** Texte de la liste vide (ex. vue « Clients à relancer »). */
   emptyText?: string
+  /** L93 : faux pour le Collaborateur (fiches en lecture seule). */
+  canManage?: boolean
 }) {
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -139,7 +142,7 @@ export function ClientsTable({
                       {SOURCE_LABEL[c.source]} · Réservations : {c.bookingsCount} · {formatPrice(c.reservedCents)}
                     </span>
                   </div>
-                  {c.clientId != null ? (
+                  {canManage && c.clientId != null ? (
                     <Link
                       href={editHref(c)}
                       className={cn(editClass, "relative z-10 shrink-0")}
@@ -164,9 +167,11 @@ export function ClientsTable({
               <th className="px-4 py-3 text-center font-medium">Réservations</th>
               <th className="px-4 py-3 font-medium">Dernière</th>
               <th className="px-4 py-3 text-right font-medium">Montant réservé</th>
-              <th className="px-4 py-3 text-right font-medium">
-                <span className="sr-only">Modifier</span>
-              </th>
+              {canManage ? (
+                <th className="px-4 py-3 text-right font-medium">
+                  <span className="sr-only">Modifier</span>
+                </th>
+              ) : null}
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
@@ -228,21 +233,23 @@ export function ClientsTable({
                     <td className="px-4 py-3 text-right font-medium text-foreground">
                       {formatPrice(c.reservedCents)}
                     </td>
-                    <td className="px-4 py-3 text-right">
-                      {c.clientId != null ? (
-                        <Link
-                          href={editHref(c)}
-                          onClick={(e) => e.stopPropagation()}
-                          className={editClass}
-                          aria-label={`Modifier ${c.name}`}
-                        >
-                          <Pencil className="size-4" aria-hidden="true" />
-                          Modifier
-                        </Link>
-                      ) : (
-                        <span className="text-sm text-muted-foreground/60">—</span>
-                      )}
-                    </td>
+                    {canManage ? (
+                      <td className="px-4 py-3 text-right">
+                        {c.clientId != null ? (
+                          <Link
+                            href={editHref(c)}
+                            onClick={(e) => e.stopPropagation()}
+                            className={editClass}
+                            aria-label={`Modifier ${c.name}`}
+                          >
+                            <Pencil className="size-4" aria-hidden="true" />
+                            Modifier
+                          </Link>
+                        ) : (
+                          <span className="text-sm text-muted-foreground/60">—</span>
+                        )}
+                      </td>
+                    ) : null}
                   </tr>
                 )
               })

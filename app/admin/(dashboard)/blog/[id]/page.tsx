@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import { requireCompanyMember } from "@/lib/admin"
+import { ALL_ROLES } from "@/lib/team/permissions"
 import { blogEnabledFor, getOwnPost, listOwnServicesForBlog } from "@/lib/blog/server"
 import { BlogEditor } from "@/components/admin/blog/blog-editor"
 import { canManageBlog } from "@/lib/blog/model"
@@ -8,7 +9,7 @@ import { canManageBlog } from "@/lib/blog/model"
 export const metadata: Metadata = { title: "Modifier l'article · DetailFlow" }
 
 export default async function EditBlogPostPage({ params }: { params: Promise<{ id: string }> }) {
-  const { tenant, role, isSuperAdmin } = await requireCompanyMember()
+  const { tenant, role, isSuperAdmin } = await requireCompanyMember(ALL_ROLES)
   if (!(await blogEnabledFor(tenant))) notFound()
   const raw = (await params).id
   const id = /^\d{1,9}$/.test(raw) ? Number(raw) : NaN

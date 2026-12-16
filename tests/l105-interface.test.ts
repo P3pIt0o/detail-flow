@@ -238,7 +238,7 @@ describe("L105 — fin de visite", () => {
 
   it("sécurité : tenant du serveur, Blob privé, chemin vérifié, lecture réservée au tenant", () => {
     const page = src("app/admin/(dashboard)/reservations/[id]/fin-de-visite/page.tsx")
-    expect(page).toContain("requireCompanyMember()")
+    expect(page).toContain("requireCompanyMember(ALL_ROLES)")
     expect(page).toMatch(/getBookingDetail\(numId, companyId\)/)
     const upload = src("app/api/admin/visit-photo/route.ts")
     expect(upload).toContain('access: "private"')
@@ -248,7 +248,7 @@ describe("L105 — fin de visite", () => {
     expect(media).toContain("hasVisitPhoto(")
     expect(media).toContain("private, no-store")
     const actions = src("app/admin/(dashboard)/reservations/[id]/fin-de-visite/actions.ts")
-    expect(actions).toContain("requireCompanyMember()")
+    expect(actions).toContain("requireCompanyMember(ALL_ROLES)")
     expect(actions).not.toMatch(/companyId\s*:\s*input|formData\.get\("companyId"\)/)
   })
 

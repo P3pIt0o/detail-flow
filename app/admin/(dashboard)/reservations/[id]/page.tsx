@@ -6,6 +6,7 @@ import { BookingContactActions } from "@/components/admin/booking-contact-action
 import { getVisitReport } from "@/lib/visits/store"
 import { buildMapsDirectionsUrl, ADDRESS_INCOMPLETE_LABEL } from "@/lib/notifications/maps"
 import { requireCompanyMember } from "@/lib/admin"
+import { ALL_ROLES } from "@/lib/team/permissions"
 import { getBookingDetail } from "@/lib/admin/queries"
 import { getInvoiceByBookingId } from "@/lib/invoice/queries"
 import { getServices, getVehicleTypes, getOptions } from "@/lib/booking/queries"
@@ -36,13 +37,13 @@ export default async function ReservationDetailPage({
   params: Promise<{ id: string }>
   searchParams: Promise<{ tenant?: string }>
 }) {
-  const { role, isSuperAdmin, tenant: currentTenant } = await requireCompanyMember()
+  const { role, isSuperAdmin, tenant: currentTenant } = await requireCompanyMember(ALL_ROLES)
   const { id } = await params
   const { tenant } = await searchParams
   const numId = Number(id)
   if (!Number.isInteger(numId)) notFound()
 
-  const data = await getBookingDetail(numId)
+  const data = await getBookingDetail(numId, currentTenant.id)
   if (!data) notFound()
   const { booking, items } = data
   const existingInvoice = await getInvoiceByBookingId(booking.id)
@@ -55,7 +56,8 @@ export default async function ReservationDetailPage({
   // Remboursements : droit financier réservé OWNER/ADMIN (et super-admin en
   // assistance). Le contrôle est RÉ-appliqué côté serveur dans l'action ;
   // ceci ne fait que masquer l'UI. Lecture bornée au tenant courant.
-  const canRefund = isSuperAdmin || role === "OWNER" || role === "ADMIN"
+  const isManager = isSuperAdmin || role === "OWNER" || role === "ADMIN"
+  const canRefund = isManager
   const refundInfo = canRefund ? await getBookingRefundInfo(booking.id, currentTenant.id) : { payments: [] }
   const refundablePayments = refundInfo.payments
   // Suggestion d'avoir : uniquement informative, jamais de création auto d'un
@@ -106,32 +108,35 @@ export default async function ReservationDetailPage({
               <ClipboardCheck className="h-4 w-4" /> Fin de visite
             </Link>
           )}
-          <BookingEditDialog
-            bookingId={booking.id}
-            booking={{
-              date: booking.date,
-              startTime: booking.startTime,
-              customerName: booking.customerName,
-              customerEmail: booking.customerEmail,
-              customerPhone: booking.customerPhone,
-              address: booking.address,
-              notes: booking.notes,
-            }}
-            items={items}
-            services={services}
-            vehicleTypes={vehicleTypes}
-            options={options}
-          />
-          <InvoiceButton
-            bookingId={booking.id}
-            bookingStatus={booking.status}
-            existingInvoiceId={existingInvoice?.id ?? null}
-          />
-          {canRefund && refundDialog.render && (
-            <RefundPaymentDialog bookingId={booking.id} payments={refundablePayments} />
+          {/* L93 — actions réservées au gérant (refusées aussi côté serveur). */}
+          {isManager && (
+            <>
+              <BookingEditDialog
+                bookingId={booking.id}
+                booking={{
+                  date: booking.date,
+                  startTime: booking.startTime,
+                  customerName: booking.customerName,
+                  customerEmail: booking.customerEmail,
+                  customerPhone: booking.customerPhone,
+                  address: booking.address,
+                  notes: booking.notes,
+                }}
+                items={items}
+                services={services}
+                vehicleTypes={vehicleTypes}
+                options={options}
+              />
+              <InvoiceButton
+                bookingId={booking.id}
+                bookingStatus={booking.status}
+                existingInvoiceId={existingInvoice?.id ?? null}
+              />
+              {refundDialog.render && <RefundPaymentDialog bookingId={booking.id} payments={refundablePayments} />}
+              <BookingStatusActions bookingId={booking.id} status={booking.status as BookingStatus} />
+              <BookingDeleteButton bookingId={booking.id} />
+            </>
           )}
-          <BookingStatusActions bookingId={booking.id} status={booking.status as BookingStatus} />
-          <BookingDeleteButton bookingId={booking.id} />
         </div>
       </div>
 
@@ -200,7 +205,16 @@ export default async function ReservationDetailPage({
           </section>
 
           {/* Notes internes */}
-          <BookingNotes bookingId={booking.id} initialNotes={booking.notes ?? ""} />
+          {isManager ? (
+            <BookingNotes bookingId={booking.id} initialNotes={booking.notes ?? ""} />
+          ) : (
+            booking.notes && (
+              <section className="rounded-xl border border-border bg-card p-5">
+                <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Notes internes</h2>
+                <p className="whitespace-pre-line text-sm text-foreground">{booking.notes}</p>
+              </section>
+            )
+          )}
 
           {/* L105 — compte rendu de fin de visite (interne ; L160 : photos envoyées seulement sur activation) */}
           {report && (report.note || report.photos.length > 0) && (

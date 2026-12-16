@@ -40,7 +40,9 @@ describe("L112 — réglage unique", () => {
 describe("L112 — droits : l'offre unique et les anciens abonnés ont tout", () => {
   it.each(["PRO", "BUSINESS", "ENTERPRISE"] as const)("%s : exactement les droits de l'offre unique", (plan) => {
     for (const key of FEATURE_KEYS) {
-      expect(planFeature(plan, key), `${plan}.${key}`).toBe(ALL_IN_FEATURES.includes(key))
+      // L93 : `team_members` est réservé à ENTERPRISE.
+      const expected = key === "team_members" ? plan === "ENTERPRISE" : ALL_IN_FEATURES.includes(key)
+      expect(planFeature(plan, key), `${plan}.${key}`).toBe(expected)
     }
     expect(planFeature(plan, "early_access")).toBe(false)
     expect(planFeature(plan, "e_invoicing")).toBe(true)
@@ -51,9 +53,10 @@ describe("L112 — droits : l'offre unique et les anciens abonnés ont tout", ()
     expect(planLimit(plan, "maxTeamMembers")).toBe(3)
   })
 
-  it("ancien abonné 19,90 € (PRO) : même matrice que l'offre vendue", () => {
-    expect(PLAN_MATRIX.PRO).toEqual(PLAN_MATRIX.ENTERPRISE)
-    expect(PLAN_MATRIX.BUSINESS).toEqual(PLAN_MATRIX.ENTERPRISE)
+  it("ancien abonné 19,90 € (PRO) : même matrice que l'offre vendue, sauf les comptes collaborateurs (L93)", () => {
+    const sold = { ...PLAN_MATRIX.ENTERPRISE, features: { ...PLAN_MATRIX.ENTERPRISE.features, team_members: false } }
+    expect(PLAN_MATRIX.PRO).toEqual(sold)
+    expect(PLAN_MATRIX.BUSINESS).toEqual(sold)
   })
 
   it("gratuit : inchangé, sans facture électronique, équipe d'une personne", () => {

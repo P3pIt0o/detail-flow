@@ -1,6 +1,7 @@
 "use client"
 
-import { useState, useTransition } from "react"
+import { useState, useTransition, useOptimistic } from "react"
+import { OrderArrows } from "@/components/admin/order-arrows"
 import { Pencil, Plus, Trash2, EyeOff } from "lucide-react"
 import {
   Dialog,
@@ -16,7 +17,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { Switch } from "@/components/ui/switch"
 import { Label } from "@/components/ui/label"
 import { formatPrice, formatDuration } from "@/lib/format"
-import { saveOption, deleteOption } from "@/app/admin/(dashboard)/prestations/actions"
+import { saveOption, deleteOption, reorderOptions } from "@/app/admin/(dashboard)/prestations/actions"
 
 type Option = {
   id: number
@@ -36,6 +37,26 @@ export function optionErrorMessage(error?: string): string {
 export function OptionsManager({ options }: { options: Option[] }) {
   const [editing, setEditing] = useState<Option | null>(null)
   const [open, setOpen] = useState(false)
+  // Ordre affiché tout de suite ; revient à celui du serveur si l'enregistrement échoue.
+  const [ordered, setOrdered] = useOptimistic(options)
+  const [saving, startSaving] = useTransition()
+  const [orderError, setOrderError] = useState<string | null>(null)
+
+  function move(index: number, direction: -1 | 1) {
+    const next = [...ordered]
+    const target = index + direction
+    ;[next[index], next[target]] = [next[target], next[index]]
+    setOrderError(null)
+    startSaving(async () => {
+      setOrdered(next)
+      try {
+        const res = await reorderOptions(next.map((o) => o.id))
+        if (!res.ok) setOrderError(res.error ?? "L'ordre n'a pas été enregistré.")
+      } catch {
+        setOrderError("L'ordre n'a pas été enregistré. Réessayez.")
+      }
+    })
+  }
 
   return (
     <div className="space-y-4 pb-24 lg:pb-0">
@@ -53,13 +74,24 @@ export function OptionsManager({ options }: { options: Option[] }) {
         </Button>
       </div>
 
+      {ordered.length > 0 && (
+        <p className="text-sm text-muted-foreground">
+          L&apos;ordre ici est celui de votre page de réservation.
+        </p>
+      )}
+      {orderError && (
+        <p role="alert" className="text-sm text-destructive">
+          {orderError}
+        </p>
+      )}
+
       <div className="space-y-2">
-        {options.length === 0 && (
+        {ordered.length === 0 && (
           <p className="rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
             Aucune option pour le moment. Touchez « Nouvelle option » pour en proposer une avec vos prestations.
           </p>
         )}
-        {options.map((o) => (
+        {ordered.map((o, index) => (
           <div
             key={o.id}
             className="flex flex-col gap-2 rounded-lg border border-border bg-card px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
@@ -78,7 +110,8 @@ export function OptionsManager({ options }: { options: Option[] }) {
                 {o.durationMin > 0 && ` · +${formatDuration(o.durationMin)}`}
               </p>
             </div>
-            <div className="flex shrink-0 justify-end gap-1">
+            <div className="flex shrink-0 items-center justify-end gap-1">
+              <OrderArrows name={o.name} index={index} count={ordered.length} saving={saving} onMove={move} />
               <Button
                 variant="outline"
                 className="h-11 px-3"

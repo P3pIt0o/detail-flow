@@ -17,7 +17,12 @@ import {
 } from "@/lib/service-image"
 import { normalizeHighlight } from "@/lib/services/highlight"
 import { serviceHighlightColumnsExist, writeServiceHighlight } from "@/lib/services/highlight-store"
-import { nextServiceSortOrder, reorderCompanyServices } from "@/lib/services/reorder"
+import {
+  nextOptionSortOrder,
+  nextServiceSortOrder,
+  reorderCompanyOptions,
+  reorderCompanyServices,
+} from "@/lib/services/reorder"
 
 export type ActionResult = {
   ok: boolean
@@ -496,6 +501,7 @@ export async function saveOption(input: {
       ...values,
       companyId: tenant.id,
       slug: slugify(input.name),
+      sortOrder: await nextOptionSortOrder(tenant.id),
     })
   }
 
@@ -504,6 +510,22 @@ export async function saveOption(input: {
   return {
     ok: true,
   }
+}
+
+/** Enregistre l'ordre des options (liste complète des ids, dans l'ordre voulu). */
+export async function reorderOptions(
+  ids: number[],
+): Promise<ActionResult> {
+  const { tenant } = await requireCompanyMember()
+
+  const saved = await reorderCompanyOptions(tenant.id, ids)
+
+  // Aussi en cas de refus : l'écran admin recharge la liste à jour.
+  revalidate()
+
+  return saved
+    ? { ok: true }
+    : { ok: false, error: "La liste des options a changé. Réessayez." }
 }
 
 export async function deleteOption(
