@@ -30,6 +30,9 @@ Accord de Clément : 15/12/2026 10 h 02 (« il faut faire le nécessaire pour le
 6. **Tests** : sitemap de la plateforme contient vitrine + formation + au moins un pro de test ; un pro en noindex n'y est pas ; aucune URL
    d'un autre hôte ; `llms.txt` contient le prix lu dans `plans.ts` ; un pro B n'apparaît jamais dans le sitemap du domaine d'un pro A.
 
+## Pour les clients
+Rien à annoncer.
+
 ## Hors code (Clément, après la fusion)
 Google Search Console : propriété « domaine » detailflow.fr (vérification DNS chez Infomaniak), envoi de `https://www.detailflow.fr/sitemap.xml`.
 Bing Webmaster Tools : import depuis la Search Console en un clic (Bing alimente aussi les réponses de ChatGPT et Copilot).

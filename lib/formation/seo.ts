@@ -18,11 +18,11 @@ export function stepPath(stepKey: string): string {
   return `${FORMATION_BASE_PATH}/etape/${stepKey}`
 }
 
-export function formationSitemapEntries(baseUrl: string, now: Date = new Date()): MetadataRoute.Sitemap {
+export function formationSitemapEntries(baseUrl: string): MetadataRoute.Sitemap {
   const root = baseUrl.replace(/\/+$/, "")
   return [
-    { url: `${root}${FORMATION_BASE_PATH}`, lastModified: now, changeFrequency: "weekly", priority: 0.7 },
-    ...STEPS.map((s) => ({ url: `${root}${stepPath(s.key)}`, lastModified: now, changeFrequency: "monthly" as const, priority: 0.5 })),
+    { url: `${root}${FORMATION_BASE_PATH}`, changeFrequency: "weekly", priority: 0.7 },
+    ...STEPS.map((s) => ({ url: `${root}${stepPath(s.key)}`, changeFrequency: "monthly" as const, priority: 0.5 })),
   ]
 }
 

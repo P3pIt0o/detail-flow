@@ -138,6 +138,16 @@ export async function isPublishedBlogImage(companyId: number, pathname: string):
   })
 }
 
+/** L190 : adresses et dates réelles des articles publiés de CE tenant (sitemap de la plateforme). */
+export async function listPublishedPostRefs(companyId: number): Promise<{ slug: string; updatedAt: Date }[]> {
+  return tolerant([], () =>
+    db
+      .select({ slug: blogPosts.slug, updatedAt: blogPosts.updatedAt })
+      .from(blogPosts)
+      .where(and(eq(blogPosts.companyId, companyId), eq(blogPosts.status, "published"))),
+  )
+}
+
 /**
  * Sitemap des articles publiés pour l'hôte : hôte d'un tenant (domaine personnalisé ou sous-domaine L78)
  * = ses articles seulement ; plateforme = tenants sans adresse officielle propre.
