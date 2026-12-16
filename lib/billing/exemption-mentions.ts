@@ -42,6 +42,40 @@ const SOURCE_CH = {
   url: "https://www.estv.admin.ch/fr/taxe-sur-la-valeur-ajoutee",
 }
 
+/** Valeur par défaut de la base (`settings.vatExemptNote`), mention FRANÇAISE. */
+const DEFAULT_NOTE_FR = "TVA non applicable, art. 293 B du CGI"
+/** Mention belge donnée par la fiche L194 (aucun article cité). */
+const NOTE_BE = "Régime particulier de franchise des petites entreprises"
+
+/** Exemple grisé du champ, selon le pays. Suisse : aucun (on n'invente rien). */
+export function exemptionPlaceholder(country: string | null | undefined): string {
+  const c = (country ?? "FR").toUpperCase()
+  if (c === "BE") return NOTE_BE
+  if (c === "CH") return ""
+  return DEFAULT_NOTE_FR
+}
+
+/**
+ * L194 — champ « Mention d'exonération » : `saved` = valeur enregistrée, `shown` =
+ * valeur affichée. En BE et CH (hors assujettis), le défaut français est tenu pour
+ * « non choisi » : mention belge proposée, champ vide en Suisse. Rien n'est écrit ici.
+ */
+export function resolveExemptionField(input: {
+  country: string | null | undefined
+  vatStatus: string | null | undefined
+  stored: string | null
+}): { saved: string; shown: string } {
+  const country = (input.country ?? "FR").toUpperCase()
+  const adapted = (country === "BE" || country === "CH") && (input.vatStatus ?? "").toLowerCase() !== "subject"
+  if (!adapted) {
+    const value = input.stored ?? DEFAULT_NOTE_FR
+    return { saved: value, shown: value }
+  }
+  const saved = input.stored ?? ""
+  const chosen = saved !== "" && saved !== DEFAULT_NOTE_FR
+  return { saved, shown: chosen ? saved : exemptionPlaceholder(country) }
+}
+
 const VERIFY_NOTE =
   "Votre situation peut nécessiter une vérification auprès de votre comptable ou de l'administration compétente. Adaptez la mention à votre cas."
 
@@ -75,7 +109,7 @@ export function getExemptionMentions(input: {
         proposals: [
           {
             caseLabel: "Franchise en base de TVA",
-            mention: "TVA non applicable, art. 293 B du CGI",
+            mention: DEFAULT_NOTE_FR,
             explanation:
               "Mention usuelle pour une entreprise bénéficiant de la franchise en base (TVA ni facturée, ni déductible).",
             source: SOURCE_FR,
@@ -91,7 +125,7 @@ export function getExemptionMentions(input: {
         proposals: [
           {
             caseLabel: "Petite entreprise exonérée",
-            mention: "TVA non applicable — régime de la franchise pour petites entreprises",
+            mention: NOTE_BE,
             explanation:
               "Formulation générale, sans référence d'article. À adapter précisément à votre régime réel.",
             source: SOURCE_BE,

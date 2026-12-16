@@ -469,6 +469,7 @@ export default async function ParametresPage({
                         initial={locationConfig ?? DEFAULT_LOCATION_CONFIG}
                         initialLabels={storedLocationLabels((tenant.siteContent as { locationLabels?: unknown } | null)?.locationLabels)}
                         available={locationAvailable}
+                        displayCity={tenant.city ?? ""}
                         travel={{
                           businessAddress: settings.businessAddress ?? "",
                           freeDistanceKm: Number.parseFloat(settings.freeDistanceKm),
@@ -728,7 +729,8 @@ export default async function ParametresPage({
                     invoiceBic={fullSettings?.invoiceBic ?? ""}
                     vatEnabled={fullSettings?.vatEnabled ?? false}
                     vatRate={fullSettings?.vatRate ?? "20"}
-                    vatExemptNote={fullSettings?.vatExemptNote ?? "TVA non applicable, art. 293 B du CGI"}
+                    // L194 : NULL (champ enregistré vide) reste distinct du défaut.
+                    vatExemptNote={fullSettings ? fullSettings.vatExemptNote : "TVA non applicable, art. 293 B du CGI"}
                     invoicePrefix={fullSettings?.invoicePrefix ?? "FAC"}
                     invoiceDueDays={fullSettings?.invoiceDueDays ?? 30}
                     invoiceFooterNote={fullSettings?.invoiceFooterNote ?? ""}

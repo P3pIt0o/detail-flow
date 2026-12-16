@@ -106,6 +106,30 @@ export function resolveLocationLabels(stored: unknown): LocationLabels {
   return out
 }
 
+/* --- Ville ou zone affichée sur la page de réservation (L194) ------------- */
+
+export const DISPLAY_CITY_MAX = 80
+
+/** Texte sur une ligne : caractères de contrôle et espaces multiples nettoyés, jamais tronqué. */
+export function sanitizeDisplayCity(input: unknown): { ok: true; value: string } | { ok: false; error: string } {
+  const value = (typeof input === "string" ? input : "")
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001F\u007F-\u009F​-‏‪-‮⁠-⁩﻿]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+  if (!value) return { ok: false, error: "Indiquez la ville ou la zone à afficher." }
+  if (value.includes("<") || value.includes(">")) return { ok: false, error: "Les symboles < et > ne sont pas acceptés." }
+  if (value.length > DISPLAY_CITY_MAX) return { ok: false, error: `Texte trop long (${DISPLAY_CITY_MAX} caractères max).` }
+  return { ok: true, value }
+}
+
+/** Même texte que la ligne « Zone » de la page publique ; sans zone affichable, la valeur seule. */
+export function displayCityPreview(city: string, zone: { mobile: boolean; maxDistanceKm: number | null }): string {
+  const km = zone.maxDistanceKm
+  if (!zone.mobile || km == null || !(km > 0)) return city
+  return `Jusqu'à ${String(km).replace(".", ",")} km autour de ${city}`
+}
+
 export function isWorkshopAddressComplete(c: Pick<LocationConfig, "workshopAddress" | "workshopPostalCode" | "workshopCity">) {
   return Boolean(c.workshopAddress.trim() && c.workshopPostalCode.trim() && c.workshopCity.trim())
 }

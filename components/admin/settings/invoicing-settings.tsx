@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { saveInvoicingSettings } from "@/app/admin/(dashboard)/parametres/actions"
 import { FieldHelp } from "@/components/admin/settings/field-help"
 import { MoreOptions, StickySaveBar } from "@/components/admin/settings/more-options"
-import { getExemptionMentions } from "@/lib/billing/exemption-mentions"
+import { exemptionPlaceholder, getExemptionMentions, resolveExemptionField } from "@/lib/billing/exemption-mentions"
 import { withTenant } from "@/lib/tenant-link"
 
 const inputClass =
@@ -22,7 +22,7 @@ type Props = {
   invoiceBic: string
   vatEnabled: boolean
   vatRate: string
-  vatExemptNote: string
+  vatExemptNote: string | null
   invoicePrefix: string
   invoiceDueDays: number
   invoiceFooterNote: string
@@ -54,7 +54,16 @@ export function InvoicingSettings(props: Props) {
   const [bic, setBic] = useState(props.invoiceBic)
   const [vatEnabled, setVatEnabled] = useState(props.vatEnabled)
   const [vatRate, setVatRate] = useState(props.vatRate)
-  const [vatExemptNote, setVatExemptNote] = useState(props.vatExemptNote)
+  // L194 : valeur proposée selon le pays ; la base n'est modifiée qu'à l'enregistrement.
+  const [initialNote] = useState(() =>
+    resolveExemptionField({
+      country: props.sellerCountry,
+      vatStatus: props.sellerVatStatus ?? (props.vatEnabled ? "subject" : "exempt"),
+      stored: props.vatExemptNote,
+    }),
+  )
+  const [savedNote, setSavedNote] = useState(initialNote.saved)
+  const [vatExemptNote, setVatExemptNote] = useState(initialNote.shown)
   const [prefix, setPrefix] = useState(props.invoicePrefix)
   const [dueDays, setDueDays] = useState(String(props.invoiceDueDays))
   const [footerNote, setFooterNote] = useState(props.invoiceFooterNote)
@@ -90,6 +99,10 @@ export function InvoicingSettings(props: Props) {
     }
   }
 
+  // TVA cochée : le champ est masqué, une simple proposition n'est pas enregistrée.
+  const noteToSave = vatEnabled && vatExemptNote === initialNote.shown ? savedNote : vatExemptNote
+  const noteNotSaved = initialNote.shown !== initialNote.saved && savedNote === initialNote.saved && savedNote !== ""
+
   const payload = {
     invoiceCompanyAddress: companyAddress,
     invoiceSiret: siret,
@@ -97,7 +110,7 @@ export function InvoicingSettings(props: Props) {
     invoiceBic: bic,
     vatEnabled,
     vatRate,
-    vatExemptNote,
+    vatExemptNote: noteToSave,
     invoicePrefix: prefix,
     invoiceDueDays: Number.parseInt(dueDays, 10) || 0,
     invoiceFooterNote: footerNote,
@@ -107,7 +120,8 @@ export function InvoicingSettings(props: Props) {
     invoiceLogoPathname: logoPathname,
   }
   const snapshot = JSON.stringify(payload)
-  const [savedSnapshot, setSavedSnapshot] = useState(snapshot)
+  // Une mention proposée mais non enregistrée active la barre dès l'ouverture.
+  const [savedSnapshot, setSavedSnapshot] = useState(() => JSON.stringify({ ...payload, vatExemptNote: savedNote }))
   // La barre ne se fixe que si CE formulaire est modifié : le profil vendeur,
   // au-dessus, a son propre bouton.
   const dirty = snapshot !== savedSnapshot
@@ -125,6 +139,7 @@ export function InvoicingSettings(props: Props) {
         return
       }
       setSavedSnapshot(snapshot)
+      setSavedNote(payload.vatExemptNote)
       setNotice("Paramètres de facturation enregistrés.")
       setJustSaved(true)
       setTimeout(() => setJustSaved(false), 5000)
@@ -301,11 +316,16 @@ export function InvoicingSettings(props: Props) {
               value={vatExemptNote}
               onChange={(e) => setVatExemptNote(e.target.value)}
               className={inputClass}
-              placeholder="TVA non applicable, art. 293 B du CGI"
+              placeholder={exemptionPlaceholder(props.sellerCountry)}
             />
             <p className="mt-1 text-xs text-muted-foreground text-pretty">
               La mention reste entièrement modifiable. Adaptez-la à votre situation réelle.
             </p>
+            {noteNotSaved && (
+              <p role="alert" className="mt-2 rounded-lg bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-300 text-pretty">
+                Vos factures gardent l&apos;ancienne mention tant que vous n&apos;avez pas enregistré.
+              </p>
+            )}
           </div>
         )}
       </div>

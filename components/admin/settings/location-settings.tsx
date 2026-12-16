@@ -7,11 +7,19 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
-import { saveLocationLabels, saveLocationSettings } from "@/app/admin/(dashboard)/parametres/location-actions"
+import {
+  saveDisplayCity,
+  saveLocationLabels,
+  saveLocationSettings,
+} from "@/app/admin/(dashboard)/parametres/location-actions"
 import {
   DEFAULT_LOCATION_LABELS,
+  DISPLAY_CITY_MAX,
   LOCATION_LABEL_MAX,
+  displayCityPreview,
   isWorkshopAddressComplete,
+  sanitizeDisplayCity,
+  toPublicLocation,
   type LocationConfig,
   type LocationLabel,
   type LocationLabelsInput,
@@ -32,7 +40,10 @@ export function LocationSettings({
   initialLabels,
   travel,
   available,
+  displayCity,
 }: {
+  /** Ville ou zone enregistrée (companies.city). */
+  displayCity: string
   initial: LocationConfig
   /** Libellés saisis (siteContent.locationLabels) ; vide = texte par défaut. */
   initialLabels: LocationLabelsInput
@@ -48,6 +59,24 @@ export function LocationSettings({
   const [pendingMode, startMode] = useTransition()
   const [pendingAddr, startAddr] = useTransition()
   const [pendingLabels, startLabels] = useTransition()
+
+  // null = champ non touché : ville enregistrée, sinon ville de l'atelier (rien n'est écrit sans clic).
+  const [cityDraft, setCityDraft] = useState<string | null>(null)
+  const [cityMsg, setCityMsg] = useState<{ ok: boolean; text: string } | null>(null)
+  const [pendingCity, startCity] = useTransition()
+  const city = cityDraft ?? (displayCity.trim() ? displayCity : config.workshopCity)
+  const cleanCity = sanitizeDisplayCity(city)
+  // La distance n'est annoncée que si l'adresse de départ est enregistrée (comme sur la page publique).
+  const hasOrigin = Boolean(travel.businessAddress.trim() || travel.hasCoords)
+
+  function saveCity() {
+    setCityMsg(null)
+    startCity(async () => {
+      const res = await saveDisplayCity(city)
+      if (res.ok) setCityDraft(res.value)
+      setCityMsg(res.ok ? { ok: true, text: "Enregistré" } : { ok: false, text: res.error })
+    })
+  }
 
   function setLabel(mode: LocationType, field: keyof LocationLabel, value: string) {
     setLabels({ ...labels, [mode]: { ...labels[mode], [field]: value } })
@@ -216,6 +245,44 @@ export function LocationSettings({
           </div>
         </section>
       )}
+
+      <section className="flex flex-col gap-4 rounded-2xl border border-border bg-card p-4 sm:p-6">
+        <div className="flex flex-col gap-2">
+          <Label htmlFor="displayCity" className="text-base font-semibold">
+            Ville ou zone affichée sur votre page
+          </Label>
+          <Input
+            id="displayCity"
+            value={city}
+            maxLength={DISPLAY_CITY_MAX}
+            disabled={pendingCity}
+            onChange={(e) => {
+              setCityDraft(e.target.value)
+              setCityMsg(null)
+            }}
+            aria-describedby="displayCity-help"
+            className="h-12 text-base"
+          />
+          <p id="displayCity-help" className="text-sm text-muted-foreground">
+            Ex. : Celles &amp; Tournai
+          </p>
+        </div>
+        {cleanCity.ok && (
+          <p className="text-sm text-foreground text-pretty break-words">
+            Votre page affichera :{" "}
+            {displayCityPreview(cleanCity.value, {
+              mobile: toPublicLocation(config).mobile,
+              maxDistanceKm: hasOrigin ? travel.maxDistanceKm : null,
+            })}
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-3">
+          <Button onClick={saveCity} disabled={pendingCity} className="h-12 px-6 text-base">
+            {pendingCity ? "Enregistrement…" : "Enregistrer"}
+          </Button>
+          <StatusLine pending={false} msg={cityMsg} />
+        </div>
+      </section>
 
       {config.mobileEnabled && (
         <div id="reglage-frais-deplacement">
