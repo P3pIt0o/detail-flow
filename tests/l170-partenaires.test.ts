@@ -65,8 +65,8 @@ describe("L170 — page Partenaires", () => {
 })
 
 describe("L170 — sitemap, pied de page, concours", () => {
-  it("le sitemap de la plateforme contient /partenaires", () => {
-    expect(platformSitemap().map((e) => e.url)).toContain("https://www.detailflow.fr/partenaires")
+  it("le sitemap de la plateforme contient /partenaires", async () => {
+    expect((await platformSitemap()).map((e) => e.url)).toContain("https://www.detailflow.fr/partenaires")
   })
 
   it("robots.txt le déclare sur la plateforme seulement, et les tenants ne le listent pas", async () => {

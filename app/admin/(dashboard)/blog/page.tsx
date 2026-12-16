@@ -1,10 +1,10 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import { requireCompanyMember } from "@/lib/admin"
-import { listOwnPosts, siteSupportsBlog } from "@/lib/blog/server"
+import { listOwnPosts, listOwnScheduledDates, siteSupportsBlog } from "@/lib/blog/server"
 import { BlogRowActions } from "@/components/admin/blog/blog-row-actions"
 import { BlogUnavailable } from "@/components/admin/blog/blog-locked"
-import { canManageBlog } from "@/lib/blog/model"
+import { canManageBlog, parisScheduledLabel } from "@/lib/blog/model"
 
 export const metadata: Metadata = { title: "Blog · DetailFlow" }
 export const dynamic = "force-dynamic"
@@ -13,7 +13,7 @@ export default async function AdminBlogPage() {
   const { tenant, role, isSuperAdmin } = await requireCompanyMember()
   const canManage = canManageBlog(role, isSuperAdmin)
   if (!siteSupportsBlog(tenant.customSiteKey)) return <BlogUnavailable />
-  const posts = await listOwnPosts(tenant.id)
+  const [posts, scheduledDates] = await Promise.all([listOwnPosts(tenant.id), listOwnScheduledDates(tenant.id)])
   return (
     <div className="mx-auto max-w-4xl space-y-6">
       <div className="flex items-center justify-between gap-3">
@@ -37,7 +37,9 @@ export default async function AdminBlogPage() {
                 <p className="text-xs text-muted-foreground">
                   {p.status === "published" && p.publishedAt
                     ? `Publié le ${p.publishedAt.toLocaleDateString("fr-FR")}`
-                    : `Modifié le ${p.updatedAt.toLocaleDateString("fr-FR")}`}
+                    : scheduledDates.has(p.id)
+                      ? `Programmé le ${parisScheduledLabel(scheduledDates.get(p.id)!)}`
+                      : `Modifié le ${p.updatedAt.toLocaleDateString("fr-FR")}`}
                 </p>
               </div>
               <div className="flex items-center gap-3">
@@ -46,7 +48,7 @@ export default async function AdminBlogPage() {
                     p.status === "published" ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400" : "bg-muted text-muted-foreground"
                   }`}
                 >
-                  {p.status === "published" ? "Publié" : "Brouillon"}
+                  {p.status === "published" ? "Publié" : p.status === "scheduled" ? "Programmé" : "Brouillon"}
                 </span>
                 {canManage && <BlogRowActions id={p.id} published={p.status === "published"} />}
               </div>

@@ -15,6 +15,7 @@ import {
   blogImagePrefix,
   blogImageSrc,
   isSlugLocked,
+  parisScheduledLabel,
 } from "@/lib/blog/model"
 import { createBlogPost, deleteBlogPost, publishBlogPost, unpublishBlogPost, updateBlogPost } from "@/app/admin/(dashboard)/blog/actions"
 
@@ -38,10 +39,12 @@ type Props = {
     status: string
     publishedAt: Date | string | null
   } | null
+  /** L187 : heure de publication d'un article programmé (lue à part). */
+  scheduledFor?: Date | null
 }
 
 /** Éditeur Markdown restreint : barre d'outils + aperçu (à côté sur ordinateur, onglet sur téléphone). */
-export function BlogEditor({ companyId, companySlug, canManage, services, post }: Props) {
+export function BlogEditor({ companyId, companySlug, canManage, services, post, scheduledFor }: Props) {
   const router = useRouter()
   const [pending, start] = useTransition()
   const [title, setTitle] = useState(post?.title ?? "")
@@ -57,9 +60,10 @@ export function BlogEditor({ companyId, companySlug, canManage, services, post }
   const area = useRef<HTMLTextAreaElement>(null)
   const [ask, confirmDialog] = useConfirm()
   const published = post?.status === "published"
-  const slugLocked = isSlugLocked(post?.publishedAt)
-  // EMPLOYEE face à un article publié : lecture seule (le serveur refuse aussi).
-  const readOnly = published && !canManage
+  const scheduled = post?.status === "scheduled"
+  const slugLocked = scheduled || isSlugLocked(post?.publishedAt)
+  // EMPLOYEE face à un article publié ou programmé : lecture seule (le serveur refuse aussi).
+  const readOnly = (published || scheduled) && !canManage
 
   function wrap(before: string, after = "") {
     const el = area.current
@@ -110,6 +114,17 @@ export function BlogEditor({ companyId, companySlug, canManage, services, post }
     })
   }
 
+  // Sans enregistrement préalable : l'annulation reste possible quel que soit l'état de la saisie.
+  function cancelSchedule(id: number) {
+    setMsg(null)
+    start(async () => {
+      const r = await unpublishBlogPost(id)
+      if (!r.ok) return setMsg({ ok: false, text: r.error })
+      setMsg({ ok: true, text: "Programmation annulée." })
+      router.refresh()
+    })
+  }
+
   const btn = "min-h-11 rounded-lg border border-border bg-background px-3 text-sm font-medium hover:bg-muted disabled:opacity-50"
   const tool = "inline-flex size-10 items-center justify-center rounded-md border border-border hover:bg-muted"
   const input = "h-11 rounded-lg border border-border bg-background px-3 text-base font-normal"
@@ -117,6 +132,14 @@ export function BlogEditor({ companyId, companySlug, canManage, services, post }
 
   return (
     <div className="space-y-4">
+      {scheduled && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card p-3 text-sm">
+          <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">PROGRAMMÉ</span>
+          <p>
+            {scheduledFor ? `Programmé le ${parisScheduledLabel(scheduledFor)}. ` : ""}Il sera publié automatiquement.
+          </p>
+        </div>
+      )}
       <div className="grid gap-3">
         <label className="grid gap-1 text-sm font-medium">
           Titre
@@ -134,7 +157,7 @@ export function BlogEditor({ companyId, companySlug, canManage, services, post }
             className={`${input} ${slugLocked ? "cursor-not-allowed bg-muted text-muted-foreground" : ""}`}
           />
           <span className={`text-xs ${hint}`}>
-            /blog/{slug || "…"} · {slugLocked ? "verrouillée : l'article a déjà été publié." : "figée après la première publication."}
+            /blog/{slug || "…"} · {scheduled ? "verrouillée : l'article est programmé." : slugLocked ? "verrouillée : l'article a déjà été publié." : "figée après la première publication."}
           </span>
         </label>
         <label className="grid gap-1 text-sm font-medium">
@@ -286,10 +309,15 @@ export function BlogEditor({ companyId, companySlug, canManage, services, post }
 
       <div className="flex flex-wrap items-center gap-2">
         {readOnly ? (
-          <p className="text-sm text-muted-foreground">Article publié : seuls le propriétaire et les administrateurs peuvent le modifier.</p>
+          <p className="text-sm text-muted-foreground">Article {published ? "publié" : "programmé"} : seuls le propriétaire et les administrateurs peuvent le modifier.</p>
         ) : (
           <button type="button" className={btn} disabled={pending} onClick={() => save()}>
-            {published ? "Enregistrer" : "Enregistrer le brouillon"}
+            {published || scheduled ? "Enregistrer" : "Enregistrer le brouillon"}
+          </button>
+        )}
+        {scheduled && canManage && (
+          <button type="button" className={btn} disabled={pending} onClick={() => cancelSchedule(post.id)}>
+            Annuler la programmation
           </button>
         )}
         {!canManage ? null : published ? (
@@ -323,7 +351,7 @@ export function BlogEditor({ companyId, companySlug, canManage, services, post }
             Supprimer
           </button>
         )}
-        {!canManage && !published && (
+        {!canManage && !published && !scheduled && (
           <p className="text-xs text-muted-foreground">La publication est réservée au propriétaire et aux administrateurs.</p>
         )}
         {msg && (

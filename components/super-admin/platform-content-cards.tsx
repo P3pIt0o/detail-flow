@@ -60,7 +60,7 @@ function RetireButton({ id }: { id: number }) {
   )
 }
 
-function WeeklyNewsForm({ currentWeek, nextWeek, weekly }: Pick<PlatformContentData, "currentWeek" | "nextWeek" | "weekly">) {
+export function WeeklyNewsForm({ currentWeek, nextWeek, weekly }: Pick<PlatformContentData, "currentWeek" | "nextWeek" | "weekly">) {
   const [state, action, pending] = useActionState(saveWeeklyNewsAction, null)
   const [week, setWeek] = useState(currentWeek)
   // Prérempli avec l'actu prête de la semaine choisie.
@@ -127,6 +127,69 @@ function UnpublishButton({ id, scheduled }: { id: number; scheduled: boolean }) 
   )
 }
 
+type Post = PlatformContentData["posts"][number]
+
+function PostActions({ post, blogTenant }: { post: Post; blogTenant: string | null }) {
+  return (
+    <div className="flex flex-wrap items-center gap-3">
+      {post.status === "published" ? (
+        <Link href={`/blog/${post.slug}`} className="underline underline-offset-2">
+          Voir
+        </Link>
+      ) : null}
+      {blogTenant ? (
+        <Link href={`/admin/blog/${post.id}?tenant=${encodeURIComponent(blogTenant)}`} className="underline underline-offset-2">
+          Voir / modifier
+        </Link>
+      ) : null}
+      {post.status !== "draft" ? <UnpublishButton id={post.id} scheduled={post.status === "scheduled"} /> : null}
+    </div>
+  )
+}
+
+/** Tableau sur ordinateur, liste sur mobile. */
+function PostList({ posts, blogTenant }: Pick<PlatformContentData, "posts" | "blogTenant">) {
+  return (
+    <>
+      <table className="mt-3 hidden w-full text-left text-sm sm:table">
+        <thead>
+          <tr className="text-muted-foreground">
+            <th scope="col" className="py-2 pr-3 font-medium">Date</th>
+            <th scope="col" className="py-2 pr-3 font-medium">Titre</th>
+            <th scope="col" className="py-2 pr-3 font-medium">Statut</th>
+            <th scope="col" className="py-2">
+              <span className="sr-only">Actions</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {posts.map((p) => (
+            <tr key={p.id} className="border-t border-border/60">
+              <td className="whitespace-nowrap py-2 pr-3 text-muted-foreground">{p.dateLabel}</td>
+              <td className="py-2 pr-3 font-medium">{p.title}</td>
+              <td className="py-2 pr-3">{STATUS_LABEL[p.status] ?? p.status}</td>
+              <td className="py-2">
+                <PostActions post={p} blogTenant={blogTenant} />
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <ul className="mt-3 flex flex-col gap-3 sm:hidden">
+        {posts.map((p) => (
+          <li key={p.id} className="border-t border-border/60 pt-3 text-sm first:border-t-0 first:pt-0">
+            <p className="font-medium">{p.title}</p>
+            <p className="mb-1 text-muted-foreground">
+              {p.dateLabel} · {STATUS_LABEL[p.status] ?? p.status}
+            </p>
+            <PostActions post={p} blogTenant={blogTenant} />
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
+
 export function PlatformContentCards({ data }: { data: PlatformContentData }) {
   const [editing, setEditing] = useState(false)
   if (!data.migrationApplied) {
@@ -140,11 +203,14 @@ export function PlatformContentCards({ data }: { data: PlatformContentData }) {
   const ready = data.weekly.find((n) => n.week === data.currentWeek && n.status === "prete")
   const sent = data.weekly.find((n) => n.week === data.currentWeek && n.status === "envoyee")
   return (
-    <div className="grid gap-6 lg:grid-cols-2">
+    <div className="flex flex-col gap-6">
       <section className={card} aria-labelledby="actu-titre">
-        <h2 id="actu-titre" className="text-lg font-semibold">
-          L&apos;actu de la semaine
-        </h2>
+        <div className="flex flex-wrap items-center gap-2">
+          <h2 id="actu-titre" className="text-lg font-semibold">
+            L&apos;actu de la semaine
+          </h2>
+          {ready ? <span className="rounded bg-primary/10 px-2 py-0.5 font-mono text-xs font-semibold text-primary">PRÊTE</span> : null}
+        </div>
         {ready ? (
           <div className="mt-3 text-sm">
             <p className="font-medium">{ready.title}</p>
@@ -154,32 +220,35 @@ export function PlatformContentCards({ data }: { data: PlatformContentData }) {
                 Voir l&apos;article
               </a>
             </p>
-            <div className="mt-3">
-              <RetireButton id={ready.id} />
-            </div>
           </div>
         ) : sent ? (
           <p className="mt-3 text-sm text-muted-foreground">Envoyée dans le ticket de cette semaine : {sent.title}</p>
         ) : (
           <p className="mt-3 text-sm text-muted-foreground">Aucune actu cette semaine, le ticket part sans ce bloc.</p>
         )}
-        <button
-          type="button"
-          aria-expanded={editing}
-          onClick={() => setEditing((v) => !v)}
-          className="mt-3 inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm font-medium"
-        >
-          Changer
-        </button>
+        <div className="mt-3 flex flex-wrap items-start gap-3">
+          <button
+            type="button"
+            aria-expanded={editing}
+            onClick={() => setEditing((v) => !v)}
+            className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm font-medium"
+          >
+            Changer
+          </button>
+          {ready ? <RetireButton id={ready.id} /> : null}
+        </div>
         {editing ? <WeeklyNewsForm currentWeek={data.currentWeek} nextWeek={data.nextWeek} weekly={data.weekly} /> : null}
         {data.weekly.length ? (
-          <ul className="mt-5 flex flex-col gap-1 text-sm text-muted-foreground">
-            {data.weekly.map((n) => (
-              <li key={n.id}>
-                {n.week} · {STATUS_LABEL[n.status] ?? n.status} · {n.title}
-              </li>
-            ))}
-          </ul>
+          <details className="mt-5 text-sm text-muted-foreground">
+            <summary className="cursor-pointer">Historique</summary>
+            <ul className="mt-2 flex flex-col gap-1">
+              {data.weekly.map((n) => (
+                <li key={n.id}>
+                  {n.week} · {STATUS_LABEL[n.status] ?? n.status} · {n.title}
+                </li>
+              ))}
+            </ul>
+          </details>
         ) : null}
       </section>
       <section className={card} aria-labelledby="blog-titre">
@@ -189,29 +258,7 @@ export function PlatformContentCards({ data }: { data: PlatformContentData }) {
         {!data.blogConfigured ? (
           <p className="mt-3 text-sm text-muted-foreground">Blog non configuré : renseignez PLATFORM_BLOG_COMPANY_ID.</p>
         ) : data.posts.length ? (
-          <ul className="mt-3 flex flex-col gap-3">
-            {data.posts.map((p) => (
-              <li key={p.id} className="border-t border-border/60 pt-3 text-sm first:border-t-0 first:pt-0">
-                <p className="font-medium">{p.title}</p>
-                <p className="text-muted-foreground">
-                  {p.dateLabel} · {STATUS_LABEL[p.status] ?? p.status}
-                </p>
-                <div className="mt-1 flex flex-wrap items-center gap-3">
-                  {p.status === "published" ? (
-                    <Link href={`/blog/${p.slug}`} className="underline underline-offset-2">
-                      Voir
-                    </Link>
-                  ) : null}
-                  {data.blogTenant ? (
-                    <Link href={`/admin/blog/${p.id}?tenant=${encodeURIComponent(data.blogTenant)}`} className="underline underline-offset-2">
-                      Voir / modifier
-                    </Link>
-                  ) : null}
-                  {p.status !== "draft" ? <UnpublishButton id={p.id} scheduled={p.status === "scheduled"} /> : null}
-                </div>
-              </li>
-            ))}
-          </ul>
+          <PostList posts={data.posts} blogTenant={data.blogTenant} />
         ) : (
           <p className="mt-3 text-sm text-muted-foreground">Aucun article programmé ou publié.</p>
         )}

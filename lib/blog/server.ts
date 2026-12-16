@@ -74,6 +74,17 @@ export async function listOwnPosts(companyId: number): Promise<BlogPost[]> {
   return db.select(postColumns).from(blogPosts).where(eq(blogPosts.companyId, companyId)).orderBy(desc(blogPosts.updatedAt))
 }
 
+/** L187 : heures programmées des articles « scheduled » de CE tenant (colonne de la migration L187, lue à part). */
+export async function listOwnScheduledDates(companyId: number): Promise<Map<number, Date>> {
+  return tolerant(new Map<number, Date>(), async () => {
+    const rows = await db
+      .select({ id: blogPosts.id, scheduledFor: blogPosts.scheduledFor })
+      .from(blogPosts)
+      .where(and(eq(blogPosts.companyId, companyId), eq(blogPosts.status, "scheduled")))
+    return new Map(rows.flatMap((r) => (r.scheduledFor ? [[r.id, r.scheduledFor] as const] : [])))
+  })
+}
+
 /** Prestations de CE tenant proposées comme « prestation liée » (admin). */
 export async function listOwnServicesForBlog(companyId: number): Promise<{ id: number; name: string }[]> {
   return tolerant([], () =>

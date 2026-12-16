@@ -144,6 +144,6 @@ describe("L178 — PDF", () => {
 describe("L178 — sitemap", () => {
   it("les pages de la formation sont dans le sitemap de la vitrine", async () => {
     const { default: sitemap } = await import("@/app/marketing/sitemap")
-    expect(sitemap().map((e) => e.url)).toContain("https://www.detailflow.fr/formation")
+    expect((await sitemap()).map((e) => e.url)).toContain("https://www.detailflow.fr/formation")
   })
 })

@@ -101,6 +101,21 @@ export const BLOG_MANAGE_DENIED = "Seuls le propriétaire et les administrateurs
 export const BLOG_EDIT_PUBLISHED_DENIED = "Seuls le propriétaire et les administrateurs peuvent modifier un article publié."
 export const BLOG_SLUG_LOCKED = "L'adresse d'un article déjà publié ne peut plus être modifiée."
 export const BLOG_SLUG_TAKEN = "Cette adresse est déjà utilisée par un autre article. Choisissez-en une autre."
+export const BLOG_EDIT_SCHEDULED_DENIED = "Seuls le propriétaire et les administrateurs peuvent modifier un article programmé."
+export const BLOG_SCHEDULED_BODY_REQUIRED = "Un article programmé doit contenir du texte. Annulez la programmation pour le vider."
+export const BLOG_SCHEDULED_SLUG_LOCKED = "L'adresse d'un article programmé ne peut pas être modifiée."
+
+const paris = (date: Date, options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", ...options }).format(date)
+
+/** L187 : « 22/12/2026 à 07:00 » (heure de Paris). */
+export const parisScheduledLabel = (date: Date) =>
+  `${paris(date, { day: "2-digit", month: "2-digit", year: "numeric" })} à ${paris(date, { hour: "2-digit", minute: "2-digit" })}`
+
+/** L187 : « mar. 22/12 07:00 » (heure de Paris), pour la liste des articles de la plateforme. */
+export const parisDayTimeLabel = (date: Date) =>
+  paris(date, { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
+
 export const BLOG_COVER_ALT_REQUIRED = "Décrivez la photo de couverture (texte lu par Google et les lecteurs d'écran)."
 export const BLOG_SERVICE_INVALID = "Prestation liée introuvable."
 

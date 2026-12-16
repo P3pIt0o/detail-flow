@@ -8,6 +8,9 @@ import { requireCompanyMember } from "@/lib/admin"
 import { blogEnabledFor, serviceBelongsToCompany } from "@/lib/blog/server"
 import {
   BLOG_EDIT_PUBLISHED_DENIED,
+  BLOG_EDIT_SCHEDULED_DENIED,
+  BLOG_SCHEDULED_BODY_REQUIRED,
+  BLOG_SCHEDULED_SLUG_LOCKED,
   BLOG_MANAGE_DENIED,
   BLOG_SERVICE_INVALID,
   BLOG_SLUG_LOCKED,
@@ -96,6 +99,10 @@ export async function updateBlogPost(id: number, raw: RawBlogInput): Promise<Blo
   if (current.status === "published" && !g.canManage) return { ok: false, error: BLOG_EDIT_PUBLISHED_DENIED }
   // Un article en ligne garde les mêmes exigences qu'à la publication (corps non vide).
   if (current.status === "published" && !v.value.body.trim()) return { ok: false, error: BLOG_BODY_REQUIRED }
+  // L187 : un article programmé partira en ligne tout seul — mêmes droits et exigences qu'un article publié.
+  const scheduled = current.status === "scheduled"
+  if (scheduled && !g.canManage) return { ok: false, error: BLOG_EDIT_SCHEDULED_DENIED }
+  if (scheduled && !v.value.body.trim()) return { ok: false, error: BLOG_SCHEDULED_BODY_REQUIRED }
   const serviceError = await checkService(g.companyId, v.value)
   if (serviceError) return { ok: false, error: serviceError }
   const hasSlug = typeof raw.slug === "string" && raw.slug.trim() !== ""
@@ -106,6 +113,7 @@ export async function updateBlogPost(id: number, raw: RawBlogInput): Promise<Blo
       // Adresse figée dès la première publication : seul un renvoi à l'identique est accepté.
       if (wanted !== current.slug) return { ok: false, error: BLOG_SLUG_LOCKED }
     } else if (wanted !== current.slug) {
+      if (scheduled) return { ok: false, error: BLOG_SCHEDULED_SLUG_LOCKED }
       slug = await freeSlug(g.companyId, wanted, id)
     }
   }

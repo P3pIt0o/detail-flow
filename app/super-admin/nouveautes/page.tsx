@@ -10,6 +10,7 @@ import { ADVICE_PACK, adviceStock, adviceToItem, pickAdvice } from "@/lib/newsle
 import { getPlatformBlogIdentity, getRecentPlatformPost, listPlatformPosts, platformBlogCompanyId, postDisplayDate } from "@/lib/blog/platform"
 import { blogToItem, currentWeekKey, nextWeekKey, weeklyNewsToItem } from "@/lib/platform-content/weekly-news"
 import { PlatformContentCards, type PlatformContentData } from "@/components/super-admin/platform-content-cards"
+import { parisDayTimeLabel } from "@/lib/blog/model"
 import {
   countSendDaysSoFar,
   listNewsletterJournal,
@@ -22,11 +23,7 @@ import { NewsletterPanel, type NewsletterPanelData } from "@/components/super-ad
 
 export const dynamic = "force-dynamic"
 
-/** Date et heure de Paris d'un article (« mar. 16/12 07:00 »). */
-const dateTimeLabel = (d: Date | null) =>
-  d
-    ? new Intl.DateTimeFormat("fr-FR", { timeZone: "Europe/Paris", weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(d)
-    : "Sans date"
+const dateLabel = (d: Date | null) => (d ? parisDayTimeLabel(d) : "Sans date")
 
 export default async function SuperAdminNewsletterPage() {
   await requireSuperAdmin()
@@ -69,7 +66,7 @@ export default async function SuperAdminNewsletterPage() {
       title: p.title,
       slug: p.slug,
       status: p.status,
-      dateLabel: dateTimeLabel(postDisplayDate(p)),
+      dateLabel: dateLabel(postDisplayDate(p)),
     }))
   } catch {
     // Migration L187 pas encore appliquée : la carte l'indique.
