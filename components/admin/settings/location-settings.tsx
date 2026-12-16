@@ -264,7 +264,8 @@ export function LocationSettings({
             className="h-12 text-base"
           />
           <p id="displayCity-help" className="text-sm text-muted-foreground">
-            Ex. : Celles &amp; Tournai
+            Ex. : Celles &amp; Tournai. Ce texte peut aussi apparaître dans vos coordonnées et servir à la météo ; une
+            seule ville est mieux reconnue.
           </p>
         </div>
         {cleanCity.ok && (
@@ -274,6 +275,7 @@ export function LocationSettings({
               mobile: toPublicLocation(config).mobile,
               maxDistanceKm: hasOrigin ? travel.maxDistanceKm : null,
             })}
+            {cityDraft === null && !displayCity.trim() && " (pas encore enregistré)"}
           </p>
         )}
         <div className="flex flex-wrap items-center gap-3">

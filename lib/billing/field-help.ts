@@ -61,7 +61,7 @@ export const FIELD_HELP: Record<string, FieldHelp> = {
     why: "Lorsque vous ne facturez pas de TVA, une mention explicative est attendue sur la facture.",
     where: "Selon votre régime. DetailFlow vous propose des mentions adaptées à votre pays et à votre statut.",
     example:
-      "En franchise en base (FR) : « TVA non applicable, art. 293 B du CGI ». En Belgique : « Régime particulier de franchise des petites entreprises ».",
+      "En franchise en base (FR) : « TVA non applicable, art. 293 B du CGI ». En Belgique : « Régime particulier de franchise des petites entreprises ». En Suisse : à vérifier avec votre comptable.",
     required: "Attendue si vous ne facturez pas la TVA. La mention reste toujours modifiable.",
   },
   defaultCurrency: {

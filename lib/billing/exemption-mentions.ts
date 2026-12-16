@@ -76,6 +76,40 @@ export function resolveExemptionField(input: {
   return { saved, shown: chosen ? saved : exemptionPlaceholder(country) }
 }
 
+/**
+ * L194 — valeur réellement envoyée à l'enregistrement. Un champ non touché ne
+ * doit ni remplacer la mention quand il est masqué (TVA cochée), ni l'effacer
+ * quand il s'affiche vide (Suisse) : sans mention, les factures sont bloquées.
+ */
+export function exemptionNoteToSave(input: {
+  vatEnabled: boolean
+  value: string
+  proposed: string
+  saved: string
+}): string {
+  const untouched = input.value === input.proposed
+  return untouched && (input.vatEnabled || input.value === "") ? input.saved : input.value
+}
+
+/**
+ * L194 — le pays ou le statut TVA vient de changer : la proposition est
+ * recalculée, et le champ la suit s'il n'avait pas été modifié.
+ */
+export function followExemptionContext(input: {
+  country: string | null | undefined
+  vatStatus: string | null | undefined
+  saved: string
+  value: string
+  proposed: string
+}): { initial: { saved: string; shown: string }; value: string } {
+  const initial = resolveExemptionField({
+    country: input.country,
+    vatStatus: input.vatStatus,
+    stored: input.saved || null,
+  })
+  return { initial, value: input.value === input.proposed ? initial.shown : input.value }
+}
+
 const VERIFY_NOTE =
   "Votre situation peut nécessiter une vérification auprès de votre comptable ou de l'administration compétente. Adaptez la mention à votre cas."
 
