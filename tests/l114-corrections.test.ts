@@ -14,6 +14,7 @@ vi.mock("@/app/admin/(dashboard)/prestations/actions", () => ({
   deleteService: async () => ({ ok: true }),
   reorderServices: async () => ({ ok: true }),
   saveOption: async () => ({ ok: true }),
+  reorderOptions: async () => ({ ok: true }),
   deleteOption: async () => ({ ok: true }),
   saveVehicleType: async () => ({ ok: true }),
   deleteVehicleType: async () => ({ ok: true }),

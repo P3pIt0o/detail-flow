@@ -3,7 +3,8 @@
 import { useState, useTransition, useRef, useOptimistic } from "react"
 import Image from "next/image"
 import { upload } from "@vercel/blob/client"
-import { Pencil, Plus, Trash2, EyeOff, Upload, Loader2, ArrowUp, ArrowDown } from "lucide-react"
+import { Pencil, Plus, Trash2, EyeOff, Upload, Loader2 } from "lucide-react"
+import { OrderArrows } from "@/components/admin/order-arrows"
 import {
   Dialog,
   DialogContent,
@@ -134,26 +135,7 @@ export function ServicesManager({
                 </p>
               </div>
               <div className="flex shrink-0 items-center justify-end gap-1">
-                <Button
-                  variant="outline"
-                  size="icon"
-                  className="size-11"
-                  aria-label={`Monter ${s.name}`}
-                  disabled={saving || index === 0}
-                  onClick={() => move(index, -1)}
-                >
-                  <ArrowUp className="h-4 w-4" />
-                </Button>
-                <Button
-                  variant="outline"
-                  size="icon"
-                  className="size-11"
-                  aria-label={`Descendre ${s.name}`}
-                  disabled={saving || index === ordered.length - 1}
-                  onClick={() => move(index, 1)}
-                >
-                  <ArrowDown className="h-4 w-4" />
-                </Button>
+                <OrderArrows name={s.name} index={index} count={ordered.length} saving={saving} onMove={move} />
                 <Button
                   variant="outline"
                   className="h-11 px-3"
