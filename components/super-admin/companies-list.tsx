@@ -1,80 +1,102 @@
 "use client"
 
-import { useMemo, useState } from "react"
-import { Search } from "lucide-react"
-import { CompanyCard, type CompanyCardData } from "@/components/super-admin/company-card"
-import { COMPANY_FILTERS, companyCounters, filterCompanies, type CompanyFilter } from "@/lib/super-admin/company-filters"
+import { useState, type ReactNode } from "react"
+import Link from "next/link"
+import { ChevronRight, Search } from "lucide-react"
+import { companyInitials, filterClients, CLIENT_TABS, type ClientTab } from "@/lib/super-admin/company-filters"
 
-function Counter({ label, value }: { label: string; value: number }) {
-  return (
-    <div className="rounded-xl border border-border bg-card p-3">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="mt-0.5 text-2xl font-semibold text-foreground">{value}</p>
-    </div>
-  )
+export type ClientRow = {
+  id: number
+  name: string
+  slug: string
+  ownerEmail: string | null
+  city: string | null
+  contact: string | null
+  createdAt: Date
+  billingMode: string | null
+  subscriptionStatus: string | null
+  status: string
+  blockerLabel: string | null
+  /** « relance 1/3 hier », « prochaine 16/12 »… calculé côté serveur. */
+  state: string | null
+  fillRequested: boolean
 }
 
-/**
- * Liste « Toutes les entreprises » : 3 chiffres, recherche et filtres, calculés
- * côté client sur les lignes déjà lues. Aucune requête ni action supplémentaire.
- */
-export function CompaniesList({ companies, rootDomain, now }: { companies: CompanyCardData[]; rootDomain: string | null; now: number }) {
-  const [filter, setFilter] = useState<CompanyFilter>("all")
-  const [query, setQuery] = useState("")
-  const counters = useMemo(() => companyCounters(companies, now), [companies, now])
-  const shown = useMemo(() => filterCompanies(companies, filter, query, now), [companies, filter, query, now])
+const day = (d: Date) => new Date(d).toLocaleDateString("fr-FR", { day: "2-digit", month: "2-digit", timeZone: "Europe/Paris" })
 
-  const shownIds = new Set(shown.map((c) => c.id))
+/** Liste compacte du super-admin : une ligne par entreprise, toute la ligne ouvre la fiche. */
+export function ClientsList({ rows, requests }: { rows: ClientRow[]; requests: ReactNode }) {
+  const [tab, setTab] = useState<ClientTab>("relance")
+  const [query, setQuery] = useState("")
+  const shown = filterClients(rows, tab, query)
+  const empty = query.trim()
+    ? "Aucune entreprise ne correspond. Essayez un autre nom, e-mail ou ville."
+    : rows.length === 0
+      ? "Aucune entreprise pour le moment. Créez la première avec « Créer une entreprise »."
+      : tab === "relance"
+        ? "Personne à relancer : toutes vos entreprises avancent."
+        : "Aucune entreprise payante pour le moment."
 
   return (
     <div className="flex min-w-0 flex-col gap-4">
-      <div className="grid grid-cols-3 gap-2">
-        <Counter label="Entreprises" value={counters.total} />
-        <Counter label="Nouvelles (7 j)" value={counters.recent} />
-        <Counter label="Sans réservation" value={counters.withoutBooking} />
-      </div>
-
-      <label className="relative block">
-        <span className="sr-only">Rechercher une entreprise</span>
-        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Rechercher une entreprise…"
-          className="w-full rounded-lg border border-border bg-background py-2.5 pl-9 pr-3 text-sm text-foreground outline-none focus:border-primary"
-        />
-      </label>
-
       <div className="flex flex-wrap gap-2" role="group" aria-label="Filtres">
-        {COMPANY_FILTERS.map((f) => (
+        {CLIENT_TABS.map((t) => (
           <button
-            key={f.key}
+            key={t.key}
             type="button"
-            onClick={() => setFilter(f.key)}
-            aria-pressed={filter === f.key}
-            className={`shrink-0 rounded-full border px-3 py-1.5 text-sm font-medium ${
-              filter === f.key ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-foreground hover:bg-muted"
+            onClick={() => setTab(t.key)}
+            aria-pressed={tab === t.key}
+            className={`min-h-11 rounded-full border px-4 text-sm font-medium ${
+              tab === t.key ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background text-foreground hover:bg-muted"
             }`}
           >
-            {f.label}
+            {t.label}
           </button>
         ))}
       </div>
 
-      {shown.length === 0 && (
-        <div className="rounded-xl border border-dashed border-border bg-card p-8 text-center text-sm text-muted-foreground">
-          {companies.length === 0 ? "Aucune entreprise pour le moment." : "Aucune entreprise ne correspond."}
-        </div>
+      {tab !== "requests" && (
+        <label className="relative block">
+          <span className="sr-only">Rechercher une entreprise</span>
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
+          <input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Rechercher une entreprise…"
+            className="min-h-11 w-full rounded-lg border border-border bg-background py-2.5 pl-9 pr-3 text-base text-foreground outline-none focus:border-primary"
+          />
+        </label>
       )}
-      {/* Cartes masquées et non démontées : un mot de passe provisoire affiché n'est pas perdu. */}
-      <div className="grid items-start gap-3 lg:grid-cols-2">
-        {companies.map((c) => (
-          <div key={c.id} className="min-w-0" hidden={!shownIds.has(c.id)}>
-            <CompanyCard company={c} rootDomain={rootDomain} now={now} />
-          </div>
-        ))}
-      </div>
+
+      {tab !== "requests" && shown.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">{empty}</p>}
+      {tab !== "requests" && shown.length > 0 && (
+        <ul className="divide-y divide-border border-y border-border">
+          {shown.map((c) => (
+            <li key={c.id}>
+              <Link href={`/super-admin/clients/${c.id}`} className="flex min-h-16 items-center gap-3 py-3 hover:bg-muted/50">
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary" aria-hidden="true">
+                  {companyInitials(c.name)}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold text-foreground">{c.name}</span>
+                  <span className="block truncate text-sm text-muted-foreground">
+                    {[c.contact, c.city || `créée le ${day(c.createdAt)}`].filter(Boolean).join(" · ")}
+                  </span>
+                </span>
+                <span className="flex shrink-0 flex-col items-end gap-1 text-right">
+                  {c.blockerLabel && <span className="rounded-full bg-amber-500/10 px-2 py-0.5 text-sm font-medium text-amber-400">{c.blockerLabel}</span>}
+                  {c.state && <span className="text-sm tabular-nums text-muted-foreground">{c.state}</span>}
+                </span>
+                <ChevronRight className="hidden size-4 shrink-0 text-muted-foreground sm:block" aria-hidden="true" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {/* Masquées et non démontées : un accès affiché après acceptation n'est pas perdu. */}
+      <div hidden={tab !== "requests"}>{requests}</div>
     </div>
   )
 }

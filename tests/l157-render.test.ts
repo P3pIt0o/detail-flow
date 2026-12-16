@@ -276,14 +276,13 @@ describe("L157 super-admin : carte", () => {
 
   it("téléphone : les filtres passent à la ligne, aucun ne sort de l'écran", async () => {
     vi.doMock("@/app/super-admin/actions", () => ({}))
-    const { CompaniesList } = await import("@/components/super-admin/companies-list")
+    const { ClientsList } = await import("@/components/super-admin/companies-list")
     const react = await import("react")
     const server = await import("react-dom/server")
-    const out = server.renderToStaticMarkup(react.createElement(CompaniesList, { companies: [], rootDomain: null, now: 0 }))
+    const out = server.renderToStaticMarkup(react.createElement(ClientsList, { rows: [], requests: null }))
     const group = out.match(/<div class="([^"]*)" role="group" aria-label="Filtres">/)?.[1]
     expect(group).toContain("flex-wrap")
     expect(group).not.toContain("overflow-x-auto")
-    expect(out).toContain("Lifetime")
   })
 })
 

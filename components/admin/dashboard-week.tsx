@@ -42,7 +42,7 @@ export function DashboardWeek({ week, planningHref }: { week: DashboardWeekDay[]
         <h2 className="text-sm font-semibold text-foreground">Cette semaine</h2>
         <Link
           href={planningHref}
-          className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
+          className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-primary hover:underline"
         >
           Planning complet
           <ArrowRight className="size-3.5" aria-hidden="true" />

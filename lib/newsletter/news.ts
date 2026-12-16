@@ -26,16 +26,41 @@ export type NewsItem = {
   /** Chemin interne du lien d'action et son libellé (ex. « /admin/factures », « Voir mes factures »). */
   href?: string
   cta?: string
+  /** L168 : jamais citée dans une relance (l'annonce de la relance elle-même, ou réservée aux sites sur mesure, exclus). */
+  skipRelance?: boolean
 }
 
 /** Ordre : la plus récente en premier ; à date égale, l'ordre de la liste fait foi. */
 export const NEWS: readonly NewsItem[] = [
+  {
+    id: "L168",
+    date: "2026-12-14",
+    title: "Un coup de main pour démarrer",
+    body: "Si votre compte n'est pas encore prêt, DetailFlow vous écrit pour vous aider, et peut remplir vos prestations à votre place.",
+    kind: "new",
+    skipRelance: true,
+  },
+  {
+    id: "L172",
+    date: "2026-12-14",
+    title: "Un espace pour les marques partenaires",
+    body: "Les marques partenaires de la boutique ont maintenant leur propre espace pour suivre leurs articles.",
+    kind: "new",
+  },
+  {
+    id: "L179",
+    date: "2026-12-13",
+    title: "Formation : votre premier client",
+    body: "Formation DetailFlow : une étape « premier client » qui suit votre façon de démarcher, et une formation plus agréable à suivre.",
+    kind: "improved",
+  },
   {
     id: "L184",
     date: "2026-12-13",
     title: "Les prix de votre site sur mesure, à votre main",
     body: "Si vous avez un site sur mesure, vous pouvez désormais modifier vous-même ses prix, depuis Plus › Mon site › Prix de mon site.",
     kind: "new",
+    skipRelance: true,
   },
   {
     id: "L171",
@@ -43,6 +68,13 @@ export const NEWS: readonly NewsItem[] = [
     title: "Des photos dans la boutique",
     body: "Les articles des marques partenaires de la boutique ont maintenant leur photo.",
     kind: "improved",
+  },
+  {
+    id: "L178",
+    date: "2026-12-13",
+    title: "Vos documents de formation, à votre nom",
+    body: "Formation DetailFlow : des documents prêts à servir (état des lieux, conditions de vente, contrat pro, facture, checklists), à votre nom.",
+    kind: "new",
   },
   {
     id: "L175",

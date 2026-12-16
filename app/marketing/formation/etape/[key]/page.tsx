@@ -6,13 +6,16 @@ import { AnswerForm } from "@/components/formation/answer-form"
 import { Checks } from "@/components/formation/checks"
 import { FormationShell } from "@/components/formation/shell"
 import { getCompanyMemberContext } from "@/lib/admin"
+import { showFlow } from "@/lib/admin/nav"
+import { canUseFeature } from "@/lib/licensing/enforce"
 import { loadFlowProposal } from "@/lib/formation/flow-import"
 import { STEPS, getChecklist, getStep } from "@/lib/formation/content"
 import { isPathUnlocked, stepNumber } from "@/lib/formation/progress"
 import { stepMetadata, stepPath } from "@/lib/formation/seo"
 import { getFormationUser } from "@/lib/formation/session"
 import { getAnswers, listChecks, listDoneSteps } from "@/lib/formation/store"
-import { completeStepAction, reopenStepAction } from "../../actions"
+import { CompleteStep } from "@/components/formation/complete-step"
+import { reopenStepAction } from "../../actions"
 
 export function generateStaticParams() {
   return STEPS.map((s) => ({ key: s.key }))
@@ -48,7 +51,7 @@ export default async function EtapePage({ params }: { params: Promise<{ key: str
   const open = isPathUnlocked(step.path, done)
   if (!open) {
     return (
-      <FormationShell active="parcours" signedIn>
+      <FormationShell active="parcours" signedIn done={done}>
         <h1 className="text-[26px] font-extrabold tracking-tight">{step.title}</h1>
         <p className="fm-muted mt-3 text-[16px]">Cette étape s&apos;ouvre à la fin du parcours précédent.</p>
         <Link href="/formation/parcours" className="fm-btn mt-5">Voir les parcours</Link>
@@ -59,6 +62,9 @@ export default async function EtapePage({ params }: { params: Promise<{ key: str
   // Flow : une seule ligne discrète, pour un membre d'entreprise (entreprise lue dans la session).
   const ctx = await getCompanyMemberContext()
   const proposal = ctx ? await loadFlowProposal(user.id, ctx.tenant.id) : null
+  // Lien « Trouver des prospects » : mêmes conditions que la page Prospects (qui les contrôle aussi).
+  const prospects =
+    !!ctx && step.key === "premiers-clients" && showFlow({ customSiteKey: ctx.tenant.customSiteKey ?? null }) && (await canUseFeature(ctx.tenant.id, "flow"))
   const num = stepNumber(step.key)!
   const idx = STEPS.findIndex((s) => s.key === step.key)
   const following = STEPS[idx + 1]
@@ -68,10 +74,11 @@ export default async function EtapePage({ params }: { params: Promise<{ key: str
   const myChecks = [...checks].filter((c) => c.startsWith(`${step.key}/`)).map((c) => c.slice(step.key.length + 1))
 
   return (
-    <FormationShell active="parcours" signedIn>
+    <FormationShell active="parcours" signedIn done={done}>
       <p className="fm-muted text-sm">Étape {num.n} sur {num.total}{step.jour ? ` · vers le jour ${step.jour}` : ""} · {step.minutes} min de lecture</p>
       <h1 className="mt-1 text-[28px] font-extrabold leading-tight tracking-tight lg:text-4xl">{step.title}</h1>
-      {proposal ? (
+      {/* Une seule ligne de Flow par écran : l'étape « premier client » a la sienne. */}
+      {proposal && step.key !== "premiers-clients" ? (
         <Link href="/formation/reprise" className="fm-link fm-muted mt-2 inline-flex min-h-12 items-center text-sm underline">
           {proposal.line}
         </Link>
@@ -109,7 +116,8 @@ export default async function EtapePage({ params }: { params: Promise<{ key: str
           ) : null}
         </article>
 
-        <div className="flex flex-col gap-6">
+        {/* Téléphone, étape « premier client » : la question vient juste sous le titre, avant la lecture. */}
+        <div className={`flex flex-col gap-6${step.key === "premiers-clients" ? " order-first lg:order-none" : ""}`}>
           <section aria-labelledby="s-outil">
             <h2 id="s-outil" className="mb-2 text-lg font-bold">L&apos;outil</h2>
             {step.outil.kind === "calculateur" ? <Calculator id={step.outil.id} signedIn answers={answers} /> : null}
@@ -120,7 +128,7 @@ export default async function EtapePage({ params }: { params: Promise<{ key: str
                 <Checks stepKey={`outil:${checklist.id}`} items={checklist.items} initial={[...checks].filter((c) => c.startsWith(`outil:${checklist.id}/`)).map((c) => c.slice(`outil:${checklist.id}/`.length))} signedIn />
               </div>
             ) : null}
-            <div className="mt-3"><AnswerForm stepKey={step.key} answers={answers} /></div>
+            <div className="mt-3"><AnswerForm stepKey={step.key} answers={answers} prospects={prospects} /></div>
           </section>
 
           <section aria-labelledby="s-preuve">
@@ -146,9 +154,7 @@ export default async function EtapePage({ params }: { params: Promise<{ key: str
       </div>
 
       <div className="fm-sticky-cta mt-8 py-3" style={{ background: "linear-gradient(transparent, var(--fm-bg) 30%)" }}>
-        <form action={completeStepAction.bind(null, step.key, nextHref)}>
-          <button type="submit" className="fm-btn w-full sm:w-auto">{following ? "Étape suivante" : "Terminer"}</button>
-        </form>
+        <CompleteStep key={step.key} stepKey={step.key} nextHref={nextHref} label={following ? "Étape suivante" : "Terminer"} />
         {isDone ? (
           <form action={reopenStepAction.bind(null, step.key)} className="mt-2">
             <button type="submit" className="fm-link fm-muted min-h-12 text-sm underline">Marquer comme pas faite</button>

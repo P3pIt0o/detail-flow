@@ -5,6 +5,7 @@ import { db } from "@/lib/db"
 import { companies, companyMembers } from "@/lib/db/schema"
 import { parseDesiredPlan, withDesiredPlan } from "@/lib/pricing/desired-plan"
 import { withTenant } from "@/lib/tenant-link"
+import { getPartnerAccess } from "@/lib/shop/partner"
 import { CreateWorkspaceForm } from "./create-workspace-form"
 
 export const metadata = { title: "Créer mon espace", robots: { index: false, follow: false } }
@@ -41,6 +42,9 @@ export default async function CreateWorkspacePage({
   if (membership) {
     redirect(desiredPlan ? withDesiredPlan(withTenant("/admin/abonnement", membership.slug), desiredPlan) : "/admin")
   }
+
+  // L172 : un compte partenaire n'a pas d'entreprise à créer.
+  if (await getPartnerAccess(session.user.id)) redirect("/partenaire")
 
   return <CreateWorkspaceForm defaultName={session.user.name ?? ""} desiredPlan={desiredPlan} />
 }

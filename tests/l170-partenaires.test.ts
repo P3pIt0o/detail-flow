@@ -73,7 +73,8 @@ describe("L170 — sitemap, pied de page, concours", () => {
     const extra = "https://www.detailflow.fr/marketing/sitemap.xml"
     for (const host of ["detailflow.fr", "www.detailflow.fr"]) {
       h.host = host
-      expect((await robots()).sitemap).toEqual(["https://www.detailflow.fr/sitemap.xml", extra])
+      // L190 : /sitemap.xml est l'index, seule adresse déclarée.
+      expect((await robots()).sitemap).toBe("https://www.detailflow.fr/sitemap.xml")
     }
     for (const host of ["www.spiritacs.com", "www.cleanyzer.fr", "rozancleaningservice.detailflow.fr"]) {
       h.host = host
