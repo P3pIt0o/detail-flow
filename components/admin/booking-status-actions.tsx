@@ -13,11 +13,11 @@ type Transition = { to: BookingStatus; label: string; icon: typeof Check; varian
 const TRANSITIONS: Record<BookingStatus, Transition[]> = {
   pending_deposit: [
     { to: "confirmed", label: "Confirmer", icon: Check },
-    { to: "cancelled", label: "Annuler", icon: X, variant: "destructive" },
+    { to: "cancelled", label: "Annuler le rendez-vous", icon: X, variant: "destructive" },
   ],
   confirmed: [
     { to: "completed", label: "Marquer terminée", icon: CheckCheck },
-    { to: "cancelled", label: "Annuler", icon: X, variant: "destructive" },
+    { to: "cancelled", label: "Annuler le rendez-vous", icon: X, variant: "destructive" },
   ],
   completed: [],
   cancelled: [{ to: "pending_deposit", label: "Réactiver", icon: RotateCcw, variant: "outline" }],
@@ -56,7 +56,7 @@ export function BookingStatusActions({
     setError(null)
     startTransition(async () => {
       const res: ActionResult = await updateBookingStatus(bookingId, to)
-      if (!res.ok) setError(res.error ?? "Erreur inconnue.")
+      if (!res.ok) setError(res.error ?? "Le statut n'a pas été modifié. Réessayez.")
       else onDone?.()
     })
   }
