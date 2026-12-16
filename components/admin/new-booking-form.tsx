@@ -229,7 +229,7 @@ export function NewBookingForm(props: {
     // La barre fixe grandit avec l'erreur : la réserve suit, pour ne pas masquer les derniers champs.
     <div className={cn("mx-auto flex max-w-xl flex-col gap-6 lg:pb-16", error ? "pb-96" : "pb-44")}>
       <div className="flex items-center gap-3">
-        <Link href="/admin/calendrier" aria-label="Retour au calendrier" className="rounded-lg p-2 text-muted-foreground hover:bg-muted">
+        <Link href="/admin/calendrier" aria-label="Retour au calendrier" className="rounded-lg p-3 text-muted-foreground hover:bg-muted">
           <ArrowLeft className="size-5" />
         </Link>
         <h1 className="text-2xl font-bold tracking-tight text-foreground">Nouveau RDV</h1>
@@ -272,7 +272,7 @@ export function NewBookingForm(props: {
               <ul className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
                 {matches.map((c) => (
                   <li key={c.id}>
-                    <button type="button" onClick={() => pickClient(c)} className="flex w-full flex-col px-3 py-2 text-left hover:bg-muted">
+                    <button type="button" onClick={() => pickClient(c)} className="flex min-h-11 w-full flex-col justify-center px-3 py-2 text-left hover:bg-muted">
                       <span className="text-sm font-medium text-foreground">{c.name}</span>
                       {c.phone && <span className="text-xs text-muted-foreground">{c.phone}</span>}
                     </button>
@@ -408,7 +408,7 @@ export function NewBookingForm(props: {
                 key={o.label}
                 type="button"
                 onClick={() => setAtWorkshop(o.v)}
-                className={cn("flex-1 rounded-md px-3 py-2 text-sm font-medium", atWorkshop === o.v ? "bg-primary text-primary-foreground" : "text-muted-foreground")}
+                className={cn("min-h-11 flex-1 rounded-md px-3 py-2 text-sm font-medium", atWorkshop === o.v ? "bg-primary text-primary-foreground" : "text-muted-foreground")}
               >
                 {o.label}
               </button>

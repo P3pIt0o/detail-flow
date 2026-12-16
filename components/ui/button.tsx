@@ -32,13 +32,22 @@ const buttonVariants = cva(
           "size-7 rounded-[min(var(--radius-md),12px)] in-data-[slot=button-group]:rounded-lg",
         "icon-lg": "size-9",
       },
+      // Écran tactile : 44 px minimum, sans changer le rendu à la souris.
+      touch: {
+        true: "pointer-coarse:min-h-11 pointer-coarse:min-w-11",
+        false: "",
+      },
     },
     defaultVariants: {
       variant: "default",
       size: "default",
+      touch: true,
     },
   }
 )
+
+/** L'appelant impose déjà 44 px ou plus : rien à ajouter. */
+const ALREADY_TALL = /(?:^|\s)(?:h|size)-1[1-9](?:\s|$)/
 
 function Button({
   className,
@@ -49,7 +58,14 @@ function Button({
   return (
     <ButtonPrimitive
       data-slot="button"
-      className={cn(buttonVariants({ variant, size, className }))}
+      className={cn(
+        buttonVariants({
+          variant,
+          size,
+          className,
+          touch: !(typeof className === "string" && ALREADY_TALL.test(className)),
+        }),
+      )}
       {...props}
     />
   )
