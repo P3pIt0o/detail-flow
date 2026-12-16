@@ -264,8 +264,7 @@ export function LocationSettings({
             className="h-12 text-base"
           />
           <p id="displayCity-help" className="text-sm text-muted-foreground">
-            Ex. : Celles &amp; Tournai. Ce texte peut aussi apparaître dans vos coordonnées et servir à la météo ; une
-            seule ville est mieux reconnue.
+            Ex. : Celles &amp; Tournai
           </p>
         </div>
         {cleanCity.ok && (
