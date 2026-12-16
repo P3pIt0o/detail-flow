@@ -112,6 +112,12 @@ describe("L195 — isolation et refus sans écriture", () => {
     await untouched()
   })
 
+  it("le tenant B est refusé même avec autant d'ids de A qu'il a d'options", async () => {
+    holder.companyId = B
+    expect((await reorderOptions([2, 1])).ok).toBe(false)
+    await untouched()
+  })
+
   it.each([
     ["liste mêlant A et B", [3, 2, 1, 11]],
     ["id étranger à la place d'un id de A", [3, 2, 11]],
