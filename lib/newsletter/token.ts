@@ -21,6 +21,33 @@ function sign(email: string, k: Buffer): Buffer {
   return createHmac("sha256", k).update(email).digest()
 }
 
+/* L168 — lien « Oui, remplis-les pour moi » : étiquette distincte (un jeton de
+ * désinscription n'y vaut rien, et réciproquement), valable 30 jours. */
+const FILL_LABEL = "detailflow:relance-fill-request:v1"
+export const FILL_TOKEN_DAYS = 30
+
+function fillSignature(payload: string, secret: string | undefined = process.env.BETTER_AUTH_SECRET): Buffer | null {
+  if (!secret || secret.length < 16) return null
+  return createHmac("sha256", createHmac("sha256", secret).update(FILL_LABEL).digest()).update(payload).digest()
+}
+
+export function createFillToken(companyId: number, now: Date = new Date()): string | null {
+  const payload = `${companyId}.${now.getTime() + FILL_TOKEN_DAYS * 86_400_000}`
+  const signature = fillSignature(payload)
+  return signature ? `${payload}.${signature.toString("base64url")}` : null
+}
+
+/** Entreprise portée par un jeton valide et non expiré, sinon null. */
+export function verifyFillToken(token: string | null | undefined, now: Date = new Date()): number | null {
+  if (typeof token !== "string" || token.length > 200) return null
+  const match = /^([1-9]\d{0,9})\.(\d{1,16})\.([A-Za-z0-9_-]+)$/.exec(token)
+  if (!match) return null
+  const expected = fillSignature(`${match[1]}.${match[2]}`)
+  const received = Buffer.from(match[3], "base64url")
+  if (!expected || received.length !== expected.length || !timingSafeEqual(received, expected)) return null
+  return Number(match[2]) > now.getTime() ? Number(match[1]) : null
+}
+
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase()
 }

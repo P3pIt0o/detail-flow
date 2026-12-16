@@ -30,12 +30,12 @@ export function tenantSlugForHost(host: string | null | undefined, opts: HostUrl
 }
 
 export function sitemapEntriesForHost(host: string | null | undefined, opts: HostUrlOptions = {}): MetadataRoute.Sitemap {
-  const now = new Date()
   const domainSlug = tenantSlugForHost(host, opts)
   const entries: MetadataRoute.Sitemap = []
 
+  // L190 : aucune date réelle disponible sur ces pages → jamais de `lastmod`.
   if (!domainSlug) {
-    entries.push({ url: siteConfig.seo.url, lastModified: now, changeFrequency: "weekly", priority: 1 })
+    entries.push({ url: siteConfig.seo.url, changeFrequency: "weekly", priority: 1 })
   }
 
   for (const key of SITE_KEYS) {
@@ -51,19 +51,27 @@ export function sitemapEntriesForHost(host: string | null | undefined, opts: Hos
       publicPathPrefix: tenantCanonicalPathPrefix(slug),
     })
     for (const { path, priority } of listSitemapPaths(catalog)) {
-      // Spirit ACS : aucune date réelle disponible → pas de lastmod (jamais une fausse date).
-      // Accueil sans « / » final, comme la canonique que Next rend pour la racine.
+      // Spirit ACS : accueil sans « / » final, comme la canonique que Next rend pour la racine.
       const isSpirit = slug === "spirit-acs"
       const url = tenantCanonicalUrl(path, identity)
       entries.push({
         url: isSpirit && path === "/" ? url.replace(/\/$/, "") : url,
-        ...(isSpirit ? {} : { lastModified: now }),
         changeFrequency: "monthly",
         priority,
       })
     }
   }
   return entries
+}
+
+/**
+ * L190 : hôte de la plateforme (apex, `www.`, Preview Vercel, local). Faux sur le domaine ou le
+ * sous-domaine d'un pro : l'index des sitemaps et `llms.txt` n'y sont jamais servis.
+ */
+export function isPlatformSeoHost(host: string | null | undefined): boolean {
+  const clean = (host ?? "").trim().toLowerCase().replace(/:\d+$/, "")
+  const platform = new URL(siteConfig.seo.url).host
+  return clean === platform || `www.${clean}` === platform || clean === "localhost" || clean.endsWith(".vercel.app")
 }
 
 /** Vrai si le slug est un site sur mesure (pages listées par son catalogue, pas par la base). */

@@ -12,7 +12,8 @@ vi.mock("@/lib/admin", () => ({
   },
 }))
 vi.mock("@/lib/super-admin/queries", () => queries)
-vi.mock("@/components/super-admin/companies-list", () => ({ CompaniesList: () => null }))
+vi.mock("@/lib/relances/store", () => ({ loadRelanceData: vi.fn(), loadSnapshots: vi.fn() }))
+vi.mock("@/components/super-admin/companies-list", () => ({ ClientsList: () => null }))
 vi.mock("@/components/super-admin/beta-leads-section", () => ({ BetaLeadsSection: () => null }))
 vi.mock("@/components/super-admin/sms-recharges-section", () => ({ SmsRechargesSection: () => null }))
 vi.mock("@/components/ui/button", () => ({ buttonVariants: () => "" }))

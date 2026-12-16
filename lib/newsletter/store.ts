@@ -15,6 +15,7 @@ import {
   user,
 } from "@/lib/db/schema"
 import { canUseFeature } from "@/lib/licensing/enforce"
+import { markRelanceByMessageId, relanceComplaintStats } from "@/lib/relances/store"
 import { listVisibleOffers } from "@/lib/shop/store"
 import { weekBounds, type CampaignKind, type CampaignRow, type NewsletterStore, type ScheduledCampaign } from "./campaign"
 import type { CampaignInput } from "./conseils"
@@ -341,7 +342,8 @@ export const newsletterStore: NewsletterStore & WebhookStore = {
       // Le ticket 2/2 a son propre identifiant Resend : plainte et ouverture y sont rattachées aussi.
       .where(or(eq(newsletterDeliveries.messageId, messageId), eq(newsletterDeliveries.part2MessageId, messageId)))
       .returning({ id: newsletterDeliveries.id })
-    return rows.length > 0
+    // L168 : les relances partagent le webhook (ouvertures et plaintes).
+    return rows.length > 0 || markRelanceByMessageId(messageId, change)
   },
 
   async complaintStats(sinceDays) {
@@ -353,7 +355,8 @@ export const newsletterStore: NewsletterStore & WebhookStore = {
       })
       .from(newsletterDeliveries)
       .where(gte(newsletterDeliveries.createdAt, since))
-    return { sent: row?.sent ?? 0, complaints: row?.complaints ?? 0 }
+    const relances = await relanceComplaintStats(since)
+    return { sent: (row?.sent ?? 0) + relances.sent, complaints: (row?.complaints ?? 0) + relances.complaints }
   },
 
   async pause(reason) {

@@ -31,6 +31,7 @@ export type CompanyRow = {
   createdAt: Date
   ownerEmail: string | null
   phone: string | null
+  city: string | null
   memberCount: number
   bookingCount: number
   /** true si le propriétaire s'est déjà connecté (une session existe). */
@@ -69,6 +70,7 @@ export async function listCompanies(): Promise<CompanyRow[]> {
       createdAt: companies.createdAt,
       ownerEmail: companies.email,
       phone: companies.phone,
+      city: companies.city,
       licensePlan: companies.licensePlan,
       licenseGeneration: companies.licenseGeneration,
       billingMode: companies.billingMode,

@@ -17,6 +17,8 @@ vi.mock("@/lib/sms/send", () => ({ sendSms }))
 vi.mock("@/lib/quote-photos/server", () => ({ cleanupOrphanQuotePhotos }))
 // L109 : la newsletter est appelée par ce passage horaire ; simulée ici.
 vi.mock("@/lib/newsletter/campaign", () => ({ runScheduledNewsletter }))
+// L168 : les relances passent dans le même passage ; simulées ici.
+vi.mock("@/lib/relances/run", () => ({ runScheduledRelances: vi.fn() }))
 
 const URL = "https://www.detailflow.fr/api/cron/customer-subscription-emails"
 const call = async (headers: Record<string, string> = {}) => {
@@ -80,7 +82,7 @@ describe("cron /api/cron/customer-subscription-emails", () => {
     expect(cleanupOrphanQuotePhotos).not.toHaveBeenCalled()
     const src = readFileSync(join(process.cwd(), "app/api/cron/customer-subscription-emails/route.ts"), "utf8")
     const imports = src.split("\n").filter((line) => line.startsWith("import "))
-    expect(imports).toHaveLength(6)
+    expect(imports).toHaveLength(7)
     for (const line of imports) expect(line).not.toMatch(/bookings|sms|stripe|quote-photos|reminder|schema/i)
   })
 
