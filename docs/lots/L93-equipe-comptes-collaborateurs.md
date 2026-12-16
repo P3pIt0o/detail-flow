@@ -15,3 +15,7 @@ Aperçu : écran « Équipe » (liste, inviter, rôle).
 
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
+
+## Décisions prises par délégation
+- **Droit `team_members`** : ENTERPRISE (et FOUNDER), comme écrit plus haut. Les anciens PRO / BUSINESS ne l'ont pas : exception à la règle « offre unique » (L138), à relire par Clément.
+- **Collaborateur à l'ouverture** : redirigé vers l'agenda (pas de tableau de bord réduit), pas d'invite aux notifications.

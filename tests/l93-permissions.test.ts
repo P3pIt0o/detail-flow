@@ -39,11 +39,11 @@ describe("L93 — table des droits", () => {
 })
 
 describe("L93 — licence team_members", () => {
-  it("offre unique : PRO, BUSINESS, ENTERPRISE, FOUNDER ; ancien mode : ENTERPRISE et FOUNDER (L138)", () => {
-    const expected = { true: ["PRO", "BUSINESS", "ENTERPRISE", "FOUNDER"], false: ["ENTERPRISE", "FOUNDER"] }
+  it("ENTERPRISE et FOUNDER seulement, offre unique comme ancien mode (fiche L93)", () => {
     for (const single of [true, false]) {
       const m = buildPlanMatrix(single)
-      for (const p of LICENSE_PLANS) expect(m[p].features.team_members, `${p} single=${single}`).toBe(expected[`${single}`].includes(p))
+      for (const p of LICENSE_PLANS)
+        expect(m[p].features.team_members, `${p} single=${single}`).toBe(["ENTERPRISE", "FOUNDER"].includes(p))
     }
     expect(PLAN_MATRIX.FREE.features.team_members).toBe(false)
   })

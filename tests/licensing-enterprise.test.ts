@@ -125,8 +125,8 @@ describe("LOT 0 — moteur de licences : plan ENTERPRISE", () => {
         expect(planFeature("ENTERPRISE", k), `ENTERPRISE doit accorder ${k} comme BUSINESS`).toBe(true)
       }
     }
-    // Aujourd'hui ENTERPRISE == BUSINESS (aucun module équipe encore livré).
-    expect(effectiveFeatures("ENTERPRISE")).toEqual(effectiveFeatures("BUSINESS"))
+    // L93 : le seul écart est le module équipe.
+    expect(effectiveFeatures("ENTERPRISE")).toEqual({ ...effectiveFeatures("BUSINESS"), team_members: true })
   })
 
   /* ------------------------------ TEST D ------------------------------ */

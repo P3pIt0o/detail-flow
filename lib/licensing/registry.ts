@@ -363,9 +363,9 @@ export const TEAM_MEMBER_LIMITS: Record<LicensePlan, LimitValue> = {
 /**
  * Droits de l'offre unique « DetailFlow » (L112) : tout BUSINESS + facture électronique. Accordés à ENTERPRISE
  * (l'offre vendue) ET aux anciens abonnés PRO / BUSINESS (licence Lifetime comprise, technique BUSINESS).
- * `early_access` reste réservé à FOUNDER.
+ * `early_access` reste réservé à FOUNDER. Exception L93 : `team_members` garde son droit d'origine (ENTERPRISE).
  */
-export const ALL_IN_FEATURES: readonly FeatureKey[] = [...BUSINESS_FEATURES, "e_invoicing", "team_members"]
+export const ALL_IN_FEATURES: readonly FeatureKey[] = [...BUSINESS_FEATURES, "e_invoicing"]
 
 /** Plans payants qui reçoivent les droits de l'offre unique quand `OFFRE_UNIQUE` est vrai. */
 export const ALL_IN_LICENSE_PLANS: readonly LicensePlan[] = ["PRO", "BUSINESS", "ENTERPRISE"]
@@ -388,7 +388,9 @@ export function buildPlanMatrix(singleOffer: boolean): Record<LicensePlan, PlanE
     const allIn = singleOffer && ALL_IN_LICENSE_PLANS.includes(plan)
     const base = LEGACY_PLAN_MATRIX[plan]
     result[plan] = {
-      features: allIn ? featuresFrom(ALL_IN_FEATURES) : { ...base.features },
+      features: allIn
+        ? { ...featuresFrom(ALL_IN_FEATURES), team_members: base.features.team_members }
+        : { ...base.features },
       limits: { ...(allIn ? ALL_IN_LIMITS : base.limits), maxTeamMembers: TEAM_MEMBER_LIMITS[plan] },
     }
   }
