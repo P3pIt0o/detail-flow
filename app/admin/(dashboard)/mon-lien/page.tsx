@@ -93,6 +93,8 @@ export default async function MonLienPage() {
         image: s.image,
         basePriceCents: s.basePriceCents,
         durationMin: s.durationMin,
+        highlightKind: s.highlightKind,
+        highlightLabel: s.highlightLabel,
       }))}
       categories={categories.map((c) => ({ id: c.id, name: c.name, slug: c.slug, description: c.description }))}
       vehicleTypes={vehicleTypes.map((v) => ({
