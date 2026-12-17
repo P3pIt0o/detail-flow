@@ -6,7 +6,12 @@ import { db } from "@/lib/db"
 import { companies, settings } from "@/lib/db/schema"
 import { requireCompanyMember } from "@/lib/admin"
 import { saveLocationConfig } from "@/lib/booking/location"
-import { isWorkshopAddressComplete, sanitizeLocationLabels, type LocationConfig } from "@/lib/booking/location-shared"
+import {
+  isWorkshopAddressComplete,
+  sanitizeDisplayCity,
+  sanitizeLocationLabels,
+  type LocationConfig,
+} from "@/lib/booking/location-shared"
 
 export type LocationActionResult = { ok: true } | { ok: false; error: string }
 
@@ -47,6 +52,20 @@ export async function saveLocationSettings(input: LocationConfig): Promise<Locat
   revalidatePath("/admin")
   revalidatePath("/reservation")
   return { ok: true }
+}
+
+/** L194 — ville ou zone affichée sur la page de réservation du tenant courant. */
+export async function saveDisplayCity(input: unknown): Promise<{ ok: true; value: string } | { ok: false; error: string }> {
+  const { tenant } = await requireCompanyMember()
+  const clean = sanitizeDisplayCity(input)
+  if (!clean.ok) return clean
+
+  await db.update(companies).set({ city: clean.value, updatedAt: new Date() }).where(eq(companies.id, tenant.id))
+
+  revalidatePath("/admin/parametres")
+  revalidatePath("/admin")
+  revalidatePath("/reservation")
+  return clean
 }
 
 /**
