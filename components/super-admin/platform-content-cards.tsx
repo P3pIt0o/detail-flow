@@ -212,7 +212,7 @@ export function PlatformContentCards({ data }: { data: PlatformContentData }) {
   const gone = data.currentTicketGone || sentThisWeek
   const targetWeek = gone ? data.nextWeek : data.currentWeek
   const ready = data.weekly.find((n) => n.week === targetWeek && n.status === "prete")
-  const sent =data.weekly.find((n) => n.week === data.currentWeek && n.status === "envoyee")
+  const sent = data.weekly.find((n) => n.week === data.currentWeek && n.status === "envoyee")
   return (
     <div className="flex flex-col gap-6">
       <section className={card} aria-labelledby="actu-titre">
