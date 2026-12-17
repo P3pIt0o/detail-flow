@@ -46,7 +46,7 @@ articles par semaine ». Aperçu : `docs/lots/apercus/L187-actu-et-blog.html` (c
   (avant / après l'heure), isolation plateforme / detailers.
 
 ## Pour les clients
-Rien à annoncer (contenu de la plateforme ; le bloc apparaît de lui-même dans le Ticket).
+Rien à annoncer.
 
 ## Délégation de Clément (26/11)
 Si une décision métier manque, ne t arrête pas : prends l option la plus logique et la plus prudente (celle que tu proposerais), écris-la dans ton rapport sous « Décisions prises par délégation », et continue jusqu au bout. Seules exceptions : n invente jamais un prix, un montant, un taux, une commission, une remise ou une durée d essai (reprends une valeur existante). Clément relit avant de fusionner.
